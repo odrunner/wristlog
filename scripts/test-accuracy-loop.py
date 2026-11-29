@@ -170,6 +170,72 @@ class Judge(unittest.TestCase):
         self.assertEqual(al.judge(a, 2)["verdict"], "extend")
         r = al.judge(a, 3)
         self.assertEqual((r["verdict"], r["action"]), ("inconclusive", "killed"))
+    # ── people as well as sessions (2026-11-29) ──
+    @staticmethod
+    def _with_users(a, c_rows, t_rows):
+        a["control"]["by_user"], a["treatment"]["by_user"] = c_rows, t_rows
+        return a
+    def test_one_heavy_user_cannot_revert_a_trial(self):
+        # tgknob_phaselock_1 as it stood on 2026-11-29: by sessions the treatment looks worse
+        # (40% vs 33%), but one person supplied 114 of its 192 wrong readings.
+        c_rows = [[128, 6, 4, 111]] + [[9, 6, 1, 2], [9, 6, 3, 2]] * 18
+        t_rows = [[320, 208, 114, 30]] + [[17, 8, 1, 5], [17, 8, 3, 5]] * 16
+        tot = lambda rows, i: sum(r[i] for r in rows)
+        a = self._with_users(arms(tot(c_rows, 0), tot(c_rows, 2), tot(t_rows, 0), tot(t_rows, 2), c_users=37, t_users=33,
+                                  c_conv=tot(c_rows, 1), t_conv=tot(t_rows, 1), c_none=tot(c_rows, 3), t_none=tot(t_rows, 3)),
+                             c_rows, t_rows)
+        r = al.judge(a, 2)
+        self.assertLess(r["stats"]["p_primary_worse_sessions"], al.REVERT_P)     # sessions alone would revert
+        self.assertGreater(r["stats"]["p_primary_worse_users"], al.REVERT_P)     # people do not agree
+        self.assertEqual((r["verdict"], r["action"]), ("extend", "none"))
+        self.assertIn("by people", r["reason"])
+    def test_one_heavy_user_cannot_promote_a_trial(self):
+        c_rows = [[10, 10, 1, 0], [10, 10, 5, 0]] * 10
+        t_rows = [[200, 200, 2, 0]] + ([[10, 10, 1, 0], [10, 10, 5, 0]] * 10)[:19]         # the win is one person's 200 clean readings
+        tot = lambda rows, i: sum(r[i] for r in rows)
+        a = self._with_users(arms(tot(c_rows, 0), tot(c_rows, 2), tot(t_rows, 0), tot(t_rows, 2)), c_rows, t_rows)
+        r = al.judge(a, 1)
+        self.assertLess(r["stats"]["p_primary_sessions"], al.PROMOTE_P)
+        self.assertEqual(r["verdict"], "extend")
+    def test_a_win_shared_by_everyone_still_promotes(self):
+        c_rows = [[10, 10, 4, 0]] * 10 + [[10, 10, 3, 0]] * 10
+        t_rows = [[10, 10, 1, 0]] * 10 + [[10, 10, 2, 0]] * 10
+        tot = lambda rows, i: sum(r[i] for r in rows)
+        a = self._with_users(arms(tot(c_rows, 0), tot(c_rows, 2), tot(t_rows, 0), tot(t_rows, 2)), c_rows, t_rows)
+        r = al.judge(a, 1)
+        self.assertEqual((r["verdict"], r["action"]), ("promote", "won"))
+        self.assertIn("by people", r["reason"])
+    def test_guardrail_needs_people_too(self):
+        # no-reading looks far worse by sessions, but it is one person's 150 failed attempts
+        c_rows = [[10, 8, 2, 1]] * 20
+        t_rows = [[160, 8, 2, 151]] + [[10, 8, 2, 1]] * 19
+        tot = lambda rows, i: sum(r[i] for r in rows)
+        a = self._with_users(arms(tot(c_rows, 0), tot(c_rows, 2), tot(t_rows, 0), tot(t_rows, 2), c_conv=tot(c_rows, 1),
+                                  t_conv=tot(t_rows, 1), c_none=tot(c_rows, 3), t_none=tot(t_rows, 3)), c_rows, t_rows)
+        r = al.judge(a, 1)
+        self.assertLess(r["stats"]["p_none_worse_sessions"], al.GUARD_P)
+        self.assertNotEqual(r["verdict"], "revert")
+    def test_by_user_p_helper(self):
+        f = al.two_prop_p_less_by_user
+        self.assertIsNone(f([[5, 5, 1, 0]], [[5, 5, 1, 0]] * 3, 2, 1))          # one person in an arm
+        self.assertIsNone(f([[5, 0, 0, 5]] * 3, [[5, 5, 1, 0]] * 3, 2, 1))      # nothing converged
+        self.assertIsNone(f([[5, 5, 1, 0]] + [[5, 0, 0, 5]] * 3, [[5, 5, 1, 0]] * 3, 2, 1))  # only one person converged
+        self.assertIsNone(f(None, [[5, 5, 1, 0]] * 3, 2, 1))
+        self.assertEqual(f([[5, 5, 1, 0]] * 3, [[5, 5, 1, 0]] * 3, 2, 1), 0.5)  # no spread at all
+        self.assertLess(f([[10, 10, 1, 0], [10, 10, 2, 0]] * 8, [[10, 10, 6, 0], [10, 10, 5, 0]] * 8, 2, 1), 0.001)
+        self.assertIsNone(al._both(None, 0.5))
+        self.assertEqual(al._both(0.01, None), 0.01)
+        self.assertEqual(al._both(0.01, 0.4), 0.4)
+    def test_arm_table_keeps_per_person_counts_without_ids(self):
+        t = TUNE_25.replace("guardMode=1", "guardMode=0")
+        S = [sess(TUNE_25, "wrong", True, "a"), sess(TUNE_25, "sane", True, "b"), sess(TUNE_25, "none", False, "b"),
+             sess(t, "none", False, None), sess(t, "none", False, None)]
+        a = al.arm_table(S, "tg_guardmode", 0, 1)
+        self.assertEqual(a["control"]["by_user"], [[2, 1, 0, 1], [1, 1, 1, 0]])   # heaviest first
+        self.assertEqual(a["treatment"]["by_user"], [[1, 0, 0, 1], [1, 0, 0, 1]])  # no uid → each its own person
+        L = al.fmt_arm_table(a)
+        self.assertTrue(any("counting people" in ln for ln in L))
+        self.assertEqual([ln for ln in L if "heaviest" in ln][0].split()[-2:], ["67%", "50%"])
     def test_p_helpers(self):
         self.assertIsNone(al.two_prop_p_less(0, 0, 1, 10))
         self.assertEqual(al.two_prop_p_less(0, 10, 0, 10), 0.5)

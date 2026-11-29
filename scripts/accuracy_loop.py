@@ -160,6 +160,39 @@ def two_prop_p_less(x_t, n_t, x_c, n_c):
     return _norm_sf((pc - pt) / se)
 
 
+def two_prop_p_less_by_user(users_t, users_c, num, den):
+    """Same question as two_prop_p_less, with PEOPLE as the unit instead of sessions.
+
+    users_*: one [n, conv, wrong_conv, none] row per person. num/den index the row. Every
+    person with anything in the denominator gets ONE vote — their own num/den share — and
+    the arms are compared on the average of those votes (two-sample z on the means, each
+    arm's own variance). Someone with 300 sessions weighs the same as someone with 3, so
+    one heavy user cannot settle a trial. None when an arm has under two such people (the
+    caller then has no by-person reading and falls back to sessions)."""
+    def est(users):
+        xs = [u[num] / u[den] for u in users or [] if u[den]]
+        k = len(xs)
+        if k < 2:
+            return None
+        m = sum(xs) / k
+        return m, sum((x - m) ** 2 for x in xs) / (k - 1.0) / k
+    et, ec = est(users_t), est(users_c)
+    if not et or not ec:
+        return None
+    se = math.sqrt(et[1] + ec[1])
+    if se == 0:
+        return 0.5
+    return _norm_sf((ec[0] - et[0]) / se)
+
+
+def _both(p_sessions, p_users):
+    """A difference counts only when it shows up counting sessions AND counting people:
+    the weaker (larger) of the two p-values decides. No by-person reading → sessions alone."""
+    if p_sessions is None:
+        return None
+    return p_sessions if p_users is None else max(p_sessions, p_users)
+
+
 def arm_table(sessions, knob, treat_value, control_value, since=None):
     """Bucket sessions into arms by their [TGTUNE] echo and count the outcomes.
 
@@ -167,7 +200,8 @@ def arm_table(sessions, knob, treat_value, control_value, since=None):
     conv (bool), precision (str|None). For a preset knob only 'balanced' sessions count.
     """
     arms = {a: dict(n=0, users=set(), conv=0, wrong_conv=0, none=0, sane=0) for a in ("control", "treatment")}
-    for s in sessions:
+    per = {a: {} for a in arms}      # uid → [n, conv, wrong_conv, none]; a session with no uid is its own person
+    for i, s in enumerate(sessions):
         if since and (s.get("t") or "") < since:
             continue
         if knob in PRESET_KNOBS and (s.get("precision") or "balanced") != "balanced":
@@ -176,19 +210,26 @@ def arm_table(sessions, knob, treat_value, control_value, since=None):
         if not arm:
             continue
         a = arms[arm]
+        u = per[arm].setdefault(s.get("uid") or ("anon", i), [0, 0, 0, 0])
         a["n"] += 1
+        u[0] += 1
         if s.get("uid"):
             a["users"].add(s["uid"])
         if s.get("conv"):
             a["conv"] += 1
+            u[1] += 1
             if s.get("outcome") == "wrong":
                 a["wrong_conv"] += 1
+                u[2] += 1
         if s.get("outcome") == "none":
             a["none"] += 1
+            u[3] += 1
         if s.get("outcome") == "sane":
             a["sane"] += 1
-    for a in arms.values():
+    for name, a in arms.items():
         a["users"] = len(a["users"])
+        # No ids leave this function — only each person's four counts, heaviest first.
+        a["by_user"] = sorted(per[name].values(), key=lambda r: -r[0])
     return arms
 
 
@@ -199,13 +240,32 @@ def judge(arms, weeks_running):
     extend | inconclusive; action ∈ none | won | killed.
     """
     c, t = arms["control"], arms["treatment"]
-    st = dict(
+    uc, ut = c.get("by_user"), t.get("by_user")
+    N, CONV, WRONG, NONE = 0, 1, 2, 3
+    # Each test is run twice — counting sessions, and counting people — and the weaker
+    # answer decides (_both). Sessions alone let one heavy user settle a trial: on
+    # 2026-11-29 one person supplied 114 of 192 wrong readings in tgknob_phaselock_1.
+    ses = dict(
         p_primary=two_prop_p_less(t["wrong_conv"], t["conv"], c["wrong_conv"], c["conv"]),
         p_primary_worse=two_prop_p_less(c["wrong_conv"], c["conv"], t["wrong_conv"], t["conv"]),
         # guardrails: converged share (treatment lower = worse), no-reading share (treatment higher = worse)
         p_conv_worse=two_prop_p_less(t["conv"], t["n"], c["conv"], c["n"]),
         p_none_worse=two_prop_p_less(c["none"], c["n"], t["none"], t["n"]),
     )
+    usr = dict(
+        p_primary=two_prop_p_less_by_user(ut, uc, WRONG, CONV),
+        p_primary_worse=two_prop_p_less_by_user(uc, ut, WRONG, CONV),
+        p_conv_worse=two_prop_p_less_by_user(ut, uc, CONV, N),
+        p_none_worse=two_prop_p_less_by_user(uc, ut, NONE, N),
+    ) if uc is not None and ut is not None else {}
+    st = {k: _both(v, usr.get(k)) for k, v in ses.items()}
+    st.update({k + "_sessions": v for k, v in ses.items()})
+    st.update({k + "_users": usr.get(k) for k in ses})
+    def pp(k, fmt="%.2f"):
+        """p-value text: the deciding value, plus both readings when a by-person one exists."""
+        if st[k + "_users"] is None:
+            return "p=" + fmt % st[k]
+        return ("p=" + fmt + " by sessions, " + fmt + " by people") % (st[k + "_sessions"], st[k + "_users"])
     def pct(x, n): return 100.0 * x / n if n else None
     st.update(
         wrong_c=pct(c["wrong_conv"], c["conv"]), wrong_t=pct(t["wrong_conv"], t["conv"]),
@@ -229,16 +289,16 @@ def judge(arms, weeks_running):
         return dict(verdict="revert", action="killed", stats=st, reason="guardrail: " + ", ".join(guard))
     if st["wrong_t"] > st["wrong_c"] and (st["p_primary_worse"] or 1) < REVERT_P:
         return dict(verdict="revert", action="killed", stats=st,
-                    reason=f"wrong-of-converged {st['wrong_t']:.0f}% vs {st['wrong_c']:.0f}% (p={st['p_primary_worse']:.2f})")
+                    reason=f"wrong-of-converged {st['wrong_t']:.0f}% vs {st['wrong_c']:.0f}% ({pp('p_primary_worse')})")
     if st["wrong_t"] < st["wrong_c"] and (st["p_primary"] or 1) < PROMOTE_P:
         return dict(verdict="promote", action="won", stats=st,
-                    reason=f"wrong-of-converged {st['wrong_t']:.0f}% vs {st['wrong_c']:.0f}% (p={st['p_primary']:.3f}), guardrails held")
+                    reason=f"wrong-of-converged {st['wrong_t']:.0f}% vs {st['wrong_c']:.0f}% ({pp('p_primary', '%.3f')}), guardrails held")
     if weeks_running >= MAX_WEEKS:
         return dict(verdict="inconclusive", action="killed", stats=st,
                     reason=f"no significant difference after {weeks_running} weeks "
-                           f"({st['wrong_t']:.0f}% vs {st['wrong_c']:.0f}%, p={st['p_primary']:.2f}); a change that cannot show a win does not stay")
+                           f"({st['wrong_t']:.0f}% vs {st['wrong_c']:.0f}%, {pp('p_primary')}); a change that cannot show a win does not stay")
     return dict(verdict="extend", action="none", stats=st,
-                reason=f"not decisive yet ({st['wrong_t']:.0f}% vs {st['wrong_c']:.0f}%, p={st['p_primary']:.2f}); week {weeks_running} of {MAX_WEEKS}")
+                reason=f"not decisive yet ({st['wrong_t']:.0f}% vs {st['wrong_c']:.0f}%, {pp('p_primary')}); week {weeks_running} of {MAX_WEEKS}")
 
 
 def weeks_since(started_at, now):
@@ -380,6 +440,21 @@ def fmt_arm_table(arms):
     c, t = arms["control"], arms["treatment"]
     def pc(x, n): return "%.0f%%" % (100.0 * x / n) if n else "—"
     def row(label, cv, tv): return "%-26s%12s%12s" % (label, cv, tv)
+    def top(a):
+        """Share of the arm's sessions that came from its single heaviest user."""
+        bu = a.get("by_user")
+        return pc(bu[0][0], a["n"]) if bu and a["n"] else "—"
+    def mean(a, num, den):
+        """Each person one vote: the average of their own percentages."""
+        xs = [u[num] / u[den] for u in a.get("by_user") or [] if u[den]]
+        return "%.0f%%" % (100.0 * sum(xs) / len(xs)) if xs else "—"
+    extra = [] if "by_user" not in c else [
+        row("— counting people (one vote each):", "", ""),
+        row("converged", mean(c, 1, 0), mean(t, 1, 0)),
+        row("wrong-of-converged ★", mean(c, 2, 1), mean(t, 2, 1)),
+        row("no reading", mean(c, 3, 0), mean(t, 3, 0)),
+        row("heaviest user's sessions", top(c), top(t)),
+    ]
     return [
         row("", "control", "treatment"),
         row("sessions / users", "%d / %d" % (c["n"], c["users"]), "%d / %d" % (t["n"], t["users"])),
@@ -387,7 +462,7 @@ def fmt_arm_table(arms):
         row("wrong-of-converged ★", pc(c["wrong_conv"], c["conv"]), pc(t["wrong_conv"], t["conv"])),
         row("no reading", pc(c["none"], c["n"]), pc(t["none"], t["n"])),
         row("sane number", pc(c["sane"], c["n"]), pc(t["sane"], t["n"])),
-    ]
+    ] + extra
 
 
 def fmt_ledger(experiments):

@@ -558,7 +558,9 @@ def run_loop(cum, rows_g, now, dry, start_key=None):
         weeks = al.weeks_since(run.get("started_at"), now.replace(tzinfo=None))
         j = al.judge(arms, weeks)
         ev = dict(key=run["key"], verdict=j["verdict"], reason=j["reason"], weeks_running=weeks,
-                  control=arms["control"], treatment=arms["treatment"], stats=j["stats"], evaluated_at=now_iso,
+                  control={k: v for k, v in arms["control"].items() if k != "by_user"},
+                  treatment={k: v for k, v in arms["treatment"].items() if k != "by_user"},
+                  stats=j["stats"], evaluated_at=now_iso,
                   knob=knob, treatment_value=val, control_value=ctrl)
         L.append(f"**Trial under test: `{run['key']}`** — {knob} {ctrl:g} (control) vs {val:g} (treatment), 50/50 since {(run.get('started_at') or '?')[:10]}, week {weeks} of {al.MAX_WEEKS}. All sessions since start; arm read from each session's [TGTUNE] echo.")
         L += al.fmt_arm_table(arms)
