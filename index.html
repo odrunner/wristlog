@@ -166,7 +166,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=2dfd1bda', it: 'i18n/it.js?v=b82bc811', fr: 'i18n/fr.js?v=48afc8b3', tr: 'i18n/tr.js?v=6ff0dfd6', de: 'i18n/de.js?v=d0b91050', pt: 'i18n/pt.js?v=42f0c016' };
+      var FILES = { es: 'i18n/es.js?v=c9f958db', it: 'i18n/it.js?v=8d9224cc', fr: 'i18n/fr.js?v=188f213d', tr: 'i18n/tr.js?v=ec97ac9e', de: 'i18n/de.js?v=b3aa7591', pt: 'i18n/pt.js?v=50c2ac0f' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -3093,7 +3093,7 @@
       </div>
       <div class="stack-3">
         <div class="item-title">Market Values</div>
-        <div class="body-muted">See what your watches are worth with AI-based valuations. Open a watch and tap <strong>Check Value</strong>, or use <strong>Update Prices</strong> (the $ button) to check your entire collection at once. Values are tracked over time so you can see how your collection&#8217;s worth changes.</div>
+        <div class="body-muted">See what your watches are worth with AI-based valuations. Open a watch and tap <strong>Check price</strong>, or use <strong>Update Prices</strong> (the $ button) to check your entire collection at once. Values are tracked over time so you can see how your collection&#8217;s worth changes.</div>
       </div>
       <div class="stack-3">
         <div class="item-title">Share to WRotate</div>
@@ -4297,7 +4297,7 @@
           </div>
           <div class="help-mini-card">
             <div class="help-mini-title row-tight"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg> Market Prices</div>
-            <div class="help-mini-desc">Tap <strong>Check Value</strong> inside any watch to get an AI-powered market estimate, or use the <strong>$</strong> button in the collection menu to update all watches at once. You can also enter values manually. Price history is tracked over time.</div>
+            <div class="help-mini-desc">Tap <strong>Check price</strong> inside any watch to get an AI-powered market estimate, or use the <strong>$</strong> button in the collection menu to update all watches at once. You can also enter values manually. Price history is tracked over time.</div>
           </div>
           <div class="help-mini-card">
             <div class="help-mini-title row-tight"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Per-Watch Privacy</div>
@@ -4919,8 +4919,8 @@
         </div>
         <!-- Status bar — bottom of instrument -->
         <div class="row-center u-pt-2 u-pr-3 u-pb-2 u-pl-3 u-bdt-1px-solid-color-mix-in-srgb-tg-ink-8pct-transparent">
-          <span id="msr-status-text" aria-live="polite" class="u-fs-xs u-c-mix-tg-ink-50 u-ls-tight">&nbsp;</span>
-          <div id="msr-troubleshoot" class="u-mt-2 u-pt-2 u-pr-2-5 u-pb-2 u-pl-2-5 u-r-btn u-bg-mix-status-warn-8 u-bd-1px-solid-color-mix-in-srgb-status-warn-20pct-transparent u-fs-xs u-c-mix-status-warn-80 u-lh-body" style="display:none;"></div>
+          <span id="msr-status-text" aria-live="polite" class="u-fs-sm u-c-mix-tg-ink-70 u-ls-tight">&nbsp;</span>
+          <div id="msr-troubleshoot" class="u-mt-2 u-pt-2 u-pr-2-5 u-pb-2 u-pl-2-5 u-r-btn u-bg-mix-status-warn-8 u-bd-1px-solid-color-mix-in-srgb-status-warn-20pct-transparent u-fs-base u-c-mix-status-warn-80 u-lh-body" style="display:none;"></div>
         </div>
       </div>
       <!-- Averaged-beat scope (tg core) — the folded tick/tock waveform behind amplitude & beat error -->
@@ -6132,8 +6132,8 @@
     <div class="modal-title row" id="feedback-modal-title"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> <span id="fb-modal-title-text">Send Feedback</span></div>
     <div id="fb-request-hint" class="text-meta u-mb-2 u-lh-body" style="display:none;">We&#8217;ll check the brand and add it automatically &#8212; usually within a few minutes.</div>
     <div id="fb-type-picker" class="u-gap-2 u-mb-2 u-d-flex">
-      <div class="chip selected" data-val="bug" onclick="setFeedbackType('bug')">&#128027; Bug Report</div>
-      <div class="chip" data-val="feature" onclick="setFeedbackType('feature')">&#128161; Feature Request</div>
+      <div class="chip selected" data-val="bug" onclick="setFeedbackType('bug')">Bug Report</div>
+      <div class="chip" data-val="feature" onclick="setFeedbackType('feature')">Feature Request</div>
     </div>
     <div class="form-group stack-1">
       <textarea id="fb-desc" aria-label="Describe the issue or idea" placeholder="Describe the issue or idea…" class="u-h-30" maxlength="2000"></textarea>
@@ -8071,7 +8071,40 @@ async function devLogin(which) {
 // paste-back, not 70 scattered re-edits.
 function demoGuard() { return false; }
 
+// Google and Apple sign-in leave the page and come back to a bare address, so an
+// email button's destination (?go=) or question (?feedback=) would be lost on the
+// way. Keep them for this tab and put them back before bootApp() reads them.
+const LINK_STASH = 'wr_link_stash';
+function stashLinkParams() {
+  try {
+    const p = new URLSearchParams(window.location.search);
+    const keep = {};
+    const go = p.get('go');
+    if (go && /^[a-z_]{1,40}$/.test(go)) keep.go = go;
+    const fb = p.get('feedback');
+    if (fb !== null) keep.feedback = fb.slice(0, 120);
+    if (Object.keys(keep).length) sessionStorage.setItem(LINK_STASH, JSON.stringify(keep));
+  } catch (_) { /* storage unavailable: the link just opens the Feed, as before */ }
+}
+function restoreLinkParams() {
+  let keep = null;
+  try {
+    const raw = sessionStorage.getItem(LINK_STASH);
+    if (!raw) return;
+    sessionStorage.removeItem(LINK_STASH);
+    keep = JSON.parse(raw);
+  } catch (_) { return; }
+  if (!keep || typeof keep !== 'object') return;
+  try {
+    const u = new URL(window.location.href);
+    if (typeof keep.go === 'string' && /^[a-z_]{1,40}$/.test(keep.go) && !u.searchParams.has('go')) u.searchParams.set('go', keep.go);
+    if (typeof keep.feedback === 'string' && !u.searchParams.has('feedback')) u.searchParams.set('feedback', keep.feedback.slice(0, 120));
+    window.history.replaceState({}, '', u.pathname + u.search + u.hash);
+  } catch (_) {}
+}
+
 async function signInWithGoogle() {
+  stashLinkParams();
   if (window.posthog) posthog.capture('signup_clicked', { provider: 'google' });
   safeLS.set('wr_oauth_started', String(Date.now())); // login-CSRF guard marker (see createClient)
   trackVisit({ utm_source: 'signin_google', utm_medium: 'funnel', path: '/signin' });
@@ -8086,6 +8119,7 @@ async function signInWithGoogle() {
 }
 
 async function signInWithApple() {
+  stashLinkParams();
   if (window.posthog) posthog.capture('signup_clicked', { provider: 'apple' });
   safeLS.set('wr_oauth_started', String(Date.now())); // login-CSRF guard marker (see createClient)
   trackVisit({ utm_source: 'signin_apple', utm_medium: 'funnel', path: '/signin' });
@@ -8621,7 +8655,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '29.08.54';
+const APP_VERSION = '29.09.24';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -14683,6 +14717,13 @@ const PROMO_ACTIONS = {
   open_measure:       () => nav(document.getElementById('nav-measure-btn')),
   open_clubs:         () => showClubsPage(),
   open_discover:      () => openDiscover(),
+  // The member's own watch page: the newest watch that has one. Their watches may
+  // still be loading when an email link lands, so wait for them; no page → Discover.
+  open_my_model:      () => (_userDataReady || Promise.resolve()).then(() => {
+    const mine = watches.filter(w => w.modelId)
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0];
+    if (mine) openModelPage(mine.modelId); else openDiscover();
+  }),
   open_ranking_game:  () => { gameMode = 'collection'; beginRankingGame(); },
   // Deep link into the What-if simulator: land on Collection already in sim
   // mode. enterCollectionSim() no-ops when signed out, but promos only render
@@ -16123,7 +16164,7 @@ function renderPushSettingRow() {
   const label = document.getElementById('push-setting-state');
   const btn = document.getElementById('push-setting-btn');
   if (status === 'authorized') { if (label) label.textContent = tx('On'); if (btn) btn.style.display = 'none'; }
-  else if (status === 'provisional') { if (label) label.textContent = tx('On (quiet)'); if (btn) { btn.style.display = ''; btn.textContent = tx('Deliver prominently'); btn.onclick = () => { try { safeLS.set(PUSH_HARD_ASKED, '1'); _pushBridge().postMessage({ action: 'requestPushPermission' }); } catch (_) {} }; } }
+  else if (status === 'provisional') { if (label) label.textContent = tx('Quiet — not on your lock screen'); if (btn) { btn.style.display = ''; btn.textContent = tx('Show on lock screen'); btn.onclick = () => { try { safeLS.set(PUSH_HARD_ASKED, '1'); _pushBridge().postMessage({ action: 'requestPushPermission' }); } catch (_) {} }; } }
   else if (status === 'denied') { if (label) label.textContent = tx('Off'); if (btn) { btn.style.display = ''; btn.textContent = tx('Open Settings'); btn.onclick = () => { try { _pushBridge().postMessage({ action: 'openAppSettings' }); } catch (_) {} }; } }
   else { if (label) label.textContent = tx('Off'); if (btn) { btn.style.display = ''; btn.textContent = tx('Turn on'); btn.onclick = () => { try { _pushBridge().postMessage({ action: 'requestPushPermission' }); } catch (_) {} }; } }
 }
@@ -25421,7 +25462,7 @@ const PROMO_AUDIENCE_LABELS = {
 const PROMO_ACTION_LABELS = {
   '': 'No button', open_wishlist: 'Open Wishlist', open_collection: 'Open Collection',
   open_track: 'Open Track', open_stats: 'Open Stats', open_measure: 'Open Measure', open_clubs: 'Open Clubs',
-  open_discover: 'Open Discover', open_ranking_game: 'Start the ranking game',
+  open_discover: 'Open Discover', open_my_model: "Open the member's own watch page", open_ranking_game: 'Start the ranking game',
   open_whatif: 'Open the What-if simulator', open_accuracy: 'Open the Accuracy overview',
   'url:': 'Custom URL (https only)',
   'feedback:': 'Open feedback form',
@@ -34753,7 +34794,8 @@ function maybeRunGoFromLink() {
 //
 // The parameter is read here rather than at page load because a signed-out
 // arrival sits on the auth screen first; the URL survives that wait, so the
-// question still lands once they sign in.
+// question still lands once they sign in. (Google/Apple sign-in leaves the page:
+// stashLinkParams() / restoreLinkParams() carry it across.)
 //
 //   ?feedback=1                  → the default question
 //   ?feedback=Any%20question     → that question
@@ -36201,7 +36243,9 @@ window._tgNativeCallback = function(data) {
         const sec = Math.floor(displayElapsed);
         const mm = Math.floor(sec / 60);
         const ss = sec % 60;
-        const timeStr = mm > 0 ? mm + ':' + String(ss).padStart(2, '0') : ss + 's';
+        // Experiment msr_stop_hint: say how long a reading takes while it is still short of that.
+        const timeStr = (mm > 0 ? mm + ':' + String(ss).padStart(2, '0') : ss + 's')
+          + (sec < MSR_TYPICAL_SEC && _msrPhase !== 'converged' && experiment('msr_stop_hint') ? ' \u00b7 ' + tx('takes about {n}s', { n: MSR_TYPICAL_SEC }) : '');
 
         // Display phase (skip if weak signal warning is active — don't overwrite it)
         if (!_msrShown.weak || _msrPhase === 'measuring' || _msrPhase === 'converged') {
@@ -36918,6 +36962,9 @@ function msrCoachTips({ manualBph, noise, stopReason }) {
   if (manualBph) tips.push('auto_bph');
   return tips.slice(0, 3);
 }
+// How long a reading usually takes, for the msr_stop_hint experiment. Converged
+// sessions over the 30 days to 2026-11-29: median 17 s, three in four within 22 s.
+const MSR_TYPICAL_SEC = 20;
 const MSR_COACH_TEXT = {
   noise_very_high: 'The room is very noisy. Move somewhere quieter.',
   noise_high: 'There is background noise. Move somewhere quieter.',
@@ -38230,6 +38277,13 @@ function stopMsrListen(reason) {
     }
   } else if (statusText) {
     statusText.textContent = '';
+    // Experiment msr_stop_hint (2026-11-29): "stopped by the member" is the most common
+    // way a run ends without a reading, and the screen used to reset to READY in silence.
+    if ((stopReason === 'user_stopped' || stopReason === 'user_quit_early') && experiment('msr_stop_hint')) {
+      statusText.textContent = tx('Stopped before a reading. Keep the watch on the microphone for about {n} seconds.', { n: MSR_TYPICAL_SEC });
+      statusText.style.color = ''; statusText.style.fontWeight = '';
+      if (currentUser && !_isDemoMode) db.from('feature_events').insert({ user_id: currentUser.id, event: 'msr_stop_hint_shown', meta: { reason: stopReason } }).then(() => {}, () => {});
+    }
     const idleOv = document.getElementById('msr-idle-overlay');
     if (idleOv) idleOv.style.display = 'flex';
   }
@@ -38788,6 +38842,7 @@ async function bootApp(user) {
   // Last, and after loadPromoSlots(): an email CTA asking for feedback should
   // take precedence over a promo card asking the same thing. The go link is
   // read first so it can see (and yield to) a feedback parameter.
+  restoreLinkParams();
   maybeRunGoFromLink();
   maybeOpenFeedbackFromLink();
 }

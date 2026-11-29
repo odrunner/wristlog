@@ -2821,5 +2821,12 @@
  "Yes, rate it": "Oui, noter",
  "What could be better?": "Que pourrait-on améliorer ?",
  "★ Rate WRotate": "★ Noter WRotate",
- "Rate WRotate": "Noter WRotate"
+ "Rate WRotate": "Noter WRotate",
+ "Quiet — not on your lock screen": "Discrètes : absentes de l'écran verrouillé",
+ "Show on lock screen": "Afficher sur l'écran verrouillé",
+ "takes about {n}s": "environ {n} s",
+ "Stopped before a reading. Keep the watch on the microphone for about {n} seconds.": "Arrêté avant d'obtenir une mesure. Gardez la montre sur le micro pendant environ {n} secondes.",
+ "Bug Report": "Signalement de bug",
+ "Feature Request": "Suggestion de fonctionnalité",
+ "Tap <strong>Check price</strong> inside any watch to get an AI-powered market estimate, or use the <strong>$</strong> button in the collection menu to update all watches at once. You can also enter values manually. Price history is tracked over time.": "Touchez <strong>Vérifier le prix</strong> dans la fiche d’une montre pour obtenir une estimation de marché par IA, ou utilisez le bouton <strong>$</strong> du menu de la collection pour actualiser toutes les montres d’un coup. Vous pouvez aussi saisir les valeurs à la main. L’historique des prix est conservé au fil du temps."
 }

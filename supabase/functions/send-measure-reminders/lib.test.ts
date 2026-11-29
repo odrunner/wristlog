@@ -4,32 +4,32 @@ import { buildHtmlEmail, buildRemeasureD7Email, buildRemeasureD7Push, buildRemea
 import { buildAlertPayload, routeFor, versionAtLeast } from "./lib.ts";
 
 Deno.test("fmtRate — sign and one decimal", () => {
-  assertEquals(fmtRate(6.24), "+6.2 s/d");
-  assertEquals(fmtRate(-2), "-2.0 s/d");
-  assertEquals(fmtRate(0), "0.0 s/d");
-  // Audit F7: sign comes from the ROUNDED value — no "-0.0 s/d" in push text
-  assertEquals(fmtRate(-0.04), "0.0 s/d");
-  assertEquals(fmtRate(0.04), "0.0 s/d");
+  assertEquals(fmtRate(6.24), "+6.2 s/day");
+  assertEquals(fmtRate(-2), "-2.0 s/day");
+  assertEquals(fmtRate(0), "0.0 s/day");
+  // Audit F7: sign comes from the ROUNDED value — no "-0.0 s/day" in push text
+  assertEquals(fmtRate(-0.04), "0.0 s/day");
+  assertEquals(fmtRate(0.04), "0.0 s/day");
 });
 
 Deno.test("buildMeasurePush — first reminder: re-measure to see if it's holding", () => {
   const m = buildMeasurePush({ brand: "Omega", name: "Speedmaster", rate: 6.24, measured_at: "2026-07-20T10:00:00Z", prior_rate: null, prior_at: null });
   assertEquals(m.title, "WRotate");
-  assertEquals(m.body, "You measured your Omega Speedmaster at +6.2 s/d on Jul 20. Re-measure to see if it's holding.");
+  assertEquals(m.body, "You measured your Omega Speedmaster at +6.2 s/day on Jul 20. Re-measure to see if it's holding.");
 });
 
 Deno.test("buildMeasurePush — with a prior reading: drift vs month (higher rate = faster)", () => {
   const m = buildMeasurePush({ brand: "Omega", name: "Speedmaster", rate: 6.2, measured_at: "2026-07-20T10:00:00Z", prior_rate: 2.2, prior_at: "2026-06-05T10:00:00Z" });
-  assertEquals(m.body, "Your Omega Speedmaster is running +6.2 s/d — 4.0 s/d faster than in June. Tap to re-measure.");
+  assertEquals(m.body, "Your Omega Speedmaster is running +6.2 s/day — 4.0 s/day faster than in June. Tap to re-measure.");
 });
 
 Deno.test("buildMeasurePush — slower / unchanged wording; numeric strings from PostgREST", () => {
-  assertStringIncludes(buildMeasurePush({ brand: "A", name: "B", rate: "-1", measured_at: "2026-07-20T10:00:00Z", prior_rate: "3", prior_at: "2026-06-05T10:00:00Z" }).body, "4.0 s/d slower than in June");
+  assertStringIncludes(buildMeasurePush({ brand: "A", name: "B", rate: "-1", measured_at: "2026-07-20T10:00:00Z", prior_rate: "3", prior_at: "2026-06-05T10:00:00Z" }).body, "4.0 s/day slower than in June");
   assertStringIncludes(buildMeasurePush({ brand: "A", name: "B", rate: 3.04, measured_at: "2026-07-20T10:00:00Z", prior_rate: 3, prior_at: "2026-06-05T10:00:00Z" }).body, "same as in June");
 });
 
 Deno.test("buildMeasurePush — missing brand/name degrade to 'watch'", () => {
-  assertStringIncludes(buildMeasurePush({ brand: "", name: "", rate: 1, measured_at: "2026-07-20T10:00:00Z", prior_rate: null, prior_at: null }).body, "your watch at +1.0 s/d");
+  assertStringIncludes(buildMeasurePush({ brand: "", name: "", rate: 1, measured_at: "2026-07-20T10:00:00Z", prior_rate: null, prior_at: null }).body, "your watch at +1.0 s/day");
 });
 
 Deno.test("versionAtLeast / routeFor — routes only for 2.6+ tokens", () => {
@@ -57,14 +57,14 @@ Deno.test("buildAlertPayload — extra merges into the root, aps untouched", () 
 Deno.test("buildRemeasureD7Push — names the watch and quotes last week's rate", () => {
   const m = buildRemeasureD7Push({ brand: "Omega", name: "Speedmaster", rate: "4.24" });
   assertEquals(m.title, "WRotate");
-  assertEquals(m.body, "Your Omega Speedmaster ran +4.2 s/d last week. Measure again to see if it holds.");
-  assertEquals(buildRemeasureD7Push({ brand: null, name: null, rate: -1 }).body, "Your watch ran -1.0 s/d last week. Measure again to see if it holds.");
+  assertEquals(m.body, "Your Omega Speedmaster ran +4.2 s/day last week. Measure again to see if it holds.");
+  assertEquals(buildRemeasureD7Push({ brand: null, name: null, rate: -1 }).body, "Your watch ran -1.0 s/day last week. Measure again to see if it holds.");
 });
 
 Deno.test("buildRemeasureD7Email — subject plain, body escapes brand/name", () => {
   const m = buildRemeasureD7Email({ brand: "A&B", name: "<Diver>", rate: 0.02 });
   assertEquals(m.subject, "Did your A&B <Diver> hold its rate?");
-  assertStringIncludes(m.body, "<strong>A&amp;B &lt;Diver&gt;</strong> measured <strong>0.0 s/d</strong>");
+  assertStringIncludes(m.body, "<strong>A&amp;B &lt;Diver&gt;</strong> measured <strong>0.0 s/day</strong>");
   assertStringIncludes(m.body, "two readings make a trend");
 });
 
@@ -85,6 +85,7 @@ Deno.test("unsubUrl / hmacSign — reminders category, url-safe base64", async (
 
 // ---- languages ----
 import { LANGS } from "../_shared/lang.ts";
+import { MEASURE_STRINGS } from "./strings.ts";
 
 Deno.test("measure reminders — every language carries watch and rate, leaves no hole, and is translated", () => {
   const first = { brand: "Omega", name: "Speedmaster", rate: "4.2", measured_at: "2026-11-03T10:00:00Z", prior_rate: null, prior_at: null };
@@ -99,19 +100,21 @@ Deno.test("measure reminders — every language carries watch and rate, leaves n
       assertEquals(/[{}]/.test(x), false, `${lang}: leftover hole in "${x}"`);
       assertEquals(x.includes("Omega Speedmaster"), true, `${lang}: watch missing in "${x}"`);
     }
-    assertEquals(buildMeasurePush(first, lang).body.includes("+4.2 s/d"), true);
-    assertEquals(buildMeasurePush(drift, lang).body.includes("2.0 s/d"), true);
+    // The unit is the app's own in each language ("s/day", "s/Tag", "s/giorno"…).
+    assertEquals(buildMeasurePush(first, lang).body.includes("+4.2 " + MEASURE_STRINGS[lang].unit), true);
+    assertEquals(buildMeasurePush(drift, lang).body.includes("2.0 " + MEASURE_STRINGS[lang].unit), true);
+    assertEquals(/s\/d(?!\p{L})/u.test(buildMeasurePush(drift, lang).body), false, `${lang}: old "s/d" unit`);
     if (lang !== "en") assertEquals(buildMeasurePush(first, lang).body === buildMeasurePush(first).body, false);
   }
 });
 
 Deno.test("measure reminders — dates and the no-name watch read naturally per language", () => {
   const first = { brand: null, name: null, rate: "4.2", measured_at: "2026-11-03T10:00:00Z", prior_rate: null, prior_at: null };
-  assertEquals(buildMeasurePush(first, "es").body, "Mediste tu reloj a +4.2 s/d el 3 nov. Vuelve a medirlo para ver si se mantiene.");
+  assertEquals(buildMeasurePush(first, "es").body, "Mediste tu reloj a +4.2 s/día el 3 nov. Vuelve a medirlo para ver si se mantiene.");
   assertEquals(buildRemeasureD7Push(first, "tr").body.startsWith("Saatin geçen hafta"), true);
   assertEquals(buildRemeasureD7Email(first, "tr").subject, "Saatin aynı kaldı mı?");
   const drift = { ...first, brand: "Omega", prior_rate: "2.2", prior_at: "2026-09-10T10:00:00Z" };
-  assertEquals(buildMeasurePush(drift, "de").body, "Deine Omega läuft mit +4.2 s/d: 2.0 s/d schneller als im September. Tippe, um neu zu messen.");
+  assertEquals(buildMeasurePush(drift, "de").body, "Deine Omega läuft mit +4.2 s/Tag: 2.0 s/Tag schneller als im September. Tippe, um neu zu messen.");
   assertEquals(buildHtmlEmail("s", "b", "https://u", "remeasure-d7", "fr").includes(">Mesurer à nouveau</a>"), true);
   assertEquals(buildHtmlEmail("s", "b", "https://u"), buildHtmlEmail("s", "b", "https://u", "remeasure-d7", "en"));
 });
@@ -119,8 +122,8 @@ Deno.test("measure reminders — dates and the no-name watch read naturally per 
 // ── Day-3 / day-14 steps (experiment remeasure_steps) ────────────────────────────
 Deno.test("remeasure steps — English text per step, unknown step builds nothing", () => {
   const t = { brand: "Omega", name: "Speedmaster", rate: "4.24" };
-  assertEquals(buildRemeasureStepPush({ ...t, step: 3 })!.body, "Your Omega Speedmaster ran +4.2 s/d three days ago. Measure again to see if it holds.");
-  assertEquals(buildRemeasureStepPush({ ...t, step: 14 })!.body, "Two weeks since your Omega Speedmaster ran +4.2 s/d. Measure again to start its accuracy history.");
+  assertEquals(buildRemeasureStepPush({ ...t, step: 3 })!.body, "Your Omega Speedmaster ran +4.2 s/day three days ago. Measure again to see if it holds.");
+  assertEquals(buildRemeasureStepPush({ ...t, step: 14 })!.body, "Two weeks since your Omega Speedmaster ran +4.2 s/day. Measure again to start its accuracy history.");
   assertEquals(buildRemeasureStepEmail({ ...t, step: 3 })!.subject, "Three days on: is your Omega Speedmaster still on pace?");
   assertEquals(buildRemeasureStepEmail({ ...t, step: 14 })!.subject, "Two weeks on: how is your Omega Speedmaster running?");
   assertEquals(buildRemeasureStepPush({ ...t, step: 7 }), null);
@@ -139,8 +142,8 @@ Deno.test("remeasure steps — every language names the watch and rate with no h
         assertEquals(/[{}]/.test(x), false, `${lang}: leftover hole in "${x}"`);
         assertEquals(x.includes("Omega Speedmaster"), true, `${lang}: watch missing in "${x}"`);
       }
-      assertEquals(texts[0].includes("+4.2 s/d"), true);
-      assertEquals(texts[2].includes("+4.2 s/d"), true);
+      assertEquals(texts[0].includes("+4.2 " + MEASURE_STRINGS[lang].unit), true);
+      assertEquals(texts[2].includes("+4.2 " + MEASURE_STRINGS[lang].unit), true);
       if (lang !== "en") assertEquals(texts[0] === buildRemeasureStepPush({ ...t, step })!.body, false);
     }
   }

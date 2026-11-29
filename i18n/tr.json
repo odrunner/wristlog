@@ -2821,5 +2821,12 @@
  "Yes, rate it": "Evet, puan ver",
  "What could be better?": "Neyi daha iyi yapabiliriz?",
  "★ Rate WRotate": "★ WRotate'e puan ver",
- "Rate WRotate": "WRotate'e puan ver"
+ "Rate WRotate": "WRotate'e puan ver",
+ "Quiet — not on your lock screen": "Sessiz: kilit ekranında görünmez",
+ "Show on lock screen": "Kilit ekranında göster",
+ "takes about {n}s": "yaklaşık {n} sn sürer",
+ "Stopped before a reading. Keep the watch on the microphone for about {n} seconds.": "Ölçüm alınmadan durduruldu. Saati yaklaşık {n} saniye mikrofonun üzerinde tut.",
+ "Bug Report": "Hata bildirimi",
+ "Feature Request": "Özellik isteği",
+ "Tap <strong>Check price</strong> inside any watch to get an AI-powered market estimate, or use the <strong>$</strong> button in the collection menu to update all watches at once. You can also enter values manually. Price history is tracked over time.": "Yapay zekâ destekli bir piyasa tahmini almak için herhangi bir saatin içinde <strong>Fiyata bak</strong>'e dokun ya da tüm saatleri birden güncellemek için koleksiyon menüsündeki <strong>$</strong> düğmesini kullan. Değerleri elle de girebilirsin. Fiyat geçmişi zaman içinde takip edilir."
 }

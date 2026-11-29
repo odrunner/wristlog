@@ -11,11 +11,12 @@ export type MeasureTarget = {
   prior_rate: number | string | null; prior_at: string | null;
 };
 
-export function fmtRate(r: number): string {
-  // Sign derived AFTER rounding (audit F7): -0.04 used to render as "-0.0 s/d"
+export function fmtRate(r: number, lang: Lang = "en"): string {
+  // Sign derived AFTER rounding (audit F7): -0.04 used to render as "-0.0"
   const mag = Math.abs(r).toFixed(1);
   const s = mag === "0.0" ? "" : r > 0 ? "+" : "-";
-  return `${s}${mag} s/d`;
+  // The unit as the app writes it ("s/day" since 2026-11-29; "s/d" read as a typo on a lock screen).
+  return `${s}${mag} ${MEASURE_STRINGS[lang].unit}`;
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -23,7 +24,7 @@ const FULL = ["January", "February", "March", "April", "May", "June", "July", "A
 
 // First reminder on a watch: "re-measure to see if it's holding". With a prior reading at
 // least 14 days earlier: the drift. A more positive rate means the watch runs FASTER
-// (+6.2 vs +2.2 → "4.0 s/d faster"). Rates arrive as numeric strings from PostgREST.
+// (+6.2 vs +2.2 → "4.0 s/day faster"). Rates arrive as numeric strings from PostgREST.
 export function buildMeasurePush(t: MeasureTarget, lang: Lang = "en"): { title: string; body: string } {
   const S = MEASURE_STRINGS[lang];
   const label = [t.brand, t.name].filter(Boolean).join(" ").trim() || S.watch;
@@ -34,7 +35,7 @@ export function buildMeasurePush(t: MeasureTarget, lang: Lang = "en"): { title: 
     const date = lang === "en"
       ? `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`
       : new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", timeZone: "UTC" }).format(d);
-    return { title: "WRotate", body: capFirst(fill(S.first, { w: label, r: fmtRate(rate), date })) };
+    return { title: "WRotate", body: capFirst(fill(S.first, { w: label, r: fmtRate(rate, lang), date })) };
   }
   const delta = rate - Number(t.prior_rate);
   const prior = new Date(t.prior_at);
@@ -44,7 +45,7 @@ export function buildMeasurePush(t: MeasureTarget, lang: Lang = "en"): { title: 
   const cmp = Math.abs(delta) < 0.1
     ? fill(S.same, { mon })
     : fill(delta > 0 ? S.faster : S.slower, { d: Math.abs(delta).toFixed(1), mon });
-  return { title: "WRotate", body: capFirst(fill(S.drift, { w: label, r: fmtRate(rate), cmp })) };
+  return { title: "WRotate", body: capFirst(fill(S.drift, { w: label, r: fmtRate(rate, lang), cmp })) };
 }
 
 // Turkish sentences open with the watch name; the no-name label ("saatin") is
@@ -69,7 +70,7 @@ const d7Label = (t: { brand: string | null; name: string | null }, lang: Lang = 
   [t.brand, t.name].filter(Boolean).join(" ").trim() || MEASURE_STRINGS[lang].watch;
 
 export function buildRemeasureD7Push(t: { brand: string | null; name: string | null; rate: number | string }, lang: Lang = "en"): { title: string; body: string } {
-  return { title: "WRotate", body: capFirst(fill(MEASURE_STRINGS[lang].d7push, { w: d7Label(t, lang), r: fmtRate(Number(t.rate)) })) };
+  return { title: "WRotate", body: capFirst(fill(MEASURE_STRINGS[lang].d7push, { w: d7Label(t, lang), r: fmtRate(Number(t.rate), lang) })) };
 }
 
 const escHtml = (x: string) => x.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] ?? c));
@@ -78,7 +79,7 @@ const escHtml = (x: string) => x.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<"
 export function buildRemeasureD7Email(t: { brand: string | null; name: string | null; rate: number | string }, lang: Lang = "en"): { subject: string; body: string } {
   const S = MEASURE_STRINGS[lang];
   const label = d7Label(t, lang);
-  const rate = fmtRate(Number(t.rate));
+  const rate = fmtRate(Number(t.rate), lang);
   return {
     subject: capFirst(fill(S.d7subject, { w: label })),
     body: fill(S.d7body, { w: escHtml(label), r: rate }),
@@ -96,7 +97,7 @@ const isStep = (n: number): n is 3 | 14 => (REMEASURE_STEPS as readonly number[]
 export function buildRemeasureStepPush(t: { step: number; brand: string | null; name: string | null; rate: number | string }, lang: Lang = "en"): { title: string; body: string } | null {
   if (!isStep(t.step)) return null;
   const S = MEASURE_STRINGS[lang];
-  return { title: "WRotate", body: capFirst(fill(t.step === 3 ? S.s3push : S.s14push, { w: d7Label(t, lang), r: fmtRate(Number(t.rate)) })) };
+  return { title: "WRotate", body: capFirst(fill(t.step === 3 ? S.s3push : S.s14push, { w: d7Label(t, lang), r: fmtRate(Number(t.rate), lang) })) };
 }
 
 export function buildRemeasureStepEmail(t: { step: number; brand: string | null; name: string | null; rate: number | string }, lang: Lang = "en"): { subject: string; body: string } | null {
@@ -105,7 +106,7 @@ export function buildRemeasureStepEmail(t: { step: number; brand: string | null;
   const label = d7Label(t, lang);
   return {
     subject: capFirst(fill(t.step === 3 ? S.s3subject : S.s14subject, { w: label })),
-    body: fill(t.step === 3 ? S.s3body : S.s14body, { w: escHtml(label), r: fmtRate(Number(t.rate)) }),
+    body: fill(t.step === 3 ? S.s3body : S.s14body, { w: escHtml(label), r: fmtRate(Number(t.rate), lang) }),
   };
 }
 
