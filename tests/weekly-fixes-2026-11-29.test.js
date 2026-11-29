@@ -56,7 +56,7 @@ describe('an email link survives Google/Apple sign-in', () => {
 
 describe('measurement status line is readable', () => {
   it('status text is the small size at 70% ink; the coach box is body size', () => {
-    expect(html).toContain('<span id="msr-status-text" aria-live="polite" class="u-fs-sm u-c-mix-tg-ink-70 u-ls-tight">');
+    expect(html).toContain('<span id="msr-status-text" aria-live="polite" class="u-fs-sm u-c-mix-tg-ink-70 u-ls-tight u-ta-center">');
     const box = html.slice(html.indexOf('<div id="msr-troubleshoot"'), html.indexOf('</div>', html.indexOf('<div id="msr-troubleshoot"')));
     expect(box).toContain('u-fs-base');
     expect(box).not.toContain('u-fs-xs');
