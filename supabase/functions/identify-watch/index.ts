@@ -25,6 +25,7 @@ import {
   stripDataUriPrefix,
 } from "./lib.ts";
 import { serviceKey } from "../_shared/keys.ts";
+import { dataSecretOk } from "../_shared/trigger-auth.ts";
 import { isDemoUser, oversized, sanitizeCollection } from "../_shared/ai-guard.ts";
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
@@ -54,12 +55,12 @@ Deno.serve(async (req: Request) => {
   // Verify authenticated user — or the ops secret (scripts/enrich-models.py),
   // which runs as the admin account for attribution/rate-limit purposes.
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-  const opsSecret = Deno.env.get("CAMPAIGN_TRIGGER_SECRET") ?? "";
-  const opsProvided = req.headers.get("x-campaign-secret") ?? "";
+  // The data jobs' secret (DATA_TRIGGER_SECRET, constant-time, fails closed), not the senders'.
+  const opsOk = dataSecretOk(req.headers.get("x-campaign-secret"));
   let user: { id: string } | null = null;
   let viaOpsSecret = false;
   let isDemo = false;
-  if (opsSecret && opsProvided === opsSecret) {
+  if (opsOk) {
     viaOpsSecret = true;
     const { data: admin } = await supabase.from("profiles").select("id").eq("is_admin", true).limit(1).maybeSingle();
     if (admin?.id) user = { id: admin.id };
@@ -165,9 +166,7 @@ Deno.serve(async (req: Request) => {
     if (mode === "model") {
       // Admin JWT, or the cron/ops secret (scripts/enrich-models.py) — same
       // header the pg_cron jobs use for the other functions.
-      const triggerSecret = Deno.env.get("CAMPAIGN_TRIGGER_SECRET") ?? "";
-      const providedSecret = req.headers.get("x-campaign-secret") ?? "";
-      const bySecret = !!triggerSecret && providedSecret === triggerSecret;
+      const bySecret = opsOk;
       const { data: prof } = await supabase.from("profiles").select("is_admin").eq("id", user.id).maybeSingle();
       if (!prof?.is_admin && !bySecret) {
         await logAttempt(null, "model_forbidden");
@@ -439,7 +438,7 @@ Deno.serve(async (req: Request) => {
     // the new fact under the model's facts_key (no wear/log involved).
     let factsStoreKey: string | null = null;
     let factsInfo = watchInfo;
-    if (mode === "facts" && typeof modelId === "string" && modelId && opsSecret && opsProvided === opsSecret) {
+    if (mode === "facts" && typeof modelId === "string" && modelId && opsOk) {
       const { data: mrow } = await supabase.from("watch_models").select("brand, name, facts_key, ref_prefixes").eq("id", modelId).maybeSingle();
       if (mrow?.facts_key) {
         const { data: pool } = await supabase.from("watch_facts").select("fact").eq("model_key", mrow.facts_key);

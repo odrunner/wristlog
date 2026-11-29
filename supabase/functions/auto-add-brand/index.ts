@@ -18,12 +18,11 @@ import {
   sanitizeBrandName,
 } from "./lib.ts";
 import { serviceKey } from "../_shared/keys.ts";
-import { triggerSecretOk } from "../_shared/trigger-auth.ts";
+import { dataSecretOk } from "../_shared/trigger-auth.ts";
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = serviceKey();
-const TRIGGER_SECRET = Deno.env.get("CAMPAIGN_TRIGGER_SECRET") ?? "";
 
 // ── Main ─────────────────────────────────────────────────────────────────────
 
@@ -33,7 +32,7 @@ Deno.serve(async (req: Request) => {
     // reachable unauthenticated: anyone could replay a known feedback id and burn
     // an Anthropic web-search call per request (verified 200 with no auth header).
     // Fails closed (2026-11-29): an unset secret used to let every caller through.
-    if (!triggerSecretOk(req.headers.get("x-campaign-secret"), TRIGGER_SECRET)) {
+    if (!dataSecretOk(req.headers.get("x-campaign-secret"))) {
       return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
     }
 

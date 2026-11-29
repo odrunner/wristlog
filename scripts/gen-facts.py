@@ -20,9 +20,9 @@ def campaign_secret():
     server-side since 2026-09-24; cron commands no longer carry it)."""
     p = pathlib.Path.home() / '.config/wrotate/supabase.env'
     for line in p.read_text().splitlines():
-        if line.startswith('CAMPAIGN_TRIGGER_SECRET='):
+        if line.startswith('DATA_TRIGGER_SECRET='):
             return line.split('=', 1)[1].strip().strip('"')
-    raise SystemExit(f'CAMPAIGN_TRIGGER_SECRET missing from {p}')
+    raise SystemExit(f'DATA_TRIGGER_SECRET missing from {p}')
 
 secret = campaign_secret()
 rows = db(f"""select m.id, m.brand, m.name, (select count(*) from watch_facts f where f.model_key = m.facts_key) n

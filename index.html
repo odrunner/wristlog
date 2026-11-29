@@ -166,7 +166,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=9f924eec', it: 'i18n/it.js?v=b3bf8595', fr: 'i18n/fr.js?v=d8cc0835', tr: 'i18n/tr.js?v=1122973d', de: 'i18n/de.js?v=8f5aa034', pt: 'i18n/pt.js?v=b89a9861' };
+      var FILES = { es: 'i18n/es.js?v=8f178f54', it: 'i18n/it.js?v=f5fdc289', fr: 'i18n/fr.js?v=39286bbb', tr: 'i18n/tr.js?v=7c4e7bb2', de: 'i18n/de.js?v=19ee5eef', pt: 'i18n/pt.js?v=e8b7f52e' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -2878,7 +2878,7 @@
       </div>
       <div class="stack-3">
         <div class="item-title">Accuracy History</div>
-        <div class="body-muted">See how your whole collection is running on one screen. Tap the trend icon on the Measure page: every watch shows its latest reading and a strip on the same &plusmn;30 s/d scale, sortable by most accurate, most recent or name. Tap a watch for its full history.</div>
+        <div class="body-muted">See how your whole collection is running on one screen. Tap the trend icon on the Measure page: every watch shows its latest reading and a strip on the same &plusmn;30 s/d scale, sortable by most accurate, most recent or name. Tap a watch for its full history. A watch you haven&#8217;t measured yet has a <strong>Measure</strong> button, and a reading you discard can be brought back with <strong>Undo</strong> for a few seconds.</div>
       </div>
       <div class="stack-3">
         <div class="item-title">WRotate in Your Language</div>
@@ -4233,8 +4233,8 @@
             <div class="help-step-num">9</div>
             <div class="help-step-body">
               <div class="help-step-title">Accuracy history and trend</div>
-              <div class="help-step-desc">Under the chart on the Measure screen, an <strong>Accuracy history</strong> card shows the selected watch&#8217;s latest reading and a small trend line. Tap it for the full history: one dot per day (that day&#8217;s median, with a bar for the spread when you measured more than once), green and amber bands at &plusmn;5 and &plusmn;15 s/d, 1M / 3M / 1Y / All ranges, and a per-day list &#8212; tap a day to see each reading and discard any you don&#8217;t want.</div>
-              <div class="help-step-desc">The trend icon next to the gear in the header shows every watch on one screen: each with its latest reading and a strip on the same &plusmn;30 s/d scale, so they compare at a glance. Sort by most accurate, most recent or name, and tap a watch to open its history.</div>
+              <div class="help-step-desc">Under the chart on the Measure screen, an <strong>Accuracy history</strong> card shows the selected watch&#8217;s latest reading and a small trend line. Tap it for the full history: one dot per day (that day&#8217;s median, with a bar for the spread when you measured more than once), green and amber bands at &plusmn;5 and &plusmn;15 s/d, 1M / 3M / 1Y / All ranges, and a per-day list &#8212; tap a day to see each reading and discard any you don&#8217;t want. A discarded reading can be brought back with <strong>Undo</strong> for a few seconds.</div>
+              <div class="help-step-desc">The trend icon next to the gear in the header shows every watch on one screen: each with its latest reading and a strip on the same &plusmn;30 s/d scale, so they compare at a glance. Sort by most accurate, most recent or name, and tap a watch to open its history. A watch you haven&#8217;t measured yet has a <strong>Measure</strong> button that takes you straight to measuring it.</div>
             </div>
           </div>
           <div class="row-start help-tip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span><strong>Tip:</strong> Measure in a quiet environment for best results. Watches with display casebacks (transparent backs) produce a stronger signal than solid steel cases.</span></div>
@@ -6248,7 +6248,7 @@
     </div>
     <div id="up-username-status" class="username-status stack-3"></div>
     <button class="btn btn-primary btn-block stack-2" id="up-save-btn" onclick="saveUsernamePrompt()">Continue</button>
-    <button class="btn btn-ghost btn-block" onclick="document.getElementById('username-prompt-modal').classList.add('hidden')">Cancel</button>
+    <button class="btn btn-ghost btn-block" onclick="closeUsernamePrompt()">Cancel</button>
   </div>
 </div>
 
@@ -8728,7 +8728,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '29.14.41';
+const APP_VERSION = '29.15.39';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -9356,9 +9356,26 @@ function usernamePromptName() {
     || [meta.given_name, meta.family_name].filter(Boolean).join(' ') || '').trim().slice(0, 50);
 }
 
-function requireUsername(callback) {
+// The username form is the first thing a new member meets when they try to add a watch.
+// Logged since 2026-11-29 (shown / saved / cancelled, with what they were trying to do),
+// so the drop at this form can be measured instead of guessed.
+let _usernamePromptSource = null;
+function _logUsernamePrompt(event) {
+  if (!currentUser || _isDemoMode) return;
+  db.from('feature_events').insert({ user_id: currentUser.id, event, meta: { source: _usernamePromptSource } }).then(() => {}, () => {});
+}
+function closeUsernamePrompt() {
+  const m = document.getElementById('username-prompt-modal');
+  if (m.classList.contains('hidden')) return;
+  m.classList.add('hidden');
+  _usernamePromptCallback = null;
+  _logUsernamePrompt('username_prompt_cancelled');
+}
+function requireUsername(callback, source) {
   if (myProfile && myProfile.username_set) { callback(); return; }
   _usernamePromptCallback = callback;
+  _usernamePromptSource = source || null;
+  _logUsernamePrompt('username_prompt_shown');
   document.getElementById('up-display-name').value = usernamePromptName();
   const input = document.getElementById('up-username');
   const status = document.getElementById('up-username-status');
@@ -9389,6 +9406,7 @@ async function saveUsernamePrompt() {
   myProfile.username_set = true;
   if (displayName) myProfile.display_name = displayName;
   document.getElementById('username-prompt-modal').classList.add('hidden');
+  _logUsernamePrompt('username_prompt_saved');
   toast('Username saved!');
   if (_usernamePromptCallback) { _usernamePromptCallback(); _usernamePromptCallback = null; }
 }
@@ -28499,7 +28517,7 @@ function selStrap(id) {
 
 function openAddWatch() {
   if (demoGuard()) return;
-  if (myProfile && !myProfile.username_set) { requireUsername(() => openAddWatch()); return; }
+  if (myProfile && !myProfile.username_set) { requireUsername(() => openAddWatch(), 'add_watch'); return; }
   editingId         = null;
   selColor          = DEFAULT_WATCH_COLOR;
   wPendingImage     = null;
@@ -32544,7 +32562,7 @@ function af2UpdatePill() {
 function openPhotoIdentify() {
   if (demoGuard()) return;
   if (!currentUser) { toast('Sign in to use photo identification', 'error'); return; }
-  if (myProfile && !myProfile.username_set) { requireUsername(() => openPhotoIdentify()); return; }
+  if (myProfile && !myProfile.username_set) { requireUsername(() => openPhotoIdentify(), 'add_from_photo'); return; }
   openAddFlowV2();
 }
 
@@ -34378,7 +34396,7 @@ function pickIdentifiedWatch(data) {
 function openWishlistPhoto() {
   if (demoGuard()) return;
   if (!currentUser) { toast('Sign in to add from a photo', 'error'); return; }
-  if (myProfile && !myProfile.username_set) { requireUsername(() => openWishlistPhoto()); return; }
+  if (myProfile && !myProfile.username_set) { requireUsername(() => openWishlistPhoto(), 'wishlist_photo'); return; }
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = 'image/*';
@@ -35316,7 +35334,7 @@ const _overlayCloseMap = {
   'admin-user-modal':    closeAdminUserModal,
   'adm-exp-info-modal':  closeAdminExpInfo,
   'update-prices-modal': closeUpdatePrices,
-  'username-prompt-modal': () => document.getElementById('username-prompt-modal').classList.add('hidden'),
+  'username-prompt-modal': closeUsernamePrompt,
   // Added 2026-08-13 (audit U2). These four carry role="dialog" but were missing
   // from this map, so Escape and overlay-click did nothing on them — the dialog
   // read as frozen to a keyboard user.

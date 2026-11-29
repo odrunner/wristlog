@@ -16,7 +16,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.117.2";
 import { buildAdminEmail, buildIssuePayload, isBugReport, resolveUsername } from "./lib.ts";
 import { sendEmail } from "../_shared/mailer.ts";
 import { serviceKey } from "../_shared/keys.ts";
-import { isFresh, triggerSecretOk } from "../_shared/trigger-auth.ts";
+import { dataSecretOk, isFresh } from "../_shared/trigger-auth.ts";
 
 const GITHUB_PAT = Deno.env.get("GITHUB_PAT") ?? "";
 const GITHUB_REPO = Deno.env.get("GITHUB_REPO") ?? "odrunner/wrotate-feedback";
@@ -25,7 +25,7 @@ const ADMIN_EMAIL = Deno.env.get("ADMIN_EMAIL") ?? "";
 serve(async (req) => {
   // Called only by our DB trigger (webhook_with_secret), which sends the
   // Vault-held secret; a replayed or forged call is refused (audit L8).
-  if (!triggerSecretOk(req.headers.get("x-campaign-secret"), Deno.env.get("CAMPAIGN_TRIGGER_SECRET"))) {
+  if (!dataSecretOk(req.headers.get("x-campaign-secret"))) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
   }
   try {

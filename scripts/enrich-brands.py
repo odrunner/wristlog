@@ -21,9 +21,9 @@ def db(sql):
 def campaign_secret():
     p = pathlib.Path.home() / '.config/wrotate/supabase.env'
     for line in p.read_text().splitlines():
-        if line.startswith('CAMPAIGN_TRIGGER_SECRET='):
+        if line.startswith('DATA_TRIGGER_SECRET='):
             return line.split('=', 1)[1].strip().strip('"')
-    raise SystemExit(f'CAMPAIGN_TRIGGER_SECRET missing from {p}')
+    raise SystemExit(f'DATA_TRIGGER_SECRET missing from {p}')
 
 secret = campaign_secret()
 rows = db("select id, brand from brand_pages" + ("" if REDO else " where history is null") + " order by brand;")

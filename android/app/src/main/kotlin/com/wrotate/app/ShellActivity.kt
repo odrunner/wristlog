@@ -125,7 +125,7 @@ class ShellActivity : ComponentActivity() {
                     pageLoaded = false
                     currentHost = url?.let { Uri.parse(it).host }
                     // Install the bridge shim only on our own origin.
-                    if (isWrotateHost(currentHost)) {
+                    if (HostPolicy.isAppHost(currentHost)) {
                         view.evaluateJavascript(
                             buildBridgeScript(BuildConfig.NATIVE_CAPABILITY_VERSION, BuildConfig.VERSION_NAME),
                             null,
@@ -158,7 +158,7 @@ class ShellActivity : ComponentActivity() {
                     }
                     // Keep our own origin in the WebView; send everything else to the browser so no
                     // third-party page can host the native bridge (mirrors the iOS allow-list).
-                    if (isWrotateHost(u.host)) return false
+                    if (HostPolicy.staysInWebView(u.host)) return false
                     if (request.isForMainFrame) {
                         try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (e: Exception) { }
                     }
@@ -248,7 +248,7 @@ class ShellActivity : ComponentActivity() {
     @Volatile private var pendingPushTap: Pair<String, String?>? = null
 
     private fun drainPending() {
-        if (!isWrotateHost(currentHost)) return
+        if (!HostPolicy.isAppHost(currentHost)) return
         pendingPushTap?.let { (route, id) ->
             pendingPushTap = null
             PushTapJs.dispatchJs(route, id)?.let { webView.evaluateJavascript(it, null) }
@@ -378,9 +378,6 @@ class ShellActivity : ComponentActivity() {
         }
         pausedAtMs = 0L
     }
-
-    private fun isWrotateHost(host: String?): Boolean =
-        host == "wrotate.com" || host == "www.wrotate.com" || host == "api.wrotate.com"
 
     /** Keep the screen on while a measurement is active; the measurement bridge toggles it. */
     fun setKeepScreenOn(on: Boolean) {
@@ -614,7 +611,7 @@ class ShellActivity : ComponentActivity() {
         @android.webkit.JavascriptInterface
         fun post(handler: String, json: String) {
             // Only our own origin may reach native (a linked third-party page must not).
-            if (!isWrotateHost(currentHost)) return
+            if (!HostPolicy.isAppHost(currentHost)) return
             when (handler) {
                 "haptic" -> vibrate()
                 "timegrapher" -> runOnUiThread { routeTimegrapher(json) }

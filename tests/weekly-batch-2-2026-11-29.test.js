@@ -91,7 +91,7 @@ describe('welcome email', () => {
 describe('server functions fail closed', () => {
   it('auto-add-brand, run-campaign and ses-webhook refuse when their secret is unset', () => {
     const aab = read('supabase', 'functions', 'auto-add-brand', 'index.ts');
-    expect(aab).toContain('if (!triggerSecretOk(req.headers.get("x-campaign-secret"), TRIGGER_SECRET))');
+    expect(aab).toContain('if (!dataSecretOk(req.headers.get("x-campaign-secret"))) {');
     const rc = read('supabase', 'functions', 'run-campaign', 'index.ts');
     expect(rc).toContain('let authorized = !!triggerSecret && !!providedSecret && timingSafeEqual(providedSecret, triggerSecret);');
     expect(rc).not.toContain('WITHOUT caller auth');

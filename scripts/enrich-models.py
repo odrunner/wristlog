@@ -22,9 +22,9 @@ def campaign_secret():
     server-side since 2026-09-24; cron commands no longer carry it)."""
     p = pathlib.Path.home() / '.config/wrotate/supabase.env'
     for line in p.read_text().splitlines():
-        if line.startswith('CAMPAIGN_TRIGGER_SECRET='):
+        if line.startswith('DATA_TRIGGER_SECRET='):
             return line.split('=', 1)[1].strip().strip('"')
-    raise SystemExit(f'CAMPAIGN_TRIGGER_SECRET missing from {p}')
+    raise SystemExit(f'DATA_TRIGGER_SECRET missing from {p}')
 
 secret = campaign_secret()
 where = "not is_auto and merged_into is null" + ("" if REDO else " and enriched_at is null")

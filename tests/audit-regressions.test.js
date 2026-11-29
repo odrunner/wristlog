@@ -90,7 +90,8 @@ describe('auto-add-brand hardening', () => {
   });
 
   it('requires the shared secret before spending an Anthropic call', () => {
-    expect(autoAddBrand).toContain('CAMPAIGN_TRIGGER_SECRET');
+    // The data jobs' own secret since 2026-11-29 (dataSecretOk -> DATA_TRIGGER_SECRET, fails closed).
+    expect(autoAddBrand).toContain('dataSecretOk(req.headers.get("x-campaign-secret"))');
     expect(autoAddBrand.indexOf('x-campaign-secret'))
       .toBeLessThan(autoAddBrand.indexOf('api.anthropic.com'));
   });

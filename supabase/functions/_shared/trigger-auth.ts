@@ -15,6 +15,22 @@ export function triggerSecretOk(provided: string | null | undefined, expected: s
   return !!expected && !!provided && timingSafeEqual(provided, expected);
 }
 
+/** The data jobs' own secret (2026-11-29). Until then one secret opened every
+ *  server-to-server call; now the email and push senders keep
+ *  CAMPAIGN_TRIGGER_SECRET, and the jobs that only read or enrich data
+ *  (identify-watch, auto-add-brand, translate-facts, feedback-to-github) take
+ *  DATA_TRIGGER_SECRET, so a leak of one cannot be used against the other
+ *  group. Same header (x-campaign-secret). DATA_TRIGGER_SECRET_PREVIOUS, when
+ *  set, is also accepted: set it to the old value while callers are being
+ *  moved to a new one, then unset it. Fails closed. */
+export function dataSecretOk(
+  provided: string | null | undefined,
+  env: (k: string) => string | undefined = (k) => Deno.env.get(k),
+): boolean {
+  return triggerSecretOk(provided, env("DATA_TRIGGER_SECRET")) ||
+    triggerSecretOk(provided, env("DATA_TRIGGER_SECRET_PREVIOUS"));
+}
+
 /** True when `createdAt` is within `maxAgeMs` of `nowMs` (not in the future by
  *  more than a minute of clock skew). Stops an old row being replayed. */
 export function isFresh(createdAt: string | null | undefined, nowMs: number, maxAgeMs = 15 * 60 * 1000): boolean {

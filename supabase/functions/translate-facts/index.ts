@@ -17,7 +17,7 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.117.2";
 import { serviceKey } from "../_shared/keys.ts";
-import { triggerSecretOk } from "../_shared/trigger-auth.ts";
+import { dataSecretOk } from "../_shared/trigger-auth.ts";
 import { OTHER_LANGS } from "../_shared/translate-lib.ts";
 import type { Fields, OtherLang } from "../_shared/translate-lib.ts";
 import { translateFields } from "../_shared/translate.ts";
@@ -127,7 +127,7 @@ async function translateSplit(fields: Fields, lang: OtherLang, onCall: () => voi
 }
 
 serve(async (req) => {
-  if (!triggerSecretOk(req.headers.get("x-campaign-secret"), Deno.env.get("CAMPAIGN_TRIGGER_SECRET"))) {
+  if (!dataSecretOk(req.headers.get("x-campaign-secret"))) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
   }
   try {
