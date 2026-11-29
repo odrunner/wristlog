@@ -2829,5 +2829,6 @@
  "Stopped before a reading. Keep the watch on the microphone for about {n} seconds.": "Se detuvo antes de obtener una lectura. Mantén el reloj sobre el micrófono unos {n} segundos.",
  "Bug Report": "Informe de error",
  "Feature Request": "Solicitud de función",
- "Tap <strong>Check price</strong> inside any watch to get an AI-powered market estimate, or use the <strong>$</strong> button in the collection menu to update all watches at once. You can also enter values manually. Price history is tracked over time.": "Toca <strong>Ver precio</strong> dentro de cualquier reloj para obtener una estimación de mercado con IA, o usa el botón <strong>$</strong> del menú de la colección para actualizar todos los relojes a la vez. También puedes introducir los valores a mano. El historial de precios se guarda a lo largo del tiempo."
+ "Tap <strong>Check price</strong> inside any watch to get an AI-powered market estimate, or use the <strong>$</strong> button in the collection menu to update all watches at once. You can also enter values manually. Price history is tracked over time.": "Toca <strong>Ver precio</strong> dentro de cualquier reloj para obtener una estimación de mercado con IA, o usa el botón <strong>$</strong> del menú de la colección para actualizar todos los relojes a la vez. También puedes introducir los valores a mano. El historial de precios se guarda a lo largo del tiempo.",
+ "Measure this watch": "Medir este reloj"
 }

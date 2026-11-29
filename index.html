@@ -79,7 +79,7 @@
        is in the filename, so upgrading it means renaming here, in SITE_FILES,
        in sw.js PRECACHE and in tests/page-weight.test.js -->
   <script src="/supabase-js-2.98.0.min.js"></script>
-  <script src="/model-page.js?v=ba3460ac"></script>
+  <script src="/model-page.js?v=c845bd4a"></script>
   <script src="dev-config.js" onerror="/* expected in production */"></script>
   <!-- Safe storage accessor. Reading localStorage THROWS rather than returning null
        in several real configurations: Safari with "Block all cookies", some corporate
@@ -166,7 +166,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=c9f958db', it: 'i18n/it.js?v=8d9224cc', fr: 'i18n/fr.js?v=188f213d', tr: 'i18n/tr.js?v=ec97ac9e', de: 'i18n/de.js?v=b3aa7591', pt: 'i18n/pt.js?v=50c2ac0f' };
+      var FILES = { es: 'i18n/es.js?v=7f6a5589', it: 'i18n/it.js?v=26c214a2', fr: 'i18n/fr.js?v=c99c7bc4', tr: 'i18n/tr.js?v=b7e5a6f5', de: 'i18n/de.js?v=7a081765', pt: 'i18n/pt.js?v=20b545d7' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -640,6 +640,11 @@
     .acc-label { fill: var(--muted); font-size: var(--fs-3xs); }
     .acc-chip { border: 1px solid var(--border); background: var(--surface); color: var(--muted); border-radius: var(--radius-pill); padding: var(--space-1) var(--space-2-5); font-size: var(--fs-sm); cursor: pointer; font-family: inherit; min-height: var(--size-8); }
     .acc-chip.active { border-color: var(--gold); color: var(--gold-text); background: var(--gold-dim); }
+    /* Tap area, not looks: the chip stays 32px tall, its hit area reaches 44px. */
+    .acc-chip { position: relative; min-width: var(--size-11); }
+    .acc-chip::after { content: ""; position: absolute; left: 0; right: 0; top: calc(-1 * var(--space-1-5)); bottom: calc(-1 * var(--space-1-5)); }
+    /* Back arrows in page headers were a 28px target. */
+    .page-header > .btn-plain { min-width: var(--size-11); min-height: var(--size-11); display: inline-flex; align-items: center; justify-content: center; margin-left: calc(-1 * var(--space-2)); }
     /* Accuracy overview: every watch on one shared scale */
     .acc-strip { display: block; width: 100%; height: auto; }
     .acc-strip-bar { stroke-width: 3; stroke-linecap: round; }
@@ -2820,11 +2825,7 @@
     </div>
 
     <!-- Dev-only anonymous login -->
-    <div id="dev-login-wrap" class="u-mt-2 u-gap-1-5 u-justify-center" style="display:none;">
-      <button onclick="devLogin()" class="text-caption u-bd-1px-dashed-border u-r-btn u-cur-pointer u-ff-inherit u-bg-none u-pt-1-5 u-pr-3 u-pb-1-5 u-pl-3">testuser</button>
-      <button onclick="devLogin(true)" class="text-caption u-bd-1px-dashed-border u-r-btn u-cur-pointer u-ff-inherit u-bg-none u-pt-1-5 u-pr-3 u-pb-1-5 u-pl-3">testuser2</button>
-      <button onclick="devLogin('official')" class="text-caption u-bd-1px-dashed-border u-r-btn u-cur-pointer u-ff-inherit u-bg-none u-pt-1-5 u-pr-3 u-pb-1-5 u-pl-3">official</button>
-    </div>
+    <div id="dev-login-wrap" class="u-mt-2 u-gap-1-5 u-justify-center" style="display:none;"></div>
   </div>
 </div>
 
@@ -2861,7 +2862,7 @@
         <div class="body-muted">Brands now have a page of their own: the brand&#8217;s story, every model members own, how members&#8217; watches from that brand actually run, and their wrist shots. In <strong>Watches</strong>, pick a brand or search its name and tap the card that appears above the models.</div>
       </div>
       <div class="stack-3">
-        <div class="item-title">Accuracy Overview</div>
+        <div class="item-title">Accuracy History</div>
         <div class="body-muted">See how your whole collection is running on one screen. Tap the trend icon on the Measure page: every watch shows its latest reading and a strip on the same &plusmn;30 s/d scale, sortable by most accurate, most recent or name. Tap a watch for its full history.</div>
       </div>
       <div class="stack-3">
@@ -3635,7 +3636,11 @@
   </div>
 
   <!-- ════ ADMIN PAGE ════ -->
-  <div id="page-admin" class="page">
+  <!-- The admin portal's markup sits in a non-rendered template, so anything that reads
+       this page as text (search crawlers, AI assistants) does not pick up admin labels.
+       The script right after it puts it in place at once: the DOM is what it always was. -->
+  <div id="page-admin" class="page"></div>
+  <script type="text/html" id="tpl-page-admin">
     <!-- Admin Tabs (no page title — the tabs orient on their own; the version
          label lives at the end of the row because app-ver is set unconditionally
          at boot and must exist) -->
@@ -4082,7 +4087,8 @@
       <div class="u-mt-5 u-mr-0 u-mb-3 u-ml-0"><div class="eyebrow">Experiments — force my variant</div></div>
       <div id="admin-dev-experiments"></div>
     </div>
-  </div>
+  </script>
+  <script>document.getElementById('page-admin').innerHTML = document.getElementById('tpl-page-admin').textContent;</script>
 
   <!-- ════ HELP PAGE ════ -->
   <div id="page-help" class="page">
@@ -6586,15 +6592,59 @@ function langOffer(stored, deviceLang) {
   const code = String(deviceLang || '').slice(0, 2).toLowerCase();
   return I18N_OFFER[code] ? code : null;
 }
+// Experiment lang_auto (2026-11-29): open in the phone's language outright instead of
+// offering it in a one-line banner. Runs once per device, when the experiment list
+// arrives and only while no language choice is stored. The page then reloads in that
+// language and the banner turns round: "WRotate is also in English · Switch".
+// Both arms log lang_offer_eligible so the arms can be compared on eligible members
+// only (most members have an English phone and are not affected either way).
+const I18N_BACK = {
+  es: ['WRotate también está en inglés', 'Cambiar'],
+  it: ['WRotate è disponibile anche in inglese', 'Cambia'],
+  fr: ['WRotate existe aussi en anglais', 'Changer'],
+  tr: ['WRotate İngilizce de kullanılabilir', 'Değiştir'],
+  de: ['WRotate gibt es auch auf Englisch', 'Wechseln'],
+  pt: ['O WRotate também está em inglês', 'Mudar'],
+};
+function maybeAutoLanguage() {
+  if (!currentUser || _isDemoMode || safeLS.get('wr_lang_auto')) return;
+  const code = langOffer(safeLS.get('wr_lang'), navigator.language);
+  if (!code) return;
+  const arm = experiment('lang_auto') ? 'treatment' : 'control';
+  if (!Object.prototype.hasOwnProperty.call(EXPERIMENTS, 'lang_auto')) return;   // not running, or not assigned
+  safeLS.set('wr_lang_auto', arm === 'treatment' ? 'applied' : 'control');
+  const logged = db.from('feature_events').insert({ user_id: currentUser.id, event: 'lang_offer_eligible', meta: { arm, lang: code } }).then(() => {}, () => {});
+  if (arm !== 'treatment') return;
+  // Let the event land before the page reloads (bounded, so a slow network cannot hold the switch).
+  Promise.race([logged, new Promise(r => setTimeout(r, 1500))]).then(() => setLanguage(code));
+}
+document.addEventListener('experiments:loaded', maybeAutoLanguage);
+function showLangBackBanner() {
+  const lang = i18nLang();
+  if (safeLS.get('wr_lang_auto') !== 'applied' || !I18N_BACK[lang]) return false;
+  document.getElementById('lang-banner-title').textContent = I18N_BACK[lang][0];
+  document.getElementById('lang-banner-go').textContent = I18N_BACK[lang][1];
+  document.getElementById('lang-banner').classList.remove('hidden');
+  return true;
+}
 function showLangBanner() {
+  if (showLangBackBanner()) return;
   const code = langOffer(safeLS.get('wr_lang'), navigator.language);
   if (!code) return;
   document.getElementById('lang-banner-title').textContent = I18N_OFFER[code][0];
   document.getElementById('lang-banner-go').textContent = I18N_OFFER[code][1];
   document.getElementById('lang-banner').classList.remove('hidden');
 }
-function acceptLangBanner() { setLanguage(langOffer(safeLS.get('wr_lang'), navigator.language)); }
+function acceptLangBanner() {
+  if (safeLS.get('wr_lang_auto') === 'applied') { safeLS.set('wr_lang_auto', 'back'); setLanguage('en'); return; }
+  setLanguage(langOffer(safeLS.get('wr_lang'), navigator.language));
+}
 function dismissLangBanner() {
+  if (safeLS.get('wr_lang_auto') === 'applied') {
+    safeLS.set('wr_lang_auto', 'kept');
+    document.getElementById('lang-banner').classList.add('hidden');
+    return;
+  }
   const code = langOffer(safeLS.get('wr_lang'), navigator.language);
   safeLS.set('wr_lang', 'en');
   document.getElementById('lang-banner').classList.add('hidden');
@@ -8655,7 +8705,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '29.13.36';
+const APP_VERSION = '29.13.51';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -25463,7 +25513,7 @@ const PROMO_ACTION_LABELS = {
   '': 'No button', open_wishlist: 'Open Wishlist', open_collection: 'Open Collection',
   open_track: 'Open Track', open_stats: 'Open Stats', open_measure: 'Open Measure', open_clubs: 'Open Clubs',
   open_discover: 'Open Discover', open_my_model: "Open the member's own watch page", open_ranking_game: 'Start the ranking game',
-  open_whatif: 'Open the What-if simulator', open_accuracy: 'Open the Accuracy overview',
+  open_whatif: 'Open the What-if simulator', open_accuracy: 'Open Accuracy History',
   'url:': 'Custom URL (https only)',
   'feedback:': 'Open feedback form',
 };
@@ -30482,9 +30532,12 @@ async function fetchAndUploadImage(url, storagePath) {
   if (result.blob && currentUser) {
     return uploadImage(result.blob, storagePath);
   }
-  // Fallback: store URL directly (or base64 for offline)
+  // Signed out: keep it on this device as base64.
   if (result.blob) return blobToResizedBase64(result.blob);
-  return result.directUrl;
+  // The bytes could not be read (only an <img> can load it). The outside address used to
+  // be stored as it was, which made every viewer's device contact that server; now the
+  // caller says the image could not be fetched and the member adds one from a file.
+  throw new Error('image could not be copied');
 }
 
 
@@ -34969,7 +35022,16 @@ updateThemeBtn();
 
 // Show dev login button on localhost only
 if (['localhost', '127.0.0.1', '192.168.1.246'].includes(location.hostname)) {
-  document.getElementById('dev-login-wrap').style.display = 'flex';
+  // Built here, not in the markup: the account names used to sit (hidden) in the public page's source.
+  const _dl = document.getElementById('dev-login-wrap');
+  [['testuser', undefined], ['testuser2', true], ['official', 'official']].forEach(([label, arg]) => {
+    const b = document.createElement('button');
+    b.className = 'text-caption u-bd-1px-dashed-border u-r-btn u-cur-pointer u-ff-inherit u-bg-none u-pt-1-5 u-pr-3 u-pb-1-5 u-pl-3';
+    b.textContent = label;
+    b.onclick = () => devLogin(arg);
+    _dl.appendChild(b);
+  });
+  _dl.style.display = 'flex';
 }
 
 // ── Focus management for modals (a11y) ──
@@ -36789,6 +36851,18 @@ function msrHistBack() {
   window.scrollTo(0, 0);
   refreshMsrHistoryHint();
 }
+// From a watch with no readings: back to Measure with that watch already picked.
+function msrMeasureWatch(id) {
+  if (!id || !watches.some(w => w.id === id)) return;
+  _msrHistWatchId = null;
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-measure').classList.add('active');
+  window.scrollTo(0, 0);
+  const sel = document.getElementById('msr-watch-select');
+  if (sel && sel.value !== id && [...sel.options].some(o => o.value === id)) { sel.value = id; onMsrWatchChange(); }
+  if (currentUser && !_isDemoMode) db.from('feature_events').insert({ user_id: currentUser.id, event: 'accuracy_measure_shortcut', meta: {} }).then(() => {}, () => {});
+  refreshMsrHistoryHint();
+}
 function setMsrHistSort(v) {
   _msrHistSort = MSR_HIST_SORTS.includes(v) ? v : 'accurate';
   safeLS.set('msr_hist_sort', _msrHistSort);
@@ -36814,7 +36888,7 @@ function renderMsrHistOverview() {
     const act = `data-watch-id="${escAttr(w.id)}" role="button" tabindex="0" onclick="openMsrHistWatch(this.dataset.watchId)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMsrHistWatch(this.dataset.watchId);}"`;
     if (!w.latest) {
       return `<div class="acc-ov-row acc-ov-empty" ${act}>
-        <div class="acc-ov-top"><div class="acc-ov-name">${name}</div><div class="caption">${tx('Not measured yet')}</div></div>
+        <div class="acc-ov-top"><div class="acc-ov-name">${name}</div><div class="caption">${tx('Not measured yet')} <button type="button" class="btn btn-ghost btn-sm u-ml-1-5" data-watch-id="${escAttr(w.id)}" onclick="event.stopPropagation(); msrMeasureWatch(this.dataset.watchId)">${tx('Measure')}</button></div></div>
         ${accuracyStripSvg(w, { width: W, label: escAttr(w.label) })}</div>`;
     }
     const rate = _fmtRateSigned(w.latest.rate);
@@ -36837,6 +36911,7 @@ function setMsrHistRange(r) {
   if (_msrHistWatchId) renderMsrHistoryView(); else renderMsrHistOverview();
 }
 async function renderMsrHistory() {
+  await commitPendingDiscard();   // a reading waiting on Undo is gone for good once the view changes
   const watchId = _msrHistWatchId;
   document.getElementById('msr-hist-overview').classList.toggle('hidden', !!watchId);
   document.getElementById('msr-hist-detail').classList.toggle('hidden', !watchId);
@@ -36860,6 +36935,7 @@ async function renderMsrHistory() {
   if (window.posthog) posthog.capture('accuracy_history_watch_shown', { readings: _msrHistRows.length, days: groupReadingsByDay(_msrHistRows).length });
 }
 function renderMsrHistoryView() {
+  renderMsrDiscardUndo();
   const allDays = groupReadingsByDay(_msrHistRows);
   const days = filterDaysByRange(allDays, _msrHistRange);
   const sum = document.getElementById('msr-hist-summary');
@@ -36867,7 +36943,7 @@ function renderMsrHistoryView() {
   const list = document.getElementById('msr-hist-days');
   const x0 = document.getElementById('msr-hist-x0'), x1 = document.getElementById('msr-hist-x1');
   if (!days.length) {
-    if (sum) sum.innerHTML = allDays.length ? `<span class="text-muted">No readings in this range.</span>` : `<span class="text-muted">No readings yet — measure this watch and they will collect here.</span>`;
+    if (sum) sum.innerHTML = allDays.length ? `<span class="text-muted">No readings in this range.</span>` : `<span class="text-muted">${tx('No readings yet — measure this watch and they will collect here.')}</span> <button type="button" class="btn btn-ghost btn-sm u-mt-2 u-d-block" onclick="msrMeasureWatch(_msrHistWatchId)">${tx('Measure this watch')}</button>`;
     if (chart) chart.innerHTML = '';
     if (x0) x0.textContent = ''; if (x1) x1.textContent = '';
     if (list) list.innerHTML = '';
@@ -36910,15 +36986,61 @@ function msrHistorySelectDay(date) {
   if (_msrHistSelectedDay && window.posthog) posthog.capture('accuracy_history_day_opened');
   renderMsrHistoryView();
 }
-async function discardHistoryReading(id) {
+// Discarding a saved reading is undoable for a few seconds: the row leaves the list
+// at once, the delete itself waits for MSR_DISCARD_UNDO_MS (or the next discard, or
+// the page being hidden), and Undo simply puts the row back.
+const MSR_DISCARD_UNDO_MS = 6000;
+let _msrPendingDiscard = null;   // { row, timer }
+function commitPendingDiscard() {
+  const p = _msrPendingDiscard;
+  if (!p) return;
+  _msrPendingDiscard = null;
+  clearTimeout(p.timer);
+  const bar = document.getElementById('msr-hist-undo'); if (bar) bar.remove();
+  if (!currentUser) return;
+  return db.from('timegrapher_results').delete().eq('id', p.row.id).eq('user_id', currentUser.id).then(({ error }) => {
+    if (error) {
+      toast('Could not discard', 'error');
+      if (_msrHistWatchId === p.watchId) { _msrHistRows = [..._msrHistRows, p.row].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))); renderMsrHistoryView(); }
+      return;
+    }
+    db.from('measurement_sessions').update({ saved_result_id: null, dismissed_at: new Date().toISOString() }).eq('saved_result_id', p.row.id).then(() => {});
+  });
+}
+function undoDiscardHistoryReading() {
+  const p = _msrPendingDiscard;
+  if (!p) return;
+  _msrPendingDiscard = null;
+  clearTimeout(p.timer);
+  if (_msrHistWatchId === p.watchId) {
+    _msrHistRows = [..._msrHistRows, p.row].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    renderMsrHistoryView();
+  }
+}
+function renderMsrDiscardUndo() {
+  const old = document.getElementById('msr-hist-undo'); if (old) old.remove();
+  const list = document.getElementById('msr-hist-days');
+  if (!_msrPendingDiscard || !list) return;
+  const bar = document.createElement('div');
+  bar.id = 'msr-hist-undo';
+  bar.className = 'card row-between u-pt-2 u-pr-3-5 u-pb-2 u-pl-3-5 u-mb-2';
+  bar.setAttribute('role', 'status');
+  const msg = document.createElement('span'); msg.className = 'text-muted'; msg.textContent = tx('Reading discarded');
+  const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn btn-ghost btn-sm'; btn.textContent = tx('Undo');
+  btn.onclick = undoDiscardHistoryReading;
+  bar.append(msg, btn);
+  list.parentNode.insertBefore(bar, list);
+}
+function discardHistoryReading(id) {
   if (demoGuard()) return;
-  const { error } = await db.from('timegrapher_results').delete().eq('id', id).eq('user_id', currentUser.id);
-  if (error) { toast('Could not discard', 'error'); return; }
-  db.from('measurement_sessions').update({ saved_result_id: null, dismissed_at: new Date().toISOString() }).eq('saved_result_id', id).then(() => {});
+  const row = _msrHistRows.find(r => r.id === id);
+  if (!row) return;
+  commitPendingDiscard();
   _msrHistRows = _msrHistRows.filter(r => r.id !== id);
-  toast('Reading discarded');
+  _msrPendingDiscard = { row, watchId: _msrHistWatchId, timer: setTimeout(commitPendingDiscard, MSR_DISCARD_UNDO_MS) };
   renderMsrHistoryView();
 }
+document.addEventListener('visibilitychange', () => { if (document.hidden) commitPendingDiscard(); });
 
 // The sliders and environment presets this used to drive were Standard-engine UI and
 // are gone; stored values from that era still reach the shared tick detector, so the

@@ -16,6 +16,15 @@
   // Labels. Inside the app the host page has a dictionary: plain labels in the templates
   // below are translated as they land (the app's live translator), and tx() does the ones
   // built around a name or a count. The public /w/ page has neither and shows English.
+  // App Store / Google Play links for the PUBLIC pages (/w/, /b/). Never inside the
+  // apps: there the reader already has it. `window` is absent when gen-sitemap.mjs
+  // bakes the static copies, so those carry the links and a page opened inside an
+  // app shell drops them on its first render.
+  const inAppShell = () => typeof window !== 'undefined' && !!(window._nativeAppVersion || window._iosAppVersion || window._nativePlatform
+    || (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.appAction));
+  const storeLinks = (attr) => inAppShell() ? '' : `<div class="mp-stores"><span class="mp-sub">Get the app</span>
+      <a class="mp-store" ${attr}="store" data-store="ios" href="https://apps.apple.com/us/app/wrotate/id6760091102" target="_blank" rel="noopener noreferrer">App Store</a>
+      <a class="mp-store" ${attr}="store" data-store="android" href="https://play.google.com/store/apps/details?id=com.wrotate.app" target="_blank" rel="noopener noreferrer">Google Play</a></div>`;
   const tx = (s, vars) => (typeof window.tx === 'function' ? window.tx(s, vars)
     : vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : s);
   const lookup = s => (typeof window.i18nLookup === 'function' && window.i18nLookup(s)) || s;
@@ -301,7 +310,7 @@ function renderModelPage(el, ctx, h) {
   const wl = st.wishlisted_by_me;
   let actions = '';
   if (publicMode) {
-    actions = `<div class="mp-actions"><button class="mp-act mp-act-primary" data-mp="app">Track yours on WRotate</button></div>`;
+    actions = storeLinks('data-mp') + `<div class="mp-actions"><button class="mp-act mp-act-primary" data-mp="app">Track yours on WRotate</button></div>`;
   } else if (loggedIn && isOwner) {
     const n = mine.length > 1 ? ` (${mine.length})` : '';
     actions = `<div class="mp-actions">${ctx.canMeasure
@@ -322,6 +331,7 @@ function renderModelPage(el, ctx, h) {
       const H = el._mpHandlers, d = t.dataset, c = el._mpCtx;
       const fs = c.facts, mm = c.m, pub = !!c.publicMode;
       switch (d.mp) {
+        case 'store': if (H.track) H.track('store_link_click', { store: d.store, model: mm.slug }); break;   // the link itself navigates
         case 'back': H.back && H.back(); break;
         case 'share': H.share && H.share(); break;
         case 'fact-prev':
@@ -481,7 +491,7 @@ function renderBrandPage(el, ctx, h) {
       ${!publicMode && Number(d.shots_shared) > 0 ? '<div class="mp-note">Includes posts shared with you. Others see only what they’re allowed to.</div>' : ''}
     </section>` : '';
 
-  const actions = publicMode ? `<div class="mp-actions"><button class="mp-act mp-act-primary" data-bp="app">Track yours on WRotate</button></div>` : '<div class="bp-end"></div>';
+  const actions = publicMode ? storeLinks('data-bp') + `<div class="mp-actions"><button class="mp-act mp-act-primary" data-bp="app">Track yours on WRotate</button></div>` : '<div class="bp-end"></div>';
 
   el.innerHTML = heroHtml + desc + accHtml + story + picsHtml + plainHtml + shotsHtml + actions;
   if (!el._bpBound) {
@@ -489,6 +499,7 @@ function renderBrandPage(el, ctx, h) {
     const act = (e, t) => {
       const H = el._bpHandlers, dd = t.dataset, c = el._bpCtx, slug = (c.b || {}).slug;
       switch (dd.bp) {
+        case 'store': if (H.track) H.track('store_link_click', { store: dd.store, brand: slug }); break;   // the link itself navigates
         case 'back': H.back && H.back(); break;
         case 'share': H.share && H.share(); break;
         case 'history': {
@@ -616,6 +627,8 @@ function renderBrandPage(el, ctx, h) {
     .mp-act-primary { font-weight:var(--fw-semibold); color:var(--black); background:var(--gold); border:0; }
     .mp-act-ghost { color:var(--text); background:transparent; border:1px solid var(--border); }
     .mp-act-ghost:disabled { color:var(--muted); }
+    .mp-stores { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:var(--space-2); padding:var(--space-4) var(--space-4) var(--space-3); }
+    .mp-store { display:inline-flex; align-items:center; min-height:var(--size-11); padding:0 var(--space-4); border:1px solid var(--border); border-radius:var(--radius-pill); color:var(--text); font-size:var(--fs-sm); font-weight:var(--fw-semibold); text-decoration:none; }
     .mp-hbtn { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
     .mp-hbtn::after { content: '›'; margin-left: var(--space-1-5); color: var(--gold-text); }
     /* brand page */
