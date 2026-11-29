@@ -5,6 +5,7 @@ import { dirname, join } from 'path';
 import {
   monthRecap, promoSlotEpoch, eligiblePromoSlots,
   RECAP_WINDOW_DAYS, RECAP_MIN_WEARS, RECAP_MIN_WATCHES, RECAP_MIN_STREAK,
+  RECAP_MIN_READINGS, RECAP_MAX_SANE_RATE,
   RECAP_PATTERN_MIN_DOW, RECAP_PATTERN_COMEBACK_DAYS,
   RECAP_PATTERN_MIN_RUN, RECAP_PATTERN_MIN_PAIR,
 } from '../wrotate_test.js';
@@ -80,12 +81,13 @@ describe('monthRecap — the window', () => {
 
 describe('monthRecap — the thresholds', () => {
   it(`shows at exactly ${RECAP_MIN_WEARS} wears`, () => {
-    const logs = JULY_LOGS.slice(0, RECAP_MIN_WEARS);
+    // Two watches inside the minimum, so only the wear count is being tested.
+    const logs = [L('a', '2026-07-01'), L('b', '2026-07-02'), L('a', '2026-07-03')].slice(0, RECAP_MIN_WEARS);
     expect(monthRecap({ now: at(2026, 7, 3), logs, watches: JULY_WATCHES })).not.toBeNull();
   });
 
   it(`hides one wear below ${RECAP_MIN_WEARS}`, () => {
-    const logs = JULY_LOGS.slice(0, RECAP_MIN_WEARS - 1);
+    const logs = [L('a', '2026-07-01'), L('b', '2026-07-02'), L('a', '2026-07-03')].slice(0, RECAP_MIN_WEARS - 1);
     expect(monthRecap({ now: at(2026, 7, 3), logs, watches: JULY_WATCHES })).toBeNull();
   });
 
@@ -553,6 +555,8 @@ describe('recap constants match between index.html and the test mirror', () => {
     ['RECAP_MIN_WEARS',   RECAP_MIN_WEARS],
     ['RECAP_MIN_WATCHES', RECAP_MIN_WATCHES],
     ['RECAP_MIN_STREAK',  RECAP_MIN_STREAK],
+    ['RECAP_MIN_READINGS',  RECAP_MIN_READINGS],
+    ['RECAP_MAX_SANE_RATE', RECAP_MAX_SANE_RATE],
     ['RECAP_PATTERN_MIN_DOW',       RECAP_PATTERN_MIN_DOW],
     ['RECAP_PATTERN_COMEBACK_DAYS', RECAP_PATTERN_COMEBACK_DAYS],
     ['RECAP_PATTERN_MIN_RUN',       RECAP_PATTERN_MIN_RUN],
@@ -667,5 +671,134 @@ describe('monthRecap — the pattern ladder', () => {
     const r = july({ logs: [...SATS.map((d) => L('s', d)), ...run],
                      watches: [W('s'), W('r')] });
     expect(r.pattern.kind).toBe('dow');
+  });
+});
+
+// ── the timegrapher ──────────────────────────────────────────────────────────
+// A month's kept readings add a slide to a wear month, and — at
+// RECAP_MIN_READINGS or more — earn a card on their own for a member whose
+// wear log is too thin for one. `readings` is fetched by the caller.
+describe('monthRecap — on the timegrapher', () => {
+  const R = (watchId, rate, day, extra = {}) =>
+    ({ watchId, rate, at: new Date(2026, 6, day, 9).toISOString(), ...extra });
+  const measureOnly = (readings, over = {}) => monthRecap({
+    now: at(2026, 7, 3), logs: [], watches: JULY_WATCHES, readings, ...over,
+  });
+
+  it('adds measure to a wear month and leaves the wear slides alone', () => {
+    const r = july({ readings: [R('a', 4, 2), R('b', -9, 3)] });
+    expect(r.wearOk).toBe(true);
+    expect(r.totalWears).toBe(6);
+    expect(r.measure).toEqual({
+      count: 2, watchCount: 2,
+      best: { watchId: 'a', rate: 4 }, worst: { watchId: 'b', rate: -9 },
+    });
+  });
+
+  it('is null on a wear month with no readings', () => {
+    expect(july().measure).toBeNull();
+    expect(july({ readings: [] }).measure).toBeNull();
+  });
+
+  it(`earns a card on its own at ${RECAP_MIN_READINGS} readings, with the wear slides empty`, () => {
+    const r = measureOnly([R('a', 4, 2), R('a', 6, 5)]);
+    expect(r).not.toBeNull();
+    expect(r.wearOk).toBe(false);
+    expect(r.period).toBe('2026-07');
+    expect(r.top).toEqual([]);
+    expect(r.prev).toBeNull();
+    expect(r.streak).toBeNull();
+    expect(r.pattern).toBeNull();
+    expect(r.topPost).toBeNull();
+    expect(r.arrivals).toEqual([]);
+    expect(r.measure.count).toBe(2);
+  });
+
+  it(`does not earn one below ${RECAP_MIN_READINGS} readings`, () => {
+    expect(measureOnly([R('a', 4, 2)])).toBeNull();
+  });
+
+  it('carries a thin wear log through to the measuring card untouched', () => {
+    const r = measureOnly([R('a', 4, 2), R('b', 6, 5)], { logs: [L('a', '2026-07-01')] });
+    expect(r.wearOk).toBe(false);
+    expect(r.totalWears).toBe(1);
+    expect(r.wearDays).toBe(1);
+  });
+
+  it('quotes each watch by its latest reading, not its best', () => {
+    // 'a' read +1 early and +8 late: the late one is how it runs now.
+    const r = measureOnly([R('a', 1, 2), R('a', 8, 20), R('b', 5, 10)]);
+    expect(r.measure.best).toEqual({ watchId: 'b', rate: 5 });
+    expect(r.measure.worst).toEqual({ watchId: 'a', rate: 8 });
+  });
+
+  it('keeps the later reading whichever order the rows arrive in', () => {
+    const r = measureOnly([R('a', 8, 20), R('a', 1, 2), R('b', 5, 10)]);
+    expect(r.measure.best).toEqual({ watchId: 'b', rate: 5 });
+  });
+
+  it('ranks by distance from zero, so a loss and a gain compare fairly', () => {
+    const r = measureOnly([R('a', -3, 2), R('b', 7, 3), R('c', -12, 4)]);
+    expect(r.measure.best).toEqual({ watchId: 'a', rate: -3 });
+    expect(r.measure.worst).toEqual({ watchId: 'c', rate: -12 });
+  });
+
+  it('breaks a tie on watchId, ascending', () => {
+    const r = measureOnly([R('b', 5, 2), R('a', -5, 3), R('c', 5, 4)]);
+    expect(r.measure.best.watchId).toBe('a');
+    expect(r.measure.worst.watchId).toBe('c');
+  });
+
+  it('has no worst with a single watch — it would only repeat the best', () => {
+    const r = measureOnly([R('a', 4, 2), R('a', 6, 5)]);
+    expect(r.measure.best).toEqual({ watchId: 'a', rate: 6 });
+    expect(r.measure.worst).toBeNull();
+  });
+
+  it(`counts a reading past ${RECAP_MAX_SANE_RATE} s/day but never quotes it`, () => {
+    const r = measureOnly([R('a', RECAP_MAX_SANE_RATE + 1, 2), R('b', 4, 3)]);
+    expect(r.measure.count).toBe(2);
+    expect(r.measure.watchCount).toBe(2);
+    expect(r.measure.best).toEqual({ watchId: 'b', rate: 4 });
+    expect(r.measure.worst).toBeNull();
+  });
+
+  it(`quotes a reading at exactly ${RECAP_MAX_SANE_RATE} s/day`, () => {
+    const r = measureOnly([R('a', -RECAP_MAX_SANE_RATE, 2), R('b', 4, 3)]);
+    expect(r.measure.worst).toEqual({ watchId: 'a', rate: -RECAP_MAX_SANE_RATE });
+  });
+
+  it('has no best when every reading is past the limit', () => {
+    const r = measureOnly([R('a', 400, 2), R('a', -300, 3)]);
+    expect(r.measure.count).toBe(2);
+    expect(r.measure.best).toBeNull();
+    expect(r.measure.worst).toBeNull();
+  });
+
+  it('ignores readings from other months', () => {
+    const june = { watchId: 'a', rate: 2, at: new Date(2026, 5, 30, 9).toISOString() };
+    const august = { watchId: 'a', rate: 2, at: new Date(2026, 7, 1, 9).toISOString() };
+    const lastJuly = { watchId: 'a', rate: 2, at: new Date(2025, 6, 10, 9).toISOString() };
+    expect(measureOnly([june, august, lastJuly, R('a', 4, 2)])).toBeNull();
+    expect(measureOnly([june, august, lastJuly, R('a', 4, 2), R('a', 5, 3)]).measure.count).toBe(2);
+  });
+
+  it('ignores a reading for a watch no longer in the collection', () => {
+    expect(measureOnly([R('gone', 4, 2), R('gone', 5, 3)])).toBeNull();
+  });
+
+  it('ignores rows with no rate, a rate that is not a number, or no usable time', () => {
+    const junk = [
+      null,
+      R('a', null, 2), R('a', undefined, 3), R('a', 'fast', 4),
+      { watchId: 'a', rate: 3, at: 'not a date' },
+    ];
+    expect(measureOnly(junk)).toBeNull();
+    expect(measureOnly([...junk, R('a', 4, 5), R('a', '6.5', 6)]).measure)
+      .toEqual({ count: 2, watchCount: 1, best: { watchId: 'a', rate: 6.5 }, worst: null });
+  });
+
+  it('is still shut outside the window', () => {
+    expect(measureOnly([R('a', 4, 2), R('a', 6, 5)], { now: at(2026, 7, 20) })).toBeNull();
   });
 });

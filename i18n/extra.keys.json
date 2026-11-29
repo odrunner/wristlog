@@ -152,5 +152,7 @@
  "There is background noise. Move somewhere quieter.",
  "Rest the watch on the microphone at the bottom edge of the phone, with the back of the watch against it. Take off any phone case.",
  "Keep the watch and the phone still until the reading settles.",
- "Set BPH to Auto. Your watch may beat at a different rate than the one selected."
+ "Set BPH to Auto. Your watch may beat at a different rate than the one selected.",
+ "{0} readings",
+ "{0} reading"
 ]

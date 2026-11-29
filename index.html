@@ -166,7 +166,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=7f6a5589', it: 'i18n/it.js?v=26c214a2', fr: 'i18n/fr.js?v=c99c7bc4', tr: 'i18n/tr.js?v=b7e5a6f5', de: 'i18n/de.js?v=7a081765', pt: 'i18n/pt.js?v=20b545d7' };
+      var FILES = { es: 'i18n/es.js?v=9f924eec', it: 'i18n/it.js?v=b3bf8595', fr: 'i18n/fr.js?v=d8cc0835', tr: 'i18n/tr.js?v=1122973d', de: 'i18n/de.js?v=8f5aa034', pt: 'i18n/pt.js?v=b89a9861' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -2256,7 +2256,8 @@
     }
     .promo-recap-row:last-child { border-bottom: none; }
     .promo-recap-row span { color: var(--muted); }
-    .promo-recap-row b { font-weight: var(--fw-bold); color: var(--text); }
+    .promo-recap-row b { font-weight: var(--fw-bold); color: var(--text); text-align: right; min-width: 0; }
+    .promo-recap-row b small { display: block; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
 
     .promo-recap-dots { display: flex; justify-content: center; gap: var(--space-1-5); padding: 0 0 var(--space-3-5); }
     .promo-recap-dot {
@@ -2267,21 +2268,31 @@
 
     .promo-recap-foot { padding: 0 var(--space-5) var(--space-5); display: flex; flex-direction: column; gap: var(--space-2); }
 
-    /* One quiet row: a compact share chip on the left, the feedback ask on the
-       right — neither competes with the card above. */
-    .promo-recap-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2-5); }
+    /* The closing slide: a small copy of what the link shows, then the one
+       button the deck has. Share is the card's only action, so it gets the
+       filled treatment the admin CTA uses. */
+    .promo-recap-send {
+      width: 100%; max-width: var(--size-65); box-sizing: border-box;
+      display: flex; flex-direction: column; align-items: center; gap: var(--space-1-5);
+      padding: var(--space-3) var(--space-4);
+      background: var(--badge-bg); border: 1px solid var(--promo-line); border-radius: var(--radius);
+    }
+    .promo-recap-send-month { font-size: var(--fs-md); font-weight: var(--fw-heavy); color: var(--gold-deep); }
+    .promo-recap-send-line { font-size: var(--fs-sm); color: var(--muted); }
+    .promo-recap-send-thumbs { display: flex; gap: var(--space-2); margin-top: var(--space-1); }
+    .promo-recap-thumb--mini { width: var(--size-8); height: var(--size-8); font-size: var(--fs-xs); }
     .promo-recap-share {
-      display: inline-flex; align-items: center; gap: var(--space-1-5); flex-shrink: 0;
-      height: var(--size-7); padding: 0 var(--space-3); cursor: pointer;
-      background: transparent; border: 1px solid var(--promo-line);
-      border-radius: var(--radius-btn); color: var(--gold-text);
-      font-size: var(--fs-sm); font-weight: var(--fw-heavy);
-      transition: border-color var(--dur-fast), background var(--dur-fast);
+      display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+      width: 100%; max-width: var(--size-65); box-sizing: border-box;
+      padding: var(--space-3) var(--space-4); cursor: pointer;
+      background: var(--gold-text); color: var(--promo-cta-fg);
+      border: none; border-radius: var(--radius);
+      font-size: var(--fs-body); font-weight: var(--fw-heavy);
+      transition: background var(--dur-fast);
     }
-    .promo-recap-share:hover {
-      border-color: var(--gold-text);
-      background: color-mix(in srgb, var(--gold-text) 8%, transparent);
-    }
+    .promo-recap-share:hover { background: var(--gold-deep); }
+    /* The quoted rate on the measurement slide — the number is the point. */
+    .promo-recap-rate { font-size: var(--fs-3xl); font-weight: var(--fw-heavy); letter-spacing: var(--ls-display); color: var(--gold-deep); }
     .promo-recap-vote {
       display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2-5);
       min-height: var(--size-7); min-width: 0;
@@ -2856,6 +2867,10 @@
     <div class="u-maxh-60vh" style="overflow-y:auto;">
       <div class="stack-3">
         <span class="eyebrow eyebrow-muted">November 2026</span>
+      </div>
+      <div class="stack-3">
+        <div class="item-title">Month in Review, Now With Your Readings</div>
+        <div class="body-muted">The month-in-review card now covers the timegrapher too: a slide for your most accurate watch that month, quoted from its latest saved reading. And a month spent measuring earns a card of its own &#8212; save two readings and you get one, even with no wears logged. The card also needs fewer wears than before (3 across 2 watches), and it now ends on a slide that sends your month to a friend.</div>
       </div>
       <div class="stack-3">
         <div class="item-title">Brand Pages</div>
@@ -3951,7 +3966,7 @@
              so the copy fields below do nothing for it. Eyebrow and the CTA are
              the only two it reads. -->
         <div class="text-meta u-lh-snug u-mt-calc-1-1 u-mr-0 u-mb-2-5 u-ml-0">
-          <b>Month in review</b> ignores Heading, Body and images — it writes itself from each viewer's own wear log, and only shows on the first 10 days of a month. Only the Eyebrow and the CTA apply, and the CTA is best left empty: the card is the content, and a button that only lands on Stats is a step nobody needs.
+          <b>Month in review</b> ignores Heading, Body and images — it writes itself from each viewer's own wear log and saved readings, and only shows on the first 10 days of a month. Only the Eyebrow and the CTA apply, and the CTA is best left empty: the card is the content, and a button that only lands on Stats is a step nobody needs.
         </div>
         <div class="draft-form-row">
           <label for="promo-eyebrow">Eyebrow (tag/band: the mono brand label — "WRotate HQ", "WRotate asks")</label>
@@ -4663,7 +4678,7 @@
             <div class="help-step-num">&#8212;</div>
             <div class="help-step-body">
               <div class="help-step-title">Your Month in Review</div>
-              <div class="help-step-desc">In the first ten days of each month, a card lands in your feed recapping the month just gone &#8212; swipe it left to right. It covers your total wears, your most-worn watch, your top three, how the month compared with the one before, your most-liked post, watches that joined the rotation, your longest run of logged days, and one spotted pattern &#8212; the watch that owned a weekday, a comeback after months away, days back to back on one watch, or the watch you most often reach for next. A slide only appears when there&#8217;s something on it, so the deck is shorter some months. It needs at least 5 wears across 2 watches to show up at all, and it builds itself from your wear log &#8212; the same numbers as Monthly Review on this page. <strong>Share</strong> sends it as a link anyone can open without an account; a watch you&#8217;ve marked private still counts in the totals but is never named or pictured there.</div>
+              <div class="help-step-desc">In the first ten days of each month, a card lands in your feed recapping the month just gone &#8212; swipe it left to right. It covers your total wears, your most-worn watch, your top three, how the month compared with the one before, your most-liked post, watches that joined the rotation, your most accurate watch from the readings you saved, your longest run of logged days, and one spotted pattern &#8212; the watch that owned a weekday, a comeback after months away, days back to back on one watch, or the watch you most often reach for next. A slide only appears when there&#8217;s something on it, so the deck is shorter some months. It needs at least 3 wears across 2 watches to show up, and it builds itself from your wear log &#8212; the same numbers as Monthly Review on this page. A month with too few wears still gets a shorter card if you saved 2 or more readings. The last slide has <strong>Share</strong>, which sends your month as a link anyone can open without an account; a watch you&#8217;ve marked private still counts in the totals but is never named or pictured there.</div>
             </div>
           </div>
           <div class="help-step">
@@ -8705,7 +8720,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '29.13.51';
+const APP_VERSION = '29.13.58';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -14311,9 +14326,11 @@ function promoAudienceMatches(key, ctx) {
 // returning null is what keeps the card out of the feed — eligiblePromoSlots()
 // only has to ask.
 const RECAP_WINDOW_DAYS = 10;   // shown on the 1st–10th; the card can never go stale
-const RECAP_MIN_WEARS   = 5;    // below this a "review" is embarrassing, not delightful
+const RECAP_MIN_WEARS   = 3;    // below this a "review" is embarrassing, not delightful (5 until 2026-11-29)
 const RECAP_MIN_WATCHES = 2;    // one watch all month is a slide, not a story
 const RECAP_MIN_STREAK  = 3;    // below this a "streak" slide reads as a rebuke
+const RECAP_MIN_READINGS  = 2;  // kept readings that make a month worth a card with no wear log behind it
+const RECAP_MAX_SANE_RATE = 60; // s/day; past this a reading is a mis-lock or a broken watch, not a result to quote
 // The pattern-slide ladder (see the pattern block in monthRecap):
 const RECAP_PATTERN_MIN_DOW       = 3;   // weekday hits for a day signature
 const RECAP_PATTERN_COMEBACK_DAYS = 60;  // days away for a comeback
@@ -14341,7 +14358,7 @@ function promoSlotEpoch(slot, recap) {
 // Pure: `now` is injected, same reason as eligiblePromoSlots() below.
 // Returns null when there is no recap to show — out of window, or too thin a
 // month. Callers treat null as "this card does not exist".
-function monthRecap({ now, logs, watches, likes }) {
+function monthRecap({ now, logs, watches, likes, readings }) {
   const d = new Date(now);
   if (!(d.getDate() >= 1 && d.getDate() <= RECAP_WINDOW_DAYS)) return null;
 
@@ -14385,10 +14402,55 @@ function monthRecap({ now, logs, watches, likes }) {
     return { perWatch, days, totalWears: seen.size, uniqueCount: Object.keys(perWatch).length };
   };
 
+  // ── on the timegrapher ──
+  // `readings` is the member's KEPT readings ({ watchId, rate, at }), fetched
+  // by the caller for the same reason as `likes`. The month is re-checked here
+  // in local time, so the caller's query only has to be roughly right. Each
+  // watch speaks through its LATEST believable reading — the closest thing to
+  // "how it runs now" — and a rate past RECAP_MAX_SANE_RATE is counted as a
+  // reading but never quoted. `worst` needs a second watch: with one, it would
+  // only repeat `best`.
+  let measure = null;
+  const mRows = [];
+  for (const r of (readings || [])) {
+    if (!r || !byId[r.watchId] || r.rate === null || r.rate === undefined) continue;
+    const rate = Number(r.rate), t = new Date(r.at);
+    if (!Number.isFinite(rate) || isNaN(t.getTime())) continue;
+    if (t.getFullYear() !== year || t.getMonth() !== month) continue;
+    mRows.push({ watchId: r.watchId, rate, at: t.getTime() });
+  }
+  if (mRows.length) {
+    const latest = {}, measured = new Set();
+    for (const r of mRows) {
+      measured.add(r.watchId);
+      if (Math.abs(r.rate) > RECAP_MAX_SANE_RATE) continue;
+      if (!latest[r.watchId] || r.at > latest[r.watchId].at) latest[r.watchId] = r;
+    }
+    const ranked = Object.keys(latest).sort((a, b) =>
+      Math.abs(latest[a].rate) - Math.abs(latest[b].rate) || (a < b ? -1 : 1));
+    const pick = (id) => ({ watchId: id, rate: latest[id].rate });
+    measure = {
+      count: mRows.length, watchCount: measured.size,
+      best: ranked.length ? pick(ranked[0]) : null,
+      worst: ranked.length >= 2 ? pick(ranked[ranked.length - 1]) : null,
+    };
+  }
+
+  // Two ways to earn a card: a month of wears, or a month at the timegrapher.
+  // A measuring month with too thin a wear log still gets one — shorter, with
+  // the wear slides left out (wearOk false) rather than filled with scraps.
   const mLogs = monthLogs(period);
-  if (!mLogs.length) return null;
   const { perWatch, days, totalWears, uniqueCount } = tally(mLogs);
-  if (totalWears < RECAP_MIN_WEARS || uniqueCount < RECAP_MIN_WATCHES) return null;
+  const wearOk = totalWears >= RECAP_MIN_WEARS && uniqueCount >= RECAP_MIN_WATCHES;
+  if (!wearOk) {
+    if (!measure || measure.count < RECAP_MIN_READINGS) return null;
+    return {
+      period, year, month, windowStart, wearOk: false,
+      totalWears, wearDays: days.size, uniqueCount, top: [],
+      topUC: null, topUCWears: 0, topDow: null, topDowWears: 0,
+      prev: null, streak: null, arrivals: [], topPost: null, pattern: null, measure,
+    };
+  }
 
   // Count desc, then watchId asc. The Stats card's tie-break is Object.keys()
   // insertion order — i.e. arbitrary; a pure function under test needs one that
@@ -14558,11 +14620,11 @@ function monthRecap({ now, logs, watches, likes }) {
   }
 
   return {
-    period, year, month, windowStart,
+    period, year, month, windowStart, wearOk: true,
     totalWears, wearDays: days.size, uniqueCount, top,
     topUC, topUCWears: topUC ? ucm[topUC] : 0,
     topDow, topDowWears: topDow === null ? 0 : dowm[topDow],
-    prev, streak, arrivals, topPost, pattern,
+    prev, streak, arrivals, topPost, pattern, measure,
   };
 }
 
@@ -14872,7 +14934,9 @@ function installPromoClickDelegation() {
 // only form that brings anyone back to WRotate.
 async function shareMonthRecap() {
   const recap = currentMonthRecap();
-  if (!recap) { toast('Nothing to share yet', 'error'); return; }
+  // The shared page is built from the wear log, so a measuring-only month has
+  // nothing to put on it — that deck carries no Share button either.
+  if (!recap || !recap.wearOk) { toast('Nothing to share yet', 'error'); return; }
 
   // The token, not the username, is what the link carries. It works whatever
   // the sharer's profile privacy is — they are sharing their own month with
@@ -14964,32 +15028,19 @@ function recapThumb(w, cls) {
   return `<div class="promo-recap-thumb ${cls} promo-recap-thumb--initials" style="background:${escAttr(bg)};color:${escAttr(initialsTextColor(bg))}">${escHtml(initials(w.brand || '', w.name || ''))}</div>`;
 }
 
-// Thumbs up/down, bottom-right of the card. This is a brand-new feature with no
-// prior art in the app, so the cheapest possible signal — one tap, no form —
-// is worth more than a survey nobody fills in.
+// Thumbs up/down under a classic card that asks for it (promo_slots.ask_vote):
+// one tap, no form — the cheapest signal anyone will actually give on a new
+// feature. The month-in-review card carried it from August to November 2026
+// (8 up, 0 down) and dropped it once the answer was in; the recap* names stay.
 //
 // A vote is a promo_event like any other, so the admin's per-slot stats already
-// aggregate it and nothing new has to be built to read it. Votes never count
-// against max_impressions (logPromoEvent only counts impressions), so nobody
-// retires their own card by having an opinion about it.
-//
-// Scoped to the current month's window, exactly as the impression cap is: the
-// slot row is permanent but each month's card is a new card, so a vote on
-// July's must not answer for August's (it did, 2026-09-01 — "Glad you liked
-// it" on a card the voter had never seen). A row with no readable timestamp
-// counts, the same rule as eligiblePromoSlots().
-//
-// A classic card that asks the same question (promo_slots.ask_vote) is one
-// card for its whole run, so any vote on it is the answer — no window.
+// aggregate it. Votes never count against max_impressions (logPromoEvent only
+// counts impressions), so nobody retires their own card by having an opinion
+// about it. A card is one card for its whole run, so any vote on it is the
+// answer.
 function recapVoteOf(slotId) {
-  const slot = (_promoSlots || []).find((s) => s.id === slotId);
-  const monthly = !slot || promoVariantOf(slot) === 'recap';
-  const recap = monthly ? currentMonthRecap() : null;
-  const since = recap ? recap.windowStart : 0;
   for (const e of (_promoEvents || [])) {
-    if (e.slot_id !== slotId || (e.event !== 'thumbs_up' && e.event !== 'thumbs_down')) continue;
-    const at = Date.parse(e.created_at);
-    if (isNaN(at) || at >= since) return e.event;
+    if (e.slot_id === slotId && (e.event === 'thumbs_up' || e.event === 'thumbs_down')) return e.event;
   }
   return null;
 }
@@ -15046,7 +15097,7 @@ function renderRecapCard(slot, idAttrs, hasCta, ctaText) {
   if (!recap) {
     return `<div class="promo-card promo-recap promo-recap--empty" ${idAttrs}>
       <div class="promo-recap-head"><span class="promo-recap-eyebrow">${label}</span></div>
-      <div class="promo-recap-note">Nothing to show right now. This card appears on the 1st–${RECAP_WINDOW_DAYS}th of a month, recapping the month just gone, and only once that month has ${RECAP_MIN_WEARS}+ wears across ${RECAP_MIN_WATCHES}+ watches.</div>
+      <div class="promo-recap-note">Nothing to show right now. This card appears on the 1st–${RECAP_WINDOW_DAYS}th of a month, recapping the month just gone, and only once that month has ${RECAP_MIN_WEARS}+ wears across ${RECAP_MIN_WATCHES}+ watches, or ${RECAP_MIN_READINGS}+ saved readings.</div>
     </div>`;
   }
 
@@ -15069,10 +15120,12 @@ function renderRecapCard(slot, idAttrs, hasCta, ctaText) {
   slides.push(`<div class="promo-recap-slide promo-recap-cover">
     <div class="promo-recap-month">${escHtml(monthName)}</div>
     <div class="promo-recap-year">${recap.year}</div>
-    <div class="promo-recap-cover-line">${plural(recap.totalWears, 'wear')} · ${plural(recap.uniqueCount, 'watch', 'watches')} · ${plural(recap.wearDays, 'day')}</div>
+    <div class="promo-recap-cover-line">${recap.wearOk
+      ? `${plural(recap.totalWears, 'wear')} · ${plural(recap.uniqueCount, 'watch', 'watches')} · ${plural(recap.wearDays, 'day')}`
+      : `${plural(recap.measure.count, 'reading')} · ${plural(recap.measure.watchCount, 'watch', 'watches')}`}</div>
   </div>`);
 
-  if (hero && hero.w) {
+  if (recap.wearOk && hero && hero.w) {
     slides.push(`<div class="promo-recap-slide">
       <div class="promo-recap-slide-lbl">Most worn</div>
       ${recapThumb(hero.w, 'promo-recap-thumb--hero')}
@@ -15086,7 +15139,7 @@ function renderRecapCard(slot, idAttrs, hasCta, ctaText) {
   const podium = top.filter((t) => t.w);
   if (podium.length >= 2) {
     slides.push(`<div class="promo-recap-slide">
-      <div class="promo-recap-slide-lbl">Your top ${podium.length === 2 ? 'two' : 'three'}</div>
+      <div class="promo-recap-slide-lbl">${podium.length === 2 ? 'Your top two' : 'Your top three'}</div>
       <div class="promo-recap-podium">${podium.map((t, i) => `
         <div class="promo-recap-podium-item">
           <div class="promo-recap-rank">${i + 1}</div>
@@ -15153,6 +15206,42 @@ function renderRecapCard(slot, idAttrs, hasCta, ctaText) {
     </div>`);
   }
 
+  // ── on the timegrapher ──
+  // One slide in a wear month; in a measuring-only month it is the deck, so
+  // the counts get a slide of their own after it. The sign is spelled out even
+  // for a gain: "+2.3" and "2.3" are different claims about a watch.
+  const m = recap.measure;
+  if (m) {
+    const rateText = (r) => {
+      const mag = Math.abs(r).toFixed(1);
+      return tx('{rate} s/day', { rate: (mag === '0.0' ? '' : r > 0 ? '+' : '-') + mag });
+    };
+    const bw = m.best ? wOf(m.best.watchId) : null;
+    if (bw) {
+      slides.push(`<div class="promo-recap-slide" data-recap-measure>
+        <div class="promo-recap-slide-lbl">Your most accurate</div>
+        ${recapThumb(bw, 'promo-recap-thumb--hero')}
+        <div class="promo-recap-hero-name">${escUser(bw.name || '')}</div>
+        <div class="promo-recap-rate">${escHtml(rateText(m.best.rate))}</div>
+        ${recap.wearOk ? `<div class="promo-recap-hero-sub">${plural(m.count, 'reading')} · ${plural(m.watchCount, 'watch', 'watches')}</div>` : ''}
+      </div>`);
+    }
+    if (!recap.wearOk) {
+      const ww = m.worst ? wOf(m.worst.watchId) : null;
+      const mRows = [
+        `<div class="promo-recap-row"><span>Readings saved</span><b>${m.count}</b></div>`,
+        `<div class="promo-recap-row"><span>Watches measured</span><b>${m.watchCount}</b></div>`,
+      ];
+      if (ww) {
+        mRows.push(`<div class="promo-recap-row"><span>Biggest drift</span><b>${escUser(ww.name || '')}<small>${escHtml(rateText(m.worst.rate))}</small></b></div>`);
+      }
+      slides.push(`<div class="promo-recap-slide" data-recap-measure>
+        <div class="promo-recap-slide-lbl">On the timegrapher</div>
+        <div class="promo-recap-rows">${mRows.join('')}</div>
+      </div>`);
+    }
+  }
+
   // ── longest streak ──
   if (recap.streak) {
     const span = (s) => new Date(s + 'T12:00:00').toLocaleDateString(I18N_LOCALE, { month: 'short', day: 'numeric' });
@@ -15209,18 +15298,41 @@ function renderRecapCard(slot, idAttrs, hasCta, ctaText) {
     }
   }
 
-  const rows = [`<div class="promo-recap-row"><span>Days logged</span><b>${recap.wearDays}</b></div>`];
-  if (recap.topDow !== null) {
-    rows.push(`<div class="promo-recap-row"><span>Busiest day</span><b>${DOW[recap.topDow]}</b></div>`);
+  if (recap.wearOk) {
+    const rows = [`<div class="promo-recap-row"><span>Days logged</span><b>${recap.wearDays}</b></div>`];
+    if (recap.topDow !== null) {
+      rows.push(`<div class="promo-recap-row"><span>Busiest day</span><b>${DOW[recap.topDow]}</b></div>`);
+    }
+    if (recap.topUC) {
+      const uc = recap.topUC.charAt(0).toUpperCase() + recap.topUC.slice(1);
+      rows.push(`<div class="promo-recap-row"><span>Top use case</span><b>${escHtml(uc)}</b></div>`);
+    }
+    slides.push(`<div class="promo-recap-slide">
+      <div class="promo-recap-slide-lbl">Your rhythm</div>
+      <div class="promo-recap-rows">${rows.join('')}</div>
+    </div>`);
+
+    // ── the closing slide: send it ──
+    // Share lives where the reading ends, not under the deck: as a chip in the
+    // footer it drew 6 taps from 76 viewers over four months (Aug-Nov 2026).
+    // The small card is what the link shows — month, the three numbers, and the
+    // podium drawn from watches that are not private, exactly as the shared
+    // page does it. A measuring-only month has no shared page, so no slide.
+    const shown = top.filter((t) => t.w && (!t.w.watchPrivacy || t.w.watchPrivacy === 'public'));
+    slides.push(`<div class="promo-recap-slide" data-recap-send>
+      <div class="promo-recap-slide-lbl">Send it to a friend</div>
+      <div class="promo-recap-send" aria-hidden="true">
+        <div class="promo-recap-send-month">${escHtml(monthName)} ${recap.year}</div>
+        <div class="promo-recap-send-line">${plural(recap.totalWears, 'wear')} · ${plural(recap.uniqueCount, 'watch', 'watches')} · ${plural(recap.wearDays, 'day')}</div>
+        ${shown.length ? `<div class="promo-recap-send-thumbs">${shown.map((t) => recapThumb(t.w, 'promo-recap-thumb--mini')).join('')}</div>` : ''}
+      </div>
+      <button type="button" class="promo-recap-share" data-recap-share>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+        ${escHtml(tx('Share {month}', { month: monthName }))}
+      </button>
+      <div class="promo-recap-hero-sub">They get a link to this card. No account needed.</div>
+    </div>`);
   }
-  if (recap.topUC) {
-    const uc = recap.topUC.charAt(0).toUpperCase() + recap.topUC.slice(1);
-    rows.push(`<div class="promo-recap-row"><span>Top use case</span><b>${escHtml(uc)}</b></div>`);
-  }
-  slides.push(`<div class="promo-recap-slide">
-    <div class="promo-recap-slide-lbl">Your rhythm</div>
-    <div class="promo-recap-rows">${rows.join('')}</div>
-  </div>`);
 
   // aria-label is applied here rather than inline above so "n of N" knows the
   // final count — slides 2 and 3 are conditional.
@@ -15238,16 +15350,7 @@ function renderRecapCard(slot, idAttrs, hasCta, ctaText) {
     </div>
     <div class="promo-recap-track" data-recap-track tabindex="0">${track}</div>
     <div class="promo-recap-dots">${dots}</div>
-    <div class="promo-recap-foot">
-      ${cta}
-      <div class="promo-recap-actions">
-        <button type="button" class="promo-recap-share" data-recap-share>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
-          ${escHtml(tx('Share {month}', { month: monthName }))}
-        </button>
-        ${recapVoteHtml(slot.id)}
-      </div>
-    </div>
+    ${cta ? `<div class="promo-recap-foot">${cta}</div>` : ''}
   </div>`;
 }
 
@@ -15275,6 +15378,27 @@ function syncRecapDots(track) {
   if (!dots.length || !w) return;
   const i = Math.min(dots.length - 1, Math.max(0, Math.round(track.scrollLeft / w)));
   dots.forEach((d, n) => d.classList.toggle('is-on', n === i));
+  if (i >= 1) noteRecapDepth(card, 'swipe');
+  if (i === dots.length - 1) noteRecapDepth(card, 'finish');
+}
+
+// How far into the deck a member got: 'swipe' once they leave the cover,
+// 'finish' once they reach the last slide. One of each per member per month —
+// same window rule as the impression cap — so the admin's counts read as
+// people, not scroll events. Until 2026-11-29 only "the card appeared" was
+// recorded, which could not tell a deck that is read from one that is passed.
+// Feed only: a swipe through the admin composer's preview is not a reading.
+function noteRecapDepth(card, event) {
+  const id = card.dataset.promoId;
+  if (!id || !card.closest('#feed-list')) return;
+  const recap = currentMonthRecap();
+  const since = recap ? recap.windowStart : 0;
+  for (const e of (_promoEvents || [])) {
+    if (e.slot_id !== id || e.event !== event) continue;
+    const at = Date.parse(e.created_at);
+    if (isNaN(at) || at >= since) return;
+  }
+  logPromoEvent(id, event);
 }
 
 function renderPromoCard(slot) {
@@ -15513,9 +15637,14 @@ function currentMonthRecap() {
   // is part of the key — otherwise the first, likes-less recap is cached and
   // the top-post slide never appears no matter when the fetch lands.
   const key = new Date(now).toDateString() + '|' + (logs || []).length +
-              '|' + ((_promoRecapLikes && _promoRecapLikes.period) || '');
+              '|' + ((_promoRecapLikes && _promoRecapLikes.period) || '') +
+              '|' + ((_promoRecapReads && _promoRecapReads.period) || '');
   if (_promoRecapMemo && _promoRecapMemo.key === key) return _promoRecapMemo.value;
-  const value = monthRecap({ now, logs, watches, likes: _promoRecapLikes && _promoRecapLikes.counts });
+  const value = monthRecap({
+    now, logs, watches,
+    likes: _promoRecapLikes && _promoRecapLikes.counts,
+    readings: _promoRecapReads && _promoRecapReads.rows,
+  });
   _promoRecapMemo = { key, value };
   return value;
 }
@@ -15532,9 +15661,45 @@ let _promoRecapLikes = null;      // { period, counts: { [logId]: n } }
 let _promoRecapPrimed = null;     // period loadRecapLikes() last ran for — renderRecapCard() re-primes on a new one
 async function loadRecapLikes() {
   if (!currentUser) return;
+  // The window is checked on its own first: a measuring-only month has no
+  // provisional recap to ask (that is what the readings are for), and out of
+  // season neither query may run.
+  const d = new Date();
+  if (d.getDate() > RECAP_WINDOW_DAYS) return;
+  const to = new Date(d.getFullYear(), d.getMonth(), 1);
+  const from = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+  const period = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}`;
+  _promoRecapPrimed = period;
+  await Promise.all([loadRecapReadings(period, from, to), loadRecapLikeCounts()]);
+}
+
+// The member's kept readings for the recap month — what lets a month spent at
+// the timegrapher earn a card. Three small columns and a month of one person's
+// rows; never the tick data. Failure is non-fatal: the measurement slides are
+// absent and a wear month is unaffected.
+let _promoRecapReads = null;      // { period, rows: [{ watchId, rate, at }] }
+async function loadRecapReadings(period, from, to) {
+  try {
+    const { data, error } = await db.from('timegrapher_results')
+      .select('watch_id,rate,created_at')
+      .eq('user_id', currentUser.id)
+      .gte('created_at', from.toISOString())
+      .lt('created_at', to.toISOString())
+      .range(0, 999);
+    if (error) throw error;
+    _promoRecapReads = {
+      period,
+      rows: (data || []).map((r) => ({ watchId: r.watch_id, rate: r.rate, at: r.created_at })),
+    };
+    _promoRecapMemo = null;       // the key changed; drop the readings-less result
+  } catch (e) {
+    console.warn('[promo] recap readings fetch failed:', e && e.message);
+  }
+}
+
+async function loadRecapLikeCounts() {
   const provisional = monthRecap({ now: Date.now(), logs, watches });
   if (!provisional) return;
-  _promoRecapPrimed = provisional.period;
   // Minted here, not on the Share tap: navigator.share must be called from the
   // user's gesture, and an await in between loses that gesture on iOS Safari.
   // By the time the button exists the token is already in hand.
@@ -25958,7 +26123,11 @@ async function loadPromoAdmin() {
               // Only the recap card asks for a verdict, so the votes are noise
               // on every other slot until one actually arrives.
               (st.thumbs_up || st.thumbs_down)
-                ? ` · <strong>👍 ${st.thumbs_up || 0} / 👎 ${st.thumbs_down || 0}</strong>` : ''}
+                ? ` · <strong>${st.thumbs_up || 0} up / ${st.thumbs_down || 0} down</strong>` : ''}${
+              // Recap decks only: how many people left the cover, and how many
+              // reached the last slide.
+              (st.swipes || st.finishes)
+                ? ` · ${st.swipes || 0} swiped · ${st.finishes || 0} reached the end` : ''}
           </div>
           <!-- Strictly one line: lifecycle actions left, destructive ones pushed
                right by the spacer, so a mis-tap on Delete cannot land where Edit
@@ -35415,6 +35584,7 @@ function clearUserState() {
   _promoIsInternal = false;      // re-evaluated for whoever signs in next
   _promoRecapMemo = null;        // A's month must never render in B's feed
   _promoRecapLikes = null;       // ...nor A's like counts
+  _promoRecapReads = null;       // ...nor A's readings
   _promoRecapShare = null; _promoRecapPrimed = null;  // ...nor A's share link: B must mint their own
   if (_promoObserver) { _promoObserver.disconnect(); _promoObserver = null; } // disconnect, not just drop — A's nodes stay registered otherwise
   window._modalShownThisSession = false;

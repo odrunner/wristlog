@@ -3675,9 +3675,11 @@ export function promoAudienceMatches(key, ctx) {
 // ── "Your month in review" (variant: 'recap') ────────────────────────────────
 // Spec: docs/superpowers/specs/2026-08-07-month-in-review-promo-design.md
 export const RECAP_WINDOW_DAYS = 10;
-export const RECAP_MIN_WEARS   = 5;
+export const RECAP_MIN_WEARS   = 3;
 export const RECAP_MIN_WATCHES = 2;
 export const RECAP_MIN_STREAK  = 3;
+export const RECAP_MIN_READINGS  = 2;
+export const RECAP_MAX_SANE_RATE = 60;
 // The pattern-slide ladder (see the pattern block in monthRecap):
 export const RECAP_PATTERN_MIN_DOW       = 3;   // weekday hits for a day signature
 export const RECAP_PATTERN_COMEBACK_DAYS = 60;  // days away for a comeback
@@ -3697,7 +3699,7 @@ export function promoSlotEpoch(slot, recap) {
   return (slot && slot.updated_at) || null;
 }
 
-export function monthRecap({ now, logs, watches, likes }) {
+export function monthRecap({ now, logs, watches, likes, readings }) {
   const d = new Date(now);
   if (!(d.getDate() >= 1 && d.getDate() <= RECAP_WINDOW_DAYS)) return null;
 
@@ -3741,10 +3743,55 @@ export function monthRecap({ now, logs, watches, likes }) {
     return { perWatch, days, totalWears: seen.size, uniqueCount: Object.keys(perWatch).length };
   };
 
+  // ── on the timegrapher ──
+  // `readings` is the member's KEPT readings ({ watchId, rate, at }), fetched
+  // by the caller for the same reason as `likes`. The month is re-checked here
+  // in local time, so the caller's query only has to be roughly right. Each
+  // watch speaks through its LATEST believable reading — the closest thing to
+  // "how it runs now" — and a rate past RECAP_MAX_SANE_RATE is counted as a
+  // reading but never quoted. `worst` needs a second watch: with one, it would
+  // only repeat `best`.
+  let measure = null;
+  const mRows = [];
+  for (const r of (readings || [])) {
+    if (!r || !byId[r.watchId] || r.rate === null || r.rate === undefined) continue;
+    const rate = Number(r.rate), t = new Date(r.at);
+    if (!Number.isFinite(rate) || isNaN(t.getTime())) continue;
+    if (t.getFullYear() !== year || t.getMonth() !== month) continue;
+    mRows.push({ watchId: r.watchId, rate, at: t.getTime() });
+  }
+  if (mRows.length) {
+    const latest = {}, measured = new Set();
+    for (const r of mRows) {
+      measured.add(r.watchId);
+      if (Math.abs(r.rate) > RECAP_MAX_SANE_RATE) continue;
+      if (!latest[r.watchId] || r.at > latest[r.watchId].at) latest[r.watchId] = r;
+    }
+    const ranked = Object.keys(latest).sort((a, b) =>
+      Math.abs(latest[a].rate) - Math.abs(latest[b].rate) || (a < b ? -1 : 1));
+    const pick = (id) => ({ watchId: id, rate: latest[id].rate });
+    measure = {
+      count: mRows.length, watchCount: measured.size,
+      best: ranked.length ? pick(ranked[0]) : null,
+      worst: ranked.length >= 2 ? pick(ranked[ranked.length - 1]) : null,
+    };
+  }
+
+  // Two ways to earn a card: a month of wears, or a month at the timegrapher.
+  // A measuring month with too thin a wear log still gets one — shorter, with
+  // the wear slides left out (wearOk false) rather than filled with scraps.
   const mLogs = monthLogs(period);
-  if (!mLogs.length) return null;
   const { perWatch, days, totalWears, uniqueCount } = tally(mLogs);
-  if (totalWears < RECAP_MIN_WEARS || uniqueCount < RECAP_MIN_WATCHES) return null;
+  const wearOk = totalWears >= RECAP_MIN_WEARS && uniqueCount >= RECAP_MIN_WATCHES;
+  if (!wearOk) {
+    if (!measure || measure.count < RECAP_MIN_READINGS) return null;
+    return {
+      period, year, month, windowStart, wearOk: false,
+      totalWears, wearDays: days.size, uniqueCount, top: [],
+      topUC: null, topUCWears: 0, topDow: null, topDowWears: 0,
+      prev: null, streak: null, arrivals: [], topPost: null, pattern: null, measure,
+    };
+  }
 
   // Count desc, then watchId asc. The Stats card's tie-break is Object.keys()
   // insertion order — i.e. arbitrary; a pure function under test needs one that
@@ -3914,11 +3961,11 @@ export function monthRecap({ now, logs, watches, likes }) {
   }
 
   return {
-    period, year, month, windowStart,
+    period, year, month, windowStart, wearOk: true,
     totalWears, wearDays: days.size, uniqueCount, top,
     topUC, topUCWears: topUC ? ucm[topUC] : 0,
     topDow, topDowWears: topDow === null ? 0 : dowm[topDow],
-    prev, streak, arrivals, topPost, pattern,
+    prev, streak, arrivals, topPost, pattern, measure,
   };
 }
 

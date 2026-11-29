@@ -295,3 +295,49 @@ fallback, the collapse to two tiles, and the CTA firing `open_stats`.
   `currentMonthRecap()`, `installPromoRecapScrollSync()`, `syncRecapDots()`
 - Styles: the "Month in review" block in `index.html`, after `.promo-band--nudge`
 - Action: `PROMO_ACTIONS.open_stats` + its label
+
+## 10. Revision 2026-11-29 — readings, a closing slide, swipe depth
+
+Four months of numbers (Aug-Nov 2026, internal accounts excluded): 14-22 people
+saw the card each month, share taps were 3 / 1 / 2 / 0, votes were 8 up and 0
+down. For November 25 people qualified out of 115 who logged a wear, while 171
+kept a timegrapher reading and got nothing. (The "21-22 sharers" quoted in the
+usage reviews counted `recap_shares` rows, which are minted at boot for every
+qualifying member; they are not shares.)
+
+What changed, and what now overrides the sections above:
+
+- **Two ways to earn a card (§2).** `RECAP_MIN_WEARS` is 3 (was 5).
+  `monthRecap()` takes `readings` — the member's kept `timegrapher_results` rows
+  for the month, fetched by `loadRecapReadings()` beside the likes — and
+  returns `wearOk` plus `measure: { count, watchCount, best, worst } | null`.
+  A month under the wear gate still returns a recap when it has
+  `RECAP_MIN_READINGS` (2) readings, with `wearOk: false` and every wear slide
+  empty. Each watch is quoted by its latest reading of the month; a rate past
+  `RECAP_MAX_SANE_RATE` (60 s/day) is counted but never quoted.
+- **Slides (§4).** A wear month gains "Your most accurate" after New this
+  month. A measuring-only month is cover (readings and watches), "Your most
+  accurate", then "On the timegrapher" (readings saved, watches measured,
+  biggest drift). Every wear deck ends on "Send it to a friend": a small copy
+  of what the link shows (private watches left out, as on the shared page) and
+  the Share button. The footer chip is gone; the footer exists only for an
+  admin CTA.
+- **Sharing (§5).** Unchanged for wear months. A measuring-only month has no
+  shared page (it is built from the wear log), so that deck has no Share and
+  no token is minted for it. Extending `share-recap` to readings is the open
+  follow-up.
+- **Thumbs (§6).** Removed from this card. `recapVoteHtml()` stays for classic
+  cards with `ask_vote`.
+- **Swipe depth (was out of scope in §5).** `noteRecapDepth()` logs `swipe`
+  when a member leaves the cover and `finish` at the last slide — feed only,
+  once each per member per month. `promo_slot_stats()` returns `swipes` and
+  `finishes`, shown on the admin slot line.
+  Source: `sql/2026-11-29-promo-recap-depth.sql`.
+- **Label.** "Your top two" / "Your top three" are whole strings, so they
+  translate.
+
+Approaches weighed: (a) readings as an extra slide only, keeping the wear gate
+— no reach gain, the point of the change; (b) a separate "measurement month"
+promo slot — a second card, row and cap to keep in step for the same month;
+(c) one card, two gates — chosen: one row, one cap, one renderer.
+
