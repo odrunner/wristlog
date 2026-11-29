@@ -4249,6 +4249,25 @@ export function tgDriftGateBlocks(vals, band) {
   const d = tgSecondHalfDrift(vals);
   return d !== null && d > band;
 }
+// ── Estimate-agreement gate (tg_regband, 2026-11-29) ──
+// The engine computes the rate two ways and logs both every ~2 s:
+// "[TGALGO @ 12s] useTg=true reg=+3.1 tg=+4.0 …". Weekly review gate table,
+// whole tg era: "|tg − reg| > 10 s/d at the end" fired on 33% of bad locks vs
+// 9% of good ones (3.7×) — the best row in the table, and it had no knob. Like
+// the drift gate it runs in JS at convergence acceptance, so no new binary.
+// Returns |tg − reg| from one log line, or null when it is not a TGALGO line
+// or either estimate is nil.
+export function tgRegDeltaFromLog(msg) {
+  const m = /\[TGALGO @ \d+s\][^\n]*?\breg=([+\-\d.]+)\s+tg=([+\-\d.]+)/.exec(typeof msg === 'string' ? msg : '');
+  if (!m) return null;
+  const reg = Number(m[1]), tg = Number(m[2]);
+  return Number.isFinite(reg) && Number.isFinite(tg) ? Math.abs(tg - reg) : null;
+}
+// band 999 = off; fails open when no delta has been seen yet.
+export function tgRegGateBlocks(delta, band) {
+  if (!(band > 0) || band >= 999) return false;
+  return typeof delta === 'number' && Number.isFinite(delta) && delta > band;
+}
 
 // JS mirror of the SQL verdict ladder in evaluate_experiment(), so the admin tab can
 // re-derive a verdict from a snapshot. Order matters: too_early → guardrail → win → lose.

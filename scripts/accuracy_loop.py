@@ -21,6 +21,7 @@ FLEET_DEFAULTS = {
     "tg_agreeband": 12, "tg_lift": 52, "tg_ampmin": 90, "tg_confirmband": 999,
     "tg_guardmode": 1, "tg_gatemaxrej": 1, "tg_acquiremax": 15, "tg_periodfit": 2,
     "tg_driftband": 999,   # JS drift gate (2026-10-04); 999 = off
+    "tg_regband": 999,     # JS estimate-agreement gate (2026-11-29): hold while |tg − reg| > band; 999 = off
     "tg_phaselock": 0,     # phase-locked tick selection; fleet OFF — the web payload has always sent false (field logs 2026-10-25: 2800/2800 sessions), the engine-source "default ON" never reached users
     "tg_stabfresh": 0,     # stability-honesty (TG_ENGINE_REV 2, builds 2.10+): 1 = fresh-only rate history + stable flag drops across rate gaps
     "tg_bphdecisive": 1.5, # auto-BPH noise gate (TG_ENGINE_REV 2, builds 2.10+): best candidate must beat runner-up by this ratio
@@ -39,6 +40,7 @@ _TUNE_FIELD = {
     # JS-side gate: echoed by the client in its own [TGDRIFT] line (native TGTUNE
     # can't know it); the weekly script hands tune_value both lines joined.
     "tg_driftband": ("driftBand", None),
+    "tg_regband": ("regBand", None),     # same [TGDRIFT] line, sessions on the 2026-11-29 page or later
     # phaseLock=true/0.4 — Bool echo, present on every shipped build; tune_value maps
     # true/false to 1/0, so a tgknob_phaselock_1 trial reads arms without a new binary.
     "tg_phaselock": ("phaseLock", 0),
@@ -251,12 +253,14 @@ def judge(arms, weeks_running):
         # guardrails: converged share (treatment lower = worse), no-reading share (treatment higher = worse)
         p_conv_worse=two_prop_p_less(t["conv"], t["n"], c["conv"], c["n"]),
         p_none_worse=two_prop_p_less(c["none"], c["n"], t["none"], t["n"]),
+        p_none_better=two_prop_p_less(t["none"], t["n"], c["none"], c["n"]),
     )
     usr = dict(
         p_primary=two_prop_p_less_by_user(ut, uc, WRONG, CONV),
         p_primary_worse=two_prop_p_less_by_user(uc, ut, WRONG, CONV),
         p_conv_worse=two_prop_p_less_by_user(ut, uc, CONV, N),
         p_none_worse=two_prop_p_less_by_user(uc, ut, NONE, N),
+        p_none_better=two_prop_p_less_by_user(ut, uc, NONE, N),
     ) if uc is not None and ut is not None else {}
     st = {k: _both(v, usr.get(k)) for k, v in ses.items()}
     st.update({k + "_sessions": v for k, v in ses.items()})
@@ -293,6 +297,16 @@ def judge(arms, weeks_running):
     if st["wrong_t"] < st["wrong_c"] and (st["p_primary"] or 1) < PROMOTE_P:
         return dict(verdict="promote", action="won", stats=st,
                     reason=f"wrong-of-converged {st['wrong_t']:.0f}% vs {st['wrong_c']:.0f}% ({pp('p_primary', '%.3f')}), guardrails held")
+    # Second way to win (2026-11-29): clearly fewer no-readings, with the extra readings not
+    # being wrong ones — wrong-of-converged no higher and a larger share of sane numbers.
+    # Without it a knob that only helps people GET a reading could never be promoted.
+    sane_c, sane_t = pct(c.get("sane", 0), c["n"]), pct(t.get("sane", 0), t["n"])
+    if (st["none_t"] < st["none_c"] and (st["p_none_better"] or 1) < PROMOTE_P
+            and st["wrong_t"] <= st["wrong_c"] and sane_t > sane_c):
+        return dict(verdict="promote", action="won", stats=st,
+                    reason=f"no-reading {st['none_t']:.0f}% vs {st['none_c']:.0f}% ({pp('p_none_better', '%.3f')}), "
+                           f"wrong-of-converged not worse ({st['wrong_t']:.0f}% vs {st['wrong_c']:.0f}%), "
+                           f"sane {sane_t:.0f}% vs {sane_c:.0f}%, guardrails held")
     if weeks_running >= MAX_WEEKS:
         return dict(verdict="inconclusive", action="killed", stats=st,
                     reason=f"no significant difference after {weeks_running} weeks "
@@ -428,6 +442,91 @@ def pick_queued(experiments, sessions, now):
     for q in queued_status(experiments, sessions, now):
         if q["startable"]:
             return q
+    return None
+
+
+# ── step queue: the fallback that does not run dry ───────────────────────
+# When the gate table proposes nothing and QUEUED_TRIALS is spent, the loop trials ONE
+# STEP on a knob every shipped build already obeys: the next value above or below the live
+# default on that knob's ladder. No prior evidence is claimed — the A/B is the evidence.
+# A win moves the default (effective_defaults), which opens the next step from the new
+# value; a loss closes that direction (a key is never retried) and the knob's other
+# direction is tried on its next turn. Knobs take turns: the one with the fewest trials
+# so far goes first, so no knob is walked while others are untouched.
+# Ladders are kept inside ranges the engine has run at (the precision presets, the admin
+# panel's step sizes) — a step is a small move, never a new regime. `first` is the
+# direction tried first (+1 up, -1 down).
+STEP_LADDERS = [
+    dict(knob="tg_agreeband", ladder=[8, 10, 12, 14, 16], first=-1,
+         why="how far the windows may disagree before the engine refuses a rate (s/d)"),
+    dict(knob="tg_stabth", ladder=[2, 2.5, 3, 3.5, 4], first=-1,
+         why="how still the rate must sit to count as stable (s/d; strict preset = 2, quick = 4)"),
+    dict(knob="tg_sigma", ladder=[0.0002, 0.00025, 0.0003, 0.0004, 0.0005], first=-1,
+         why="σ-gate width: how far a tick may sit from the fit before it is thrown out"),
+    dict(knob="tg_acquiremax", ladder=[15, 20, 25, 30], first=1,
+         why="how long the engine may keep trying to acquire before giving up (s) — aimed at no-readings"),
+    dict(knob="tg_bphdecisive", ladder=[1.5, 2, 2.5, 3], first=1,
+         why="auto-BPH: how clearly the best beat rate must beat the runner-up"),
+    dict(knob="tg_wallmin", ladder=[15, 18, 21, 24], first=1,
+         why="earliest moment a reading may settle (s); never below the 16 s window it has to fill"),
+    dict(knob="tg_stabwin", ladder=[5, 6, 7, 8], first=1,
+         why="how long the rate must stay still (s)"),
+    dict(knob="tg_driftband", ladder=[3, 4, 6, 8, 10], first=1,
+         why="drift gate band (s/d): hold a reading whose estimate is still moving"),
+    dict(knob="tg_regband", ladder=[6, 8, 10, 15], first=-1,
+         why="agreement gate band (s/d): hold a reading while the engine's two estimates disagree"),
+]
+
+
+def _ladder_steps(ladder, default, first):
+    """The ladder values next to `default`, preferred direction first. A default that is off
+    (999) or outside the ladder has no neighbours — stepping needs a live value to step from."""
+    if default is None or default < ladder[0] - 1e-9 or default > ladder[-1] + 1e-9:
+        return []
+    below = [v for v in ladder if v < default and not _close(v, default)]
+    above = [v for v in ladder if v > default and not _close(v, default)]
+    up, down = (above[0] if above else None), (below[-1] if below else None)
+    return [v for v in ((up, down) if first > 0 else (down, up)) if v is not None]
+
+
+def step_status(experiments, defaults, sessions, now):
+    """Every step the queue could take right now, in the order it would take them:
+    dicts(key, knob, value, from_value, why, state, startable). Knobs with fewer past trials
+    come first (ties: STEP_LADDERS order); within a knob, the preferred direction first."""
+    tried = {e.get("key") for e in experiments or []}
+    n_trials = defaultdict(int)
+    for e in experiments or []:
+        kv = parse_trial_key(e.get("key"))
+        if kv:
+            n_trials[kv[0]] += 1
+    since = (now - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S")
+    out = []
+    for i, st in sorted(enumerate(STEP_LADDERS), key=lambda x: (n_trials[x[1]["knob"]], x[0])):
+        knob, d = st["knob"], defaults.get(st["knob"])
+        conv, users = knob_adoption(sessions, knob, since)
+        for v in _ladder_steps(st["ladder"], d, st["first"]):
+            key = trial_key(knob, v)
+            if key in tried:
+                continue
+            # The shipped default was the control every earlier trial on this knob beat or
+            # failed to beat; stepping back onto it would re-run a decided comparison.
+            if not _close(d, FLEET_DEFAULTS.get(knob)) and _close(v, FLEET_DEFAULTS.get(knob)):
+                continue
+            if conv >= QUEUE_MIN_WEEK_CONV and users >= QUEUE_MIN_WEEK_USERS:
+                state, startable = "ready", True
+            else:
+                state, startable = (f"waiting — last 7 days: {conv} converged sessions (need ≥{QUEUE_MIN_WEEK_CONV}) / "
+                                    f"{users} users (need ≥{QUEUE_MIN_WEEK_USERS}) on builds echoing {knob}"), False
+            out.append(dict(key=key, knob=knob, value=float(v), from_value=d, why=st["why"], state=state, startable=startable))
+    return out
+
+
+def pick_step(experiments, defaults, sessions, now):
+    """The next startable step (see STEP_LADDERS), or None when every neighbour of every
+    live default has been tried or lacks sessions."""
+    for s in step_status(experiments, defaults, sessions, now):
+        if s["startable"]:
+            return s
     return None
 
 

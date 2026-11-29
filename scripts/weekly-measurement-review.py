@@ -386,7 +386,9 @@ GATE_CANDIDATES = [
        lambda v, t=t: v["gate_frac"] is not None and v["gate_frac"] > t) for t in (0.3, 0.5, 0.7)],
     *[(f"tg_ampmin={t:g}", f"amplitude < {t:g}° or none",
        lambda v, t=t: v["amp"] is None or v["amp"] < t) for t in (110, 120, 135, 150)],
-    ("(native, no knob)", "|tg − reg| > 10 s/d at the end",                  lambda v: v["delta"] is not None and v["delta"] > 10),
+    # Had no knob until 2026-11-29; now the JS agreement gate (index.html tgRegGateBlocks).
+    *[(f"tg_regband={t:g}", f"|tg − reg| > {t:g} s/d at the end",
+       lambda v, t=t: v["delta"] is not None and v["delta"] > t) for t in (6, 8, 10, 15)],
     *[(f"tg_driftband={t:g}", f"tg moved > {t:g} s/d over the 2nd half of the run",
        lambda v, t=t: v["drift2h"] is not None and v["drift2h"] > t) for t in (3, 4, 6, 8, 10, 12)],
     # T1 verdicts exist only on 2.5+ logs (lc=/lr=); None → the session is left out of that row.
@@ -641,13 +643,29 @@ def run_loop(cum, rows_g, now, dry, start_key=None):
                 pick = (k, knob, val, None)
                 L.append(f"\n**Started today (from the queue): `{k}`** — {hyp}")
             else:
-                L.append("\n**Nothing started.** No untried knob VALUE clears the gate-table bar (≥15% of bad locks blocked at ≤10% good cost, n≥10) "
-                         "and no queued trial is startable:")
-                for s in al.queued_status(trials, sessions, now):
-                    L.append(f"  - `{s['key']}`: {s['state']}")
-                L.append("That is a data verdict, not the end of non-native work: a new JS gate over the rate series can add a knob without a binary "
-                         "(how tg_driftband was built, 2026-10-04) — propose one from the no-knob rows above. Native work (the estimator itself; raw-audio field "
-                         "captures) stays the bigger lever.")
+                stp = al.pick_step(trials, defaults, sessions, now)
+                if stp:
+                    k, knob, val = stp["key"], stp["knob"], stp["value"]
+                    started_by = "step"
+                    hyp = (f"Step queue ({now.strftime('%Y-%m-%d')}): the gate table proposes nothing new and the hand-written queue is done, "
+                           f"so the loop tries one step on a knob every build already obeys. {knob}: {stp['why']}. "
+                           f"Treatment runs {knob}={val:g} (live default {stp['from_value']:g}). No prior evidence — the A/B is the test. "
+                           f"Judged Sundays by sessions and by people: wins on fewer wrong readings, or on fewer no-readings with wrong readings no worse.")
+                    name = f"{knob} = {val:g} vs live {stp['from_value']:g} (step)"
+                    pick = (k, knob, val, None)
+                    L.append(f"\n**Started today (step queue): `{k}`** — {hyp}")
+                    nxt = [x for x in al.step_status(trials, defaults, sessions, now) if x["key"] != k][:3]
+                    if nxt:
+                        L.append("Next in line: " + ", ".join(f"`{x['key']}`" for x in nxt))
+                else:
+                    L.append("\n**Nothing started.** No untried knob VALUE clears the gate-table bar (≥15% of bad locks blocked at ≤10% good cost, n≥10), "
+                             "the hand-written queue is done, and the step queue has no step it can take:")
+                    for x in al.queued_status(trials, sessions, now):
+                        L.append(f"  - `{x['key']}`: {x['state']}")
+                    for x in al.step_status(trials, defaults, sessions, now):
+                        L.append(f"  - `{x['key']}`: {x['state']}")
+                    L.append("Every neighbour of every live default has now been tried (or lacks sessions). The loop needs new material: "
+                             "widen a ladder in accuracy_loop.STEP_LADDERS, add a JS gate for a no-knob row above, or ship a new native knob.")
     if pick:
         k, knob, val, r = pick
         snap.update(started=k)

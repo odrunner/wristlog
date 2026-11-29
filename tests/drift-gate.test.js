@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { describe, it, expect } from 'vitest';
-import { tgSecondHalfDrift, tgDriftGateBlocks } from '../wrotate_test.js';
+import { tgSecondHalfDrift, tgDriftGateBlocks, tgRegDeltaFromLog, tgRegGateBlocks } from '../wrotate_test.js';
 
 // Drift gate (tgknob_driftband, started 2026-10-04) — the weekly review's gate
 // table showed "tg moved > 6 s/d over the 2nd half of the run" separates bad
@@ -84,5 +84,54 @@ describe('index.html wiring', () => {
   it('has the admin knob input like every other gate knob', () => {
     expect(html).toContain('id="tg-knob-driftband"');
     expect(html).toContain("set('tg-knob-driftband', _tgKnob('tg_driftband', 999))");
+  });
+});
+
+// Estimate-agreement gate (tg_regband, 2026-11-29) — the engine logs its two rate
+// estimates every ~2 s; the weekly review found "|tg − reg| > 10 s/d at the end" on
+// 33% of bad locks vs 9% of good ones, and nothing implemented it. Same contract as
+// the drift gate: ship default 999 = off, fails open, holds convergence in JS.
+describe('tgRegDeltaFromLog — reads |tg − reg| from the engine log line', () => {
+  const IOS = '[TGALGO @ 12s] useTg=true reg=+3.1 tg=+14.0 amp=265 be=0.3 win=16 gate=2/40';
+  it('parses both estimates on either sign', () => {
+    expect(tgRegDeltaFromLog(IOS)).toBeCloseTo(10.9, 5);
+    expect(tgRegDeltaFromLog('[TGALGO @ 4s] useTg=true reg=-2.0 tg=+1.5 amp=nil')).toBeCloseTo(3.5, 5);
+    expect(tgRegDeltaFromLog('[TGALGO @ 30s] useTg=false reg=+0.0 tg=-0.0')).toBe(0);
+  });
+  it('is null when an estimate is missing or the line is something else', () => {
+    expect(tgRegDeltaFromLog('[TGALGO @ 2s] useTg=true reg=nil tg=+4.0 amp=nil')).toBeNull();
+    expect(tgRegDeltaFromLog('[TGALGO @ 2s] useTg=true reg=+4.0 tg=nil amp=nil')).toBeNull();
+    expect(tgRegDeltaFromLog('[TGALGO lock-confirm] reg=+1.0 tg=+9.0')).toBeNull();
+    expect(tgRegDeltaFromLog('[TGTUNE] regSkip=3 wallMin=15.0')).toBeNull();
+    expect(tgRegDeltaFromLog('[TGALGO @ 2s] useTg=true reg=+. tg=+1.0')).toBeNull();
+    for (const v of [null, undefined, 42, {}, '']) expect(tgRegDeltaFromLog(v)).toBeNull();
+  });
+});
+
+describe('tgRegGateBlocks', () => {
+  it('is off at 999, zero, negative or a non-number band', () => {
+    for (const band of [999, 1000, 0, -1, NaN, undefined, null]) expect(tgRegGateBlocks(50, band)).toBe(false);
+  });
+  it('blocks only above the band and fails open with no delta', () => {
+    expect(tgRegGateBlocks(10.1, 10)).toBe(true);
+    expect(tgRegGateBlocks(10, 10)).toBe(false);
+    expect(tgRegGateBlocks(2, 10)).toBe(false);
+    for (const d of [null, undefined, NaN, Infinity, '12']) expect(tgRegGateBlocks(d, 10)).toBe(false);
+  });
+});
+
+describe('agreement gate wiring in index.html', () => {
+  it('ships off, holds convergence with the drift gate, and echoes its arm', () => {
+    expect(html).toContain("tgRegGateBlocks(_msrTgRegDelta, _tgKnob('tg_regband', 999))");
+    expect(html).toContain('if (!_driftBlocks && !_regBlocks) jsConverged = true;');
+    expect(html).toContain("' regBand=' + _tgKnob('tg_regband', 999)");
+    expect(html).toContain('_msrTgRegDelta = null; _msrRegGateFires = 0; _msrRegHolding = false;');
+  });
+  it('page and test mirror carry the same functions', () => {
+    const mirror = readFileSync(join(__dirname, '..', 'wrotate_test.js'), 'utf8');
+    for (const name of ['tgRegDeltaFromLog', 'tgRegGateBlocks']) {
+      const body = src => { const i = src.indexOf('function ' + name + '('); return src.slice(i, src.indexOf('\n}\n', i)); };
+      expect(body(html)).toBe(body(mirror));
+    }
   });
 });

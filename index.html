@@ -4872,6 +4872,7 @@
         <label>Gate max rej (1=off)<input type="number" step="0.1" id="tg-knob-gatemaxrej" oninput="onTgKnob('tg_gatemaxrej',this.value)" class="field field-compact"></label>
         <label>Acquire max s (15=off)<input type="number" step="5" id="tg-knob-acquiremax" oninput="onTgKnob('tg_acquiremax',this.value)" class="field field-compact"></label>
         <label>Drift band s/d (999=off)<input type="number" step="1" id="tg-knob-driftband" oninput="onTgKnob('tg_driftband',this.value)" class="field field-compact"></label>
+        <label>Agree tg/reg s/d (999=off)<input type="number" step="1" id="tg-knob-regband" oninput="onTgKnob('tg_regband',this.value)" class="field field-compact"></label>
         <label>Stab fresh (2.10+)<select id="tg-knob-stabfresh" onchange="onTgKnob0('tg_stabfresh',this.value)" class="field field-compact"><option value="0">ship</option><option value="1">fresh-only</option></select></label>
         <label>BPH decisive x (2.10+)<input type="number" step="0.5" id="tg-knob-bphdecisive" oninput="onTgKnob('tg_bphdecisive',this.value)" class="field field-compact"></label>
         <label>Phase lock<select id="tg-knob-phaselock" onchange="onTgKnob0('tg_phaselock',this.value)" class="field field-compact"><option value="0">off (fleet)</option><option value="1">on</option></select></label>
@@ -8727,7 +8728,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '29.14.31';
+const APP_VERSION = '29.14.39';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -35648,6 +35649,7 @@ function initTgSourceSelector() {
       set('tg-knob-gatemaxrej', _tgKnob('tg_gatemaxrej', 1));
       set('tg-knob-acquiremax', _tgKnob('tg_acquiremax', 15));
       set('tg-knob-driftband', _tgKnob('tg_driftband', 999));
+      set('tg-knob-regband', _tgKnob('tg_regband', 999));
       set('tg-knob-stabfresh', String(_tgKnob0('tg_stabfresh', 0)));
       set('tg-knob-bphdecisive', _tgKnob('tg_bphdecisive', 1.5));
       set('tg-knob-phaselock', String(_tgKnob0('tg_phaselock', 0)));
@@ -36079,7 +36081,11 @@ window._tgNativeCallback = function(data) {
   // that could reach the Sunday loop's inputs.
   if (data.event === 'update' && data.debugMessages && data.debugMessages.length > 0 && !_isDemoMode) {
     if (!_tgDebugSessionId) _tgDebugSessionId = crypto.randomUUID();
-    for (const msg of data.debugMessages) _tgTickDebugBuffer.push(msg);
+    for (const msg of data.debugMessages) {
+      _tgTickDebugBuffer.push(msg);
+      const _rd = tgRegDeltaFromLog(msg);
+      if (_rd !== null) _msrTgRegDelta = _rd;
+    }
     const now = Date.now();
     if (now - _tgTickDebugLastFlush > 3000 && _tgTickDebugBuffer.length > 0) {
       _tgTickDebugLastFlush = now;
@@ -36418,12 +36424,21 @@ window._tgNativeCallback = function(data) {
           // Drift gate (tg_driftband, 999 = off): hold convergence while the tg
           // estimate's second-half range exceeds the band. A held session keeps
           // measuring and converges once the lock settles, or runs out the clock.
-          if (tgDriftGateBlocks(_msrTgDriftSeries.map(s => s.v), _tgKnob('tg_driftband', 999))) {
+          const _driftBlocks = tgDriftGateBlocks(_msrTgDriftSeries.map(s => s.v), _tgKnob('tg_driftband', 999));
+          // Agreement gate (tg_regband, 999 = off): same hold while the engine's two
+          // rate estimates disagree by more than the band.
+          const _regBlocks = tgRegGateBlocks(_msrTgRegDelta, _tgKnob('tg_regband', 999));
+          if (_driftBlocks) {
             if (!_msrDriftHolding) { _msrDriftHolding = true; _msrDriftGateFires++; console.log('[TG JS] Drift gate holding convergence'); }
           } else {
             _msrDriftHolding = false;
-            jsConverged = true;
           }
+          if (_regBlocks) {
+            if (!_msrRegHolding) { _msrRegHolding = true; _msrRegGateFires++; console.log('[TG JS] Agreement gate holding convergence'); }
+          } else {
+            _msrRegHolding = false;
+          }
+          if (!_driftBlocks && !_regBlocks) jsConverged = true;
         }
         if (_v2OwnsConverge) {
           // v2: _q2Tick (incremental-stability) owns the lock; never show CONVERGED prematurely.
@@ -36791,6 +36806,9 @@ let _msrRateHistory = []; // recent rate values for error bar computation
 let _msrTgDriftSeries = []; // tg-rate samples ~2 s apart for the drift gate — mirrors the [TGALGO] cadence the 6 s/d band was measured on
 let _msrDriftGateFires = 0; // times the drift gate held a would-be convergence this session
 let _msrDriftHolding = false;
+let _msrTgRegDelta = null; // latest |tg − reg| from the engine's [TGALGO] log line, for the agreement gate
+let _msrRegGateFires = 0; // times the agreement gate held a would-be convergence this session
+let _msrRegHolding = false;
 let _msrBucketRateHistory = []; // history of bucket rate computations for JS-side convergence
 let _msrCachedBucketRate = null; // bucket-median rate from the last rate update
 let _msrAcceptRate = 0;    // shared signal quality metric (updated once per tick event)
@@ -37337,6 +37355,7 @@ function _resetMsrState(bph) {
   _msrLastBe = null; _msrFoldedBE = null;
   _msrRateHistory = []; _msrBucketRateHistory = []; _msrCachedBucketRate = null;
   _msrTgDriftSeries = []; _msrDriftGateFires = 0; _msrDriftHolding = false;
+  _msrTgRegDelta = null; _msrRegGateFires = 0; _msrRegHolding = false;
   _msrLastDotTime = 0; _msrShown = { weak: false, noise: false, prelim: false, advanced: false }; _msrNoiseSamples = []; _msrAcceptRate = 0; _msrPzSig = null; _msrLastAmp = null; _msrLastWave = null; _msrLastConf = 0;
   _msrLastNativeTicks = 0; _msrLastDurationSec = null; _msrLastRateStd = null;
   const scCanvas = document.getElementById('msr-scatter-plot');
@@ -38232,6 +38251,25 @@ function tgDriftGateBlocks(vals, band) {
   const d = tgSecondHalfDrift(vals);
   return d !== null && d > band;
 }
+// ── Estimate-agreement gate (tg_regband, 2026-11-29) ──
+// The engine computes the rate two ways and logs both every ~2 s:
+// "[TGALGO @ 12s] useTg=true reg=+3.1 tg=+4.0 …". Weekly review gate table,
+// whole tg era: "|tg − reg| > 10 s/d at the end" fired on 33% of bad locks vs
+// 9% of good ones (3.7×) — the best row in the table, and it had no knob. Like
+// the drift gate it runs in JS at convergence acceptance, so no new binary.
+// Returns |tg − reg| from one log line, or null when it is not a TGALGO line
+// or either estimate is nil.
+function tgRegDeltaFromLog(msg) {
+  const m = /\[TGALGO @ \d+s\][^\n]*?\breg=([+\-\d.]+)\s+tg=([+\-\d.]+)/.exec(typeof msg === 'string' ? msg : '');
+  if (!m) return null;
+  const reg = Number(m[1]), tg = Number(m[2]);
+  return Number.isFinite(reg) && Number.isFinite(tg) ? Math.abs(tg - reg) : null;
+}
+// band 999 = off; fails open when no delta has been seen yet.
+function tgRegGateBlocks(delta, band) {
+  if (!(band > 0) || band >= 999) return false;
+  return typeof delta === 'number' && Number.isFinite(delta) && delta > band;
+}
 function _tgTrial(k) { const t = tgTrialKnobs(EXPERIMENTS, _expOverrides()); return Object.prototype.hasOwnProperty.call(t, k) ? t[k] : null; }
 function _tgKnob(k, d) { return resolveTgKnob(safeLS.get(k), _tgTrial(k), d); }
 function _tgKnob0(k, d) { return resolveTgKnob(safeLS.get(k), _tgTrial(k), d, { allowZero: true }); }
@@ -38432,7 +38470,8 @@ function stopMsrListen(reason) {
   // know), so every tg session on this JS writes it, both arms.
   if (_tgAlgo() === 'tg' && _tgDebugSessionId) {
     const _d2h = tgSecondHalfDrift(_msrTgDriftSeries.map(s => s.v));
-    _tgTickDebugBuffer.push('[TGDRIFT] driftBand=' + _tgKnob('tg_driftband', 999) + ' fires=' + _msrDriftGateFires + ' drift2h=' + (_d2h == null ? 'nil' : _d2h.toFixed(1)));
+    _tgTickDebugBuffer.push('[TGDRIFT] driftBand=' + _tgKnob('tg_driftband', 999) + ' fires=' + _msrDriftGateFires + ' drift2h=' + (_d2h == null ? 'nil' : _d2h.toFixed(1))
+      + ' regBand=' + _tgKnob('tg_regband', 999) + ' regFires=' + _msrRegGateFires + ' regDelta=' + (_msrTgRegDelta == null ? 'nil' : _msrTgRegDelta.toFixed(1)));
   }
   // Flush remaining debug messages to Supabase
   if (_tgTickDebugBuffer.length > 0 && _tgDebugSessionId) {

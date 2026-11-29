@@ -236,6 +236,20 @@ class Judge(unittest.TestCase):
         L = al.fmt_arm_table(a)
         self.assertTrue(any("counting people" in ln for ln in L))
         self.assertEqual([ln for ln in L if "heaviest" in ln][0].split()[-2:], ["67%", "50%"])
+    # ── second way to win: fewer no-readings (2026-11-29) ──
+    def test_promote_on_fewer_no_readings_when_wrong_is_no_worse(self):
+        a = arms(300, 40, 300, 44, c_conv=160, t_conv=200, c_none=120, t_none=70)   # wrong-of-conv 25% vs 22%
+        a["control"]["sane"], a["treatment"]["sane"] = 130, 170
+        r = al.judge(a, 1)
+        self.assertEqual((r["verdict"], r["action"]), ("promote", "won"))
+        self.assertIn("no-reading", r["reason"])
+    def test_fewer_no_readings_does_not_win_when_they_became_wrong_readings(self):
+        a = arms(300, 40, 300, 54, c_conv=160, t_conv=200, c_none=120, t_none=70)   # 25% vs 27%: slightly worse
+        a["control"]["sane"], a["treatment"]["sane"] = 130, 150
+        self.assertEqual(al.judge(a, 1)["verdict"], "extend")
+        b = arms(300, 40, 300, 44, c_conv=160, t_conv=200, c_none=120, t_none=70)
+        b["control"]["sane"], b["treatment"]["sane"] = 130, 120                      # fewer sane numbers
+        self.assertEqual(al.judge(b, 1)["verdict"], "extend")
     def test_p_helpers(self):
         self.assertIsNone(al.two_prop_p_less(0, 0, 1, 10))
         self.assertEqual(al.two_prop_p_less(0, 10, 0, 10), 0.5)
@@ -328,6 +342,65 @@ class Queue(unittest.TestCase):
     def test_only_the_trailing_week_counts(self):
         # A month-old burst of REV-2 sessions proves nothing about filling arms now.
         self.assertIsNone(al.pick_queued([], self._fleet(self.REV2, t="2026-10-01T10:00:00"), self.NOW))
+
+
+class Steps(unittest.TestCase):
+    NOW = datetime(2026, 11, 29, 16, 0)
+    TUNE = ("[TGTUNE] tgKnobs=0.0003/6.0/15.0/3.0 maxWin=16.0 agreeBand=12.0 acquireMax=15.0 bphDecisive=2.0 "
+            "[TGDRIFT] driftBand=6 fires=0 drift2h=1.0 regBand=999 regFires=0 regDelta=2.0")
+    def S(self, tune=None, n=200, users=40):
+        return [dict(tune=tune or self.TUNE, uid="u%d" % (i % users), t="2026-11-28T00:00:00", conv=True, outcome="sane")
+                for i in range(n)]
+    def test_ladder_neighbours(self):
+        self.assertEqual(al._ladder_steps([8, 10, 12, 14], 12, -1), [10, 14])
+        self.assertEqual(al._ladder_steps([8, 10, 12, 14], 12, 1), [14, 10])
+        self.assertEqual(al._ladder_steps([8, 10, 12, 14], 14, 1), [12])       # top of the ladder: only down
+        self.assertEqual(al._ladder_steps([8, 10, 12, 14], 8, -1), [10])
+        self.assertEqual(al._ladder_steps([8, 10, 12, 14], 11, 1), [12, 10])   # between rungs
+        self.assertEqual(al._ladder_steps([6, 8, 10], 999, -1), [])            # gate is off: nothing to step from
+        self.assertEqual(al._ladder_steps([6, 8, 10], None, -1), [])
+    def test_first_step_with_a_clean_slate(self):
+        s = al.pick_step([], al.FLEET_DEFAULTS, self.S(), self.NOW)
+        self.assertEqual((s["key"], s["from_value"]), ("tgknob_agreeband_10", 12))
+    def test_knobs_take_turns_and_a_loss_closes_only_that_direction(self):
+        ex = [{"key": "tgknob_agreeband_10", "status": "killed"}]
+        st = al.step_status(ex, al.effective_defaults(ex), self.S(), self.NOW)
+        keys = [x["key"] for x in st]
+        self.assertEqual(keys[0], "tgknob_stabth_2p5")              # an untouched knob goes before agreeband's 2nd try
+        self.assertIn("tgknob_agreeband_14", keys)                  # the other direction is still open
+        self.assertNotIn("tgknob_agreeband_10", keys)               # never retried
+    def test_a_win_moves_the_default_and_opens_the_next_step(self):
+        ex = [{"key": "tgknob_agreeband_10", "status": "won"}]
+        keys = [x["key"] for x in al.step_status(ex, al.effective_defaults(ex), self.S(self.TUNE.replace("agreeBand=12.0", "agreeBand=10.0")), self.NOW)]
+        self.assertIn("tgknob_agreeband_8", keys)
+        self.assertNotIn("tgknob_agreeband_12", keys)               # not back onto the default it just beat
+    def test_never_steps_back_to_the_shipped_default(self):
+        ex = [{"key": "tgknob_bphdecisive_2", "status": "archived", "archived_from": "won"}]
+        keys = [x["key"] for x in al.step_status(ex, al.effective_defaults(ex), self.S(), self.NOW)]
+        self.assertIn("tgknob_bphdecisive_2p5", keys)
+        self.assertNotIn("tgknob_bphdecisive_1p5", keys)
+    def test_gate_that_is_off_has_no_step_until_a_trial_turns_it_on(self):
+        keys = [x["key"] for x in al.step_status([], al.FLEET_DEFAULTS, self.S(), self.NOW)]
+        self.assertFalse([k for k in keys if "regband" in k or "driftband" in k])
+        ex = [{"key": "tgknob_regband_10", "status": "won"}]
+        keys = [x["key"] for x in al.step_status(ex, al.effective_defaults(ex), self.S(self.TUNE.replace("regBand=999", "regBand=10")), self.NOW)]
+        self.assertIn("tgknob_regband_8", keys)
+    def test_step_waits_for_sessions_that_echo_the_knob(self):
+        thin = self.S(n=10, users=5)
+        st = al.step_status([], al.FLEET_DEFAULTS, thin, self.NOW)
+        self.assertTrue(st and all(not x["startable"] and x["state"].startswith("waiting") for x in st))
+        self.assertIsNone(al.pick_step([], al.FLEET_DEFAULTS, thin, self.NOW))
+    def test_every_step_key_round_trips_and_is_known_to_the_echo(self):
+        for st in al.STEP_LADDERS:
+            self.assertIn(st["knob"], al._TUNE_FIELD)
+            self.assertIn(st["knob"], al.FLEET_DEFAULTS)
+            self.assertEqual(st["ladder"], sorted(st["ladder"]))
+            for v in st["ladder"]:
+                self.assertEqual(al.parse_trial_key(al.trial_key(st["knob"], v)), (st["knob"], float(v)))
+    def test_regband_echo_is_read_from_the_js_line(self):
+        self.assertEqual(al.tune_value(self.TUNE, "tg_regband"), 999.0)
+        self.assertEqual(al.session_arm(self.TUNE.replace("regBand=999", "regBand=10"), "tg_regband", 10, 999), "treatment")
+        self.assertIsNone(al.session_arm("[TGTUNE] agreeBand=12.0 [TGDRIFT] driftBand=6 fires=0 drift2h=1.0", "tg_regband", 10, 999))
 
 
 class Text(unittest.TestCase):

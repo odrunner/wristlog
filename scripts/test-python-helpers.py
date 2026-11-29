@@ -371,7 +371,7 @@ class GateCandidateLadders(unittest.TestCase):
                      "tg_driftband=10", "tg_driftband=12",
                      "tg_ampmin=110", "tg_ampmin=120", "tg_ampmin=135", "tg_ampmin=150",
                      "tg_gatemaxrej=0.3", "tg_gatemaxrej=0.5", "tg_gatemaxrej=0.7",
-                     "(native, no knob)"):
+                     "tg_regband=10"):
             self.assertIn(want, labels)
 
     def test_thresholds_bind_per_row_not_to_the_last_loop_value(self):
