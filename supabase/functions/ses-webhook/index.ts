@@ -21,6 +21,7 @@ import {
   type SnsEnvelope,
 } from "./lib.ts";
 import { serviceKey } from "../_shared/keys.ts";
+import { triggerSecretOk } from "../_shared/trigger-auth.ts";
 
 const WEBHOOK_TOKEN = Deno.env.get("SES_WEBHOOK_TOKEN") ?? "";
 const TOPIC_ARN = Deno.env.get("SES_SNS_TOPIC_ARN") ?? "";
@@ -70,15 +71,17 @@ serve(async (req) => {
   }
 
   try {
-    // Layer 1: shared token in the subscription URL. Enforce only once the
-    // secret is configured (same pattern as resend-webhook / run-campaign).
-    if (WEBHOOK_TOKEN) {
-      const token = new URL(req.url).searchParams.get("token") ?? "";
-      if (token !== WEBHOOK_TOKEN) {
-        return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
-      }
-    } else {
-      console.warn("[ses-webhook] SES_WEBHOOK_TOKEN not set — accepting WITHOUT token check (INSECURE). Set the secret to enable enforcement.");
+    // Layer 1: shared token in the subscription URL. Fails closed since 2026-11-29:
+    // an unset SES_WEBHOOK_TOKEN or SES_SNS_TOPIC_ARN used to skip its check, so a
+    // deleted secret would have accepted any SNS topic's validly signed message.
+    // 500 (not 401) so SNS retries and parks events in the dead-letter queue while
+    // the secret is put back, instead of dropping them.
+    if (!WEBHOOK_TOKEN || !TOPIC_ARN) {
+      console.error("[ses-webhook] SES_WEBHOOK_TOKEN / SES_SNS_TOPIC_ARN not set: refusing the call.");
+      return new Response(JSON.stringify({ error: "Not configured" }), { status: 500 });
+    }
+    if (!triggerSecretOk(new URL(req.url).searchParams.get("token"), WEBHOOK_TOKEN)) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
     }
 
     const msg = JSON.parse(await req.text()) as SnsEnvelope;
@@ -93,7 +96,7 @@ serve(async (req) => {
     }
 
     // Layer 2: only our topic.
-    if (TOPIC_ARN && msg.TopicArn !== TOPIC_ARN) {
+    if (msg.TopicArn !== TOPIC_ARN) {
       return new Response(JSON.stringify({ error: "Unknown topic" }), { status: 403 });
     }
 

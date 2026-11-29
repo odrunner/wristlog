@@ -18,6 +18,7 @@ import {
   sanitizeBrandName,
 } from "./lib.ts";
 import { serviceKey } from "../_shared/keys.ts";
+import { triggerSecretOk } from "../_shared/trigger-auth.ts";
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -31,7 +32,8 @@ Deno.serve(async (req: Request) => {
     // The DB webhook is the only legitimate caller. Without this the function was
     // reachable unauthenticated: anyone could replay a known feedback id and burn
     // an Anthropic web-search call per request (verified 200 with no auth header).
-    if (TRIGGER_SECRET && req.headers.get("x-campaign-secret") !== TRIGGER_SECRET) {
+    // Fails closed (2026-11-29): an unset secret used to let every caller through.
+    if (!triggerSecretOk(req.headers.get("x-campaign-secret"), TRIGGER_SECRET)) {
       return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
     }
 

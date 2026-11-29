@@ -871,13 +871,13 @@ Deno.serve(async (req: Request) => {
     // Auth: the daily cron sends a shared secret header (x-campaign-secret); a
     // manual admin trigger (db.functions.invoke) sends the admin's JWT. An open
     // trigger can burn the daily email quota and email the whole signup cohort on demand.
-    // Enforce only once CAMPAIGN_TRIGGER_SECRET is configured; until then warn and
-    // run, so deploying this can't break the daily cron before the secret is set +
-    // the cron is updated to send the header (then enforcement is automatic).
-    const triggerSecret = Deno.env.get("CAMPAIGN_TRIGGER_SECRET") ?? "";
-    if (triggerSecret) {
+    // Fails closed since 2026-11-29: with CAMPAIGN_TRIGGER_SECRET unset this used to
+    // warn and run the daily campaign for any caller. Now an unset secret authorises
+    // nobody through the header; the admin's own session still works either way.
+    {
+      const triggerSecret = Deno.env.get("CAMPAIGN_TRIGGER_SECRET") ?? "";
       const providedSecret = req.headers.get("x-campaign-secret") ?? "";
-      let authorized = !!providedSecret && timingSafeEqual(providedSecret, triggerSecret);
+      let authorized = !!triggerSecret && !!providedSecret && timingSafeEqual(providedSecret, triggerSecret);
       if (!authorized) {
         const token = (req.headers.get("Authorization") ?? "").replace("Bearer ", "");
         if (token) {
@@ -886,10 +886,9 @@ Deno.serve(async (req: Request) => {
         }
       }
       if (!authorized) {
+        if (!triggerSecret) console.error("[run-campaign] CAMPAIGN_TRIGGER_SECRET is not set: refusing the call.");
         return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
       }
-    } else {
-      console.warn("[run-campaign] CAMPAIGN_TRIGGER_SECRET not set — running WITHOUT caller auth (INSECURE). Set the secret + add the x-campaign-secret header to the cron to enable enforcement.");
     }
 
     // One-off broadcast tooling, behind the same auth as the daily run. Both

@@ -10,6 +10,7 @@
 //   SUPABASE_SERVICE_ROLE_KEY  — auto-provided
 
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.117.2";
 import { excludeBounced, fetchBouncedEmails } from "../_shared/bounced.ts";
 import {
@@ -94,17 +95,22 @@ async function hmacSign(uid: string, cat: string, key: string): Promise<string> 
 // action still needs the admin's JWT, so this only decides which pages a
 // browser lets talk to the function at all. One admin, one request at a time:
 // a module-level value is enough.
-const CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "https://wrotate.com",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Vary": "Origin",
-};
+// Built per request (2026-11-29): the origin used to be written into one shared
+// object, so two overlapping requests could answer with each other's origin.
+const reqOrigin = new AsyncLocalStorage<string>();
+function corsHeaders(): Record<string, string> {
+  return {
+    "Access-Control-Allow-Origin": reqOrigin.getStore() ?? "https://wrotate.com",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+}
 
 function jsonResponse(body: object, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+    headers: { ...corsHeaders(), "Content-Type": "application/json" },
   });
 }
 
@@ -182,10 +188,11 @@ async function factPoolFor(
 }
 
 
-serve(async (req) => {
-  CORS_HEADERS["Access-Control-Allow-Origin"] = corsOrigin(req.headers.get("origin"));
+serve((req) => reqOrigin.run(corsOrigin(req.headers.get("origin")), () => handle(req)));
+
+async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: CORS_HEADERS });
+    return new Response("ok", { headers: corsHeaders() });
   }
 
   try {
@@ -622,7 +629,7 @@ serve(async (req) => {
     console.error("[send-broadcast] Error:", err);
     return jsonResponse({ error: String(err) }, 500);
   }
-});
+}
 
 // Nightly drain: send queued broadcast rows with whatever daily quota remains.
 // used_today comes from email_events (ses-webhook logs every send from every
