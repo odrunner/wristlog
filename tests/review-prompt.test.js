@@ -6,50 +6,82 @@ import { fileURLToPath } from 'url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const html = readFileSync(join(root, 'index.html'), 'utf8');
 
-// ── Direct Apple rating prompt (2026-10-10) ─────────────────────────────────
-// The "Enjoying WRotate?" gate halved the funnel (208 shown → 102 yes) and its
-// feedback branch caught 3 users in six months. maybeShowReviewPrompt now calls
-// the native requestReview directly; the custom modal is gone. Web is a no-op
-// (the system rating sheet only exists in the iOS app).
+// ── Rating ask: our card first, Apple's sheet on yes (2026-11-29) ───────────
+// From 2026-10-10 to 11-29 the app called Apple's sheet directly: everyone was
+// asked once (84 of 186 in their first hour), then locked out for 90 days. The
+// card is back so Apple's ~3 displays a year go to members who said yes; "Not
+// really" opens the feedback form; the answer cooldown is 30 days.
 
-describe('review prompt: direct native requestReview', () => {
-  it('maybeShowReviewPrompt calls the native requestReview handler directly', () => {
-    const fn = html.slice(html.indexOf('function maybeShowReviewPrompt'), html.indexOf('// Internal accounts'));
-    expect(fn).toContain("postMessage({ action: 'requestReview' })");
-    expect(fn).toContain("_logReviewEvent('requested')");
+describe('review prompt: card first, Apple sheet on yes', () => {
+  const block = html.slice(html.indexOf('function maybeShowReviewPrompt'), html.indexOf('// Internal accounts'));
+  const fn = (name) => {
+    const start = block.indexOf('function ' + name);
+    const next = block.indexOf('\nfunction ', start + 1);
+    return block.slice(start, next === -1 ? undefined : next);
+  };
+
+  it('maybeShowReviewPrompt shows the card and never calls Apple by itself', () => {
+    const f = fn('maybeShowReviewPrompt');
+    expect(f).toContain("getElementById('review-prompt-modal').classList.remove('hidden')");
+    expect(f).toContain("_logReviewEvent('shown')");
+    expect(f).not.toContain('requestReview');
   });
 
-  it('is a no-op on web (no native handler, no fallback modal)', () => {
-    const fn = html.slice(html.indexOf('function maybeShowReviewPrompt'), html.indexOf('// Internal accounts'));
-    expect(fn).toContain('window.webkit?.messageHandlers?.appAction');
-    expect(fn).not.toContain('review-prompt-modal');
+  it('is a no-op on web and for a demo visitor', () => {
+    const f = fn('maybeShowReviewPrompt');
+    expect(f).toContain('window.webkit?.messageHandlers?.appAction');
+    expect(f).toContain('if (!isNative) return;');
+    expect(f).toContain('if (_isDemoMode) return;');
   });
 
-  it('stamps both cooldown keys so re-asks respect the 90-day rated window', () => {
-    const fn = html.slice(html.indexOf('function maybeShowReviewPrompt'), html.indexOf('// Internal accounts'));
-    expect(fn).toContain("safeLS.set('wristlog_review_last'");
-    expect(fn).toContain("safeLS.set('wristlog_review_rated'");
+  it('yes calls the native requestReview and logs requested', () => {
+    const f = fn('reviewPromptYes');
+    expect(f).toContain("postMessage({ action: 'requestReview' })");
+    expect(f).toContain("_logReviewEvent('requested')");
+    expect(f).toContain("safeLS.set('wristlog_review_rated'");
   });
 
-  it('the custom gate modal and its handlers are gone', () => {
-    expect(html).not.toContain('review-prompt-modal');
-    expect(html).not.toContain('Enjoying WRotate?');
-    expect(html).not.toContain('function reviewPromptYes');
-    expect(html).not.toContain('function reviewPromptNo');
-    expect(html).not.toContain('function submitReviewFeedback');
-    expect(html).not.toContain('function closeReviewPrompt');
+  it('not really opens the feedback form and logs no', () => {
+    const f = fn('reviewPromptNo');
+    expect(f).toContain("_logReviewEvent('no')");
+    expect(f).toContain('openPromoFeedback(null,');
+    expect(f).toContain("safeLS.set('wristlog_review_rated'");
+    expect(f).not.toContain('requestReview');
   });
 
-  it('keeps the tunable threshold inputs and the eligibility logic', () => {
-    expect(html).toContain('id="review-wear-threshold"');
-    expect(html).toContain('id="review-cooldown-days"');
+  it('closing without an answer logs dismissed and keeps only the short cooldown', () => {
+    const f = fn('closeReviewPrompt');
+    expect(f).toContain("_logReviewEvent('dismissed')");
+    expect(f).not.toContain('wristlog_review_rated');
+    expect(fn('maybeShowReviewPrompt')).toContain("safeLS.set('wristlog_review_last'");
+    expect(html).toContain("'review-prompt-modal': closeReviewPrompt,");
+  });
+
+  it('the card never links to the App Store: Apple\'s sheet is the only rating path from it', () => {
+    const modal = html.slice(html.indexOf('<div id="review-prompt-modal"'), html.indexOf('<!-- Hidden config for review prompt thresholds'));
+    expect(modal).toContain('Enjoying WRotate?');
+    expect(modal).toContain('reviewPromptYes()');
+    expect(modal).toContain('reviewPromptNo()');
+    expect(modal).not.toContain('apps.apple.com');
+  });
+
+  it('thresholds: 3 wears, 2 measurements, 14-day close, 30-day answer cooldown', () => {
+    expect(html).toContain('id="review-wear-threshold" value="3"');
+    expect(html).toContain('id="review-measurement-threshold" value="2"');
+    expect(html).toContain('id="review-cooldown-days" value="14"');
+    expect(html).toContain('id="review-rated-cooldown-days" value="30"');
     expect(html).toContain('function shouldShowReviewPrompt');
   });
 
-  it('the event check constraint migration allows the new requested event', () => {
+  it('Help has a Rate WRotate button, hidden until the iPhone app reveals it', () => {
+    expect(html).toMatch(/id="help-rate-btn" class="[^"]*\bhidden\b[^"]*" onclick="openStoreReview\(\)"/);
+    expect(html).toContain("if (nativePlatform() === 'ios') document.getElementById('help-rate-btn')?.classList.remove('hidden');");
+    expect(fn('openStoreReview')).toContain('https://apps.apple.com/app/id6760091102?action=write-review');
+  });
+
+  it('the event check constraint allows every event the flow logs', () => {
     const sql = readFileSync(join(root, 'sql', '2026-10-10-review-prompt-direct.sql'), 'utf8');
-    expect(sql).toContain("'requested'");
-    expect(sql).toContain('review_prompt_events_event_check');
+    for (const e of ['shown', 'requested', 'no', 'dismissed']) expect(sql).toContain("'" + e + "'");
   });
 });
 
@@ -153,10 +185,10 @@ describe('review prompt: shouldShowReviewPrompt logic', () => {
     lastAction: null,
     cooldownDays: 14,
     rated: null,
-    ratedCooldownDays: 90,
+    ratedCooldownDays: 30,
     wearCount: 10,
     msrCount: 10,
-    thresholds: { wears: 5, measurements: 5 },
+    thresholds: { wears: 3, measurements: 2 },
   };
 
   it('returns false when no user', () => {
@@ -174,12 +206,12 @@ describe('review prompt: shouldShowReviewPrompt logic', () => {
   });
 
   it('returns false within the rated cooldown window', () => {
-    const recentlyRated = Date.now() - (30 * 24 * 60 * 60 * 1000); // 30 days ago (< 90d)
+    const recentlyRated = Date.now() - (20 * 24 * 60 * 60 * 1000); // 20 days ago (< 30d)
     expect(shouldShowReviewPrompt('wear_log', { ...defaults, rated: recentlyRated })).toBe(false);
   });
 
   it('re-surfaces after the rated cooldown window expires', () => {
-    const longAgoRated = Date.now() - (120 * 24 * 60 * 60 * 1000); // 120 days ago (> 90d)
+    const longAgoRated = Date.now() - (31 * 24 * 60 * 60 * 1000); // 31 days ago (> 30d)
     expect(shouldShowReviewPrompt('wear_log', { ...defaults, rated: longAgoRated })).toBe(true);
   });
 
@@ -189,11 +221,11 @@ describe('review prompt: shouldShowReviewPrompt logic', () => {
   });
 
   it('triggers on wear_log when wear count meets threshold', () => {
-    expect(shouldShowReviewPrompt('wear_log', { ...defaults, wearCount: 5 })).toBe(true);
+    expect(shouldShowReviewPrompt('wear_log', { ...defaults, wearCount: 3 })).toBe(true);
   });
 
   it('does not trigger on wear_log when wear count below threshold', () => {
-    expect(shouldShowReviewPrompt('wear_log', { ...defaults, wearCount: 3 })).toBe(false);
+    expect(shouldShowReviewPrompt('wear_log', { ...defaults, wearCount: 2 })).toBe(false);
   });
 
   it('triggers on post when wear count meets threshold', () => {
@@ -205,7 +237,7 @@ describe('review prompt: shouldShowReviewPrompt logic', () => {
   });
 
   it('does not trigger on measurement when msr count below threshold', () => {
-    expect(shouldShowReviewPrompt('measurement', { ...defaults, msrCount: 2 })).toBe(false);
+    expect(shouldShowReviewPrompt('measurement', { ...defaults, msrCount: 1 })).toBe(false);
   });
 
   // ── first good measurement (shipped via experiment review_first_good_msr, won 2026-11-14) ──

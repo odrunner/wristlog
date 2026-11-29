@@ -166,7 +166,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=e896ada1', it: 'i18n/it.js?v=629b084c', fr: 'i18n/fr.js?v=50da344f', tr: 'i18n/tr.js?v=e39b57a3', de: 'i18n/de.js?v=cba92cbd', pt: 'i18n/pt.js?v=c1846f00' };
+      var FILES = { es: 'i18n/es.js?v=2dfd1bda', it: 'i18n/it.js?v=b82bc811', fr: 'i18n/fr.js?v=48afc8b3', tr: 'i18n/tr.js?v=6ff0dfd6', de: 'i18n/de.js?v=d0b91050', pt: 'i18n/pt.js?v=42f0c016' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -3273,11 +3273,24 @@
     </div>
   </div>
 </div>
+<!-- Rating ask (apps only): our own question first, so Apple's star sheet is only
+     spent on a member who said yes. "Not really" opens the feedback form. -->
+<div id="review-prompt-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="review-prompt-title">
+  <div class="modal u-maxw-85 u-ta-center u-pt-8 u-pr-7 u-pb-8 u-pl-7">
+    <div class="eyebrow stack-4">Quick question</div>
+    <div id="review-prompt-title" class="title-lg u-mb-2">Enjoying WRotate?</div>
+    <div class="text-body u-mb-6">A rating takes a few seconds and helps other watch people find the app.</div>
+    <div class="u-gap-2 u-d-flex">
+      <button class="btn btn-ghost btn-grow btn-ghost-muted" onclick="reviewPromptNo()">Not really</button>
+      <button class="btn btn-ghost btn-grow btn-ghost-gold" onclick="reviewPromptYes()">Yes, rate it</button>
+    </div>
+  </div>
+</div>
 <!-- Hidden config for review prompt thresholds (adjustable without App Store rebuild) -->
-<input type="hidden" id="review-wear-threshold" value="5">
-<input type="hidden" id="review-measurement-threshold" value="4">
+<input type="hidden" id="review-wear-threshold" value="3">
+<input type="hidden" id="review-measurement-threshold" value="2">
 <input type="hidden" id="review-cooldown-days" value="14">
-<input type="hidden" id="review-rated-cooldown-days" value="90">
+<input type="hidden" id="review-rated-cooldown-days" value="30">
 
 <!-- ════ MEASURE HELP MODAL ════ -->
 <div id="msr-help-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="msr-help-title">
@@ -4082,6 +4095,7 @@
         <button class="btn btn-ghost btn-grow u-ws-nowrap u-justify-center" onclick="openWhatsNew()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg> What's New<span id="wn-dot-help" class="wn-dot wn-dot-inline hidden" aria-hidden="true"></span></button>
         <button class="btn btn-ghost btn-grow u-ws-nowrap u-justify-center" onclick="shareApp()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg> Invite a Friend to WRotate</button>
         <button class="btn btn-primary btn-grow u-ws-nowrap u-justify-center" onclick="openFeedback()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Send Feedback</button>
+        <button id="help-rate-btn" class="btn btn-ghost btn-grow u-ws-nowrap u-justify-center hidden" onclick="openStoreReview()">★ Rate WRotate</button>
       </div>
 
       <!-- ── BUILDING COLLECTION ── -->
@@ -8607,7 +8621,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '26.16.43';
+const APP_VERSION = '29.08.54';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -19901,10 +19915,10 @@ let _reviewTriggerSource = null; // 'wear_log' or 'measurement'
 
 function _reviewGetThresholds() {
   return {
-    wears: parseInt(document.getElementById('review-wear-threshold')?.value) || 5,
-    measurements: parseInt(document.getElementById('review-measurement-threshold')?.value) || 5,
+    wears: parseInt(document.getElementById('review-wear-threshold')?.value) || 3,
+    measurements: parseInt(document.getElementById('review-measurement-threshold')?.value) || 2,
     cooldownDays: parseInt(document.getElementById('review-cooldown-days')?.value) || 14,
-    ratedCooldownDays: parseInt(document.getElementById('review-rated-cooldown-days')?.value) || 90,
+    ratedCooldownDays: parseInt(document.getElementById('review-rated-cooldown-days')?.value) || 30,
   };
 }
 
@@ -19917,9 +19931,11 @@ function shouldShowReviewPrompt(source, msrRate) {
     const daysSince = (Date.now() - parseInt(lastAction)) / (1000 * 60 * 60 * 24);
     if (daysSince < cooldownDays) return false;
   }
-  // Suppress for a window after a native rating request, then re-surface.
+  // Suppress for a window after an answer (yes or "not really"), then re-surface.
   // (Apple silently caps its own dialog at ~3/yr; a "Yes" tap isn't proof they
   // rated, so we re-ask after ratedCooldownDays instead of suppressing forever.
+  // 30 days since 2026-11-29: at 90 the members still using the app a month on,
+  // the likeliest to rate, were locked out; Apple's own cap is the backstop.
   // Legacy flag value '1' parses to epoch ~0 → treated as long-expired = eligible.)
   const rated = safeLS.get('wristlog_review_rated');
   if (rated) {
@@ -19957,26 +19973,54 @@ function _logReviewEvent(event) {
 }
 
 function maybeShowReviewPrompt(source, msrRate) {
-  // Direct Apple rating sheet (2026-10-10). The old two-step pre-prompt gate
-  // halved the funnel (208 users shown → 102 reached Apple's dialog) and its
-  // feedback branch caught 3 users in six months — the standalone Send
-  // Feedback modal covers that. iOS shows the sheet at most 3x/365 days and
-  // respects the user's In-App Ratings & Reviews setting; our call is silently
-  // ignored when it shouldn't appear. Web has no system sheet → no-op.
-  if (_isDemoMode) return;   // never burn one of Apple's ~3/yr sheets on a demo visitor
+  // Two steps again since 2026-11-29: our own "Enjoying WRotate?" card, and only
+  // a yes calls Apple's rating sheet. The direct call (2026-10-10 to 11-29) spent
+  // the sheet on everyone once, mostly in their first hour, then waited 90 days.
+  // With the card in front, Apple's ~3 displays a year go to members who said yes,
+  // so we can ask more people, more often. Apps only: the web has no system sheet.
+  if (_isDemoMode) return;   // never ask a demo visitor
   if (!shouldShowReviewPrompt(source, msrRate)) return;
   const isNative = !!window.webkit?.messageHandlers?.appAction;
   if (!isNative) return;
   _reviewTriggerSource = source;
+  // Stamped now, so closing the card without answering waits cooldownDays.
+  safeLS.set('wristlog_review_last', String(Date.now()));
   // Small delay so the save toast shows first
   setTimeout(() => {
-    window.webkit.messageHandlers.appAction.postMessage({ action: 'requestReview' });
-    _logReviewEvent('requested');
+    document.getElementById('review-prompt-modal').classList.remove('hidden');
+    _logReviewEvent('shown');
   }, 800);
-  // Stamp both cooldowns: 'last' spaces any re-check, 'rated' keeps the 90-day
-  // window between requestReview calls (we can't tell if Apple showed it).
-  safeLS.set('wristlog_review_last', String(Date.now()));
+}
+
+// Yes: Apple's own star sheet (it may silently not appear: its yearly cap, or the
+// member's In-App Ratings & Reviews setting). 'requested' = the sheet was called.
+function reviewPromptYes() {
+  document.getElementById('review-prompt-modal').classList.add('hidden');
   safeLS.set('wristlog_review_rated', String(Date.now()));
+  try { window.webkit.messageHandlers.appAction.postMessage({ action: 'requestReview' }); } catch (_) { /* shell gone */ }
+  _logReviewEvent('requested');
+}
+
+// Not really: straight to the feedback form, so the complaint reaches us.
+function reviewPromptNo() {
+  document.getElementById('review-prompt-modal').classList.add('hidden');
+  safeLS.set('wristlog_review_rated', String(Date.now()));
+  _logReviewEvent('no');
+  openPromoFeedback(null, tx('What could be better?'));
+}
+
+// Overlay tap or Escape: no answer, so only the short cooldown applies.
+function closeReviewPrompt() {
+  const modal = document.getElementById('review-prompt-modal');
+  if (modal.classList.contains('hidden')) return;
+  modal.classList.add('hidden');
+  _logReviewEvent('dismissed');
+}
+
+// Help → "Rate WRotate": the member asked, so open the App Store's own review
+// page (Apple's sheet can silently not show, which would make a dead button).
+function openStoreReview() {
+  window.location.href = 'https://apps.apple.com/app/id6760091102?action=write-review';
 }
 
 // Internal accounts — fetched from internal_accounts table, cached for session
@@ -34984,6 +35028,7 @@ const _overlayCloseMap = {
   'whats-new-modal':     closeWhatsNew,
   'streak-calendar-modal': closeStreakCalendar,
   'anniversary-modal':   dismissAnniversary,
+  'review-prompt-modal': closeReviewPrompt,
   'msr-help-modal':      closeMsrHelp,
   // eula-modal: intentionally excluded — must not close on overlay click or Escape
   'report-modal':        closeReport,
@@ -38680,6 +38725,8 @@ async function bootApp(user) {
   // Show Measure tab only when native timegrapher bridge is available (iOS and Android apps)
   const navMeasure = document.getElementById('nav-measure-btn');
   if (navMeasure && _tgHasNative()) navMeasure.style.display = '';
+  // "Rate WRotate" in Help: iPhone app only (it opens the App Store's review page).
+  if (nativePlatform() === 'ios') document.getElementById('help-rate-btn')?.classList.remove('hidden');
   // Draw last visit's feed before any network — loadFeed() (via initApp's
   // Track A) refreshes it in place. No-op when there is no usable cache.
   try { if (restoreFeedCache()) _bootMark('cached_paint'); } catch(e) { console.warn('[WRotate] feed cache restore failed:', e?.message); }

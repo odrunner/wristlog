@@ -1544,41 +1544,97 @@ test.describe('Anniversary modal (mocked)', () => {
 
 // ── Review prompt (mocked) ──────────────────────────────────────────────
 
-// Direct Apple rating sheet (2026-10-10): the two-step pre-prompt gate is gone.
-// On native, maybeShowReviewPrompt posts requestReview to the app shell; on web
-// (no webkit handler) it is a no-op. The tunable threshold inputs remain.
+// Rating ask (2026-11-29): our "Enjoying WRotate?" card first; only a yes posts
+// requestReview to the app shell (Apple's star sheet). "Not really" opens the
+// feedback form. On web (no webkit handler) the whole thing is a no-op.
 test.describe('Review prompt (mocked)', () => {
-  test('the custom gate modal is gone; threshold inputs remain', async ({ page }) => {
+  const NATIVE = () => {
+    window.__posted = [];
+    window.webkit = { messageHandlers: { appAction: { postMessage: (m) => window.__posted.push(m) } } };
+  };
+
+  test('the card shows on native and posts nothing until the member answers', async ({ page }) => {
     await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: SAMPLE_LOGS });
     await injectSession(page);
     await page.goto('/');
     await waitForAppBoot(page);
-    await expect(page.locator('#review-prompt-modal')).toHaveCount(0);
-    await expect(page.locator('#review-wear-threshold')).toBeAttached();
-    await expect(page.locator('#review-cooldown-days')).toBeAttached();
+    await expect(page.locator('#review-prompt-modal')).toBeHidden();
+    await page.evaluate(NATIVE);
+    await page.evaluate(() => maybeShowReviewPrompt('enhance')); // 'enhance' is always eligible
+    await expect(page.locator('#review-prompt-modal')).toBeVisible({ timeout: 3000 });
+    const state = await page.evaluate(() => ({
+      posted: window.__posted,
+      last: localStorage.getItem('wristlog_review_last'),
+      rated: localStorage.getItem('wristlog_review_rated'),
+    }));
+    expect(state.posted).toEqual([]);
+    expect(state.last).not.toBeNull();   // closing without an answer waits 14 days
+    expect(state.rated).toBeNull();      // the 30-day window starts on an answer
   });
 
-  test('native path posts requestReview and stamps both cooldown keys', async ({ page }) => {
+  test('yes posts requestReview once, closes the card and starts the 30-day window', async ({ page }) => {
     await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: SAMPLE_LOGS });
     await injectSession(page);
     await page.goto('/');
     await waitForAppBoot(page);
-    const posted = await page.evaluate(async () => {
-      const messages = [];
-      window.webkit = { messageHandlers: { appAction: { postMessage: (m) => messages.push(m) } } };
-      maybeShowReviewPrompt('enhance'); // 'enhance' is always eligible
-      await new Promise((r) => setTimeout(r, 1000)); // requestReview fires after the 800ms toast delay
-      return {
-        messages,
-        last: localStorage.getItem('wristlog_review_last'),
-        rated: localStorage.getItem('wristlog_review_rated'),
-      };
-    });
-    expect(posted.messages).toEqual([{ action: 'requestReview' }]);
-    expect(posted.last).not.toBeNull();
-    expect(posted.rated).not.toBeNull();
-    // No overlay of ours appeared anywhere in the flow
-    await expect(page.locator('#review-prompt-modal')).toHaveCount(0);
+    await page.evaluate(NATIVE);
+    await page.evaluate(() => maybeShowReviewPrompt('enhance'));
+    await page.locator('#review-prompt-modal button', { hasText: 'Yes, rate it' }).click();
+    await expect(page.locator('#review-prompt-modal')).toBeHidden();
+    const state = await page.evaluate(() => ({
+      posted: window.__posted,
+      rated: localStorage.getItem('wristlog_review_rated'),
+      again: shouldShowReviewPrompt('enhance'),
+    }));
+    expect(state.posted).toEqual([{ action: 'requestReview' }]);
+    expect(state.rated).not.toBeNull();
+    expect(state.again).toBe(false);
+  });
+
+  test('not really opens the feedback form and never calls the rating sheet', async ({ page }) => {
+    await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: SAMPLE_LOGS });
+    await injectSession(page);
+    await page.goto('/');
+    await waitForAppBoot(page);
+    await page.evaluate(NATIVE);
+    await page.evaluate(() => maybeShowReviewPrompt('enhance'));
+    await page.locator('#review-prompt-modal button', { hasText: 'Not really' }).click();
+    await expect(page.locator('#review-prompt-modal')).toBeHidden();
+    await expect(page.locator('#feedback-modal')).toBeVisible();
+    await expect(page.locator('#fb-modal-title-text')).toHaveText('What could be better?');
+    const state = await page.evaluate(() => ({
+      posted: window.__posted,
+      rated: localStorage.getItem('wristlog_review_rated'),
+    }));
+    expect(state.posted).toEqual([]);
+    expect(state.rated).not.toBeNull();
+  });
+
+  test('Escape closes the card without an answer', async ({ page }) => {
+    await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: SAMPLE_LOGS });
+    await injectSession(page);
+    await page.goto('/');
+    await waitForAppBoot(page);
+    await page.evaluate(NATIVE);
+    await page.evaluate(() => maybeShowReviewPrompt('enhance'));
+    await expect(page.locator('#review-prompt-modal')).toBeVisible({ timeout: 3000 });
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#review-prompt-modal')).toBeHidden();
+    const state = await page.evaluate(() => ({
+      posted: window.__posted,
+      rated: localStorage.getItem('wristlog_review_rated'),
+    }));
+    expect(state.posted).toEqual([]);
+    expect(state.rated).toBeNull();
+  });
+
+  test('Help: Rate WRotate is hidden on the web', async ({ page }) => {
+    await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: SAMPLE_LOGS });
+    await injectSession(page);
+    await page.goto('/');
+    await waitForAppBoot(page);
+    await expect(page.locator('#help-rate-btn')).toBeAttached();
+    await expect(page.locator('#help-rate-btn')).toBeHidden();
   });
 
   test('web (no native handler) is a no-op: nothing posted, no cooldown stamped', async ({ page }) => {
@@ -1596,6 +1652,7 @@ test.describe('Review prompt (mocked)', () => {
     });
     expect(result.last).toBeNull();
     expect(result.rated).toBeNull();
+    await expect(page.locator('#review-prompt-modal')).toBeHidden();
   });
 });
 
