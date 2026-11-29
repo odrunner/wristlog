@@ -9,9 +9,10 @@
 --     'wl_mm023cj99rqd6z2n61' (breguet.com).
 --   * The client no longer stores an outside address when it cannot read the bytes
 --     (fetchAndUploadImage in index.html).
---   * watches.image and wishlist.image get NO check yet: with those two rows in place a
---     NOT VALID check would refuse the owners' next edit of that item. Add the same
---     pattern as logs_photo_url_own_hosts once both are resolved.
+--   * Those two were cleared on the owner's instruction (2026-11-29, "clear them"): the
+--     items show the initials placeholder until a picture is added again. With no outside
+--     address left, watches.image and wishlist.image get the same check as post photos
+--     (logs_photo_url_own_hosts), at the end of this file.
 --   * profiles.avatar_url gets its check now: every value is either our storage or
 --     Google's avatar host (sign-in with Google).
 alter table public.profiles
@@ -22,3 +23,19 @@ alter table public.profiles
     or avatar_url ~ '^https://lh[0-9]\.googleusercontent\.com/[A-Za-z0-9._/?=&%:~+-]+$'
   ) not valid;
 alter table public.profiles validate constraint profiles_avatar_url_known_hosts;
+
+-- The two leftovers, then the rule for watch and wishlist pictures.
+update public.watches  set image = null where id = 'mm5xcry6ocgufb936t'   and image like 'https://www.vancleefarpels.com/%';
+update public.wishlist set image = null where id = 'wl_mm023cj99rqd6z2n61' and image like 'https://www.breguet.com/%';
+
+alter table public.watches
+  add constraint watches_image_own_hosts
+  check (image is null or image = ''
+    or image ~ '^https://(api\.wrotate\.com|xnzweevzrojmouzhpwzv\.supabase\.co)/storage/v1/object/public/media/[A-Za-z0-9._/?=&%-]+$') not valid;
+alter table public.watches validate constraint watches_image_own_hosts;
+
+alter table public.wishlist
+  add constraint wishlist_image_own_hosts
+  check (image is null or image = ''
+    or image ~ '^https://(api\.wrotate\.com|xnzweevzrojmouzhpwzv\.supabase\.co)/storage/v1/object/public/media/[A-Za-z0-9._/?=&%-]+$') not valid;
+alter table public.wishlist validate constraint wishlist_image_own_hosts;

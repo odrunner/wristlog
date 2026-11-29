@@ -8313,13 +8313,20 @@ async function signOut() {
 // ══════════════════════════════════════════
 //  DATA MAPPING (camelCase app ↔ snake_case DB)
 // ══════════════════════════════════════════
+// A watch or wishlist picture is stored only as an address on our own storage: the
+// database refuses anything else (watches_image_own_hosts / wishlist_image_own_hosts,
+// sql/2026-11-29-own-host-images.sql). Anything else a device may still hold (an outside
+// address from an old copy or an imported backup, a device-only base64 picture) is left
+// out of the row, so the save goes through without it instead of failing.
+const OWN_IMAGE_RE = /^https:\/\/(api\.wrotate\.com|xnzweevzrojmouzhpwzv\.supabase\.co)\/storage\/v1\/object\/public\/media\/[A-Za-z0-9._\/?=&%-]+$/;
+function dbImage(u) { return (typeof u === 'string' && OWN_IMAGE_RE.test(u)) ? u : null; }
 function watchToRow(w) {
   return {
     id: w.id, user_id: currentUser.id,
     brand: w.brand||null, name: w.name||null, ref: w.ref||null,
     movement: w.movement||null,
     price: w.price||null, purchase_date: w.purchaseDate||null,
-    color: w.color||null, image: w.image||null, url: w.url||null,
+    color: w.color||null, image: dbImage(w.image), url: w.url||null,
     tags: w.tags||[], straps: w.straps||[], owner: w.owner||null,
     market_price: w.marketPrice||null, market_price_date: w.marketPriceDate||null,
     market_price_src: w.marketPriceSrc||null, watch_charts_url: w.watchChartsUrl||null,
@@ -8400,7 +8407,7 @@ function wishToRow(w, idx) {
   return {
     id: w.id, user_id: currentUser.id,
     brand: w.brand||null, name: w.name||null, ref: w.ref||null,
-    price: w.price||null, url: w.url||null, image: w.image||null,
+    price: w.price||null, url: w.url||null, image: dbImage(w.image),
     notes: w.notes||null, color: w.color||null, tags: w.tags||[],
     market_price: w.marketPrice||null, market_price_date: w.marketPriceDate||null,
     market_price_src: w.marketPriceSrc||null, watch_charts_url: w.watchChartsUrl||null,
@@ -8720,7 +8727,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '29.13.58';
+const APP_VERSION = '29.14.09';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
