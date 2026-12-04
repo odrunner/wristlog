@@ -1211,6 +1211,10 @@
     .toast.success { border-color: color-mix(in srgb, var(--success) 45%, transparent); color: var(--success-text); }
     .toast.error   { border-color: color-mix(in srgb, var(--danger) 45%, transparent);  color: var(--danger-text);  }
     .toast.show    { transform: translateY(0); opacity: 1; }
+    /* Confirmation strip for a one-tap wear log: a toast that carries buttons, parked one row above the plain toast so a fun fact landing meanwhile does not cover Undo. */
+    .wear-strip { bottom: calc(var(--size-7) + var(--size-16)); display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+    .wear-strip.show { pointer-events: auto; }
+    .wear-strip-msg { flex: 1 1 auto; text-align: left; font-weight: var(--fw-semibold); }
 
     /* Badge toast */
     .badge-toast {
@@ -1659,6 +1663,7 @@
 
       /* Toast: above tab bar */
       .toast { left: var(--size-3); right: var(--size-3); bottom: var(--size-20); text-align: center; }
+      .wear-strip { bottom: calc(var(--size-20) + var(--size-16)); }
 
       /* Track form — keep date input from overflowing on narrow screens */
       .track-form { max-width: 100%; }
@@ -6406,6 +6411,7 @@
 </div>
 
 <div id="toast" class="toast" aria-live="polite" role="status"></div>
+<div id="wear-strip" class="toast success wear-strip" aria-live="polite" role="status" inert><span id="wear-strip-msg" class="wear-strip-msg"></span><button class="btn btn-ghost btn-sm" id="wear-strip-undo" onclick="undoWearLog()">Undo</button><button class="btn btn-primary btn-sm" onclick="wearStripDetails()">Add details</button></div>
 <div id="badge-toast" class="badge-toast" aria-live="polite"></div>
 <div id="badge-wall-modal" class="overlay hidden"><div class="modal u-bdc-badge-border u-maxw-130 u-bg-badge-bg" style="position:relative;"><button onclick="closeBadgeWall()" class="modal-close" aria-label="Close">&times;</button><div id="badge-wall-content"></div></div></div>
 <div id="badge-detail-modal" class="overlay hidden" style="z-index:var(--z-modal-top);"><div class="modal u-bdc-badge-border u-maxw-90 u-bg-badge-bg" style="position:relative;"><button onclick="closeBadgeDetail()" class="modal-close" aria-label="Close">&times;</button><div id="badge-detail-content"></div></div></div>
@@ -8728,7 +8734,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '03.19.45';
+const APP_VERSION = '03.19.46';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -29016,11 +29022,13 @@ function watchCardTagsHTML(w, wLogs) {
 }
 
 // ── Quick-log (wear today) — used from Collection cards ──────────────────────
-function quickLog(watchId) {
-  if (demoGuard()) return;
+// Returns the new wear's id, or null when nothing was logged. `quiet` leaves the
+// confirmation to the caller (the Collection strip with Undo / Add details).
+function quickLog(watchId, quiet) {
+  if (demoGuard()) return null;
   const today = todayStr();
   const alreadyWorn = logsForWatch(watchId).some(l => l.date === today);
-  if (alreadyWorn) return;
+  if (alreadyWorn) return null;
   const qId = uid();
   // Honour the user's default post visibility — without it logToRow() syncs the wear as public.
   const qEntry = { id: qId, watchId, date: today, useCase: 'unspecified', notes: '', visibility: getDefaultVis() };
@@ -29030,12 +29038,88 @@ function quickLog(watchId) {
   clearNoWatchFor(today);
   if (document.getElementById('page-collection').classList.contains('active')) renderCollection();
   dismissReminder();
-  toast('Wear logged!');
+  updateStreakChip();
+  if (!quiet) toast('Wear logged!');
   setTimeout(() => maybeShowEnhanceNudge(watches.find(x => x.id === watchId) || null, 'wear'), 1500);
   haptic('success');
   maybeDeferredPushAsk('wear');
   // Fire-and-forget fun fact (mirrors saveLog / saveNewPost) — never blocks logging.
-  attachFunFact(qEntry, watches.find(x => x.id === watchId) || null).then(factText => { if (factText) toast(factText); });
+  // The wear may have been undone while the fact was loading — say nothing then.
+  attachFunFact(qEntry, watches.find(x => x.id === watchId) || null).then(factText => { if (factText && logs.some(l => l.id === qId)) toast(factText); });
+  return qId;
+}
+
+// ── One-tap wear log on a watch (Collection cards, gallery tiles, the watch's
+// own screen) — shipped to everyone 2026-12-03 ───────────────────────────────
+// An empty mark logs today in one tap. A filled mark never deletes: it brings
+// the strip back, so removing a wear is always a deliberate Undo.
+let _wearStripLogId = null;
+let _wearStripTimer = null;
+
+function collWearTap(watchId) {
+  if (demoGuard()) return;
+  const existing = todayWearFor(logs, watchId, todayStr());
+  if (existing) { showWearStrip(existing.id, true); return; }
+  const id = quickLog(watchId, true);
+  if (!id) return;
+  refreshWearSurfaces();
+  showWearStrip(id, false);
+}
+
+function showWearStrip(logId, again) {
+  const el  = document.getElementById('wear-strip');
+  const log = logs.find(l => l.id === logId);
+  if (!el || !log) return;
+  const w = watches.find(x => x.id === log.watchId);
+  const name = w ? (w.name || w.brand || '') : '';
+  document.getElementById('wear-strip-msg').textContent =
+    again ? tx('Already logged today: {name}', { name }) : tx('Logged for today: {name}', { name });
+  document.getElementById('wear-strip-undo').classList.toggle('hidden', !wearUndoAllowed(log));
+  _wearStripLogId = logId;
+  el.inert = false;
+  el.classList.add('show');
+  clearTimeout(_wearStripTimer);
+  _wearStripTimer = setTimeout(hideWearStrip, 6000);
+}
+
+function hideWearStrip() {
+  const el = document.getElementById('wear-strip');
+  clearTimeout(_wearStripTimer);
+  if (!el) return;
+  el.classList.remove('show');
+  el.inert = true;
+}
+
+// One tap, no "Sure?" — which is why it refuses a wear carrying a photo, notes
+// or an occasion (wearUndoAllowed): that one is edited or deleted from Track.
+function undoWearLog(logId) {
+  const id  = logId || _wearStripLogId;
+  const log = logs.find(l => l.id === id);
+  hideWearStrip();
+  if (!log || !wearUndoAllowed(log) || demoGuard()) return;
+  logs = logs.filter(l => l.id !== id);
+  // Not yet synced: drop the pending upsert. Already synced (or mid-flight):
+  // the queued delete removes the row on the next pass.
+  _dirty.logs.delete(id);
+  _persistDirty();
+  save();
+  if (currentUser) queueDelete('logs', id);
+  cloudSync();
+  updateStreakChip();
+  refreshWearSurfaces();
+  toast('Wear removed');
+}
+
+function wearStripDetails() {
+  const id = _wearStripLogId;
+  hideWearStrip();
+  if (id && logs.some(l => l.id === id)) openEditLog(id);
+}
+
+// Redraw whatever on screen shows "worn today" for a watch.
+function refreshWearSurfaces() {
+  if (document.getElementById('page-collection').classList.contains('active')) renderCollection();
+  if (document.getElementById('page-track').classList.contains('active')) renderTrack();
 }
 
 // ── Today's Pick log modal ────────────────────────────────────────────────────

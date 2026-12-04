@@ -48,3 +48,54 @@ describe('collWearMarkShown', () => {
     expect(collWearMarkShown(null)).toBe(false);
   });
 });
+
+// ── Wiring in index.html (the strip and quickLog's contract) ────────────────
+import { readFileSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
+const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'index.html'), 'utf8');
+const fnSrc = (name) => {
+  const m = html.match(new RegExp('\\nfunction ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\}'));
+  return m ? m[0] : '';
+};
+
+describe('one-tap wear log wiring', () => {
+  it('quickLog returns the new wear id, and null when nothing was logged', () => {
+    const q = fnSrc('quickLog');
+    expect(q).toMatch(/if \(demoGuard\(\)\) return null;/);
+    expect(q).toMatch(/if \(alreadyWorn\) return null;/);
+    expect(q).toMatch(/return qId;\n\}$/);
+  });
+  it('quickLog keeps its plain toast unless asked to stay quiet, and updates the streak', () => {
+    const q = fnSrc('quickLog');
+    expect(q).toContain("if (!quiet) toast('Wear logged!');");
+    expect(q).toContain('updateStreakChip();');
+  });
+  it('a fun fact that arrives after Undo is not shown', () => {
+    expect(fnSrc('quickLog')).toContain('if (factText && logs.some(l => l.id === qId)) toast(factText);');
+  });
+  it('the strip is a live region with Undo and Add details', () => {
+    const m = html.match(/<div id="wear-strip"[^>]*>[\s\S]*?<\/div>/);
+    expect(m).not.toBeNull();
+    expect(m[0]).toMatch(/role="status"/);
+    expect(m[0]).toMatch(/<button[^>]*id="wear-strip-undo"[^>]*onclick="undoWearLog\(\)"[^>]*>Undo<\/button>/);
+    expect(m[0]).toMatch(/<button[^>]*onclick="wearStripDetails\(\)"[^>]*>Add details<\/button>/);
+  });
+  it('the strip stays 6 seconds and hides Undo on a wear someone put work into', () => {
+    const s = fnSrc('showWearStrip');
+    expect(s).toContain('6000');
+    expect(s).toContain('wearUndoAllowed(log)');
+  });
+  it('Undo removes the wear locally and on the server, with no confirm step', () => {
+    const u = fnSrc('undoWearLog');
+    expect(u).toContain("queueDelete('logs', id)");
+    expect(u).toContain('_dirty.logs.delete(id)');
+    expect(u).toContain('wearUndoAllowed(');
+    expect(u).not.toContain('Sure?');
+  });
+  it('a tap on a watch logs once, then only re-shows the strip', () => {
+    const t = fnSrc('collWearTap');
+    expect(t).toContain('todayWearFor(logs, watchId, todayStr())');
+    expect(t).toContain('quickLog(watchId, true)');
+  });
+});
