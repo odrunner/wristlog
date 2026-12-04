@@ -117,4 +117,26 @@ test.describe('one-tap wear log on Collection', () => {
     await page.locator('#watch-modal [aria-label="Close"]').click();
     await expect(page.locator('#watches-grid .watch-card[data-id="watch-001"] .coll-wear-row')).toHaveText(/Worn today/);
   });
+
+  test('a bare wear from an earlier session offers no Undo either', async ({ page }) => {
+    const logs = [...SAMPLE_LOGS, { ...SAMPLE_LOGS[0], id: 'log-earlier', date: today(), notes: null, use_case: 'unspecified', strap_id: null, location: null, visibility: 'private' }];
+    await openCollection(page, logs);
+    const row = page.locator('#watches-grid .watch-card[data-id="watch-001"] .coll-wear-row');
+    await expect(row).toHaveText(/Worn today/);
+    await row.click();
+    await expect(page.locator('#wear-strip')).toHaveClass(/show/);
+    await expect(page.locator('#wear-strip-undo')).toBeHidden();
+  });
+
+  test('moving the wear to another day in Add details clears the mark', async ({ page }) => {
+    await openCollection(page);
+    const row = page.locator('#watches-grid .watch-card[data-id="watch-001"] .coll-wear-row');
+    await row.click();
+    await page.locator('#wear-strip button', { hasText: 'Add details' }).click();
+    await page.locator('#edit-log-date').fill('2025-06-01');
+    await page.locator('#edit-log-modal button', { hasText: 'Save' }).click();
+    await expect(page.locator('#edit-log-modal')).not.toBeVisible();
+    await expect(row).toHaveText('Wear today');
+  });
 });
+

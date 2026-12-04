@@ -34,6 +34,8 @@ describe('wearUndoAllowed', () => {
     expect(wearUndoAllowed({ photoUrl: 'x' })).toBe(false);
     expect(wearUndoAllowed({ notes: 'dinner' })).toBe(false);
     expect(wearUndoAllowed({ useCase: 'work' })).toBe(false);
+    expect(wearUndoAllowed({ clubId: 'club-1' })).toBe(false);
+    expect(wearUndoAllowed({ strapId: 'strap-1' })).toBe(false);
     expect(wearUndoAllowed(null)).toBe(false);
   });
 });
@@ -97,5 +99,13 @@ describe('one-tap wear log wiring', () => {
     const t = fnSrc('collWearTap');
     expect(t).toContain('todayWearFor(logs, watchId, todayStr())');
     expect(t).toContain('quickLog(watchId, true)');
+  });
+  it('Undo is only for a wear logged from a mark in this session', () => {
+    expect(fnSrc('collWearTap')).toContain('_wearSessionIds.add(id)');
+    expect(fnSrc('showWearStrip')).toContain('_wearSessionIds.has(logId)');
+    expect(fnSrc('undoWearLog')).toContain('_wearSessionIds.has(id)');
+  });
+  it('saving the log editor redraws the marks, not just Track', () => {
+    expect(fnSrc('saveEditLog')).toMatch(/clubId: clubId \|\| null \};[\s\S]*refreshWearSurfaces\(\);/);
   });
 });

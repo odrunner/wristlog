@@ -40,6 +40,7 @@ The user picked 1 after trying the sketch.
   - **Undo** removes that wear (same removal as `deleteLog`, without its "Sure?" step).
   - **Add details** opens the existing edit-log sheet (`openEditLog`) for that wear.
 - A filled mark on a wear that carries a photo, notes or an occasion offers only **Add details**, no Undo (found while planning: Undo there would delete a real post).
+- Undo is offered only on a wear logged from a mark since the page loaded, and never on one carrying notes, an occasion, a strap, a club or a photo (final review, 2026-12-03). Add details has no photo field: it is the existing edit sheet (day, occasion, strap, notes, club).
 - Tap a filled mark: never deletes. It shows the strip again ("Already logged today: <watch>") with
   the same two actions, acting on today's wear for that watch.
 - The mark is hidden while Share's select mode or the What-if simulator is active, and in demo mode

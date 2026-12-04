@@ -294,9 +294,9 @@ export function todayWearFor(logs, watchId, today) {
 }
 
 // Undo is one tap with no "Sure?", so it is only offered on a bare quick log.
-// A wear carrying a photo, notes or an occasion is a post someone made.
+// A wear carrying a photo, notes, an occasion, a strap or a club is a post someone made.
 export function wearUndoAllowed(log) {
-  if (!log || log.photoUrl) return false;
+  if (!log || log.photoUrl || log.clubId || log.strapId) return false;
   if ((log.notes || '').trim()) return false;
   return !log.useCase || log.useCase === 'unspecified';
 }
