@@ -3890,7 +3890,7 @@
         <!-- Segment selector -->
         <div class="draft-form-row u-mb-2">
           <label for="broadcast-segment">Segment</label>
-          <select id="broadcast-segment">
+          <select id="broadcast-segment" onchange="syncBroadcastMemberRow()">
             <option value="all">All users (updates opt-in)</option>
             <option value="one_done_winback">One-and-done loggers (win-back)</option>
             <option value="never_logged">Never logged a wear (excl. onboarding drip)</option>
@@ -3900,7 +3900,14 @@
             <option value="lang_tr">Turkish time zones</option>
             <option value="lang_de">German-speaking time zones</option>
             <option value="lang_pt">Portuguese-speaking time zones</option>
+            <option value="uid" id="broadcast-segment-member">One member…</option>
           </select>
+        </div>
+        <!-- One member: the username resolves to the server's "uid:<uuid>" segment. -->
+        <div class="draft-form-row u-mb-2 hidden" id="broadcast-member-row">
+          <label for="broadcast-member">Member's username</label>
+          <input type="text" id="broadcast-member" placeholder="username, without the @" autocomplete="off" autocapitalize="off" spellcheck="false" onchange="resolveBroadcastMember()">
+          <div id="broadcast-member-status" class="text-meta u-mt-1"></div>
         </div>
 
         <!-- Languages. A draft is written once in English; when it is queued,
@@ -8760,7 +8767,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '03.19.59';
+const APP_VERSION = '03.20.49';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -20381,6 +20388,7 @@ function showAdminPage() {
   loadAdminReports();
   loadOfficialDrafts();
   seedWinbackBroadcastDraft();
+  seedCollectionWearReplyDraft();
   seedStreakFunFactDraft();
   seedWinbackFunFactDraft();
   seedWishlistPhotoDraft();
@@ -20711,6 +20719,33 @@ The WRotate team`,
     savedAt: new Date().toISOString(),
   });
   safeLS.set(BROADCAST_DRAFTS_KEY, JSON.stringify(drafts.slice(0, 10)));
+}
+
+// Reply to the member who asked for it (feedback 2026-11-30): logging a wear
+// from Collection shipped 2026-12-03. Aimed at "One member" with no name in
+// the source — the admin types the username before sending.
+function seedCollectionWearReplyDraft() {
+  const FLAG = 'wr_seed_collection_wear_reply_draft_v1';
+  if (safeLS.get(FLAG)) return;
+  safeLS.set(FLAG, '1');
+  const SUBJECT = 'You can now log wears from Collection';
+  const drafts = getBroadcastDrafts().filter(d => d.subject !== SUBJECT);
+  drafts.unshift({
+    id: Date.now() + 7,
+    subject: SUBJECT,
+    heading: 'You asked, it’s live',
+    body: `You asked to log wears from the Collection page. It’s live: tap <b>Wear today</b> on any watch.
+
+Does it work the way you hoped? Just reply and tell us.
+
+The WRotate team`,
+    imageUrls: [],
+    segment: 'uid',
+    member: '',
+    translate: true,
+    savedAt: new Date().toISOString(),
+  });
+  safeLS.set(BROADCAST_DRAFTS_KEY, JSON.stringify(drafts.slice(0, 16)));
 }
 
 // Wishlist awareness: only 15 of 460 members have ever added a wishlist item, yet
@@ -24948,6 +24983,8 @@ function saveBroadcastDraft() {
     // The audience travels with the draft: a Spanish email re-saved and
     // reloaded must not come back pointed at everyone.
     segment: document.getElementById('broadcast-segment')?.value || 'all',
+    // One member: the username travels with the draft and is looked up again on load.
+    member: document.getElementById('broadcast-member')?.value?.trim() || '',
     translate: broadcastTranslateOn(),
     savedAt: new Date().toISOString(),
   };
@@ -24960,6 +24997,38 @@ function saveBroadcastDraft() {
   statusEl.textContent = 'Draft saved ' + new Date().toLocaleTimeString();
   toast('Draft saved');
   renderBroadcastDrafts();
+}
+
+// ── One member (segment "uid:<uuid>") ───────────────────────────────────────
+// The composer's last Segment choice. Its option value is 'uid' until a
+// username resolves, then 'uid:<uuid>' — so everything that reads the select
+// (confirm text, queue call, saved draft) works without knowing about it.
+function resetBroadcastMemberOption() {
+  const opt = document.getElementById('broadcast-segment-member');
+  if (opt) { opt.value = 'uid'; opt.textContent = 'One member…'; }
+}
+function syncBroadcastMemberRow() {
+  const seg = document.getElementById('broadcast-segment')?.value || '';
+  document.getElementById('broadcast-member-row')?.classList.toggle('hidden', !/^uid/.test(seg));
+}
+async function resolveBroadcastMember() {
+  const opt    = document.getElementById('broadcast-segment-member');
+  const input  = document.getElementById('broadcast-member');
+  const status = document.getElementById('broadcast-member-status');
+  if (!opt || !input) return false;
+  const name = input.value.trim().replace(/^@/, '');
+  input.value = name;
+  resetBroadcastMemberOption();
+  opt.selected = true;   // the username row only exists for this choice
+  if (!name) { status.textContent = ''; return false; }
+  status.textContent = 'Looking up…';
+  const { data, error } = await db.from('profiles').select('id, username').eq('username', name).limit(1);
+  const row = !error && data && data[0];
+  if (!row) { status.textContent = 'No member with that username'; return false; }
+  opt.value = 'uid:' + row.id;
+  opt.textContent = 'One member: @' + row.username;
+  status.textContent = 'Found. They get it only if their update emails are on.';
+  return true;
 }
 
 function loadBroadcastDraft(id) {
@@ -24975,7 +25044,17 @@ function loadBroadcastDraft(id) {
   // A draft that names its audience sets it; one that doesn't resets to
   // everyone, so a language segment never lingers into the next draft.
   const segEl = document.getElementById('broadcast-segment');
-  if (segEl) segEl.value = draft.segment || 'all';
+  if (segEl) {
+    if (/^uid/.test(draft.segment || '')) {
+      document.getElementById('broadcast-member').value = draft.member || '';
+      resetBroadcastMemberOption();
+      segEl.value = 'uid';
+      resolveBroadcastMember();
+    } else {
+      segEl.value = draft.segment || 'all';
+    }
+    syncBroadcastMemberRow();
+  }
   // A draft aimed at one language's time zones is already written in that
   // language, so it is not translated again unless the draft says otherwise.
   const trEl = document.getElementById('broadcast-translate');
@@ -25143,6 +25222,8 @@ async function sendBroadcastAll() {
   // Confirmation with focus management
   const segEl = document.getElementById('broadcast-segment');
   const segment = segEl?.value || 'all';
+  // "One member" with no member found yet: there is nobody to send to.
+  if (segment === 'uid') { toast("Enter the member's username first", 'error'); return; }
   const segmentLabel = segment === 'all'
     ? 'ALL users'
     : (segEl?.selectedOptions?.[0]?.textContent?.trim() || segment);
