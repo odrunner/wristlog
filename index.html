@@ -166,7 +166,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=8f178f54', it: 'i18n/it.js?v=f5fdc289', fr: 'i18n/fr.js?v=39286bbb', tr: 'i18n/tr.js?v=7c4e7bb2', de: 'i18n/de.js?v=19ee5eef', pt: 'i18n/pt.js?v=e8b7f52e' };
+      var FILES = { es: 'i18n/es.js?v=97a5addf', it: 'i18n/it.js?v=02adcec8', fr: 'i18n/fr.js?v=3dc23c3b', tr: 'i18n/tr.js?v=f7f6fdcf', de: 'i18n/de.js?v=3c4988d6', pt: 'i18n/pt.js?v=eb63e44b' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -1212,9 +1212,10 @@
     .toast.error   { border-color: color-mix(in srgb, var(--danger) 45%, transparent);  color: var(--danger-text);  }
     .toast.show    { transform: translateY(0); opacity: 1; }
     /* Confirmation strip for a one-tap wear log: a toast that carries buttons, parked one row above the plain toast so a fun fact landing meanwhile does not cover Undo. */
-    .wear-strip { bottom: calc(var(--size-7) + var(--size-16)); display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+    .wear-strip { bottom: calc(var(--size-7) + var(--size-16)); display: flex; align-items: center; gap: var(--space-2); }
     .wear-strip.show { pointer-events: auto; }
-    .wear-strip-msg { flex: 1 1 auto; text-align: left; font-weight: var(--fw-semibold); }
+    .wear-strip-msg { flex: 1 1 0; min-width: 0; text-align: left; font-weight: var(--fw-semibold); }
+    .wear-strip .btn { flex-shrink: 0; white-space: nowrap; }
 
     /* Badge toast */
     .badge-toast {
@@ -1405,6 +1406,22 @@
     }
     .btn-quicklog:hover { background: color-mix(in srgb, var(--gold) 20%, transparent); border-color: var(--gold); }
     .btn-quicklog.logged { background: color-mix(in srgb, var(--success) 10%, transparent); border-color: color-mix(in srgb, var(--success) 30%, transparent); color: var(--success-text); cursor: default; }
+    /* ── ONE-TAP WEAR MARK (collection card row, gallery tile corner, watch screen) ── */
+    /* A logged mark stays tappable: the tap brings back the Undo / Add details strip. */
+    .coll-wear-row, .watch-wear-btn { justify-content: center; min-height: var(--size-10); }
+    .coll-wear-row { width: 100%; margin-top: var(--space-2); }
+    .coll-wear-row.logged, .watch-wear-btn.logged { cursor: pointer; }
+    .wear-mark {
+      position: absolute; top: var(--size-2); right: var(--size-2); z-index: var(--z-raised-2);
+      width: var(--size-8); height: var(--size-8); padding: 0; border-radius: var(--radius-round);
+      border: 2px solid var(--border); background: var(--surface); color: var(--surface);
+      font-family: inherit; font-size: var(--fs-base); font-weight: var(--fw-heavy); line-height: var(--lh-none);
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+      box-shadow: var(--shadow-1); transition: background var(--dur-fast), border-color var(--dur-fast);
+    }
+    .wear-mark:hover { border-color: var(--gold); }
+    .wear-mark.on { background: var(--gold); border-color: var(--gold); }
+    .wl-tile.worn-today { border-color: var(--gold); }
     .btn-rec-skip {
       background: none; border: none; color: var(--muted); font-size: var(--fs-sm); font-family: inherit;
       cursor: pointer; padding: var(--space-1) var(--space-0-5); transition: color var(--dur-fast);
@@ -2871,6 +2888,13 @@
     </div>
     <div class="u-maxh-60vh" style="overflow-y:auto;">
       <div class="stack-3">
+        <span class="eyebrow eyebrow-muted">December 2026</span>
+      </div>
+      <div class="stack-3">
+        <div class="item-title">Log a Wear From Your Collection</div>
+        <div class="body-muted">You no longer need the Track tab to log what&#8217;s on your wrist. In <strong>Collection</strong>, tap <strong>Wear today</strong> on a watch &#8212; or the check on its picture in gallery view &#8212; and today&#8217;s wear is saved in one tap. <strong>Undo</strong> takes it back, and <strong>Add details</strong> lets you add a photo, a strap or an occasion, or change the day.</div>
+      </div>
+      <div class="stack-3">
         <span class="eyebrow eyebrow-muted">November 2026</span>
       </div>
       <div class="stack-3">
@@ -4293,6 +4317,7 @@
             </div>
           </div>
           <div class="row-start help-tip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span>Logged the wrong watch or use case? Tap the <strong>pencil icon</strong> on any feed card or in the Wear History table to edit it.</span></div>
+          <div class="row-start help-tip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span>In a hurry? In <strong>Collection</strong>, tap <strong>Wear today</strong> on a watch, or the check on its picture in gallery view, to log today&#8217;s wear in one tap. <strong>Undo</strong> and <strong>Add details</strong> appear right after.</span></div>
           <div class="row-start help-tip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span>Every wear surfaces a <strong>fun fact</strong> about that watch &#8212; a fresh bit of trivia each day you wear it. It shows when you log, and rides along on your post so others can read it too &#8212; tap it to read the whole thing.</span></div>
         </div>
       </div>
@@ -5257,6 +5282,7 @@
         </div>
         <div id="w-img-thumb"></div>
       </div>
+      <button type="button" id="watch-modal-wear" class="btn-quicklog watch-wear-btn u-mt-2-5" onclick="collWearTap(editingId)" aria-pressed="false">Wear today</button>
       <div class="u-bdb-0p5px-solid-border u-mt-2-5 u-mb-3"></div>
     </div>
     <div id="wm-also-owned" class="u-cur-pointer u-mt-0 u-mr-0 u-mb-3 u-ml-0 u-pt-2-5 u-pr-3 u-pb-2-5 u-pl-3 u-bd-0p5px-solid-border u-r-btn u-fs-base" style="display:none;" role="button" tabindex="0"></div>
@@ -8734,7 +8760,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '03.19.46';
+const APP_VERSION = '03.19.53';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -23912,6 +23938,7 @@ async function updateFeedbackStatus(id, selectEl) {
 
 function nav(btn) {
   const page = btn.dataset.page;
+  hideWearStrip();
   // Leaving the Feed tab: the feed no longer deserves priority — let the rest of boot go.
   if (page !== 'feed') _openBootGate();
   // Any other tab drops the filtered feed (profile → Posts, model → photos), so
@@ -27470,6 +27497,8 @@ function renderCollection(force) {
   // tick, so it is not a selection surface: the button hides there and an
   // in-progress selection is simply parked.
   const selecting = !!_collSelect && collView !== 'list';
+  // One-tap wear mark (cards + gallery tiles); Share's select mode owns the tap instead.
+  const wearOn = collWearMarkShown({ selecting, sim: simMode, view: collView });
   const collShareBtn = document.getElementById('coll-share-btn');
   const collBar = document.getElementById('coll-select-bar');
   if (collShareBtn) collShareBtn.style.display = (currentUser && visible.length && !_collSelect && collView !== 'list') ? 'inline-flex' : 'none';
@@ -27546,8 +27575,12 @@ function renderCollection(force) {
         ${tileBox}
         <div class="wl-tile-imglink" onclick="${tileClick}" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" aria-label="${escAttr(fullName)}">${imgInner}</div>
       </div>`;
-      return `<div class="wl-tile" data-id="${w.id}">
-        ${tileBox}
+      const tileWorn = wearOn && !!todayWearFor(logs, w.id, today);
+      const tileMark = wearOn
+        ? `<button class="wear-mark${tileWorn ? ' on' : ''}" onclick="event.stopPropagation();collWearTap('${w.id}')" aria-pressed="${tileWorn}" aria-label="${escAttr(tx(tileWorn ? 'Worn today' : 'Wear today') + ': ' + fullName)}" title="${escAttr(tx(tileWorn ? 'Worn today' : 'Wear today'))}"><span aria-hidden="true">✓</span></button>`
+        : '';
+      return `<div class="wl-tile${tileWorn ? ' worn-today' : ''}" data-id="${w.id}">
+        ${tileBox}${tileMark}
         <div class="wl-tile-imglink" onclick="${tileClick}">${imgInner}</div>
         <div class="wl-tile-name" onclick="${tileClick}">${escUser(w.name)}</div>
       </div>`;
@@ -27564,7 +27597,10 @@ function renderCollection(force) {
       const wLogs = logsForWatch(w.id);
       const wears = wearsForWatch(w.id);
       const cpu   = w.price && wears ? fmtMoney(Math.round(w.price/wears)) : '—';
-      const wornToday = wLogs.some(l => l.date === today);
+      const wornToday = !!todayWearFor(logs, w.id, today);
+      const wearRow = wearOn
+        ? `<button class="btn-quicklog coll-wear-row${wornToday ? ' logged' : ''}" onclick="collWearTap('${w.id}')" aria-pressed="${wornToday}">${wornToday ? '<span aria-hidden="true">✓</span>' + tx('Worn today') : tx('Wear today')}</button>`
+        : '';
       const rankBadge = isRanking && (eloRatings[w.id] != null)
         ? `<span class="rank-badge-card" title="${eloRatings[w.id]} pts">${medals[idx] || '#'+(idx+1)}</span>` : '';
       // Last Worn sort: recency caption in the rank badge's corner slot, with
@@ -27650,6 +27686,7 @@ function renderCollection(force) {
           </div>
         </div>
         ${mpHTML}
+        ${wearRow}
       </div>`;
     }).join('') + `<div class="watch-card watch-card-add" onclick="openPhotoIdentify()" title="Add from photo">
       <div class="watch-card-add-inner">
@@ -27822,6 +27859,7 @@ function logSimOpened() {
 function enterCollectionSim() {
   if (!currentUser) return;
   if (_collSelect) exitCollectionSelect();   // two modes on one grid — a share selection parks
+  hideWearStrip();
   simState = simStateFromStore(safeGetJSON(simKey(), null));
   simMode = true;
   logSimOpened();
@@ -28839,6 +28877,7 @@ function openEditWatch(id) {
   // Identity strip
   updateIdentityStrip(w.name, w.brand, w.ref);
   document.getElementById('edit-identity-strip').style.display = '';
+  syncWatchModalWear();
   loadModelOwnersRow(w);
   buildBrandSelect(w.brand);
   document.getElementById('w-name').value               = w.name;
@@ -29116,8 +29155,19 @@ function wearStripDetails() {
   if (id && logs.some(l => l.id === id)) openEditLog(id);
 }
 
+// The "Wear today" button on a watch's own screen (edit mode only).
+function syncWatchModalWear() {
+  const b = document.getElementById('watch-modal-wear');
+  if (!b) return;
+  const on = !!(editingId && todayWearFor(logs, editingId, todayStr()));
+  b.classList.toggle('logged', on);
+  b.setAttribute('aria-pressed', String(on));
+  b.textContent = on ? '✓ ' + tx('Worn today') : tx('Wear today');
+}
+
 // Redraw whatever on screen shows "worn today" for a watch.
 function refreshWearSurfaces() {
+  syncWatchModalWear();
   if (document.getElementById('page-collection').classList.contains('active')) renderCollection();
   if (document.getElementById('page-track').classList.contains('active')) renderTrack();
 }
@@ -33576,6 +33626,7 @@ function groupCommentsByToken(rows) {
 let _collSelect = null;
 
 function enterCollectionSelect() {
+  hideWearStrip();
   _collSelect = new Set();
   renderCollection(true);
 }
