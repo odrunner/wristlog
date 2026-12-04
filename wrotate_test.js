@@ -283,6 +283,31 @@ export function noWatchRowState(logs, today) {
   return noWatchEntry(logs, today) ? 'logged' : 'offer';
 }
 
+// One-tap wear log on Collection (2026-12-03). Today's wear of one watch: the
+// LAST matching entry, so a second wear logged from Track is the one acted on.
+export function todayWearFor(logs, watchId, today) {
+  let found = null;
+  for (const l of logs || []) {
+    if (l && l.watchId === watchId && l.date === today && isWearEntry(l)) found = l;
+  }
+  return found;
+}
+
+// Undo is one tap with no "Sure?", so it is only offered on a bare quick log.
+// A wear carrying a photo, notes or an occasion is a post someone made.
+export function wearUndoAllowed(log) {
+  if (!log || log.photoUrl) return false;
+  if ((log.notes || '').trim()) return false;
+  return !log.useCase || log.useCase === 'unspecified';
+}
+
+// The wear mark shows on cards and gallery tiles only: compact tiles are too
+// small for it, and Share's select mode and What-if own the tap on a watch.
+export function collWearMarkShown(s) {
+  if (!s || s.selecting || s.sim) return false;
+  return s.view !== 'compact';
+}
+
 // Can this no-watch entry move to newDate? null = fine, else why not:
 // 'future' (tomorrow is unknowable), 'duplicate' (that day is already noted),
 // 'wear_exists' (a real wear is logged there — the note would contradict it).
