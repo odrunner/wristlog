@@ -424,13 +424,17 @@ Deno.test("isKnownSegment — every #broadcast-segment option in index.html vali
   const html = Deno.readTextFileSync(
     new URL("../../../index.html", import.meta.url),
   );
-  const select = /<select id="broadcast-segment">([\s\S]*?)<\/select>/.exec(html);
+  const select = /<select id="broadcast-segment"[^>]*>([\s\S]*?)<\/select>/.exec(html);
   assertEquals(select !== null, true, "could not find the #broadcast-segment select");
   const values = [...select![1].matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]);
   assertEquals(values.length > 0, true, "no <option> values parsed");
   for (const v of values) {
+    // "One member…" is a placeholder until a username resolves to "uid:<uuid>":
+    // the composer refuses to send it, and the server must reject it too.
+    if (v === "uid") { assertEquals(isKnownSegment(v), false, 'bare "uid" must never be a sendable segment'); continue; }
     assertEquals(isKnownSegment(v), true, `dropdown offers "${v}" but isKnownSegment rejects it`);
   }
+  assertEquals(isKnownSegment("uid:11111111-2222-3333-4444-555555555555"), true);
 });
 
 Deno.test("keepIds — intersects the eligible set with a server-resolved segment", () => {
