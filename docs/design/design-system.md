@@ -314,7 +314,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--size-8` | `32px` | 33 |  |
 | `--size-9` | `36px` | 13 |  |
 | `--size-10` | `40px` | 9 |  |
-| `--size-11` | `44px` | 15 |  |
+| `--size-11` | `44px` | 16 |  |
 | `--size-12` | `48px` | 19 |  |
 | `--size-14` | `56px` | 7 |  |
 | `--size-16` | `64px` | 18 |  |

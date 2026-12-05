@@ -619,7 +619,7 @@ function renderBrandPage(el, ctx, h) {
     .mp-act { flex:1; min-height: var(--size-11); justify-content:center; text-align:center; }
     .mp-act.btn-ghost:disabled { color:var(--muted); border-color:var(--border); cursor:default; }
     .mp-stores { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:var(--space-2); padding:var(--space-4) var(--space-4) var(--space-3); }
-    .mp-store { text-decoration:none; }   /* a link drawn as .btn .btn-ghost .btn-sm */
+    .mp-store { text-decoration:none; min-height:var(--size-11); }   /* a link drawn as .btn .btn-ghost .btn-sm, at a full 44px thumb target */
     .mp-hbtn { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
     .mp-hbtn::after { content: '›'; margin-left: var(--space-1-5); color: var(--gold-text); }
     /* brand page */
