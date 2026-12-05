@@ -551,10 +551,9 @@ function renderBrandPage(el, ctx, h) {
     .mp-sec { padding: var(--space-6) var(--space-4) 0; }
     .mp-sec-h { margin: 0; }
     .mp-sec-gap { margin-bottom: var(--space-2-5); }
-    .mp-sec-hrow { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2-5); }    .mp-link { background: none; border: 0; padding: var(--space-1) 0; font-family: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--gold-text); cursor: pointer; }
+    .mp-sec-hrow { margin-bottom: var(--space-2-5); }    .mp-link { background: none; border: 0; padding: var(--space-1) 0; font-family: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--gold-text); cursor: pointer; }
     /* your watch / how they run */
     .mp-yours { margin: var(--space-4) var(--space-4) 0; padding: var(--space-4); }
-    .mp-yours-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
     .mp-yours-ref { text-align: right; }
     .mp-rate { display: flex; align-items: baseline; gap: var(--space-1-5); margin-top: var(--space-1-5); }
     .mp-rate-v { font-size: var(--fs-4xl); font-weight: var(--fw-bold); line-height: var(--lh-tight); letter-spacing: var(--ls-display); color: var(--text); }
@@ -571,7 +570,6 @@ function renderBrandPage(el, ctx, h) {
     .mp-tick { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
     .mp-tick.first { transform: none; } .mp-tick.last { transform: translateX(-100%); }
     .mp-legend { display: flex; flex-direction: column; gap: var(--space-1-5); margin-top: var(--space-3); }
-    .mp-legend-row { display: flex; align-items: flex-start; gap: var(--space-2); }
     .mp-key-dot { flex: none; width: var(--size-2); height: var(--size-2); margin: var(--space-1-5) var(--space-0-5) 0; border-radius: var(--radius-round); background: var(--muted); }
     .mp-key-you { flex: none; width: var(--size-3); height: var(--size-3); margin-top: var(--space-1); border-radius: var(--radius-round); background: var(--gold); }
     /* story */
@@ -588,7 +586,7 @@ function renderBrandPage(el, ctx, h) {
     .mp-shot { display: block; aspect-ratio: 1; padding: 0; border: 0; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface2); cursor: pointer; }
     /* owners */
     .mp-list { overflow: hidden; }
-    .mp-owner { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2-5) var(--space-3); border-bottom: var(--bw-1) solid var(--border); cursor: pointer; }
+    .mp-owner { padding: var(--space-2-5) var(--space-3); border-bottom: var(--bw-1) solid var(--border); cursor: pointer; }
     .mp-owner:last-child { border-bottom: 0; }
     .mp-owner:hover { background: var(--surface2); }
     .mp-owner-av { flex: none; overflow: hidden; background: var(--surface2); color: var(--muted); font-weight: var(--fw-bold); }
@@ -599,7 +597,6 @@ function renderBrandPage(el, ctx, h) {
     .mp-ref { padding: var(--space-2-5) var(--space-3-5); border-bottom: var(--bw-1) solid var(--border); font-size: var(--fs-md); }
     .mp-ref:last-child { border-bottom: 0; }
     .mp-ref.mine { background: var(--gold-dim); }
-    .mp-ref-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
     .mp-ref-yours { font-weight: var(--fw-semibold); color: var(--gold-text); }
     .mp-cals { display: flex; flex-wrap: wrap; gap: var(--space-1-5); }
     .mp-cal { display: inline-flex; flex-direction: column; align-items: center; padding: var(--space-1-5) var(--space-3); border-radius: var(--radius-sm); background: var(--surface2); font-size: var(--fs-base); }
@@ -618,7 +615,7 @@ function renderBrandPage(el, ctx, h) {
     /* the bar's buttons are library buttons (.btn + .btn-primary / .btn-ghost); the bar keeps them equal-width, a full 44px thumb target, label centred */
     .mp-act { flex:1; min-height: var(--size-11); justify-content:center; text-align:center; }
     .mp-act.btn-ghost:disabled { color:var(--muted); border-color:var(--border); cursor:default; }
-    .mp-stores { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:var(--space-2); padding:var(--space-4) var(--space-4) var(--space-3); }
+    .mp-stores { flex-wrap: wrap; justify-content: center; padding: var(--space-4) var(--space-4) var(--space-3); }
     .mp-store { text-decoration:none; min-height:var(--size-11); }   /* a link drawn as .btn .btn-ghost .btn-sm, at a full 44px thumb target */
     .mp-hbtn { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
     .mp-hbtn::after { content: '›'; margin-left: var(--space-1-5); color: var(--gold-text); }

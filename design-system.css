@@ -681,13 +681,25 @@ textarea { resize: vertical; min-height: var(--size-16); }
   .club-card { padding: var(--space-3-5) var(--space-4); }
 .panel-pad-4x5.panel-pad-4x5.panel-pad-4x5.panel-pad-4x5.panel-pad-4x5, .profile-page-card, .help-card, .stat-card,
   .section-card { padding: var(--space-4) var(--space-5); }
-.row.row.row.row.row { display: flex; align-items: center; gap: var(--space-2); }
-.row-between.row-between.row-between.row-between.row-between { display: flex; align-items: center; justify-content: space-between; }
+.row.row.row.row.row, .mp-stores, .url-row, .ptr-indicator, .fb-footer, .help-section-title, .strap-row, .wear-strip,
+  .wl-actions, .rec-card-top, .mention-ac-item, .ob-head, .ob-row { display: flex; align-items: center; gap: var(--space-2); }
+.row-between.row-between.row-between.row-between.row-between, .msr-slider-label, .fb-footer, .yir-header,
+  .streak-cal-nav, .notif-panel-header, .follow-sugg-head { display: flex; align-items: center; justify-content: space-between; }
 .row-center.row-center.row-center.row-center.row-center { display: flex; align-items: center; justify-content: center; }
 .row-inline.row-inline.row-inline.row-inline.row-inline { display: inline-flex; align-items: center; gap: var(--space-1-5); }
-.row-start.row-start.row-start.row-start.row-start { display: flex; align-items: flex-start; gap: var(--space-2); }
-.row-start-lg.row-start-lg.row-start-lg.row-start-lg.row-start-lg { display: flex; align-items: flex-start; gap: var(--space-3); }
-.row-tight.row-tight.row-tight.row-tight.row-tight { display: flex; align-items: center; gap: var(--space-1-5); }
+.row-start.row-start.row-start.row-start.row-start, .mp-legend-row, .comment-item { display: flex; align-items: flex-start; gap: var(--space-2); }
+.row-start-lg.row-start-lg.row-start-lg.row-start-lg.row-start-lg, .help-step { display: flex; align-items: flex-start; gap: var(--space-3); }
+.row-tight.row-tight.row-tight.row-tight.row-tight, .profile-name-row, .profile-posts-link, .add-strap-row,
+  .market-price-row, .enh-preview-title, .np-thumbstrip, .feed-wearing-row, .radio-option,
+  .feed-chip-row, .feed-badge-ribbon, .club-member-chip { display: flex; align-items: center; gap: var(--space-1-5); }
+.row-md.row-md.row-md.row-md.row-md, .topbar-actions, .post-header, .enhance-nudge-card, .fb-card-header,
+  .stats-filters, .yir-year-nav, .snap-btn, .watch-suggestion, .promo-tag-strip, .promo-recap-vote, .feed-stale { display: flex; align-items: center; gap: var(--space-2-5); }
+.row-lg.row-lg.row-lg.row-lg.row-lg, .mp-owner, .watch-option, .shots-head, .game-result-item, .receipt-item,
+  .wl-folder-header, .pi-card, .af2-row, .snap-match-card, .feed-card-header, .promo-card-header, .feed-caught-up,
+  .user-card { display: flex; align-items: center; gap: var(--space-3); }
+.row-xl.row-xl.row-xl.row-xl.row-xl, .tl-hero, .watch-card-top, .promo-band--nudge, .club-card { display: flex; align-items: center; gap: var(--space-3-5); }
+.row-baseline.row-baseline.row-baseline.row-baseline.row-baseline, .mp-sec-hrow, .mp-yours-top, .mp-ref-top,
+  .acc-ov-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
 .row-pad.row-pad.row-pad.row-pad.row-pad { padding: var(--space-1-5) 0; }
 .text-alert.text-alert.text-alert.text-alert.text-alert { color: var(--danger-text); font-size: var(--fs-base); }
 .text-body.text-body.text-body.text-body.text-body, .body-muted, .profile-bio-text, .fb-details, .help-step-desc,

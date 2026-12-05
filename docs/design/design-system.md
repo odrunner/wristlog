@@ -97,10 +97,10 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
-| `--gold` | `#87661a` | `#c9a84c` | 151 |  |
+| `--gold` | `#87661a` | `#c9a84c` | 150 |  |
 | `--gold-text` | `#8b6719` | `var(--gold)` | 96 | Gold as TEXT has its own token from when the surface gold (#9a7628) failed the 4.5:1 WCAG AA floor as text; darkening it would have broken the dark-on-gold buttons, so the two uses got two values… |
 | `--gold-lt` | `#c9a84c` | `#dbbe72` | 17 |  |
-| `--on-gold` | `#fff` | `#000` | 7 | Text and glyphs ON a gold fill (the primary button, Follow, the Post button). It flips with the theme because the gold does: white on the light theme's dark gold (5.3:1; 7.1:1 on the --gold-deep… |
+| `--on-gold` | `#fff` | `#000` | 8 | Text and glyphs ON a gold fill (the primary button, Follow, the Post button). It flips with the theme because the gold does: white on the light theme's dark gold (5.3:1; 7.1:1 on the --gold-deep… |
 | `--gold-dim` | `rgba(135,102,26,.12)` | `color-mix(in srgb, var(--gold) 12%, transparent)` | 22 |  |
 | `--ring` | `0 0 0 1px var(--gold)` | same | 7 | Hover / chosen outline on round header buttons and swatches. An alias of --gold, repeated in the dark block on purpose: a var() inside a custom property resolves where it is DECLARED, so an alias… |
 
@@ -127,8 +127,8 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
 | `--scrim` | `rgba(0,0,0,.55)` | same | 4 | Dimmed backdrop behind sheets, viewers and popovers. |
-| `--white` | `#fff` | same | 48 | Fixed ink: white text on a photo or a dark scrim, black on a gold disc. The same in both themes on purpose — these sit on surfaces that do not follow the theme. |
-| `--black` | `#000` | same | 38 |  |
+| `--white` | `#fff` | same | 47 | Fixed ink: white text on a photo or a dark scrim, black on a gold disc. The same in both themes on purpose — these sit on surfaces that do not follow the theme. |
+| `--black` | `#000` | same | 37 |  |
 | `--paper` | `#f5f5f8` | same | 2 | fixed off-white and sand: demo, promo, badges, admin previews |
 | `--sand` | `#F0E2B4` | same | 5 | fixed off-white and sand: demo, promo, badges, admin previews |
 
@@ -224,7 +224,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--fs-2xs` | `.62rem` | 25 |  |
 | `--fs-xs` | `.68rem` | 40 |  |
 | `--fs-sm` | `.75rem` | 50 |  |
-| `--fs-base` | `.82rem` | 72 |  |
+| `--fs-base` | `.82rem` | 71 |  |
 | `--fs-md` | `.88rem` | 34 |  |
 | `--fs-xl` | `1.1rem` | 26 |  |
 | `--fs-2xl` | `1.3rem` | 13 |  |
@@ -252,7 +252,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--lh-none` | `1` | 23 | lh-none is for icons, numerals and single-line badges, never running text. |
 | `--lh-tight` | `1.2` | 14 | lh-none is for icons, numerals and single-line badges, never running text. |
 | `--lh-compact` | `1.3` | 2 | lh-none is for icons, numerals and single-line badges, never running text. |
-| `--lh-snug` | `1.4` | 19 | lh-none is for icons, numerals and single-line badges, never running text. |
+| `--lh-snug` | `1.4` | 18 | lh-none is for icons, numerals and single-line badges, never running text. |
 | `--lh-body` | `1.55` | 21 | lh-none is for icons, numerals and single-line badges, never running text. |
 | `--lh-prose` | `1.7` | 1 | lh-none is for icons, numerals and single-line badges, never running text. |
 
@@ -278,8 +278,8 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--space-1` | `.25rem` | 159 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-2` | `.5rem` | 167 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-3` | `.75rem` | 135 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-2` | `.5rem` | 149 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-3` | `.75rem` | 120 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-4` | `1rem` | 123 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-5` | `1.25rem` | 61 |  |
 | `--space-6` | `1.5rem` | 29 |  |
@@ -291,9 +291,9 @@ These are not style preferences; they are the reasons the current values were ch
 | `--space-16` | `4rem` | 5 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-px` | `1px` | 17 | optical nudges: a border's width, an icon settling onto a baseline |
 | `--space-0-5` | `.125rem` | 97 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-1-5` | `.375rem` | 136 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-2-5` | `.625rem` | 108 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-3-5` | `.875rem` | 71 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-1-5` | `.375rem` | 125 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-2-5` | `.625rem` | 98 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-3-5` | `.875rem` | 68 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 
 ### Sizes (px, boxes and positions)
 
@@ -391,7 +391,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--radius-hair` | `2px` | 5 | bar tops, tiny chips |
 | `--radius-xs` | `4px` | 9 |  |
 | `--radius-sm` | `6px` | 34 |  |
-| `--radius-btn` | `8px` | 44 |  |
+| `--radius-btn` | `8px` | 43 |  |
 | `--radius-lg` | `16px` | 9 |  |
 | `--radius-pill` | `999px` | 22 |  |
 | `--radius-round` | `50%` | 40 | A circle. Not the pill: 50% on a non-square box is an ellipse. |

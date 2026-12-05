@@ -25,7 +25,7 @@
       } catch(e) {}
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=324a9268">
+  <link rel="stylesheet" href="/design-system.css?v=3e12ece7">
   <script>
     !function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+" (stub)"},o="init Ke capture register register_once register_for_session unregister unregister_for_session getFeatureFlag getFeatureFlagPayload isFeatureFlagEnabled reloadFeatureFlags updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures on onFeatureFlags onSessionId getSurveys getActiveMatchingSurveys renderSurvey canRenderSurvey identify alias setPersonProperties groupIdentify setPersonPropertiesForFlags resetPersonPropertiesForFlags setGroupPropertiesForFlags resetGroupPropertiesForFlags reset get_distinct_id getGroups get_session_id get_session_replay_url createPersonProfile opt_in_capturing opt_out_capturing has_opted_in_capturing has_opted_out_capturing clear_opt_in_out_capturing debug".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
     posthog.init('phc_6bHbZOQV3XuK5WnnCRMdzI3IKeKpiMR3SQ1UiyNQjXR', {
@@ -49,10 +49,9 @@
     .mp-sec { padding: var(--space-6) var(--space-4) 0; }
     .mp-sec-h { margin: 0; }
     .mp-sec-gap { margin-bottom: var(--space-2-5); }
-    .mp-sec-hrow { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2-5); }    .mp-link { background: none; border: 0; padding: var(--space-1) 0; font-family: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--gold-text); cursor: pointer; }
+    .mp-sec-hrow { margin-bottom: var(--space-2-5); }    .mp-link { background: none; border: 0; padding: var(--space-1) 0; font-family: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--gold-text); cursor: pointer; }
     /* your watch / how they run */
     .mp-yours { margin: var(--space-4) var(--space-4) 0; padding: var(--space-4); }
-    .mp-yours-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
     .mp-yours-ref { text-align: right; }
     .mp-rate { display: flex; align-items: baseline; gap: var(--space-1-5); margin-top: var(--space-1-5); }
     .mp-rate-v { font-size: var(--fs-4xl); font-weight: var(--fw-bold); line-height: var(--lh-tight); letter-spacing: var(--ls-display); color: var(--text); }
@@ -69,7 +68,6 @@
     .mp-tick { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
     .mp-tick.first { transform: none; } .mp-tick.last { transform: translateX(-100%); }
     .mp-legend { display: flex; flex-direction: column; gap: var(--space-1-5); margin-top: var(--space-3); }
-    .mp-legend-row { display: flex; align-items: flex-start; gap: var(--space-2); }
     .mp-key-dot { flex: none; width: var(--size-2); height: var(--size-2); margin: var(--space-1-5) var(--space-0-5) 0; border-radius: var(--radius-round); background: var(--muted); }
     .mp-key-you { flex: none; width: var(--size-3); height: var(--size-3); margin-top: var(--space-1); border-radius: var(--radius-round); background: var(--gold); }
     /* story */
@@ -86,7 +84,7 @@
     .mp-shot { display: block; aspect-ratio: 1; padding: 0; border: 0; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface2); cursor: pointer; }
     /* owners */
     .mp-list { overflow: hidden; }
-    .mp-owner { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2-5) var(--space-3); border-bottom: var(--bw-1) solid var(--border); cursor: pointer; }
+    .mp-owner { padding: var(--space-2-5) var(--space-3); border-bottom: var(--bw-1) solid var(--border); cursor: pointer; }
     .mp-owner:last-child { border-bottom: 0; }
     .mp-owner:hover { background: var(--surface2); }
     .mp-owner-av { flex: none; overflow: hidden; background: var(--surface2); color: var(--muted); font-weight: var(--fw-bold); }
@@ -97,7 +95,6 @@
     .mp-ref { padding: var(--space-2-5) var(--space-3-5); border-bottom: var(--bw-1) solid var(--border); font-size: var(--fs-md); }
     .mp-ref:last-child { border-bottom: 0; }
     .mp-ref.mine { background: var(--gold-dim); }
-    .mp-ref-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
     .mp-ref-yours { font-weight: var(--fw-semibold); color: var(--gold-text); }
     .mp-cals { display: flex; flex-wrap: wrap; gap: var(--space-1-5); }
     .mp-cal { display: inline-flex; flex-direction: column; align-items: center; padding: var(--space-1-5) var(--space-3); border-radius: var(--radius-sm); background: var(--surface2); font-size: var(--fs-base); }
@@ -116,7 +113,7 @@
     /* the bar's buttons are library buttons (.btn + .btn-primary / .btn-ghost); the bar keeps them equal-width, a full 44px thumb target, label centred */
     .mp-act { flex:1; min-height: var(--size-11); justify-content:center; text-align:center; }
     .mp-act.btn-ghost:disabled { color:var(--muted); border-color:var(--border); cursor:default; }
-    .mp-stores { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:var(--space-2); padding:var(--space-4) var(--space-4) var(--space-3); }
+    .mp-stores { flex-wrap: wrap; justify-content: center; padding: var(--space-4) var(--space-4) var(--space-3); }
     .mp-store { text-decoration:none; min-height:var(--size-11); }   /* a link drawn as .btn .btn-ghost .btn-sm, at a full 44px thumb target */
     .mp-hbtn { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
     .mp-hbtn::after { content: '›'; margin-left: var(--space-1-5); color: var(--gold-text); }
@@ -198,7 +195,7 @@
   </div>
   <script id="mp-data" type="application/json">{"m":{"id":"0fc4582c-a12f-4248-8388-78e6e08bdbe1","brand":"Seiko","name":"5","slug":"seiko-5","specs":{"size":"c. 36–42.5mm","type":"Everyday / Sports watch","movement":"In-house automatic, various calibers","materials":"Stainless steel","water_resistance":"30m, 50m, 100m"},"hero_image":"https://api.wrotate.com/storage/v1/object/public/media/watches/d70b1a85-4f31-4431-b3b7-db76543daaf5/model-0fc4582c-a12f-4248-8388-78e6e08bdbe1.jpg?v=1788105561092","hero_credit":null,"description":"The Seiko 5 is a line of affordable, durable, and reliable automatic watches first introduced in 1963. It is defined by five core attributes: an automatic movement, a day-date display in a single window, water resistance, a recessed crown at 4 o'clock, and a robust case and bracelet.","history":"The Seiko 5 was introduced in 1963 with the Sportsmatic 5, designed to be a practical and accessible mechanical watch for the growing youth market of the 1960s. Its five key features and reliable performance led to immense popularity, with exports in 1966 reportedly surpassing the total number of automatic watches produced in Switzerland. Over the decades, the Seiko 5 line has been powered by a series of robust, workhorse movements, evolving from the 6619 and 7009 calibers of the 60s and 70s to the long-running 7S26 introduced in 1996. In recent years, the collection has been updated with the 4R36 caliber, which adds modern features like hacking and hand-winding, continuing the family's legacy of providing high-value mechanical watchmaking to a wide audience.","refs_by_era":[{"note":"An early 'Sportsmatic 5' model, establishing the core design principles.","years":"c. 1966","reference":"6619-8120"},{"note":"A typical example of the diverse and widely produced 7009-powered Seiko 5s of this era.","years":"c. 1970s–1980s","reference":"7009-3330"},{"note":"Represents the era of the robust 6309 caliber, used across many Seiko lines including the 5.","years":"c. 1976–1988","reference":"6309-8800"},{"note":"A popular field watch style from the extensive SNK series, powered by the 7S26 caliber.","years":"c. late 1990s–2019","reference":"SNK809"},{"note":"A classic and popular dress-style Seiko 5 from the 7S26 era.","years":"c. 2000s–2019","reference":"SNXS77"},{"note":"Part of the revived SNXS series, updated with the 4R36 movement and improved water resistance.","years":"2024–Present","reference":"SRPK89"}],"calibers_by_era":[{"note":"An early automatic day-date caliber used in the first 'Sportsmatic 5' models.","years":"c. 1964–1969","caliber":"6619"},{"note":"A long-running and widely used movement in the Seiko 5 family through the 70s and 80s.","years":"c. 1975–1996","caliber":"7009"},{"note":"A renowned 'workhorse' automatic movement used in various Seiko 5 models.","years":"c. 1976–1988","caliber":"6309"},{"note":"A durable, non-hacking automatic that powered millions of Seiko 5 watches, including the popular SNK and SNXS series.","years":"1996–c. 2019","caliber":"7S26"},{"note":"The modern successor to the 7S26, adding hacking and hand-winding capabilities to the Seiko 5 line.","years":"c. 2011–Present","caliber":"4R36"}]},"o":{"total_owners":33,"era_min":"1976","era_max":"2026","visible":[]},"st":{"owners":33,"wishlisted":0,"wishlisted_by_me":false,"top_ref":"6309-5030","accuracy":{"n_members":21,"n_sessions":129,"med":0.6,"members":[-180.6,-139.2,-65.3,-39.1,-31.5,-19.2,-9.5,-9.3,-1.8,-1.5,0.6,1.3,3.9,10.4,15.6,17.2,18.5,42.4,71,81.5,119.5]},"caliber":null,"specs_gen":"2017","specs_agg":{"caliber":{"v":"7s26","n":1},"case_diameter":{"v":"37mm","n":1},"case_material":{"v":"stainless steel","n":1},"movement_type":{"v":"automatic","n":1},"water_resistance":{"v":"30m","n":1},"year_range":{"v":"2017","n":1}},"photos":[],"shots":[],"shots_total":5,"shots_shared":0,"related":[{"id":"886aa11d-f83e-45bc-8d80-fd10dcc12342","brand":"Seiko","name":"5 Sports","slug":"seiko-5-sports","owners":24},{"id":"7438a28e-fe65-4670-a66c-17c7a2fdae5e","brand":"Seiko","name":"Alpinist","slug":"seiko-alpinist","owners":14},{"id":"b7518fc6-529c-4480-b218-c167a3afe551","brand":"Seiko","name":"5 Sports GMT","slug":"seiko-5-sports-gmt","owners":11},{"id":"2dd6a038-2627-4a9e-af7b-389a4bb8a1ef","brand":"Seiko","name":"5 Sports Field","slug":"seiko-5-sports-field","owners":10},{"id":"502b7a33-bf56-4d65-9587-ae36a86d523a","brand":"Seiko","name":"Mod","slug":"seiko-mod","owners":10},{"id":"24be55b4-282e-46cf-ace2-c85833f4508d","brand":"Seiko","name":"SKX007","slug":"seiko-skx007","owners":9}],"brand_models":147,"mine":[],"visible":[]},"facts":["Despite possessing all the hallmark characteristics of a Seiko 5, the SKX425 deliberately omits the signature '5' shield logo from its dial.","To achieve its renowned durability and accessible price point, the 7S26 movement incorporates plastic components within its day and date set","In a departure from nearly all other models in the vast Seiko 5 lineup, the SKX425 features its '5' insignia subtly etched directly onto the","The watch's dial layout, with its prominent outer 12-hour and inner 24-hour tracks, is a direct design homage to the classic Hamilton GG-W-1","This utilitarian field watch is powered by the same robust 7S26 automatic movement found in Seiko's iconic, ISO-certified SKX007 professiona","The Seiko SNKL47 is powered by the 7S26 automatic movement, a caliber that debuted in 1996 and became a foundational workhorse for Seiko, kn"],"loggedIn":false,"publicMode":true,"brandSlug":"seiko"}</script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.98.0/dist/umd/supabase.js" integrity="sha384-NRo2jhGGHu91p1IOcVC3UWI5Vnd+xGXfD/8N7Hr9+aGTK0d/Pl0i+kUZsB/zIlrK" crossorigin="anonymous"></script>
-  <script src="/model-page.js?v=c75f38dd"></script>
+  <script src="/model-page.js?v=c447c9b4"></script>
   <script>
     const SLUG = "seiko-5";
     const SUPABASE_URL = "https://api.wrotate.com";

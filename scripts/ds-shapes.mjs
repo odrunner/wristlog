@@ -41,6 +41,9 @@ export const ROLES = {
   'tag': '.tag', 'tag-pill': '.tag-pill', 'pill': '.pill', 'chip-selected': '.chip.selected', 'page-header': '.page-header',
   // menus
   'menu': x5('menu'), 'menu-item': x5('menu-item'),
+  // rows: things side by side on one line (a list row is avatar or icon + text + action). The gap is the name.
+  'row': x5('row'), 'row-tight': x5('row-tight'), 'row-md': x5('row-md'), 'row-lg': x5('row-lg'), 'row-xl': x5('row-xl'),
+  'row-between': x5('row-between'), 'row-baseline': x5('row-baseline'), 'row-start': x5('row-start'), 'row-start-lg': x5('row-start-lg'),
 };
 // Older names of a role. They sit in the role's selector list, so markup that uses them keeps working.
 export const ALIASES = { 'caption': 'text-meta', 'caption-xs': 'text-caption', 'note': 'text-secondary', 'body-muted': 'text-body' };
@@ -49,6 +52,7 @@ export const ALIASES = { 'caption': 'text-meta', 'caption-xs': 'text-caption', '
 export const KEPT = {
   // one element or one tag: a library selector would reach every page that loads the file
   'index.html | nav button': 'the tab bar: a tag selector, it would apply on every page',
+  'index.html | #af2-pill': 'one element, found by its id: an id does not join a library list',
   'index.html | th': 'table headings: a tag selector, it would apply on every page',
   // fenced
   'index.html | .funfact-row': 'fence 4: its font size and line height are coupled to FUNFACT_CLAMP_PX in the script',
@@ -56,6 +60,7 @@ export const KEPT = {
   'index.html | .follow-sugg-reason': 'fence 4: a two-line clamp sized from this font size',
   // joining would let an earlier rule win
   'index.html | .draft-form-row input:not([type="radio"]):not([type="checkbox"]), .draft-form-row textarea': 'the underline-field rule for .watch-modal textarea is as heavy and comes first; moving this would let it win',
+  'index.html | .feed-action-btn': 'on a phone an earlier rule makes it inline-flex; from the library this one would stop winning',
   // the same class name means something else on the public profile page
   'profile/index.html | .stat-lbl': 'the app has its own .stat-lbl (a larger size); this one must stay to override it',
   'profile/index.html | .watch-card-brand': 'the app has its own .watch-card-brand; this one must stay to override it',
@@ -112,6 +117,8 @@ export function libraryRoles(css = readFileSync(join(root, 'design-system.css'),
 }
 
 export const repeats = (rule, role) => [...role.decls].every(([p, v]) => rule.decls.get(p) === v);
+// A row role lays things out side by side: a rule that stacks them (flex-direction: column) is not that row.
+const stacked = (rule) => /column/.test(rule.decls.get('flex-direction') || '');
 
 export function countShapes(read = (f) => readFileSync(join(root, f), 'utf8')) {
   const lib = libraryRoles(read('design-system.css'));
@@ -122,7 +129,7 @@ export function countShapes(read = (f) => readFileSync(join(root, f), 'utf8')) {
     for (const rule of topRules(pageCss(f, read(f)))) {
       if (FENCED.test(rule.selector)) continue;
       for (const [name, role] of Object.entries(lib)) {
-        if (!repeats(rule, role)) continue;
+        if (!repeats(rule, role) || (name.startsWith('row') && stacked(rule))) continue;
         const key = `${f} | ${rule.selector}`;
         counts[name]++; seen.add(key);
         rows.push({ role: name, key, why: KEPT[key] });

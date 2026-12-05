@@ -25,5 +25,14 @@
   "chip-selected": 0,
   "page-header": 0,
   "menu": 0,
-  "menu-item": 0
+  "menu-item": 0,
+  "row": 1,
+  "row-tight": 2,
+  "row-md": 0,
+  "row-lg": 0,
+  "row-xl": 0,
+  "row-between": 0,
+  "row-baseline": 0,
+  "row-start": 1,
+  "row-start-lg": 0
 }
