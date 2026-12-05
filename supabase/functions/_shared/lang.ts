@@ -54,6 +54,14 @@ export const SOMEONE: Record<Lang, string> = {
   en: "Someone", es: "Alguien", it: "Qualcuno", fr: "Quelqu'un", tr: "Biri", de: "Jemand", pt: "Alguém",
 };
 
+// What stands in for {{name}} in a greeting when the member has no name we can
+// use ("Hi there,"). One per language, chosen to read right after the greeting
+// word the translated drips open with ("Hallo zusammen,", "Hola, coleccionista:",
+// "Bonjour à vous,"). English must stay "there".
+export const THERE: Record<Lang, string> = {
+  en: "there", es: "coleccionista", it: "a tutti", fr: "à vous", tr: "herkese", de: "zusammen", pt: "a todos",
+};
+
 // Footer and button shared by the reminder emails' HTML shells.
 export const SHELL_STRINGS: Record<Lang, { open: string; unsub: string; manage: string }> = {
   en: { open: "Open WRotate", unsub: "Unsubscribe", manage: "Manage preferences" },

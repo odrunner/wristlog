@@ -43,7 +43,7 @@ export function buildEmailHtml(opts: {
       <table width="100%" style="max-width:480px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08);">
         <tr><td style="padding:28px 28px 20px;text-align:center;border-bottom:1px solid #eee;">
           <img src="https://wrotate.com/icon.svg" alt="WRotate" width="40" height="40" style="display:inline-block;border-radius:9px;margin-bottom:8px;">
-          <div style="font-size:18px;font-weight:700;color:#b8941f;letter-spacing:.03em;">New User Signup</div>
+          <div style="font-size:18px;font-weight:700;color:#87661a;letter-spacing:.03em;">New User Signup</div>
         </td></tr>
         <tr><td style="padding:24px 28px;">
           <table style="width:100%;border-collapse:collapse;font-size:14px;color:#333;">
@@ -52,14 +52,14 @@ export function buildEmailHtml(opts: {
             <tr><td style="padding:8px 0;font-weight:600;color:#888;">Email</td><td style="padding:8px 0;">${esc(userEmail)}</td></tr>
             <tr><td style="padding:8px 0;font-weight:600;color:#888;">Provider</td><td style="padding:8px 0;">${provider}</td></tr>
             <tr><td style="padding:8px 0;font-weight:600;color:#888;">Signed up</td><td style="padding:8px 0;">${createdAt}</td></tr>
-            <tr><td style="padding:8px 0;font-weight:600;color:#888;">Total users</td><td style="padding:8px 0;font-weight:600;color:#b8941f;">${count ?? "?"}</td></tr>
+            <tr><td style="padding:8px 0;font-weight:600;color:#888;">Total users</td><td style="padding:8px 0;font-weight:600;color:#87661a;">${count ?? "?"}</td></tr>
           </table>
         </td></tr>
         <tr><td style="padding:4px 28px 28px;">
           <!-- /open, never the bare root: .well-known/apple-app-site-association
                EXCLUDES "/" and "/index.html", so a root link opens Safari instead
                of the installed iOS app. "/open" is the matched path. -->
-          <a href="https://wrotate.com/open" style="display:inline-block;background:#b8941f;color:#fff;font-size:13px;font-weight:600;padding:10px 24px;border-radius:8px;text-decoration:none;">Open WRotate</a>
+          <a href="https://wrotate.com/open" style="display:inline-block;background:#87661a;color:#fff;font-size:13px;font-weight:600;padding:10px 24px;border-radius:8px;text-decoration:none;">Open WRotate</a>
         </td></tr>
       </table>
     </td></tr>

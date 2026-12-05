@@ -495,7 +495,7 @@ def build_email_html(header, insights, stats, recs, daily_breakdown):
             f'<td style="padding:4px 8px;border-bottom:1px solid #eee;text-align:center;">{ds["saved"]}</td></tr>\n'
         )
     return f"""<div style="font-family:-apple-system,Helvetica,Arial,sans-serif;max-width:700px;margin:0 auto;color:#333;">
-<h2 style="color:#1a1a1a;border-bottom:2px solid #b8941f;padding-bottom:8px;">Weekly Measurement Report</h2>
+<h2 style="color:#1a1a1a;border-bottom:2px solid #87661a;padding-bottom:8px;">Weekly Measurement Report</h2>
 <p style="font-size:15px;line-height:1.5;">{header}</p>
 <h3 style="color:#1a1a1a;">Daily Breakdown</h3>
 <table style="border-collapse:collapse;width:100%;font-size:13px;">

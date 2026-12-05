@@ -193,3 +193,30 @@ Deno.test("brand row — asks only for the story and is done once the story come
   assertEquals(out.translations.es, { description: "Un fabricante suizo.", history: "Fundada en 1905.", specs: {}, ref_notes: [], extras: 1 });
   assertEquals(modelMissingLangs({ ...row, translations: out.translations }).includes("es"), false);
 });
+
+// ── Promo cards ──
+Deno.test("promo card — asks for the fields that have text, in every language it lacks", async () => {
+  const { promoFields, promoMissingLangs, mergePromoAnswers } = await import("./lib.ts");
+  const { srcHash } = await import("../_shared/translate-lib.ts");
+  const card = { id: "p", eyebrow: "New", heading: "One screen", body: "All your <b>watches</b>.", cta_label: " ", translations: null, translate_attempts: 0 };
+  const src = { eyebrow: "New", heading: "One screen", body: "All your <b>watches</b>." };
+  assertEquals(promoFields(card), src);
+  assertEquals(promoMissingLangs(card), OTHER_LANGS);
+  // a card with no text at all is never on the work list
+  assertEquals(promoMissingLangs({ ...card, eyebrow: null, heading: "", body: null }), []);
+
+  const de = { eyebrow: "Neu", heading: " Ein Bildschirm ", body: "Alle deine <b>Uhren</b>." };
+  const answers = new Map<OtherLang, Fields>([["de", de], ["es", { eyebrow: "Nuevo", heading: "Una pantalla" }]]);
+  const out = mergePromoAnswers(card, answers);
+  // whole or not at all: es came back without the body and is not stored
+  assertEquals(out, { de: { src: srcHash(src), eyebrow: "Neu", heading: "Ein Bildschirm", body: "Alle deine <b>Uhren</b>." } });
+  const done = { ...card, translations: out };
+  assertEquals(promoMissingLangs(done).includes("de"), false);
+  assertEquals(promoMissingLangs(done).length, 5);
+  // a later round keeps what still matches
+  assertEquals(Object.keys(mergePromoAnswers(done, new Map([["it", { eyebrow: "Nuovo", heading: "Una schermata", body: "Tutti i tuoi <b>orologi</b>." }]]) as Map<OtherLang, Fields>)), ["it", "de"]);
+  // edited English: the stored German no longer counts and is dropped, never laid over the new text
+  const edited = { ...done, heading: "Every watch on one screen" };
+  assertEquals(promoMissingLangs(edited), OTHER_LANGS);
+  assertEquals(mergePromoAnswers(edited, new Map()), {});
+});

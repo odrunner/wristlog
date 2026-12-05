@@ -281,8 +281,8 @@ async function handle(req: Request): Promise<Response> {
             fact: factInLang(pool, keys.get(adminUserId), v.fact, tLang),
           };
         }
-        tSubject = personalizeSubject(tSubject, null, v);
-        tHtml = personalizeBody(tHtml, null, v);
+        tSubject = personalizeSubject(tSubject, null, v, tTranslated ? tLang : "en");
+        tHtml = personalizeBody(tHtml, null, v, tTranslated ? tLang : "en");
       }
       // A test send must be byte-for-byte what a recipient gets, footer
       // included — this path skipped unsubFooter() and the List-Unsubscribe
@@ -530,8 +530,8 @@ async function handle(req: Request): Promise<Response> {
         return {
           uid: r.uid,
           email: r.email,
-          subject: personalizeSubject(loc?.subject ?? subject, null, v),
-          html: personalizeBody(loc?.html ?? safeHtml, null, v),
+          subject: personalizeSubject(loc?.subject ?? subject, null, v, loc ? r.lang : "en"),
+          html: personalizeBody(loc?.html ?? safeHtml, null, v, loc ? r.lang : "en"),
           label: subject,
           priority: queuePriority,
           lang: loc ? r.lang : null,

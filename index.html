@@ -166,7 +166,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=758e6837', it: 'i18n/it.js?v=9bbadcd9', fr: 'i18n/fr.js?v=9746d33c', tr: 'i18n/tr.js?v=930a1c8c', de: 'i18n/de.js?v=7885dbd6', pt: 'i18n/pt.js?v=bce675e9' };
+      var FILES = { es: 'i18n/es.js?v=1515eab8', it: 'i18n/it.js?v=9bbadcd9', fr: 'i18n/fr.js?v=c70d42cf', tr: 'i18n/tr.js?v=930a1c8c', de: 'i18n/de.js?v=7885dbd6', pt: 'i18n/pt.js?v=67ffcb55' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -6719,6 +6719,14 @@ function factTr(row) {
   const t = row && row.translations, l = i18nLang();
   return (l !== 'en' && t && typeof t[l] === 'string' && t[l]) || (row && row.fact) || '';
 }
+// A promo card's own text (promo_slots.translations, {lang: {src, eyebrow, heading, body,
+// cta_label}}, filled by the same job; the database clears it when the English is edited).
+function promoTr(slot) {
+  const l = i18nLang(), t = slot && slot.translations && slot.translations[l];
+  if (l === 'en' || !t || typeof t !== 'object') return slot;
+  const pick = k => (slot[k] && typeof t[k] === 'string' && t[k].trim()) ? t[k] : slot[k];
+  return Object.assign({}, slot, { eyebrow: pick('eyebrow'), heading: pick('heading'), body: pick('body'), cta_label: pick('cta_label') });
+}
 // The model page's description and history work the same way (watch_models.translations,
 // {lang: {description, history}}, filled by the same job).
 const MODEL_COLS_EN = 'id,brand,name,slug,specs,facts_key,hero_image,hero_credit,description,history,refs_by_era,calibers_by_era';
@@ -8772,7 +8780,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '04.18.17';
+const APP_VERSION = '04.18.34';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -15503,6 +15511,7 @@ function noteRecapDepth(card, event) {
 
 function renderPromoCard(slot) {
   installPromoClickDelegation();
+  slot = promoTr(slot);
   const variant = promoVariantOf(slot);
   const size    = promoSizeOf(slot);
   const action  = promoActionFor(slot.cta_action);
@@ -20640,7 +20649,7 @@ async function drainBroadcastNow() {
 // The fun-fact card, shared by both drafts below. {{watch}} and {{fact}} are
 // filled per recipient by send-broadcast at queue time from their own
 // collection; {{watchPhrase}} is the possessive form for the subject line.
-const FUNFACT_CARD_HTML = '<div style="background:#faf7ee;border:1px solid #e8dcc0;border-left:3px solid #b8941f;border-radius:8px;padding:14px 16px;margin:0 0 18px;"><div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#b8941f;margin-bottom:7px;">&#128161; Fun fact &middot; {{watch}}</div><div style="font-size:15px;line-height:1.55;color:#333;">{{fact}}</div></div>';
+const FUNFACT_CARD_HTML = '<div style="background:#faf7ee;border:1px solid #e8dcc0;border-left:3px solid #87661a;border-radius:8px;padding:14px 16px;margin:0 0 18px;"><div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#87661a;margin-bottom:7px;">Fun fact &middot; {{watch}}</div><div style="font-size:15px;line-height:1.55;color:#333;">{{fact}}</div></div>';
 
 // One-off counterpart to the day-3 drip, for members who never logged a wear.
 // Seeded as an editable draft rather than queued directly so the copy is
@@ -24809,7 +24818,7 @@ function inlineImages(bodyHtml, images, link) {
 // Representative footer shown in the broadcast PREVIEW only. The real footer — with
 // the per-recipient signed Unsubscribe link + List-Unsubscribe header — is appended
 // server-side by send-broadcast (unsubFooter). Keep in sync with that footer.
-const BROADCAST_PREVIEW_FOOTER = '<a href="https://wrotate.com/open" style="color:#b8941f;text-decoration:underline;">Unsubscribe</a> &middot; <a href="https://wrotate.com/open" style="color:#999;text-decoration:underline;">Manage preferences</a>';
+const BROADCAST_PREVIEW_FOOTER = '<a href="https://wrotate.com/open" style="color:#87661a;text-decoration:underline;">Unsubscribe</a> &middot; <a href="https://wrotate.com/open" style="color:#999;text-decoration:underline;">Manage preferences</a>';
 
 // utm_campaign value for an email. Mirrored in supabase/functions/_shared/
 // campaign-slug.ts so a drip and a broadcast bucket the same way — the admin
@@ -24864,7 +24873,7 @@ function buildBroadcastEmailHtml(heading, bodyHtml, images, footerHtml = '', slu
         <tr><td style="padding:28px 28px 20px;text-align:center;border-bottom:1px solid #eee;">
           <a href="${link}" style="text-decoration:none;color:inherit;display:inline-block;">
             <img src="https://wrotate.com/icon.svg" alt="WRotate" width="40" height="40" style="display:inline-block;border-radius:9px;margin-bottom:8px;border:0;">
-            <div style="font-size:18px;font-weight:700;color:#b8941f;letter-spacing:.03em;">WRotate</div>
+            <div style="font-size:18px;font-weight:700;color:#87661a;letter-spacing:.03em;">WRotate</div>
           </a>
         </td></tr>
         ${heading ? `<tr><td style="padding:24px 28px 8px;"><div style="font-size:17px;font-weight:700;color:#1a1a1a;">${heading}</div></td></tr>` : ''}
@@ -24873,7 +24882,7 @@ function buildBroadcastEmailHtml(heading, bodyHtml, images, footerHtml = '', slu
         </td></tr>
         ${trailingImagesHtml}
         <tr><td style="padding:16px 28px 28px;text-align:center;">
-          <a href="${link}" style="display:inline-block;background:#b8941f;color:#fff;font-size:13px;font-weight:600;padding:10px 24px;border-radius:8px;text-decoration:none;">Open WRotate</a>
+          <a href="${link}" style="display:inline-block;background:#87661a;color:#fff;font-size:13px;font-weight:600;padding:10px 24px;border-radius:8px;text-decoration:none;">Open WRotate</a>
           <br><br>
           <a href="https://apps.apple.com/us/app/wrotate/id6760091102" style="display:inline-block;">
             <img src="https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg" alt="Download on the App Store" width="120" style="display:inline-block;vertical-align:middle;">
@@ -26483,17 +26492,17 @@ function buildCampaignEmailHtml(subject, body, campaign) {
       <table width="100%" style="max-width:480px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08);">
         <tr><td style="padding:28px 28px 20px;text-align:center;border-bottom:1px solid #eee;">
           <img src="https://wrotate.com/icon.svg" alt="WRotate" width="40" height="40" style="display:inline-block;border-radius:9px;margin-bottom:8px;">
-          <div style="font-size:18px;font-weight:700;color:#b8941f;letter-spacing:.03em;">WRotate</div>
+          <div style="font-size:18px;font-weight:700;color:#87661a;letter-spacing:.03em;">WRotate</div>
         </td></tr>
         <tr><td style="padding:24px 28px;">
           <div style="font-size:14px;color:#555;line-height:1.6;">${body}</div>
         </td></tr>
         <tr><td style="padding:4px 28px 28px;">
-          <a href="https://wrotate.com/open?utm_source=email&utm_medium=campaign&utm_campaign=${campaignSlug(campaign)}" style="display:inline-block;background:#b8941f;color:#fff;font-size:13px;font-weight:600;padding:10px 24px;border-radius:8px;text-decoration:none;">Open WRotate</a>
+          <a href="https://wrotate.com/open?utm_source=email&utm_medium=campaign&utm_campaign=${campaignSlug(campaign)}" style="display:inline-block;background:#87661a;color:#fff;font-size:13px;font-weight:600;padding:10px 24px;border-radius:8px;text-decoration:none;">Open WRotate</a>
         </td></tr>
         <tr><td style="padding:16px 28px;border-top:1px solid #eee;">
           <div style="font-size:11px;color:#999;line-height:1.5;">
-            <a href="#" style="color:#b8941f;text-decoration:underline;">Unsubscribe</a> · <a href="#" style="color:#999;text-decoration:underline;">Manage preferences</a>
+            <a href="#" style="color:#87661a;text-decoration:underline;">Unsubscribe</a> · <a href="#" style="color:#999;text-decoration:underline;">Manage preferences</a>
           </div>
         </td></tr>
       </table>
@@ -35225,7 +35234,7 @@ function openFeedback() {
 // card's own heading.
 function openPromoFeedback(slot, override) {
   resetFeedbackModalMode();
-  const question = String(override || slot?.heading || '').trim();
+  const question = String(override || promoTr(slot)?.heading || '').trim();
   if (!question) return;
   _feedbackPrompt = question;
   _feedbackPromoSlotId = slot?.id || null;

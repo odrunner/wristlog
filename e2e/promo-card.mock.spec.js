@@ -376,4 +376,30 @@ test.describe('renderPromoCard variants', () => {
     expect(margins.tag.left).toBe(0);
     expect(margins.tag.radius).toBe('14px');
   });
+
+  // promo_slots.translations (filled by the translate-facts job): a reader in another
+  // language gets the card in it, an English reader and a card not yet translated get English.
+  const DE = { src: 'x', eyebrow: 'Neu', heading: 'Sortiere deine Sammlung', body: 'Direkte Duelle <b>sortieren</b> deine Uhren.', cta_label: 'Ranking starten' };
+
+  test('shows the reader\'s language when the card has it', async ({ page }) => {
+    await page.goto('/?lang=de');
+    const out = await page.evaluate((s) => window.renderPromoCard(s), { ...SLOT, translations: { de: DE } });
+    for (const t of ['Neu', 'Sortiere deine Sammlung', 'Direkte Duelle <b>sortieren</b> deine Uhren.', 'Ranking starten']) expect(out).toContain(t);
+    expect(out).not.toContain('Rank your collection');
+    expect(out).not.toContain('Start ranking');
+  });
+
+  test('stays English for an English reader, and for a language the card lacks', async ({ page }) => {
+    const en = await html(page, { ...SLOT, translations: { de: DE } });
+    expect(en).toContain('Rank your collection');
+    expect(en).not.toContain('Sortiere');
+    await page.goto('/?lang=de');
+    const none = await page.evaluate((s) => window.renderPromoCard(s), { ...SLOT, translations: { es: DE } });
+    expect(none).toContain('Rank your collection');
+    expect(none).toContain('Start ranking');
+    // a translated body goes through the same sanitiser as the English
+    const dirty = await page.evaluate((s) => window.renderPromoCard(s), { ...SLOT, translations: { de: { ...DE, body: 'Gut<script>alert(1)<\/script>' } } });
+    expect(dirty).toContain('Gut');
+    expect(dirty).not.toContain('alert(1)');
+  });
 });

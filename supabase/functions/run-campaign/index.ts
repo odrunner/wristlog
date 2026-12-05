@@ -17,6 +17,7 @@ import {
   countByUser,
   dropDone,
   FALLBACK_FACT,
+  FALLBACK_FACT_TRANSLATIONS,
   filterEligible,
   looksCompleteFact,
   looksLikeRealWatchLabel,
@@ -241,7 +242,7 @@ async function resolveFact(
   uid: string,
   budget: { left: number },
 ): Promise<ResolvedFact> {
-  const fallback: ResolvedFact = { ...FALLBACK_FACT, key: null, factId: null, position: null };
+  const fallback: ResolvedFact = { ...FALLBACK_FACT, key: null, factId: null, position: null, translations: FALLBACK_FACT_TRANSLATIONS };
 
   type WatchRow = { brand: string | null; name: string | null; ref: string | null; created_at: string | null };
   const { data: watches, error: wErr } = await supabase
@@ -387,8 +388,8 @@ async function deliver(
           }
           : { watch: f.watch, watchPhrase: f.watchPhrase, fact: f.fact })
         : {};
-      const subject = personalizeSubject(loc?.subject ?? campaign.subject, r.displayName, vars);
-      const personalizedBody = personalizeBody(loc?.body_html ?? campaign.body_html, r.displayName, vars);
+      const subject = personalizeSubject(loc?.subject ?? campaign.subject, r.displayName, vars, lang);
+      const personalizedBody = personalizeBody(loc?.body_html ?? campaign.body_html, r.displayName, vars, lang);
       // Tag by campaign NAME, not the rendered subject: a personalized subject
       // ("A fun fact about {{watchPhrase}}") differs per recipient and would
       // scatter one drip across hundreds of utm_campaign buckets.

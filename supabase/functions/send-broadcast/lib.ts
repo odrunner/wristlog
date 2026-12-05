@@ -2,6 +2,7 @@
 // index.ts imports these; lib.test.ts tests them. Behavior unchanged.
 import { aiNote, SHELL_STRINGS } from "../_shared/lang.ts";
 import type { Lang } from "../_shared/lang.ts";
+import { FALLBACK_FACT, FALLBACK_FACT_TRANSLATIONS } from "../_shared/email-personalize.ts";
 
 // Signup-window cohorts. Each cohort maps to an optional [gte, lt) created_at range.
 export const COHORTS: Record<string, { gte?: string; lt?: string }> = {
@@ -264,7 +265,7 @@ export function unsubFooter(unsubUrl: string, lang: Lang = "en"): string {
     `<table width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;">` +
     `<tr><td align="center" style="font-size:11px;color:#999;line-height:1.5;">` +
     aiNote(lang) +
-    `<a href="${unsubUrl}" style="color:#b8941f;text-decoration:underline;">${SH.unsub}</a> · ` +
+    `<a href="${unsubUrl}" style="color:#87661a;text-decoration:underline;">${SH.unsub}</a> · ` +
     `<a href="https://wrotate.com/open" style="color:#999;text-decoration:underline;">${SH.manage}</a>` +
     `</td></tr></table></td></tr></table>`;
 }
@@ -530,7 +531,12 @@ export function factInLang(
   english: string,
   lang: string | null | undefined,
 ): string {
-  if (!lang || lang === "en" || !modelKey) return english;
+  if (!lang || lang === "en") return english;
+  // The curated fallback has no pool row; it carries its own translations.
+  if (english === FALLBACK_FACT.fact && Object.prototype.hasOwnProperty.call(FALLBACK_FACT_TRANSLATIONS, lang)) {
+    return FALLBACK_FACT_TRANSLATIONS[lang];
+  }
+  if (!modelKey) return english;
   const t = pool.get(factPoolKey(modelKey, english));
   if (!t || typeof t !== "object" || !Object.prototype.hasOwnProperty.call(t, lang)) return english;
   const v = (t as Record<string, unknown>)[lang];

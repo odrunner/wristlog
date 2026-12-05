@@ -1,4 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
+import { FALLBACK_FACT, FALLBACK_FACT_TRANSLATIONS } from "../_shared/email-personalize.ts";
 import {
   batchSegment,
   capRecipients,
@@ -954,6 +955,13 @@ Deno.test("factInLang — anything missing or malformed means the English fact",
   assertEquals(factInLang(factPool, undefined, EN_FACT, "es"), EN_FACT);                  // the curated fallback fact has no key
   assertEquals(factInLang(new Map(), "zenith|el primero", EN_FACT, "es"), EN_FACT);       // the pool read failed
   assertEquals(factInLang(indexFactPool(null), "zenith|el primero", EN_FACT, "es"), EN_FACT);
+});
+
+Deno.test("factInLang — the curated fallback fact carries its own translations", () => {
+  assertEquals(factInLang(new Map(), undefined, FALLBACK_FACT.fact, "de"), FALLBACK_FACT_TRANSLATIONS.de);
+  assertEquals(factInLang(factPool, undefined, FALLBACK_FACT.fact, "tr"), FALLBACK_FACT_TRANSLATIONS.tr);
+  assertEquals(factInLang(new Map(), undefined, FALLBACK_FACT.fact, "en"), FALLBACK_FACT.fact);
+  assertEquals(factInLang(new Map(), undefined, FALLBACK_FACT.fact, "toString"), FALLBACK_FACT.fact);
 });
 
 Deno.test("indexFactPool — skips rows it cannot key", () => {

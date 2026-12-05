@@ -3,6 +3,8 @@
 // drip) and send-broadcast (one-off sends). Kept in one place so the drip and a
 // broadcast of the same copy can never render differently.
 // No Deno/IO/network.
+import { THERE } from "./lang.ts";
+import type { Lang } from "./lang.ts";
 
 // Replace the {{name}} placeholder with a display name, falling back to "there".
 // True when a display name reads like a real name (not a handle, initials, or a
@@ -17,9 +19,12 @@ export function looksLikeName(name: string | null | undefined): boolean {
   return true;
 }
 
-// Resolve the greeting name: the trimmed display name when it looks real, else "there".
-export function personalizeName(displayName: string | null | undefined): string {
-  return looksLikeName(displayName) ? (displayName as string).trim() : "there";
+// Resolve the greeting name: the trimmed display name when it looks real, else
+// "there", or that language's stand-in when the email itself is translated
+// (`lang` is the language the copy is in, not the member's setting).
+export function personalizeName(displayName: string | null | undefined, lang: string = "en"): string {
+  if (looksLikeName(displayName)) return (displayName as string).trim();
+  return Object.prototype.hasOwnProperty.call(THERE, lang) ? THERE[lang as Lang] : THERE.en;
 }
 
 // Substitute {{name}} plus any extra tokens (e.g. {{watch}}, {{fact}}).
@@ -28,8 +33,11 @@ function fillTokens(
   displayName: string | null | undefined,
   vars: Record<string, string>,
   escape: boolean,
+  lang: string,
 ): string {
-  let out = text.replace(/\{\{name\}\}/g, personalizeName(displayName));
+  // A function, so a name is never read as a replacement pattern.
+  const name = personalizeName(displayName, lang);
+  let out = text.replace(/\{\{name\}\}/g, () => name);
   for (const [key, value] of Object.entries(vars)) {
     out = out.replace(new RegExp(`\\{\\{${key}\\}\\}`, "g"), escape ? escapeHtml(value) : value);
   }
@@ -42,8 +50,9 @@ export function personalizeBody(
   bodyHtml: string,
   displayName: string | null | undefined,
   vars: Record<string, string> = {},
+  lang: string = "en",
 ): string {
-  return fillTokens(bodyHtml, displayName, vars, true);
+  return fillTokens(bodyHtml, displayName, vars, true, lang);
 }
 
 // Subject: a plain-text header, so substitute raw — escaping here would put a
@@ -52,8 +61,9 @@ export function personalizeSubject(
   subject: string,
   displayName: string | null | undefined,
   vars: Record<string, string> = {},
+  lang: string = "en",
 ): string {
-  return fillTokens(subject, displayName, vars, false);
+  return fillTokens(subject, displayName, vars, false, lang);
 }
 
 // True when a campaign's copy asks for the fun-fact treatment. Campaigns
@@ -173,6 +183,18 @@ export const FALLBACK_FACT = {
   watchPhrase: "the Omega Speedmaster",
   fact:
     "It was never designed for space — Omega built it as a motorsport chronograph in 1957, and NASA found it years later by sending a staffer to buy chronographs off the shelf at a Houston jeweller, without saying who they were for.",
+};
+
+// The same fact in the other app languages, in the shape a pooled fact carries
+// (watch_facts.translations), so a translated email never drops into English
+// for a member with no usable watch.
+export const FALLBACK_FACT_TRANSLATIONS: Record<string, string> = {
+  es: "Nunca se diseñó para el espacio: Omega lo creó en 1957 como cronógrafo para el automovilismo, y la NASA dio con él años después al enviar a un empleado a comprar cronógrafos en una joyería de Houston, sin decir para quién eran.",
+  it: "Non è mai stato progettato per lo spazio: Omega lo creò nel 1957 come cronografo per le corse automobilistiche, e la NASA lo scoprì anni dopo mandando un dipendente a comprare cronografi in una gioielleria di Houston, senza dire a chi fossero destinati.",
+  fr: "Elle n'a jamais été conçue pour l'espace : Omega l'a créée en 1957 comme chronographe pour le sport automobile, et la NASA l'a découverte des années plus tard en envoyant un employé acheter des chronographes dans une bijouterie de Houston, sans dire à qui ils étaient destinés.",
+  tr: "Aslında uzay için tasarlanmamıştı: Omega onu 1957'de motor sporları için bir kronograf olarak üretti; NASA ise yıllar sonra, bir çalışanını kimin için olduğunu söylemeden Houston'daki bir kuyumcudan kronograf almaya gönderince onu keşfetti.",
+  de: "Sie wurde nie für den Weltraum entwickelt: Omega baute sie 1957 als Chronographen für den Motorsport, und die NASA stieß erst Jahre später auf sie, als ein Mitarbeiter bei einem Juwelier in Houston Chronographen von der Stange kaufte, ohne zu sagen, für wen sie waren.",
+  pt: "Nunca foi concebido para o espaço: a Omega criou-o em 1957 como cronógrafo para o desporto automóvel, e a NASA descobriu-o anos mais tarde ao enviar um funcionário comprar cronógrafos numa joalharia de Houston, sem dizer para quem eram.",
 };
 
 export type { FactWatch };

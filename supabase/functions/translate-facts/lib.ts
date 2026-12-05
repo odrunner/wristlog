@@ -1,5 +1,5 @@
 // translate-facts — pure helpers (no IO).
-import { OTHER_LANGS, srcHash } from "../_shared/translate-lib.ts";
+import { freshTranslation, OTHER_LANGS, srcHash } from "../_shared/translate-lib.ts";
 import type { Fields, OtherLang } from "../_shared/translate-lib.ts";
 
 export type FactRow = { id: string; fact: string; translations: Record<string, string> | null; translate_attempts: number };
@@ -197,5 +197,46 @@ export function mergeModelAnswers(
     }
     if (gained) out.push({ id: r.id, translations: t });
   });
+  return out;
+}
+
+// ── Promo cards (promo_slots.translations) ───────────────────────────────────
+// The admin-written feed cards. Stored like a drip, per language, whole or not
+// at all: { src: <fingerprint of the English>, heading, body, … } with only the
+// fields the English has. An entry counts only while its fingerprint matches.
+export type PromoRow = {
+  id: string; eyebrow: string | null; heading: string | null; body: string | null; cta_label: string | null;
+  translations: Record<string, unknown> | null; translate_attempts: number;
+};
+export const PROMO_FIELDS = ["eyebrow", "heading", "body", "cta_label"] as const;
+
+/** The English of a card: the fields that have text. */
+export function promoFields(row: PromoRow): Fields {
+  const out: Fields = {};
+  for (const k of PROMO_FIELDS) { const v = row[k]; if (has(v)) out[k] = v; }
+  return out;
+}
+
+/** Languages a card still lacks (or holds for other English). A card with no text lacks none. */
+export function promoMissingLangs(row: PromoRow): OtherLang[] {
+  const src = promoFields(row);
+  if (!Object.keys(src).length) return [];
+  return OTHER_LANGS.filter((l) => !freshTranslation(row.translations, l, src));
+}
+
+/** What to store after a round of answers: the entries that still match the
+ *  English plus the new ones. Anything made from other English is dropped. */
+export function mergePromoAnswers(row: PromoRow, answers: Map<OtherLang, Fields>): Record<string, Fields> {
+  const src = promoFields(row);
+  const hash = srcHash(src);
+  const out: Record<string, Fields> = {};
+  for (const l of OTHER_LANGS) {
+    const got = answers.get(l);
+    const made = got && Object.keys(src).every((k) => has(got[k]))
+      ? Object.fromEntries(Object.keys(src).map((k) => [k, got[k].trim()]))
+      : null;
+    const kept = made ?? freshTranslation(row.translations, l, src);
+    if (kept) out[l] = { src: hash, ...kept };
+  }
   return out;
 }

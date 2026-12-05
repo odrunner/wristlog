@@ -231,9 +231,9 @@ export function buildCommentEmail(
   const body = `
     <p style="margin:0 0 12px;">${fill(S.left, { n: esc(comment.name) })}</p>
     ${linkLine}
-    <blockquote style="margin:0 0 16px;padding:10px 14px;border-left:3px solid #b8941f;background:#faf7ee;border-radius:6px;white-space:pre-wrap;">${esc(comment.body)}</blockquote>
+    <blockquote style="margin:0 0 16px;padding:10px 14px;border-left:3px solid #87661a;background:#faf7ee;border-radius:6px;white-space:pre-wrap;">${esc(comment.body)}</blockquote>
     <p style="margin:0;">${S.outro}</p>`;
-  const unsubLine = `${aiNote(lang)}<a href="${esc(unsubUrl)}" style="color:#b8941f;text-decoration:underline;">${SH.unsub}</a> · <a href="https://wrotate.com/open" style="color:#999;text-decoration:underline;">${SH.manage}</a>`;
+  const unsubLine = `${aiNote(lang)}<a href="${esc(unsubUrl)}" style="color:#87661a;text-decoration:underline;">${SH.unsub}</a> · <a href="https://wrotate.com/open" style="color:#999;text-decoration:underline;">${SH.manage}</a>`;
   const html = `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -243,13 +243,13 @@ export function buildCommentEmail(
       <table width="100%" style="max-width:480px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08);">
         <tr><td style="padding:28px 28px 20px;text-align:center;border-bottom:1px solid #eee;">
           <img src="https://wrotate.com/icon.svg" alt="WRotate" width="40" height="40" style="display:inline-block;border-radius:9px;margin-bottom:8px;">
-          <div style="font-size:18px;font-weight:700;color:#b8941f;letter-spacing:.03em;">WRotate</div>
+          <div style="font-size:18px;font-weight:700;color:#87661a;letter-spacing:.03em;">WRotate</div>
         </td></tr>
         <tr><td style="padding:24px 28px;">
           <div style="font-size:14px;color:#555;line-height:1.6;">${body}</div>
         </td></tr>
         <tr><td style="padding:4px 28px 28px;">
-          <a href="https://wrotate.com/open?utm_source=email&utm_medium=transactional&utm_campaign=share-comment" style="display:inline-block;background:#b8941f;color:#fff;font-size:13px;font-weight:600;padding:10px 24px;border-radius:8px;text-decoration:none;">${SH.open}</a>
+          <a href="https://wrotate.com/open?utm_source=email&utm_medium=transactional&utm_campaign=share-comment" style="display:inline-block;background:#87661a;color:#fff;font-size:13px;font-weight:600;padding:10px 24px;border-radius:8px;text-decoration:none;">${SH.open}</a>
         </td></tr>
         <tr><td style="padding:16px 28px;border-top:1px solid #eee;">
           <div style="font-size:11px;color:#999;line-height:1.5;">${unsubLine}</div>

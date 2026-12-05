@@ -46,6 +46,7 @@ export {
   modelKey,
   pickFeaturedWatch,
   FALLBACK_FACT,
+  FALLBACK_FACT_TRANSLATIONS,
   looksCompleteFact,
   looksLikeName,
   looksLikeRealWatchLabel,
@@ -69,7 +70,7 @@ export function buildHtmlEmail(subject: string, body: string, unsubUrl: string, 
   // `go` (email_campaigns.cta_action) names the screen the button opens; without
   // it the link is byte-identical to what it was before the column existed.
   const ctaHref = campaignLink(campaignSlug(campaign), "campaign", go);
-  const unsubLine = `${aiNote(lang)}<a href="${unsubUrl}" style="color:#b8941f;text-decoration:underline;">${SH.unsub}</a> · <a href="https://wrotate.com/open" style="color:#999;text-decoration:underline;">${SH.manage}</a>`;
+  const unsubLine = `${aiNote(lang)}<a href="${unsubUrl}" style="color:#87661a;text-decoration:underline;">${SH.unsub}</a> · <a href="https://wrotate.com/open" style="color:#999;text-decoration:underline;">${SH.manage}</a>`;
   const footerRow = unsubUrl
     ? `
         <tr><td style="padding:16px 28px;border-top:1px solid #eee;">
@@ -85,7 +86,7 @@ export function buildHtmlEmail(subject: string, body: string, unsubUrl: string, 
       <table width="100%" style="max-width:480px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08);">
         <tr><td style="padding:28px 28px 20px;text-align:center;border-bottom:1px solid #eee;">
           <img src="https://wrotate.com/icon.svg" alt="WRotate" width="40" height="40" style="display:inline-block;border-radius:9px;margin-bottom:8px;">
-          <div style="font-size:18px;font-weight:700;color:#b8941f;letter-spacing:.03em;">WRotate</div>
+          <div style="font-size:18px;font-weight:700;color:#87661a;letter-spacing:.03em;">WRotate</div>
         </td></tr>
         <tr><td style="padding:24px 28px;">
           <div style="font-size:14px;color:#555;line-height:1.6;">${body}</div>
@@ -95,7 +96,7 @@ export function buildHtmlEmail(subject: string, body: string, unsubUrl: string, 
                EXCLUDES "/" and "/index.html", so a root link opens Safari instead
                of the installed iOS app. The utm_* params are kept — they do not
                affect Universal Link matching, which is path-based. -->
-          <a href="${ctaHref}" style="display:inline-block;background:#b8941f;color:#fff;font-size:13px;font-weight:600;padding:10px 24px;border-radius:8px;text-decoration:none;">${SH.open}</a>
+          <a href="${ctaHref}" style="display:inline-block;background:#87661a;color:#fff;font-size:13px;font-weight:600;padding:10px 24px;border-radius:8px;text-decoration:none;">${SH.open}</a>
         </td></tr>
 ${footerRow}
       </table>

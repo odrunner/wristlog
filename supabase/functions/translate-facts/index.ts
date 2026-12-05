@@ -10,7 +10,9 @@
 // the backlog and then keeps up with newly generated facts by itself.
 //
 // POST {}                 → translate up to MAX_FACTS facts; with spare room, MAX_MODELS model pages,
-//                            and with none of those waiting, MAX_MODELS brand pages (brand_pages)
+//                            with none of those waiting, MAX_MODELS brand pages (brand_pages),
+//                            and with none of those either, MAX_PROMOS promo cards (promo_slots,
+//                            sql/2026-12-04-promo-slot-translations.sql)
 // POST {"dry_run": true}  → report how many of each are waiting, change nothing
 // Deploy: npx supabase functions deploy translate-facts --no-verify-jwt
 
@@ -20,9 +22,9 @@ import { serviceKey } from "../_shared/keys.ts";
 import { dataSecretOk } from "../_shared/trigger-auth.ts";
 import { OTHER_LANGS } from "../_shared/translate-lib.ts";
 import type { Fields, OtherLang } from "../_shared/translate-lib.ts";
-import { translateFields } from "../_shared/translate.ts";
-import { batchFields, chunk, halves, mergeAnswers, mergeModelAnswers, modelBatchFields, modelMissingLangs, modelSource } from "./lib.ts";
-import type { FactRow, ModelRow } from "./lib.ts";
+import { translateFields, translateMany } from "../_shared/translate.ts";
+import { batchFields, chunk, halves, mergeAnswers, mergeModelAnswers, mergePromoAnswers, modelBatchFields, modelMissingLangs, modelSource, promoFields, promoMissingLangs } from "./lib.ts";
+import type { FactRow, ModelRow, PromoRow } from "./lib.ts";
 
 const BATCH = 12;      // facts per model call
 const MAX_FACTS = 36;  // facts per run: 3 batches x 6 languages = 18 calls
@@ -113,6 +115,45 @@ async function translateBrands(supabase: any, missingAny: string) {
   return { rows: fresh.length, stored, calls, rejected };
 }
 
+// Promo cards (promo_slots.translations): the admin-written feed cards, done on a
+// run with nothing else waiting. Drafts are included so a card is already in every
+// language when it goes live; the recap card's text is the app's own and is skipped.
+// The table is a handful of rows, so the work list is read whole and decided here.
+const MAX_PROMOS = 3;  // cards per run: one call per language each
+const PROMO_SRC = "id, eyebrow, heading, body, cta_label";
+// deno-lint-ignore no-explicit-any
+async function promosWaiting(supabase: any): Promise<PromoRow[]> {
+  const { data, error } = await supabase.from("promo_slots")
+    .select(`${PROMO_SRC}, translations, translate_attempts`)
+    .neq("status", "archived").neq("variant", "recap").lt("translate_attempts", 3)
+    .order("created_at", { ascending: true }).limit(50);
+  if (error) throw error;
+  return ((data ?? []) as PromoRow[]).filter((r) => promoMissingLangs(r).length);
+}
+// deno-lint-ignore no-explicit-any
+async function translatePromos(supabase: any) {
+  const rows = (await promosWaiting(supabase)).slice(0, MAX_PROMOS);
+  let stored = 0, calls = 0, rejected = 0;
+  for (const r of rows) {
+    const src = promoFields(r);
+    const want = promoMissingLangs(r);
+    calls += want.length;
+    const answers = await translateMany(src, want, { timeoutMs: 45000, tag: "promos" });
+    rejected += want.length - answers.size;
+    // Same guard as the pages: a card edited during the calls is left for a later run.
+    const { data: now, error: nowErr } = await supabase.from("promo_slots").select(PROMO_SRC).eq("id", r.id).maybeSingle();
+    if (nowErr) throw nowErr;
+    if (!now || JSON.stringify(promoFields(now as PromoRow)) !== JSON.stringify(src)) continue;
+    const translations = mergePromoAnswers(r, answers);
+    const patch = answers.size < want.length
+      ? { translations, translate_attempts: r.translate_attempts + 1 }
+      : { translations };
+    const { error: upErr } = await supabase.from("promo_slots").update(patch).eq("id", r.id);
+    if (upErr) console.error("[translate-facts] promo store failed:", upErr.message); else if (answers.size) stored++;
+  }
+  return { rows: rows.length, stored, calls, rejected };
+}
+
 // One answer covers a whole batch, and one fact the check refuses used to cost the other
 // eleven their translation, run after run. A refused batch is asked again in halves, down
 // to single facts, so only the fact at fault stays English.
@@ -149,7 +190,8 @@ serve(async (req) => {
       const { count: brands } = await supabase.from("brand_pages")
         .select("id", { count: "exact", head: true })
         .not("history", "is", null).or(modelMissingAny).lt("translate_attempts", 3);
-      return new Response(JSON.stringify({ dry_run: true, waiting: count ?? null, models_waiting: models ?? null, brands_waiting: brands ?? null }), { status: 200 });
+      const promos = (await promosWaiting(supabase)).length;
+      return new Response(JSON.stringify({ dry_run: true, waiting: count ?? null, models_waiting: models ?? null, brands_waiting: brands ?? null, promos_waiting: promos }), { status: 200 });
     }
     const { data, error } = await supabase.from("watch_facts")
       .select("id, fact, translations, translate_attempts")
@@ -162,7 +204,9 @@ serve(async (req) => {
       if (models.rows) console.log(`[translate-facts] models ${models.rows}, stored ${models.stored}, calls ${models.calls}, rejected ${models.rejected}`);
       const brands = models.rows ? null : await translateBrands(supabase, modelMissingAny);
       if (brands?.rows) console.log(`[translate-facts] brands ${brands.rows}, stored ${brands.stored}, calls ${brands.calls}, rejected ${brands.rejected}`);
-      return new Response(JSON.stringify({ translated: 0, waiting: 0, models, brands }), { status: 200 });
+      const promos = (models.rows || brands?.rows) ? null : await translatePromos(supabase);
+      if (promos?.rows) console.log(`[translate-facts] promos ${promos.rows}, stored ${promos.stored}, calls ${promos.calls}, rejected ${promos.rejected}`);
+      return new Response(JSON.stringify({ translated: 0, waiting: 0, models, brands, promos }), { status: 200 });
     }
 
     let stored = 0, calls = 0, rejected = 0;

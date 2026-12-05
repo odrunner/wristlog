@@ -7,6 +7,7 @@ import {
   requireRule,
   escapeHtml,
   FALLBACK_FACT,
+  FALLBACK_FACT_TRANSLATIONS,
   filterEligible,
   looksCompleteFact,
   looksLikeName,
@@ -376,6 +377,43 @@ Deno.test("personalizeBody — unresolved fact tokens stay put when no vars give
 
 Deno.test("escapeHtml — escapes the five HTML-significant characters", () => {
   assertEquals(escapeHtml(`<&>"'`), "&lt;&amp;&gt;&quot;&#39;");
+});
+
+Deno.test("personalizeName — a translated email gets that language's stand-in, English stays 'there'", () => {
+  assertEquals(personalizeName(null, "en"), "there");
+  assertEquals(personalizeName("jvph4nmd8c", "de"), "zusammen");
+  assertEquals(personalizeName("", "es"), "coleccionista");
+  assertEquals(personalizeName(null, "it"), "a tutti");
+  assertEquals(personalizeName(null, "fr"), "à vous");
+  assertEquals(personalizeName(null, "tr"), "herkese");
+  assertEquals(personalizeName(null, "pt"), "a todos");
+  assertEquals(personalizeName(null, "toString"), "there"); // not a language
+  assertEquals(personalizeName("Robert", "de"), "Robert");  // a real name is used in every language
+});
+
+Deno.test("personalizeBody/Subject — the greeting reads right in each language", () => {
+  assertEquals(personalizeBody("<p>Hallo {{name}},</p>", "CN", {}, "de"), "<p>Hallo zusammen,</p>");
+  assertEquals(personalizeBody("<p>Hola, {{name}}:</p>", null, {}, "es"), "<p>Hola, coleccionista:</p>");
+  assertEquals(personalizeBody("<p>Ciao {{name}},</p>", null, {}, "it"), "<p>Ciao a tutti,</p>");
+  assertEquals(personalizeBody("<p>Bonjour {{name}},</p>", null, {}, "fr"), "<p>Bonjour à vous,</p>");
+  assertEquals(personalizeBody("<p>Selam {{name}},</p>", null, {}, "tr"), "<p>Selam herkese,</p>");
+  assertEquals(personalizeBody("<p>Olá {{name}},</p>", null, {}, "pt"), "<p>Olá a todos,</p>");
+  assertEquals(personalizeSubject("{{name}}: Neuigkeiten", null, {}, "de"), "zusammen: Neuigkeiten");
+  // English callers pass nothing and get exactly what they always got.
+  assertEquals(personalizeBody("<p>Hi {{name}},</p>", null), "<p>Hi there,</p>");
+  assertEquals(personalizeBody("<p>Hi {{name}},</p>", null, {}, "en"), "<p>Hi there,</p>");
+  assertEquals(personalizeSubject("Hi {{name}}", "X"), "Hi there");
+});
+
+Deno.test("FALLBACK_FACT — has a finished translation in every other language", () => {
+  for (const l of ["es", "it", "fr", "tr", "de", "pt"]) {
+    assertEquals(looksCompleteFact(FALLBACK_FACT_TRANSLATIONS[l]), true, l);
+    assertEquals(FALLBACK_FACT_TRANSLATIONS[l].includes("1957"), true, l);
+    assertEquals(FALLBACK_FACT_TRANSLATIONS[l] === FALLBACK_FACT.fact, false, l);
+  }
+  assertEquals(Object.keys(FALLBACK_FACT_TRANSLATIONS).length, 6);
+  // The English object is spread into the token map, so it must stay strings only.
+  assertEquals(Object.values(FALLBACK_FACT).every((v) => typeof v === "string"), true);
 });
 
 Deno.test("FALLBACK_FACT — is a shippable pair", () => {
