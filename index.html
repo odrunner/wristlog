@@ -6446,6 +6446,14 @@ function dsColor(name, alpha = 1) {
   }
   return _dsColors.get(k);
 }
+// A line width, a size, a weight or a tint strength as a plain number, for canvas and Chart.js (a tint's 20% comes
+// back as .2). Read ONCE and remembered, like dsColor: the Measure screen draws every animation frame. Only for
+// tokens written in px, as a percentage or with no unit; a rem token follows the root font size (use dsPx).
+const _dsNums = new Map();
+function dsNum(name) {
+  if (!_dsNums.has(name)) { const v = dsToken(name); _dsNums.set(name, parseFloat(v) / (v.endsWith('%') ? 100 : 1)); }
+  return _dsNums.get(name);
+}
 function dsChartDefaults() { if (!window.Chart) return; Chart.defaults.font.family = dsToken('--font-sans'); Chart.defaults.font.size = dsPx('--fs-sm'); }
 // The square shown for a watch with no photo. Always this design-system colour: nobody picks a watch colour
 // (the picker is not on any screen), so a watch's saved colour is only data (used by the weather recommendation).
@@ -8393,7 +8401,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.09.22';
+const APP_VERSION = '05.09.30';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -30124,7 +30132,7 @@ function renderChUsecase(fl) {
     data: {
       labels: keys.map(ucLabel),   // drawn on canvas: translated here, the page translator cannot reach it
       datasets: [{ data: keys.map(k => um[k]), backgroundColor: keys.map(k => UC_COL[k] || dsToken('--uc-unspecified')),
-                   borderWidth: 2, borderColor: dsToken('--surface') }]   // slices separated by the card's own colour
+                   borderWidth: dsNum('--bw-2'), borderColor: dsToken('--surface') }]   // slices separated by the card's own colour
     },
     options: {
       responsive: true, maintainAspectRatio: false, cutout: '62%',
@@ -30232,7 +30240,7 @@ function renderChCollectionValue() {
     data: costPts,
     borderColor: gold,
     backgroundColor: goldFill,
-    borderWidth: 2,
+    borderWidth: dsNum('--bw-2'),
     pointBackgroundColor: gold,
     pointBorderColor: gold,
     pointRadius: costPts.map((_, i) => i < nPurchases ? 2.5 : 0),   // dot only at real purchases
@@ -30245,7 +30253,7 @@ function renderChCollectionValue() {
       label: tx('Market Value'),
       data: mvPts,
       borderColor: dsToken('--chart-series-2'),
-      borderWidth: 2,
+      borderWidth: dsNum('--bw-2'),
       borderDash: [5, 4],
       pointRadius: 0,               // no dots on the market-value line
       pointHoverRadius: 4,
@@ -37577,9 +37585,9 @@ function drawBeatScopeCore(ctx, o) {
   ctx.font = (8.5 * s) + 'px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   for (const [mk, label] of [[Math.round(n / 4), tx('TICK')], [tock, tx('TOCK')]]) {
     const x = px(mk);
-    ctx.strokeStyle = dsColor('--tg-ink', .2); ctx.lineWidth = 1 * s;
+    ctx.strokeStyle = dsColor('--tg-ink', dsNum('--tint-20')); ctx.lineWidth = dsNum('--bw-1') * s;
     ctx.beginPath(); ctx.moveTo(x, y0 + top); ctx.lineTo(x, y0 + top + wh); ctx.stroke();
-    ctx.fillStyle = dsColor('--tg-ink', .55);
+    ctx.fillStyle = dsColor('--tg-ink', dsNum('--tint-55'));
     ctx.fillText(label, Math.max(x0 + 14 * s, Math.min(x0 + w - 14 * s, x)), y0 + 7 * s);
   }
   // Waveform (envelope drawn up from the baseline)
@@ -37592,9 +37600,9 @@ function drawBeatScopeCore(ctx, o) {
   ctx.stroke();
   // Millisecond x-axis: one full beat cycle = 7200/bph seconds
   const totalMs = 7200000 / (o.bph || 21600);
-  ctx.strokeStyle = dsColor('--tg-ink', .15); ctx.beginPath();
+  ctx.strokeStyle = dsColor('--tg-ink', dsNum('--tint-15')); ctx.beginPath();
   ctx.moveTo(x0, y0 + top + wh + 1 * s); ctx.lineTo(x0 + w, y0 + top + wh + 1 * s); ctx.stroke();
-  ctx.fillStyle = dsColor('--tg-ink', .35);
+  ctx.fillStyle = dsColor('--tg-ink', dsNum('--tint-35'));
   for (const frac of [0, 0.25, 0.5, 0.75, 1]) {
     const x = Math.max(x0 + 10 * s, Math.min(x0 + w - 12 * s, x0 + frac * w));
     ctx.fillText(Math.round(frac * totalMs) + '', x, y0 + h - 2 * s);
@@ -37694,14 +37702,14 @@ function drawMsrScatterCore(ctx, o) {
   // Zero line — phosphor green
   const yZero = yPos(0);
   if (yZero > pad.t && yZero < h - pad.b) {
-    ctx.strokeStyle = dsColor('--status-good', 0.25);
-    ctx.lineWidth = 1 * dpr;
+    ctx.strokeStyle = dsColor('--status-good', dsNum('--tint-25'));
+    ctx.lineWidth = dsNum('--bw-1') * dpr;
     ctx.beginPath(); ctx.moveTo(pad.l, yZero); ctx.lineTo(w - pad.r, yZero); ctx.stroke();
   }
 
   // Horizontal grid lines
-  ctx.strokeStyle = dsColor('--status-good', 0.08);
-  ctx.lineWidth = 1 * dpr;
+  ctx.strokeStyle = dsColor('--status-good', dsNum('--tint-8'));
+  ctx.lineWidth = dsNum('--bw-1') * dpr;
   const yTicks = 4;
   for (let i = 0; i <= yTicks; i++) {
     const val = yMin + (yRange * i / yTicks);
@@ -37710,7 +37718,7 @@ function drawMsrScatterCore(ctx, o) {
   }
 
   // Vertical grid
-  ctx.strokeStyle = dsColor('--status-good', 0.08);
+  ctx.strokeStyle = dsColor('--status-good', dsNum('--tint-8'));
   const tStep = tRange > 120 ? 30 : tRange > 60 ? 15 : 10;
   for (let t = Math.ceil(tMin / tStep) * tStep; t <= tMax; t += tStep) {
     const x = xPos(t);
@@ -37721,7 +37729,7 @@ function drawMsrScatterCore(ctx, o) {
   ctx.fillStyle = dsColor('--tg-ink');
   ctx.shadowColor = dsColor('--status-good');
   ctx.shadowBlur = 3 * dpr;
-  const dotR = Math.max(1.5, 2.0 * dpr);
+  const dotR = Math.max(1.5, dsNum('--size-0-5') * dpr);
   for (const pt of rateData) {
     const x = xPos(pt.t), y = yPos(pt.r);
     ctx.beginPath(); ctx.arc(x, y, dotR, 0, Math.PI * 2); ctx.fill();
@@ -37743,9 +37751,9 @@ function drawMsrScatterCore(ctx, o) {
     const modeY = yPos(lineRate);
     if (modeY > pad.t && modeY < h - pad.b) {
       ctx.save();
-      ctx.setLineDash([4 * dpr, 4 * dpr]);
-      ctx.strokeStyle = dsColor('--status-warn', 0.5);
-      ctx.lineWidth = 1.5 * dpr;
+      ctx.setLineDash([dsNum('--size-1') * dpr, dsNum('--size-1') * dpr]);
+      ctx.strokeStyle = dsColor('--status-warn', dsNum('--tint-50'));
+      ctx.lineWidth = dsNum('--bw-1-5') * dpr;
       ctx.beginPath();
       ctx.moveTo(pad.l, modeY);
       ctx.lineTo(w - pad.r, modeY);
@@ -37756,7 +37764,7 @@ function drawMsrScatterCore(ctx, o) {
   }
 
   // Y-axis labels (right side, in s/day) — dim green
-  ctx.fillStyle = dsColor('--tg-ink', 0.6);
+  ctx.fillStyle = dsColor('--tg-ink', dsNum('--tint-60'));
   ctx.font = (9 * dpr) + 'px monospace';
   ctx.textAlign = 'left';
   for (let i = 0; i <= yTicks; i++) {
@@ -37875,7 +37883,7 @@ function renderMsrShareCard({ data, watchName, rate, beatError, bph, wave, ampli
 
   // Watch name — above the panel
   ctx.fillStyle = dsColor('--tg-card-ink');
-  ctx.font = '600 44px -apple-system, system-ui, sans-serif';
+  ctx.font = dsNum('--fw-semibold') + ' 44px -apple-system, system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillText((watchName || tx('My watch')).slice(0, 38), panelX + 4, nameY);
@@ -37891,19 +37899,19 @@ function renderMsrShareCard({ data, watchName, rate, beatError, bph, wave, ampli
   ctx.restore();
   // Panel border
   _roundRectPath(ctx, panelX, panelY, panelW, panelH, R);
-  ctx.strokeStyle = dsColor('--tg-ink', 0.45);
-  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = dsColor('--tg-ink', dsNum('--tint-45'));
+  ctx.lineWidth = dsNum('--bw-2-5');
   ctx.stroke();
 
   // Result — below the panel
   const res = msrCardResultText({ rate, beatError, bph });
   ctx.textAlign = 'left';
   ctx.fillStyle = dsColor('--tg-ink');
-  ctx.font = '700 72px -apple-system, system-ui, sans-serif';
+  ctx.font = dsNum('--fw-bold') + ' 72px -apple-system, system-ui, sans-serif';
   ctx.fillText(res.rate, panelX + 4, rateY);
   if (sub) {
-    ctx.fillStyle = dsColor('--tg-card-ink', 0.65);
-    ctx.font = '500 34px -apple-system, system-ui, sans-serif';
+    ctx.fillStyle = dsColor('--tg-card-ink', dsNum('--tint-65'));
+    ctx.font = dsNum('--fw-medium') + ' 34px -apple-system, system-ui, sans-serif';
     ctx.fillText(sub, panelX + 6, subY);
   }
 
@@ -37917,15 +37925,15 @@ function renderMsrShareCard({ data, watchName, rate, beatError, bph, wave, ampli
     ctx.restore();
     // Strip border
     _roundRectPath(ctx, panelX, scopeY, panelW, scopeH, R);
-    ctx.strokeStyle = dsColor('--tg-ink', 0.45);
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = dsColor('--tg-ink', dsNum('--tint-45'));
+    ctx.lineWidth = dsNum('--bw-2-5');
     ctx.stroke();
     // Amplitude readout — below the strip, colored by health
     if (amp) {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
       ctx.fillStyle = amp.color;
-      ctx.font = '600 40px -apple-system, system-ui, sans-serif';
+      ctx.font = dsNum('--fw-semibold') + ' 40px -apple-system, system-ui, sans-serif';
       // Canvas text never passes the page translator: the label goes through tx() here.
       ctx.fillText(tx('Amplitude {deg}°', { deg: Math.round(Number(amplitude)) }), panelX + 4, ampY);
     }
@@ -37934,8 +37942,8 @@ function renderMsrShareCard({ data, watchName, rate, beatError, bph, wave, ampli
   // WRotate wordmark — rides the bottom result line, bottom-right
   ctx.textAlign = 'right';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = dsColor('--tg-ink', 0.55);
-  ctx.font = '700 34px -apple-system, system-ui, sans-serif';
+  ctx.fillStyle = dsColor('--tg-ink', dsNum('--tint-55'));
+  ctx.font = dsNum('--fw-bold') + ' 34px -apple-system, system-ui, sans-serif';
   ctx.fillText('WRotate', panelX + panelW, wordmarkY);
 
   return canvas;

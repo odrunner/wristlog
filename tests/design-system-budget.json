@@ -25,6 +25,7 @@
     "grid-track": 0,
     "screen-share": 0,
     "filter": 0,
+    "canvas-literal": 14,
     "inline-style-attr": 43
   },
   "p/index.html": {
@@ -53,6 +54,7 @@
     "grid-track": 0,
     "screen-share": 0,
     "filter": 0,
+    "canvas-literal": 0,
     "inline-style-attr": 0
   },
   "profile/index.html": {
@@ -81,6 +83,7 @@
     "grid-track": 0,
     "screen-share": 0,
     "filter": 0,
+    "canvas-literal": 0,
     "inline-style-attr": 0
   },
   "privacy.html": {
@@ -109,6 +112,7 @@
     "grid-track": 0,
     "screen-share": 0,
     "filter": 0,
+    "canvas-literal": 0,
     "inline-style-attr": 0
   },
   "terms.html": {
@@ -137,6 +141,7 @@
     "grid-track": 0,
     "screen-share": 0,
     "filter": 0,
+    "canvas-literal": 0,
     "inline-style-attr": 0
   },
   "open.html": {
@@ -165,6 +170,7 @@
     "grid-track": 0,
     "screen-share": 0,
     "filter": 0,
+    "canvas-literal": 0,
     "inline-style-attr": 0
   },
   "w/index.html": {
@@ -193,6 +199,7 @@
     "grid-track": 0,
     "screen-share": 0,
     "filter": 0,
+    "canvas-literal": 0,
     "inline-style-attr": 0
   },
   "model-page.js": {
@@ -221,6 +228,7 @@
     "grid-track": 0,
     "screen-share": 0,
     "filter": 0,
+    "canvas-literal": 0,
     "inline-style-attr": 0
   },
   "design-system.css": {
@@ -249,6 +257,7 @@
     "grid-track": 0,
     "screen-share": 0,
     "filter": 0,
+    "canvas-literal": 0,
     "inline-style-attr": 0
   }
 }

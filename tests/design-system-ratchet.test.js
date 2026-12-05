@@ -263,4 +263,19 @@ describe('scales added in step 5', () => {
     expect(scales.typedFilters('a{backdrop-filter:blur(4px)} b{-webkit-backdrop-filter:blur(var(--blur-sm))} c{filter:invert(.6)} d{filter:none} e{filter:invert(var(--picker-icon-invert))}'))
       .toEqual(['backdrop-filter:blur(4px)', 'filter:invert(.6)']);
   });
+  it('canvas-literal: a typed line width, alpha, dash, font or chart size counts; a token read and a reset do not', () => {
+    const src = [
+      "ctx.lineWidth = 1.2 * s;", "ctx.lineWidth = dsNum('--bw-1') * s;", "ctx.shadowBlur = 3 * dpr;", "ctx.shadowBlur = 0;",
+      "ctx.strokeStyle = dsColor('--tg-ink', .2);", "ctx.fillStyle = dsColor('--tg-ink', dsNum('--tint-20'));", "ctx.fillStyle = dsColor('--tg-ink');",
+      "ctx.setLineDash([4 * dpr, 4 * dpr]);", "ctx.setLineDash([dsNum('--size-1') * dpr]);", "ctx.setLineDash([]);",
+      "ctx.font = (9 * dpr) + 'px monospace';", "ctx.font = dsNum('--fw-bold') + ' 34px sans-serif';", "ctx.font = dsPx('--fs-sm') + 'px ' + dsToken('--font-sans');",
+      "const cfg = { borderWidth: 2, pointRadius: 0, borderDash: [5, 4], tension: 0.3 };", "const ok = { borderWidth: dsNum('--bw-2'), order: 2 };",
+      "pointRadius: pts.map((_, i) => i < n ? 2.5 : 0),",
+    ].join('\n');
+    expect(scales.canvasLiterals(src)).toEqual([
+      '.lineWidth = 1.2 * s', '.shadowBlur = 3 * dpr', "dsColor('--tg-ink', .2)", '.setLineDash([4 * dpr, 4 * dpr])',
+      ".font = (9 * dpr) + 'px monospace'", ".font = dsNum('--fw-bold') + ' 34px sans-serif'",
+      'borderWidth: 2', 'borderDash: [5, 4]', 'pointRadius: pts.map((_, i) => i < n ? 2.5 : 0)',
+    ]);
+  });
 });

@@ -25,7 +25,10 @@ Fences that every pass must keep (each one was learned the hard way):
 4. **Coupled numbers**: `.funfact-row` is 13px x 1.5 x 2 lines = `max-height: 39px` = `FUNFACT_CLAMP_PX`
    in JS. Fence any rule with a line clamp.
 5. **Inputs**: 16px text is the iOS no-zoom floor (`--fs-input`).
-6. **Canvas code** cannot read CSS variables.
+6. **Canvas code** cannot read CSS variables. It reads tokens through `dsNum()` (a width, size, weight or tint as a
+   number, read once), `dsPx()` (a rem token in pixels) and `dsColor()`. Never give it a rem token for a fixed-size
+   bitmap (the share card): rem follows the reader's text size. `ds-count.mjs --canvas` lists what is still typed
+   (the `canvas-literal` budget); `compare.sh` cannot see canvas, so compare the pixels (`toDataURL`) before and after.
 7. **`wrotate_test.js`** mirrors some index.html functions verbatim — sync it after style edits.
 8. **Never move rules between `index.html` and `design-system.css` in one deploy without cache-busting the
    stylesheet.** `sw.js` serves the page network-first but `design-system.css` cache-first (stale-while-revalidate),

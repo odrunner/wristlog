@@ -187,6 +187,34 @@ function withoutDeclarations(src) {
   return src.replace(/(^|[;{\s])--[A-Za-z0-9_-]+\s*:[^;}]*/g, '$1');
 }
 
+// ── Canvas and chart literals (audit 2026-12-04 Part A, the "canvas fence"; counted since 2026-12-05) ──
+// Canvas and Chart.js take numbers and strings, never var(): drawing code reads the design system through
+// dsNum() / dsPx() / dsColor() / dsToken(). Counted, one per statement, when a typed number is left once
+// those reads are taken out: a canvas line width, shadow blur, global alpha, dash pattern or font; an alpha
+// handed to dsColor(); a Chart.js border width, dash, point radius or cutout. A bare 0 is a reset, not a value.
+// Not counted: where things sit (moveTo / fillText positions, plot padding) and the data maths: that is the
+// drawing's geometry. What is left today has no token at the same value (listed in the audit file).
+const CANVAS_ASSIGN = /\.(?:lineWidth|shadowBlur|globalAlpha|font)\s*=(?!=)\s*([^;\n]*)|\.setLineDash\(([^;\n]*)|dsColor\(\s*'[^']*'\s*,\s*([^)]*)\)/g;
+const CHART_KEY = /(?<![\w.-])(?:borderWidth|borderDash|pointRadius|pointHoverRadius|cutout)\s*:\s*/g;
+// the value of an object key: up to the comma or closing brace that ends it (brackets and calls are skipped whole)
+function keyValue(text, from) {
+  let depth = 0, i = from;
+  for (; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '(' || ch === '[' || ch === '{') depth++;
+    else if (ch === ')' || ch === ']' || ch === '}') { if (!depth) break; depth--; }
+    else if ((ch === ',' || ch === '\n') && !depth) break;
+  }
+  return text.slice(from, i);
+}
+const typedNumber = (v) => /(?<![\w.])(?!0(?![\d.]))\d*\.?\d+/.test(v.replace(/ds(?:Num|Px|Token|Color)\([^()]*\)?/g, ' '));
+export function canvasLiterals(text) {
+  const out = [];
+  for (const m of text.matchAll(CANVAS_ASSIGN)) if (typedNumber(m[1] ?? m[2] ?? m[3])) out.push(m[0].trim());
+  for (const m of text.matchAll(CHART_KEY)) { const v = keyValue(text, m.index + m[0].length); if (typedNumber(v)) out.push((m[0] + v).trim()); }
+  return out;
+}
+
 // True when every number in the value comes from a token. `var(--space-2)` and
 // `0 var(--space-4)` are tokenised; `.4rem var(--space-2)` is not — a half-swapped
 // shorthand still counts, so the budget cannot be gamed by partial edits.
@@ -242,6 +270,7 @@ export function countHardcoded(src) {
   out['grid-track'] = typedGridTracks(text).length;
   out['screen-share'] = typedScreenShares(text).length;
   out['filter'] = typedFilters(text).length;
+  out['canvas-literal'] = canvasLiterals(text).length;
   out['inline-style-attr'] = [...text.matchAll(/(?<![-\w])style=\\?(["'])((?:(?!\1).)*)\1/g)].filter(m => isDesignStyle(m[2])).length;
   return out;
 }
@@ -283,6 +312,9 @@ export function readBudget() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const now = countAll();
+  if (process.argv.includes('--canvas')) {   // list what the canvas-literal category found
+    for (const p of PAGES) for (const f of canvasLiterals(withoutDeclarations(withoutEmailRanges(withoutExempt(readFileSync(join(root, p), 'utf8')))))) console.log(`${p}: ${f.slice(0, 160)}`);
+  }
   if (process.argv.includes('--script')) {   // list what the script-built-style category found
     for (const p of PAGES) for (const f of scriptBuilt(withoutDeclarations(withoutEmailRanges(withoutExempt(readFileSync(join(root, p), 'utf8')))))) console.log(`${p}: ${f.slice(0, 160)}`);
   }
