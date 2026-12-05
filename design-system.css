@@ -681,6 +681,10 @@ textarea { resize: vertical; min-height: var(--size-16); }
   .club-card { padding: var(--space-3-5) var(--space-4); }
 .panel-pad-4x5.panel-pad-4x5.panel-pad-4x5.panel-pad-4x5.panel-pad-4x5, .profile-page-card, .help-card, .stat-card,
   .section-card { padding: var(--space-4) var(--space-5); }
+/* Boxed row: a row that is its own small box (a watch to pick, a result, a receipt). The market price line on a
+   watch card is the same box drawn tighter (8 / 12, gap 6) and stays in the page: at this size its date is cut
+   off on a 375px phone. */
+.box-row.box-row.box-row.box-row.box-row, .watch-option, .game-result-item, .receipt-item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2-5) var(--space-3-5); background: var(--surface2); border: var(--bw-1) solid var(--border); border-radius: var(--radius-btn); }
 /* List rows: one line of a list (avatar or icon, text, action), in two heights. The sides, the line under the
    row, hover and top alignment stay with each list. They sit before the row rules so that .row-between and
    .row-start-lg, worn together with one of these, keep their own alignment. */
@@ -699,8 +703,7 @@ textarea { resize: vertical; min-height: var(--size-16); }
   .feed-chip-row, .feed-badge-ribbon, .club-member-chip { display: flex; align-items: center; gap: var(--space-1-5); }
 .row-md.row-md.row-md.row-md.row-md, .topbar-actions, .post-header, .enhance-nudge-card, .fb-card-header,
   .stats-filters, .yir-year-nav, .snap-btn, .watch-suggestion, .promo-tag-strip, .promo-recap-vote, .feed-stale { display: flex; align-items: center; gap: var(--space-2-5); }
-.row-lg.row-lg.row-lg.row-lg.row-lg, .watch-option, .shots-head, .game-result-item, .receipt-item,
-  .wl-folder-header, .pi-card, .af2-row, .snap-match-card, .feed-card-header, .promo-card-header,
+.row-lg.row-lg.row-lg.row-lg.row-lg, .shots-head, .wl-folder-header, .pi-card, .af2-row, .snap-match-card, .feed-card-header, .promo-card-header,
   .feed-caught-up { display: flex; align-items: center; gap: var(--space-3); }
 .row-xl.row-xl.row-xl.row-xl.row-xl, .tl-hero, .watch-card-top, .promo-band--nudge, .club-card { display: flex; align-items: center; gap: var(--space-3-5); }
 .row-baseline.row-baseline.row-baseline.row-baseline.row-baseline, .mp-sec-hrow, .mp-yours-top, .mp-ref-top,

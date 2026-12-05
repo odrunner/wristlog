@@ -87,8 +87,8 @@ These are not style preferences; they are the reasons the current values were ch
 |---|---|---|---|---|
 | `--bg` | `#e9edf1` | `#0b0b10` | 17 |  |
 | `--surface` | `#ffffff` | `#141419` | 38 |  |
-| `--surface2` | `#f1f4f7` | `#1c1c25` | 73 |  |
-| `--border` | `#d3d9e1` | `#272734` | 123 |  |
+| `--surface2` | `#f1f4f7` | `#1c1c25` | 71 |  |
+| `--border` | `#d3d9e1` | `#272734` | 121 |  |
 | `--text` | `#141a24` | `#e6e6f0` | 68 |  |
 | `--muted` | `#566070` | `#82829d` | 125 | #566070 (2a Mineral) measures 6.36 on --surface, 5.40 on --bg and 5.76 on --surface2 — clear of the 4.5:1 WCAG AA floor that the pre-Mineral values (#70708a, then #6a6a84) only just met. Audit U5. |
 | `--overlay-bg` | `rgba(233,237,241,.96)` | `rgba(11,11,16,.94)` | 1 |  |
@@ -292,8 +292,8 @@ These are not style preferences; they are the reasons the current values were ch
 | `--space-px` | `1px` | 17 | optical nudges: a border's width, an icon settling onto a baseline |
 | `--space-0-5` | `.125rem` | 98 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 | `--space-1-5` | `.375rem` | 126 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-2-5` | `.625rem` | 97 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-3-5` | `.875rem` | 68 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-2-5` | `.625rem` | 95 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-3-5` | `.875rem` | 67 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 
 ### Sizes (px, boxes and positions)
 
@@ -387,7 +387,7 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--radius` | `10px` | 41 |  |
+| `--radius` | `10px` | 39 |  |
 | `--radius-hair` | `2px` | 5 | bar tops, tiny chips |
 | `--radius-xs` | `4px` | 9 |  |
 | `--radius-sm` | `6px` | 34 |  |
@@ -401,7 +401,7 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--bw-hair` | `.5px` | 7 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
-| `--bw-1` | `1px` | 121 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+| `--bw-1` | `1px` | 119 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-1-5` | `1.5px` | 14 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-2` | `2px` | 29 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-2-5` | `2.5px` | 1 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
@@ -551,6 +551,7 @@ What an element says it is. Change one of these to restyle every place that uses
 | `.row-pad` | padding: var(--space-1-5) 0; |
 | `.list-row` | display: flex; align-items: center; gap: var(--space-3); padding-top: var(--space-3); padding-bottom: var(--space-3); |
 | `.list-row-compact` | display: flex; align-items: center; gap: var(--space-2); padding-top: var(--space-1-5); padding-bottom: var(--space-1-5); |
+| `.box-row` | display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2-5) var(--space-3-5); background: var(--surface2); border: var(--bw-1) solid var(--border); border-radius: var(--radius-btn); |
 | `.panel` | background: var(--surface); border: var(--bw-1) solid var(--border); border-radius: var(--radius); |
 | `.panel-pad-2-5x3` | padding: var(--space-2-5) var(--space-3); |
 | `.panel-pad-3` | padding: var(--space-3); |
