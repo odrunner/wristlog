@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=8c058de5">
+  <link rel="stylesheet" href="/design-system.css?v=b945476a">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -514,39 +514,8 @@
     .url-open-btn:hover { border-color: var(--gold); background: var(--gold-dim); }
     .url-open-btn.hidden { display: none; }
 
-    /* URL input — dotted underline to match inline-edit fields */
-    .url-row input[type=url] {
-      background: transparent !important; border: none !important;
-      border-bottom: var(--bw-1) dotted var(--muted) !important; border-radius: 0 !important;
-      padding: var(--space-1) 0 !important; font-size: var(--fs-md); color: var(--text);
-    }
-    .url-row input[type=url]:focus {
-      outline: none; border-bottom-color: var(--text) !important; box-shadow: none !important;
-    }
-
-    /* Dotted-underline inputs in watch & wishlist modals */
-    .watch-modal input[type=text],
-    .watch-modal input[type=number],
-    .watch-modal input[type=date],
-    .watch-modal select,
-    .watch-modal textarea,
-    .wishlist-modal input[type=text],
-    .wishlist-modal input[type=number],
-    .wishlist-modal input[type=date],
-    .wishlist-modal select,
-    .wishlist-modal textarea {
-      background: transparent !important; border: none !important;
-      border-bottom: var(--bw-1) dotted var(--muted) !important; border-radius: 0 !important;
-      padding: var(--space-1) 0 !important; font-size: var(--fs-md); color: var(--text);
-    }
-    .watch-modal input:focus,
-    .watch-modal select:focus,
-    .watch-modal textarea:focus,
-    .wishlist-modal input:focus,
-    .wishlist-modal select:focus,
-    .wishlist-modal textarea:focus {
-      outline: none; border-bottom-color: var(--text) !important; box-shadow: none !important;
-    }
+    /* The dotted-underline fields of the watch and wishlist dialogs (their inputs, the link row, the brand box)
+       are the underline field in design-system.css. */
 
     /* ── REMINDER BANNER ── */
     .reminder-banner {
@@ -626,16 +595,8 @@
 
     /* ── BRAND SELECT ── */
     .brand-ac-wrap { position: relative; }
-    /* Brand display input — matches the dotted-underline inline-edit style */
-    .w-brand-display, .wl-brand-display {
-      background: transparent !important; border: none !important;
-      border-bottom: var(--bw-1) dotted var(--muted) !important; border-radius: 0 !important;
-      padding: var(--space-1) 0 !important; font-size: var(--fs-md); color: var(--text);
-      width: auto !important; max-width: 100%;
-    }
-    .w-brand-display:focus, .wl-brand-display:focus {
-      outline: none; border-bottom-color: var(--text) !important; box-shadow: none !important;
-    }
+    /* Brand box: an underline field (design-system.css) that is only as wide as its text */
+    .w-brand-display, .wl-brand-display { width: auto !important; max-width: 100%; }
     .brand-ac-list { position: absolute; left: 0; right: 0; top: calc(100% + var(--space-0-5));
       background: var(--surface2); border: var(--bw-1) solid var(--border); border-radius: var(--radius-btn);
       max-height: var(--size-50); overflow-y: auto; z-index: var(--z-modal); box-shadow: var(--shadow-3); }
@@ -8455,7 +8416,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.13.15';
+const APP_VERSION = '05.13.26';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -10859,17 +10820,17 @@ async function renderClubDetail(clubId) {
       <div class="eyebrow eyebrow-muted stack-3">Edit Club</div>
 
       <div class="form-group stack-3">
-        <label for="club-edit-name" class="form-label u-fs-sm">Club Name</label>
+        <label for="club-edit-name" class="form-label">Club Name</label>
         <input type="text" id="club-edit-name" value="${escHtml(club.name)}" maxlength="60">
       </div>
 
       <div class="form-group stack-3">
-        <label for="club-edit-desc" class="form-label u-fs-sm">Description</label>
+        <label for="club-edit-desc" class="form-label">Description</label>
         <textarea id="club-edit-desc" rows="2" class="u-rs-none" maxlength="300">${escHtml(club.description || '')}</textarea>
       </div>
 
       <div class="form-group stack-3">
-        <label for="club-edit-photo-input" class="form-label u-fs-sm">Club Photo</label>
+        <label for="club-edit-photo-input" class="form-label">Club Photo</label>
         <div id="club-edit-photo-area" class="log-photo-area u-h-16" onclick="document.getElementById('club-edit-photo-input').click()">
           ${club.image_url
             ? `<img id="club-edit-photo-preview" src="${escHtml(club.image_url)}" alt="" class="log-photo-preview u-maxh-14 u-r-btn u-d-block">`
@@ -10879,7 +10840,7 @@ async function renderClubDetail(clubId) {
       </div>
 
       <div class="form-group u-mb-3-5">
-        <label class="form-label u-fs-sm">Privacy</label>
+        <label class="form-label">Privacy</label>
         <div class="chips" id="club-edit-privacy-chips">
           <div class="chip${club.privacy === 'public'  ? ' selected' : ''}" data-val="public"  onclick="document.querySelectorAll('#club-edit-privacy-chips .chip').forEach(c=>c.classList.toggle('selected',c.dataset.val==='public'))">Public</div>
           <div class="chip${club.privacy === 'private' ? ' selected' : ''}" data-val="private" onclick="document.querySelectorAll('#club-edit-privacy-chips .chip').forEach(c=>c.classList.toggle('selected',c.dataset.val==='private'))">Private</div>

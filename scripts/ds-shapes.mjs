@@ -48,6 +48,8 @@ export const ROLES = {
   'box-row': x5('box-row'),
   // list rows: a row of a list, in two heights (the gap and the padding above and below it)
   'list-row': x5('list-row'), 'list-row-compact': x5('list-row-compact'),
+  // fields: a field's label (the look every <label> has), and the underline field of the watch and wishlist dialogs
+  'form-label': '.form-label', 'field-underline': '.field-underline',
 };
 // Older names of a role. They sit in the role's selector list, so markup that uses them keeps working.
 export const ALIASES = { 'caption': 'text-meta', 'caption-xs': 'text-caption', 'note': 'text-secondary', 'body-muted': 'text-body' };

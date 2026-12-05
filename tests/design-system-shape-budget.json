@@ -35,5 +35,7 @@
   "row-start-lg": 0,
   "box-row": 0,
   "list-row": 0,
-  "list-row-compact": 0
+  "list-row-compact": 0,
+  "form-label": 0,
+  "field-underline": 0
 }

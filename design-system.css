@@ -526,7 +526,7 @@ kbd { font-family: var(--font-mono); }
    input, select or textarea on any page that loads this file gets it. */
 
 /* form fields */
-label { font-size: var(--fs-sm); color: var(--muted); letter-spacing: var(--ls-tight); text-transform: uppercase; display: block; margin-bottom: var(--space-1-5); }
+.form-label, label { font-size: var(--fs-sm); color: var(--muted); letter-spacing: var(--ls-tight); text-transform: uppercase; display: block; margin-bottom: var(--space-1-5); }
 input[type=text], input[type=number], input[type=date], input[type=url], input[type=email], textarea, select {
   width: 100%;
   max-width: 100%;
@@ -546,6 +546,25 @@ input[type=date]::-webkit-calendar-picker-indicator { filter: invert(var(--picke
 ::placeholder { color: var(--muted); opacity: var(--opacity-dim); }
 input[type=date].empty-date { color: var(--muted); }
 textarea { resize: vertical; min-height: var(--size-16); }
+/* underline field: no box, a dotted line under the text that turns solid-coloured on focus. The fields of the
+   watch and wishlist dialogs, their link row and their brand box. After the base field rules on purpose: it
+   has to beat input[type=date].empty-date, which weighs the same. */
+.field-underline,
+.url-row input[type=url],
+.watch-modal input[type=text], .watch-modal input[type=number], .watch-modal input[type=date], .watch-modal select, .watch-modal textarea,
+.wishlist-modal input[type=text], .wishlist-modal input[type=number], .wishlist-modal input[type=date], .wishlist-modal select, .wishlist-modal textarea,
+.w-brand-display, .wl-brand-display {
+  background: transparent !important; border: none !important;
+  border-bottom: var(--bw-1) dotted var(--muted) !important; border-radius: 0 !important;
+  padding: var(--space-1) 0 !important; font-size: var(--fs-md); color: var(--text);
+}
+.field-underline:focus,
+.url-row input[type=url]:focus,
+.watch-modal input:focus, .watch-modal select:focus, .watch-modal textarea:focus,
+.wishlist-modal input:focus, .wishlist-modal select:focus, .wishlist-modal textarea:focus,
+.w-brand-display:focus, .wl-brand-display:focus {
+  outline: none; border-bottom-color: var(--text) !important; box-shadow: none !important;
+}
 .field-error input, .field-error select, .field-error textarea { border-color: var(--danger) !important; }
 @keyframes fieldShake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-4px)} 40%{transform:translateX(4px)} 60%{transform:translateX(-3px)} 80%{transform:translateX(2px)} }
 @keyframes fieldErrorIn { from{opacity:0;transform:translateY(-4px)} to{opacity:1;transform:translateY(0)} }

@@ -89,8 +89,8 @@ These are not style preferences; they are the reasons the current values were ch
 | `--surface` | `#ffffff` | `#141419` | 38 |  |
 | `--surface2` | `#f1f4f7` | `#1c1c25` | 71 |  |
 | `--border` | `#d3d9e1` | `#272734` | 121 |  |
-| `--text` | `#141a24` | `#e6e6f0` | 68 |  |
-| `--muted` | `#566070` | `#82829d` | 125 | #566070 (2a Mineral) measures 6.36 on --surface, 5.40 on --bg and 5.76 on --surface2 — clear of the 4.5:1 WCAG AA floor that the pre-Mineral values (#70708a, then #6a6a84) only just met. Audit U5. |
+| `--text` | `#141a24` | `#e6e6f0` | 64 |  |
+| `--muted` | `#566070` | `#82829d` | 123 | #566070 (2a Mineral) measures 6.36 on --surface, 5.40 on --bg and 5.76 on --surface2 — clear of the 4.5:1 WCAG AA floor that the pre-Mineral values (#70708a, then #6a6a84) only just met. Audit U5. |
 | `--overlay-bg` | `color-mix(in srgb, var(--bg) 96%, transparent)` | `color-mix(in srgb, var(--bg) 94%, transparent)` | 1 |  |
 
 ### Brand gold
@@ -225,7 +225,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--fs-xs` | `.68rem` | 41 |  |
 | `--fs-sm` | `.75rem` | 51 |  |
 | `--fs-base` | `.82rem` | 72 |  |
-| `--fs-md` | `.88rem` | 34 |  |
+| `--fs-md` | `.88rem` | 32 |  |
 | `--fs-xl` | `1.1rem` | 26 |  |
 | `--fs-2xl` | `1.3rem` | 13 |  |
 | `--fs-3xl` | `1.6rem` | 13 |  |
@@ -277,7 +277,7 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--space-1` | `.25rem` | 158 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-1` | `.25rem` | 156 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-2` | `.5rem` | 149 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-3` | `.75rem` | 120 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-4` | `1rem` | 123 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
@@ -401,7 +401,7 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--bw-hair` | `.5px` | 7 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
-| `--bw-1` | `1px` | 122 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+| `--bw-1` | `1px` | 120 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-1-5` | `1.5px` | 15 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-2` | `2px` | 32 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-2-5` | `2.5px` | 3 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
@@ -679,6 +679,9 @@ They are generated, named after the token they read, and not something a redesig
 | `.dm-msg-own .dm-bubble` | background: var(--gold-dim); border-color: var(--gold); |
 | `.dm-card` | padding: var(--space-2); |
 | `.dm-composer` | position: sticky; bottom: 0; z-index: var(--z-raised); background: var(--bg); padding: var(--space-2) 0; |
+| `.form-label, label` | font-size: var(--fs-sm); color: var(--muted); letter-spacing: var(--ls-tight); text-transform: uppercase; display: block; margin-bottom: … |
+| `.w-brand-display, .wl-brand-display` | background: transparent !important; border: none !important; border-bottom: var(--bw-1) dotted var(--muted) !important; border-radius: 0 … |
+| `.w-brand-display:focus, .wl-brand-display:focus` | outline: none; border-bottom-color: var(--text) !important; box-shadow: none !important; |
 | `.field-error input, .field-error select, .field-error textarea` | border-color: var(--danger) !important; |
 | `.field-shake` | animation: fieldShake var(--dur-slow) ease; |
 | `.toggle-row` | display:flex; align-items:center; justify-content:space-between; padding:var(--space-2) 0; |
