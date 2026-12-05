@@ -165,6 +165,21 @@ describe('i18n: an error toast keeps the server message and translates its label
   });
 });
 
+describe('i18n: identify-watch error sentences a member can be shown have an entry', () => {
+  // The function answers in English; the page shows it as a toast tail, which toastText()
+  // looks up. A new sentence there needs a dictionary entry (i18n/extra.keys.json) or it
+  // reaches a non-English member raw.
+  const fn = readFileSync(join(root, 'supabase/functions/identify-watch/index.ts'), 'utf8');
+  // Never shown to a member: a wrong HTTP method, and the admin-only model enrichment.
+  const NOT_MEMBER = ['Method not allowed', 'Brand and name required', 'Enrichment not available'];
+  const sentences = [...new Set([...fn.matchAll(/\b(?:error|message): "([A-Z][^"]* [^"]*)"/g)].map((m) => m[1]))].filter((x) => !NOT_MEMBER.includes(x));
+  it('finds them', () => expect(sentences.length).toBeGreaterThanOrEqual(14));
+  for (const lang of languages()) it(`${lang} has every one`, () => {
+    const d = json(`i18n/${lang}.json`);
+    for (const k of sentences) expect(d[k] && d[k] !== k, `${lang}: ${k}`).toBeTruthy();
+  });
+});
+
 describe('i18n: the value chart writes its time axis in the chosen language', () => {
   const src = /function chartTimeTick\(label, ms, unit\) \{[\s\S]*?\n\}\n/.exec(html)[0];
   const make = (lang) => new Function('window', 'I18N_LOCALE', src + '; return chartTimeTick;')(lang ? { WR_I18N: { lang } } : {}, lang || 'en-US');
