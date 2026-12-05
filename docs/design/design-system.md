@@ -86,21 +86,21 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
 | `--bg` | `#e9edf1` | `#0b0b10` | 17 |  |
-| `--surface` | `#ffffff` | `#141419` | 72 |  |
-| `--surface2` | `#f1f4f7` | `#1c1c25` | 78 |  |
-| `--border` | `#d3d9e1` | `#272734` | 162 |  |
-| `--text` | `#141a24` | `#e6e6f0` | 80 |  |
-| `--muted` | `#566070` | `#82829d` | 264 | #566070 (2a Mineral) measures 6.36 on --surface, 5.40 on --bg and 5.76 on --surface2 — clear of the 4.5:1 WCAG AA floor that the pre-Mineral values (#70708a, then #6a6a84) only just met. Audit U5. |
+| `--surface` | `#ffffff` | `#141419` | 41 |  |
+| `--surface2` | `#f1f4f7` | `#1c1c25` | 75 |  |
+| `--border` | `#d3d9e1` | `#272734` | 129 |  |
+| `--text` | `#141a24` | `#e6e6f0` | 70 |  |
+| `--muted` | `#566070` | `#82829d` | 126 | #566070 (2a Mineral) measures 6.36 on --surface, 5.40 on --bg and 5.76 on --surface2 — clear of the 4.5:1 WCAG AA floor that the pre-Mineral values (#70708a, then #6a6a84) only just met. Audit U5. |
 | `--overlay-bg` | `rgba(233,237,241,.96)` | `rgba(11,11,16,.94)` | 1 |  |
 
 ### Brand gold
 
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
-| `--gold` | `#87661a` | `#c9a84c` | 160 |  |
-| `--gold-text` | `#8b6719` | `var(--gold)` | 102 | Gold as TEXT has its own token from when the surface gold (#9a7628) failed the 4.5:1 WCAG AA floor as text; darkening it would have broken the dark-on-gold buttons, so the two uses got two values… |
-| `--gold-lt` | `#c9a84c` | `#dbbe72` | 21 |  |
-| `--gold-dim` | `rgba(135,102,26,.12)` | `color-mix(in srgb, var(--gold) 12%, transparent)` | 25 |  |
+| `--gold` | `#87661a` | `#c9a84c` | 153 |  |
+| `--gold-text` | `#8b6719` | `var(--gold)` | 98 | Gold as TEXT has its own token from when the surface gold (#9a7628) failed the 4.5:1 WCAG AA floor as text; darkening it would have broken the dark-on-gold buttons, so the two uses got two values… |
+| `--gold-lt` | `#c9a84c` | `#dbbe72` | 20 |  |
+| `--gold-dim` | `rgba(135,102,26,.12)` | `color-mix(in srgb, var(--gold) 12%, transparent)` | 24 |  |
 | `--ring` | `0 0 0 1px var(--gold)` | same | 7 | Hover / chosen outline on round header buttons and swatches. An alias of --gold, repeated in the dark block on purpose: a var() inside a custom property resolves where it is DECLARED, so an alias… |
 
 ### Feedback
@@ -127,7 +127,7 @@ These are not style preferences; they are the reasons the current values were ch
 |---|---|---|---|---|
 | `--scrim` | `rgba(0,0,0,.55)` | same | 4 | Dimmed backdrop behind sheets, viewers and popovers. |
 | `--white` | `#fff` | same | 54 | Fixed ink: white text on a photo or a dark scrim, black on a gold disc. The same in both themes on purpose — these sit on surfaces that do not follow the theme. |
-| `--black` | `#000` | same | 53 |  |
+| `--black` | `#000` | same | 47 |  |
 | `--paper` | `#f5f5f8` | same | 2 | fixed off-white and sand: demo, promo, badges, admin previews |
 | `--sand` | `#F0E2B4` | same | 5 | fixed off-white and sand: demo, promo, badges, admin previews |
 
@@ -217,17 +217,17 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--fs-body` | `.9375rem` | 38 | The root size every em and every unsized element inherits from. Exactly 15px at the default 16px root; deliberately NOT a step of the scale below — moving it moves the whole app (and the landing… |
+| `--fs-body` | `.9375rem` | 30 | The root size every em and every unsized element inherits from. Exactly 15px at the default 16px root; deliberately NOT a step of the scale below — moving it moves the whole app (and the landing… |
 | `--fs-input` | `1rem` | 4 | Text inside inputs. iOS zooms the page when a focused field is under 16px, so this is a floor, not a step: do not lower it. |
 | `--fs-3xs` | `.56rem` | 10 | Below the UI range: badge counts and chart ticks only. |
-| `--fs-2xs` | `.62rem` | 44 |  |
-| `--fs-xs` | `.68rem` | 62 |  |
-| `--fs-sm` | `.75rem` | 123 |  |
-| `--fs-base` | `.82rem` | 106 |  |
-| `--fs-md` | `.88rem` | 49 |  |
-| `--fs-xl` | `1.1rem` | 29 |  |
+| `--fs-2xs` | `.62rem` | 26 |  |
+| `--fs-xs` | `.68rem` | 41 |  |
+| `--fs-sm` | `.75rem` | 52 |  |
+| `--fs-base` | `.82rem` | 74 |  |
+| `--fs-md` | `.88rem` | 35 |  |
+| `--fs-xl` | `1.1rem` | 27 |  |
 | `--fs-2xl` | `1.3rem` | 13 |  |
-| `--fs-3xl` | `1.6rem` | 12 |  |
+| `--fs-3xl` | `1.6rem` | 13 |  |
 | `--fs-4xl` | `2.5rem` | 4 |  |
 | `--fs-display` | `2rem` | 3 |  |
 | `--fs-icon` | `1.75rem` | 1 |  |
@@ -238,32 +238,32 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--fw-normal` | `400` | 7 |  |
-| `--fw-medium` | `500` | 18 |  |
-| `--fw-semibold` | `600` | 94 |  |
-| `--fw-bold` | `700` | 98 |  |
-| `--fw-heavy` | `800` | 32 |  |
+| `--fw-normal` | `400` | 8 |  |
+| `--fw-medium` | `500` | 16 |  |
+| `--fw-semibold` | `600` | 85 |  |
+| `--fw-bold` | `700` | 75 |  |
+| `--fw-heavy` | `800` | 31 |  |
 
 ### Line heights
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--lh-none` | `1` | 27 | lh-none is for icons, numerals and single-line badges, never running text. |
+| `--lh-none` | `1` | 25 | lh-none is for icons, numerals and single-line badges, never running text. |
 | `--lh-tight` | `1.2` | 14 | lh-none is for icons, numerals and single-line badges, never running text. |
 | `--lh-compact` | `1.3` | 2 | lh-none is for icons, numerals and single-line badges, never running text. |
 | `--lh-snug` | `1.4` | 19 | lh-none is for icons, numerals and single-line badges, never running text. |
-| `--lh-body` | `1.55` | 31 | lh-none is for icons, numerals and single-line badges, never running text. |
-| `--lh-prose` | `1.7` | 0 | lh-none is for icons, numerals and single-line badges, never running text. |
+| `--lh-body` | `1.55` | 21 | lh-none is for icons, numerals and single-line badges, never running text. |
+| `--lh-prose` | `1.7` | 1 | lh-none is for icons, numerals and single-line badges, never running text. |
 
 ### Letter spacing
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--ls-snug` | `.02em` | 7 |  |
+| `--ls-snug` | `.02em` | 6 |  |
 | `--ls-wide` | `.16em` | 6 |  |
-| `--ls-display` | `-.02em` | 11 |  |
-| `--ls-tight` | `.04em` | 36 |  |
-| `--ls-eyebrow` | `.08em` | 18 |  |
+| `--ls-display` | `-.02em` | 10 |  |
+| `--ls-tight` | `.04em` | 29 |  |
+| `--ls-eyebrow` | `.08em` | 12 |  |
 
 ### Fonts
 
@@ -276,23 +276,23 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--space-1` | `.25rem` | 164 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-2` | `.5rem` | 169 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-3` | `.75rem` | 144 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-4` | `1rem` | 134 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-5` | `1.25rem` | 65 |  |
-| `--space-6` | `1.5rem` | 28 |  |
+| `--space-1` | `.25rem` | 162 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-2` | `.5rem` | 170 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-3` | `.75rem` | 139 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-4` | `1rem` | 126 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-5` | `1.25rem` | 61 |  |
+| `--space-6` | `1.5rem` | 30 |  |
 | `--space-7` | `1.75rem` | 11 |  |
-| `--space-8` | `2rem` | 9 |  |
+| `--space-8` | `2rem` | 11 |  |
 | `--space-9` | `2.25rem` | 1 |  |
 | `--space-10` | `2.5rem` | 4 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
-| `--space-12` | `3rem` | 5 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
+| `--space-12` | `3rem` | 6 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-16` | `4rem` | 5 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-px` | `1px` | 17 | optical nudges: a border's width, an icon settling onto a baseline |
-| `--space-0-5` | `.125rem` | 102 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-1-5` | `.375rem` | 139 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-2-5` | `.625rem` | 114 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-3-5` | `.875rem` | 75 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-0-5` | `.125rem` | 100 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-1-5` | `.375rem` | 140 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-2-5` | `.625rem` | 111 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-3-5` | `.875rem` | 71 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 
 ### Sizes (px, boxes and positions)
 
@@ -308,16 +308,16 @@ These are not style preferences; they are the reasons the current values were ch
 | `--size-3-5` | `14px` | 22 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
 | `--size-4` | `16px` | 43 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
 | `--size-5` | `20px` | 8 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
-| `--size-6` | `24px` | 24 |  |
-| `--size-7` | `28px` | 24 |  |
-| `--size-8` | `32px` | 30 |  |
-| `--size-9` | `36px` | 15 |  |
-| `--size-10` | `40px` | 13 |  |
+| `--size-6` | `24px` | 22 |  |
+| `--size-7` | `28px` | 22 |  |
+| `--size-8` | `32px` | 32 |  |
+| `--size-9` | `36px` | 13 |  |
+| `--size-10` | `40px` | 9 |  |
 | `--size-11` | `44px` | 16 |  |
 | `--size-12` | `48px` | 19 |  |
 | `--size-14` | `56px` | 7 |  |
 | `--size-16` | `64px` | 17 |  |
-| `--size-18` | `72px` | 11 |  |
+| `--size-18` | `72px` | 9 |  |
 | `--size-20` | `80px` | 10 |  |
 | `--size-24` | `96px` | 6 |  |
 | `--size-30` | `120px` | 5 |  |
@@ -329,7 +329,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--size-65` | `260px` | 7 |  |
 | `--size-70` | `280px` | 3 |  |
 | `--size-75` | `300px` | 2 |  |
-| `--size-80` | `320px` | 6 |  |
+| `--size-80` | `320px` | 5 |  |
 | `--size-85` | `340px` | 1 |  |
 | `--size-90` | `360px` | 5 |  |
 | `--size-95` | `380px` | 2 |  |
@@ -338,7 +338,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--size-115` | `460px` | 1 |  |
 | `--size-120` | `480px` | 9 |  |
 | `--size-130` | `520px` | 4 |  |
-| `--size-170` | `680px` | 2 |  |
+| `--size-170` | `680px` | 3 |  |
 | `--size-215` | `860px` | 1 |  |
 | `--size-290` | `1160px` | 2 |  |
 | `--size-max` | `9999px` | 3 |  |
@@ -347,14 +347,14 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--radius` | `10px` | 72 |  |
+| `--radius` | `10px` | 42 |  |
 | `--radius-hair` | `2px` | 5 | bar tops, tiny chips |
-| `--radius-xs` | `4px` | 11 |  |
+| `--radius-xs` | `4px` | 10 |  |
 | `--radius-sm` | `6px` | 37 |  |
-| `--radius-btn` | `8px` | 50 |  |
+| `--radius-btn` | `8px` | 48 |  |
 | `--radius-lg` | `16px` | 9 |  |
-| `--radius-pill` | `999px` | 29 |  |
-| `--radius-round` | `50%` | 49 | A circle. Not the pill: 50% on a non-square box is an ellipse. |
+| `--radius-pill` | `999px` | 26 |  |
+| `--radius-round` | `50%` | 40 | A circle. Not the pill: 50% on a non-square box is an ellipse. |
 
 ### Shadows and glow
 
@@ -374,8 +374,8 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--dur-fast` | `.15s` | 94 | Motion |
-| `--dur-base` | `.2s` | 20 | Motion |
+| `--dur-fast` | `.15s` | 91 | Motion |
+| `--dur-base` | `.2s` | 19 | Motion |
 | `--dur-slow` | `.3s` | 7 | Motion |
 | `--dur-xslow` | `.5s` | 1 | Motion |
 | `--ease-standard` | `cubic-bezier(.4, 0, .2, 1)` | 1 |  |
@@ -411,7 +411,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--z-raised-3` | `3` | 3 | stacking inside one component: a badge over a photo, a menu over its card |
 | `--z-dropdown` | `10` | 1 | stacking inside one component: a badge over a photo, a menu over its card |
 | `--z-card-menu` | `20` | 1 | stacking inside one component: a badge over a photo, a menu over its card |
-| `--z-header` | `100` | 3 |  |
+| `--z-header` | `100` | 2 |  |
 | `--z-modal` | `200` | 3 |  |
 | `--z-modal-top` | `210` | 1 |  |
 | `--z-nav` | `300` | 1 |  |
@@ -446,6 +446,11 @@ What an element says it is. Change one of these to restyle every place that uses
 | `.text-body-lg` | color: var(--muted); font-size: var(--fs-md); line-height: var(--lh-body); |
 | `.text-default` | color: var(--text); font-size: var(--fs-base); |
 | `.text-alert` | color: var(--danger-text); font-size: var(--fs-base); |
+| `.title-lg` | color: var(--text); font-size: var(--fs-xl); font-weight: var(--fw-bold); |
+| `.title-sm` | font-size: var(--fs-body); font-weight: var(--fw-bold); |
+| `.title-xs` | font-size: var(--fs-md); font-weight: var(--fw-semibold); |
+| `.label-xs` | color: var(--muted); font-size: var(--fs-2xs); letter-spacing: var(--ls-tight); text-transform: uppercase; |
+| `.eyebrow-xs` | color: var(--gold-text); font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-eyebrow); text-transform: uppercase; |
 | `.row` | display: flex; align-items: center; gap: var(--space-2); |
 | `.row-tight` | display: flex; align-items: center; gap: var(--space-1-5); |
 | `.row-between` | display: flex; align-items: center; justify-content: space-between; |
@@ -453,10 +458,25 @@ What an element says it is. Change one of these to restyle every place that uses
 | `.row-start` | display: flex; align-items: flex-start; gap: var(--space-2); |
 | `.row-start-lg` | display: flex; align-items: flex-start; gap: var(--space-3); |
 | `.row-inline` | display: inline-flex; align-items: center; gap: var(--space-1-5); |
+| `.row-pad` | padding: var(--space-1-5) 0; |
 | `.panel` | background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); |
-| `.title-lg` | color: var(--text); font-size: var(--fs-xl); font-weight: var(--fw-bold); |
+| `.panel-pad-2-5x3` | padding: var(--space-2-5) var(--space-3); |
+| `.panel-pad-3` | padding: var(--space-3); |
+| `.panel-pad-3x3-5` | padding: var(--space-3) var(--space-3-5); |
+| `.panel-pad-3x4` | padding: var(--space-3) var(--space-4); |
+| `.panel-pad-3-5x4` | padding: var(--space-3-5) var(--space-4); |
+| `.panel-pad-4x5` | padding: var(--space-4) var(--space-5); |
 | `.img-cover` | display: block; width: 100%; height: 100%; object-fit: cover; |
 | `.img-avatar` | width: 100%; height: 100%; object-fit: cover; border-radius: var(--radius-round); |
+| `.img-avatar-sm` | width: var(--size-8); height: var(--size-8); border-radius: var(--radius-round); object-fit: cover; flex-shrink: 0; |
+| `.avatar-2xs` | width: var(--size-6); height: var(--size-6); |
+| `.avatar-xs` | width: var(--size-7); height: var(--size-7); |
+| `.avatar-sm` | width: var(--size-8); height: var(--size-8); |
+| `.avatar-md` | width: var(--size-9); height: var(--size-9); |
+| `.avatar-lg` | width: var(--size-10); height: var(--size-10); |
+| `.avatar-xl` | width: var(--size-12); height: var(--size-12); |
+| `.avatar-2xl` | width: var(--size-18); height: var(--size-18); |
+| `.modal-section-summary` | font-weight: var(--fw-normal); letter-spacing: 0; text-overflow: ellipsis; white-space: nowrap; flex: 1; margin-left: var(--space-2); |
 | `.badge-body` | color: var(--badge-text); font-size: var(--fs-sm); line-height: var(--lh-body); |
 
 Besides these, ~450 single-purpose classes carry one declaration each (`.u-mb-3` = `margin-bottom: var(--space-3)`).
@@ -467,15 +487,16 @@ They are generated, named after the token they read, and not something a redesig
 | Selector | Declarations |
 |---|---|
 | `.hidden` | display: none !important; |
-| `.eyebrow` | font-size: var(--fs-sm); font-weight: var(--fw-bold); letter-spacing: var(--ls-eyebrow); text-transform: uppercase; color: var(--gold-text); |
+| `.eyebrow, .profile-page-section-title, .help-section-title` | font-size: var(--fs-sm); font-weight: var(--fw-bold); letter-spacing: var(--ls-eyebrow); text-transform: uppercase; color: var(--gold-text); |
 | `.eyebrow-muted` | color: var(--muted); |
 | `.btn-close, .modal-close` | background: none; border: none; color: var(--muted); cursor: pointer; line-height: var(--lh-none); transition: color var(--dur-fast); |
 | `.btn-close:hover, .modal-close:hover` | color: var(--text); |
 | `.modal-close` | position: absolute; top: var(--size-2); right: var(--size-3); font-size: var(--fs-2xl); opacity: var(--opacity-soft); transition: opacity … |
 | `.modal-close:hover` | opacity: 1; |
-| `.pill` | display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-xs); font-weight: var(--fw-semibold); padding: … |
+| `.pill, .vis-badge` | display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-xs); font-weight: var(--fw-semibold); padding: … |
 | `.card` | background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-5); min-width: 0; |
-| `.card-label` | font-size: var(--fs-sm); font-weight: var(--fw-bold); letter-spacing: var(--ls-eyebrow); text-transform: uppercase; color: var(--muted); … |
+| `.card-label, .club-section-label, .notif-panel-header` | font-size: var(--fs-sm); font-weight: var(--fw-bold); letter-spacing: var(--ls-eyebrow); text-transform: uppercase; color: var(--muted); |
+| `.card-label` | margin-bottom: var(--space-4); |
 | `.form-group` | margin-bottom: var(--space-3-5); |
 | `.form-row` | display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3-5); |
 | `.field-error-msg` | color: var(--danger-text); font-size: var(--fs-sm); margin-top: var(--space-1); animation: fieldErrorIn .25s ease; |
@@ -498,20 +519,22 @@ They are generated, named after the token they read, and not something a redesig
 | `.chips` | display: flex; flex-wrap: wrap; gap: var(--space-2); |
 | `.chip` | background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-pill); padding: var(--space-1-5) var(--space-3-5); … |
 | `.chip:hover` | border-color: var(--gold); color: var(--text); |
-| `.chip.selected` | background: var(--gold-dim); border-color: var(--gold); color: var(--gold-text); |
+| `.chip.selected, .acc-chip.active` | background: var(--gold-dim); border-color: var(--gold); color: var(--gold-text); |
 | `.btn-loading` | opacity: var(--opacity-soft); cursor: not-allowed; |
-| `.tag-pill` | background: var(--surface2); border: 1px solid var(--border); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); … |
+| `.tag-pill, .coll-tag-chip, .coll-sort-chip` | background: var(--surface2); border: 1px solid var(--border); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); … |
 | `.tag-pill:hover` | border-color: var(--badge-border); color: var(--gold-deep); |
 | `.tag-pill.active` | background: var(--badge-bg); border-color: var(--badge-border); color: var(--gold-deep); font-weight: var(--fw-semibold); |
 | `.tag-pill.suggested` | border-color:var(--badge-border); color: var(--gold-deep); border-style: dashed; |
 | `.modal-section` | border-top: 1px solid var(--border); margin-top: var(--space-3-5); |
-| `.modal-section-hdr` | display: flex; justify-content: space-between; align-items: center; background: none; border: none; width: 100%; text-align: left; cursor: … |
-| `.modal-section-hdr:hover .modal-section-hdr-label` | color: var(--text); |
-| `.modal-section-hdr-label` | font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-tight); text-transform: uppercase; color: var(--muted); transition: … |
-| `.modal-section-chevron` | font-size: var(--fs-2xs); color: var(--muted); transition: transform var(--dur-base); display: inline-block; line-height: var(--lh-none); … |
-| `.modal-section-chevron.open` | transform: rotate(90deg); |
+| `.modal-section-hdr, .prof-section-hdr` | display: flex; justify-content: space-between; align-items: center; background: none; border: none; width: 100%; text-align: left; cursor: … |
+| `.modal-section-hdr` | padding: var(--space-2) 0 var(--space-1-5); |
+| `.modal-section-hdr:hover .modal-section-hdr-label, .prof-section-hdr:hover .prof-section-label` | color: var(--text); |
+| `.modal-section-hdr-label, .prof-section-label` | font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-tight); text-transform: uppercase; color: var(--muted); transition: … |
+| `.modal-section-chevron, .prof-section-chevron` | font-size: var(--fs-2xs); color: var(--muted); transition: transform var(--dur-base); display: inline-block; line-height: var(--lh-none); |
+| `.modal-section-chevron` | margin-left: var(--space-1); |
+| `.modal-section-chevron.open, .prof-section-chevron.open` | transform: rotate(90deg); |
 | `.modal-section-body` | padding-bottom: var(--space-1); |
-| `.modal-section-body.collapsed` | display: none; |
+| `.modal-section-body.collapsed, .prof-section-body.collapsed` | display: none; |
 | `.overlay` | position: fixed; inset: 0; background: color-mix(in srgb, var(--black) 72%, transparent); backdrop-filter: blur(4px); display: flex; align-items: … |
 | `.overlay.hidden` | display: none; |
 | `.modal-title` | font-size: var(--fs-xl); font-weight: var(--fw-bold); margin-bottom: var(--space-6); |
@@ -552,11 +575,7 @@ They are generated, named after the token they read, and not something a redesig
 | `.spinner-current` | border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; |
 | `.spinner-lg` | width: var(--size-9); height: var(--size-9); border-width: 3px; |
 | `.item-title` | font-size: var(--fs-base); font-weight: var(--fw-semibold); margin-bottom: var(--space-1); |
-| `.body-muted` | font-size: var(--fs-base); color: var(--muted); line-height: var(--lh-body); |
-| `.note` | font-size: var(--fs-base); color: var(--muted); |
-| `.note-md` | font-size: var(--fs-md); color: var(--muted); |
-| `.caption` | font-size: var(--fs-sm); color: var(--muted); |
-| `.caption-xs` | font-size: var(--fs-xs); color: var(--muted); |
+| `.note-md, .username-field .username-prefix, .af2-btn-skip, .feed-action-btn, .promo-recap-trend-sub` | font-size: var(--fs-md); color: var(--muted); |
 | `.text-muted` | color: var(--muted); |
 | `.text-gold` | color: var(--gold-text); |
 | `.text-gold-strong` | color: var(--gold-text); font-weight: var(--fw-semibold); |
@@ -583,11 +602,16 @@ They are generated, named after the token they read, and not something a redesig
 | `.btn-ghost-danger, .btn-ghost-danger:hover` | border-color: var(--danger); color: var(--danger-text); |
 | `.adm-panel` | margin: 0 0 var(--space-2-5); padding: var(--space-2) var(--space-2-5); border: 0.5px solid var(--border); border-radius: var(--radius-btn); … |
 | `.adm-panel-grid` | display: grid; grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)); gap: var(--space-1) var(--space-2-5); align-items: baseline; |
-| `.adm-panel-head` | font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: var(--ls-tight); color: var(--muted); |
 | `.adm-panel-note` | margin-top: var(--space-1-5); |
 | `.adm-panel-row` | display: contents; |
 | `.adm-exp-name` | background: none; border: none; padding: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; |
 | `.adm-exp-name:hover` | color: var(--gold); |
+| `.avatar, .profile-avatar-lg, .showcase-card-avatar, .wl-card-avatar, .pi-card-avatar, .af2-avatar, .profile-btn, .feed-user-avatar, .feed-wearing-watch-avatar, .promo-recap-thumb, .comment-avatar, .mention-ac-avatar, .club-card-avatar, .club-member-chip-avatar, .mp-owner-av, .post-avatar` | display: flex; align-items: center; justify-content: center; flex-shrink: 0; border-radius: var(--radius-round); |
+| `.avatar-square, .showcase-card-avatar, .wl-card-avatar, .af2-avatar` | border-radius: var(--radius-btn); |
+| `.avatar-gold, .profile-avatar-lg, .profile-btn, .feed-user-avatar, .comment-avatar, .mention-ac-avatar, .club-member-chip-avatar` | background: var(--gold); color: var(--black); font-weight: var(--fw-bold); |
+| `.avatar img, .profile-avatar-lg img, .club-card-avatar img, .club-detail-avatar img, .club-member-chip-avatar img, .mp-owner-av img, .post-avatar img` | width: 100%; height: 100%; object-fit: cover; |
+| `.tag, .card-tag, .enh-chip` | font-size: var(--fs-2xs); color: var(--muted); background: var(--surface2); border-radius: var(--radius-xs); padding: var(--space-0-5) … |
+| `.page-header, .stats-top` | display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-6); flex-wrap: wrap; gap: var(--space-4); |
 
 ## Promo cards (fixed palette)
 

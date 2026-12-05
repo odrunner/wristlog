@@ -546,33 +546,31 @@ function renderBrandPage(el, ctx, h) {
     /* Reference (model) page — one scroll, 390px column (cut-down 2026-09-26) */
     #page-model { max-width: var(--size-120); margin: 0 auto; padding: 0 0 var(--space-2); }
     .mp-title { font-size: var(--fs-3xl); font-weight: var(--fw-semibold); letter-spacing: var(--ls-display); line-height: var(--lh-tight); color: var(--white); margin: var(--space-1) 0 var(--space-1-5); }
-    .mp-desc { margin: 0; padding: var(--space-3-5) var(--space-4) 0; font-size: var(--fs-base); line-height: var(--lh-snug); color: var(--muted); }
+    .mp-desc { margin: 0; padding: var(--space-3-5) var(--space-4) 0; line-height: var(--lh-snug); }
     .mp-solo { display: inline-block; margin: var(--space-3) var(--space-4) 0; padding: var(--space-1-5) var(--space-3); border-radius: var(--radius-pill); background: var(--gold-dim); color: var(--gold-text); font-size: var(--fs-base); font-weight: var(--fw-semibold); }
     .mp-sec { padding: var(--space-6) var(--space-4) 0; }
-    .mp-sec-h { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-bold); color: var(--text); }
+    .mp-sec-h { margin: 0; }
     .mp-sec-gap { margin-bottom: var(--space-2-5); }
-    .mp-sec-hrow { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2-5); }
-    .mp-sub { font-size: var(--fs-sm); color: var(--muted); }
-    .mp-eyebrow { font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-eyebrow); text-transform: uppercase; color: var(--gold-text); }    .mp-link { background: none; border: 0; padding: var(--space-1) 0; font-family: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--gold-text); cursor: pointer; }
+    .mp-sec-hrow { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2-5); }    .mp-link { background: none; border: 0; padding: var(--space-1) 0; font-family: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--gold-text); cursor: pointer; }
     /* your watch / how they run */
-    .mp-yours { margin: var(--space-4) var(--space-4) 0; padding: var(--space-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+    .mp-yours { margin: var(--space-4) var(--space-4) 0; padding: var(--space-4); }
     .mp-yours-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
-    .mp-yours-ref { font-size: var(--fs-sm); color: var(--muted); text-align: right; }
+    .mp-yours-ref { text-align: right; }
     .mp-rate { display: flex; align-items: baseline; gap: var(--space-1-5); margin-top: var(--space-1-5); }
     .mp-rate-v { font-size: var(--fs-4xl); font-weight: var(--fw-bold); line-height: var(--lh-tight); letter-spacing: var(--ls-display); color: var(--text); }
     .mp-rate-u { font-size: var(--fs-body); color: var(--muted); }
     .mp-rate-none { margin-top: var(--space-1-5); font-size: var(--fs-xl); font-weight: var(--fw-semibold); color: var(--text); }
-    .mp-note { margin-top: var(--space-1); font-size: var(--fs-sm); line-height: var(--lh-snug); color: var(--muted); }
+    .mp-note { margin-top: var(--space-1); line-height: var(--lh-snug); }
     .mp-strip { position: relative; height: var(--size-14); margin-top: var(--space-4); }
     .mp-axis { position: absolute; left: 0; right: 0; bottom: var(--size-2); height: var(--size-px); background: var(--border); }
     .mp-med { position: absolute; top: 0; bottom: var(--size-2); border-left: 1px dashed var(--muted); }
     .mp-dot { position: absolute; width: var(--size-2); height: var(--size-2); margin-left: calc(-1 * var(--size-1)); border-radius: var(--radius-round); background: var(--muted); }
     .mp-dot.r0 { bottom: var(--size-3); } .mp-dot.r1 { bottom: var(--size-5); } .mp-dot.r2 { bottom: var(--size-7); } .mp-dot.r3 { bottom: var(--size-9); }
     .mp-you { position: absolute; bottom: 0; box-sizing: border-box; width: var(--size-4); height: var(--size-4); margin-left: calc(-1 * var(--size-2)); border-radius: var(--radius-round); border: 2px solid var(--surface); background: var(--gold); box-shadow: var(--shadow-1); }
-    .mp-ticks { position: relative; height: var(--size-4); margin-top: var(--space-1); font-size: var(--fs-2xs); color: var(--muted); }
+    .mp-ticks { position: relative; height: var(--size-4); margin-top: var(--space-1); }
     .mp-tick { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
     .mp-tick.first { transform: none; } .mp-tick.last { transform: translateX(-100%); }
-    .mp-legend { display: flex; flex-direction: column; gap: var(--space-1-5); margin-top: var(--space-3); font-size: var(--fs-base); color: var(--text); }
+    .mp-legend { display: flex; flex-direction: column; gap: var(--space-1-5); margin-top: var(--space-3); }
     .mp-legend-row { display: flex; align-items: flex-start; gap: var(--space-2); }
     .mp-key-dot { flex: none; width: var(--size-2); height: var(--size-2); margin: var(--space-1-5) var(--space-0-5) 0; border-radius: var(--radius-round); background: var(--muted); }
     .mp-key-you { flex: none; width: var(--size-3); height: var(--size-3); margin-top: var(--space-1); border-radius: var(--radius-round); background: var(--gold); }
@@ -588,38 +586,32 @@ function renderBrandPage(el, ctx, h) {
     /* wrist shots */
     .mp-shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); }
     .mp-shot { display: block; aspect-ratio: 1; padding: 0; border: 0; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface2); cursor: pointer; }
-    .mp-shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
     /* owners */
-    .mp-list { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+    .mp-list { overflow: hidden; }
     .mp-owner { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2-5) var(--space-3); border-bottom: 1px solid var(--border); cursor: pointer; }
     .mp-owner:last-child { border-bottom: 0; }
     .mp-owner:hover { background: var(--surface2); }
-    .mp-owner-av { flex: none; width: var(--size-10); height: var(--size-10); border-radius: var(--radius-round); overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--surface2); color: var(--muted); font-weight: var(--fw-bold); }
-    .mp-owner-av img { width: 100%; height: 100%; object-fit: cover; }
+    .mp-owner-av { flex: none; overflow: hidden; background: var(--surface2); color: var(--muted); font-weight: var(--fw-bold); }
     .mp-owner-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .mp-owner-name { font-size: var(--fs-body); font-weight: var(--fw-semibold); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .mp-owner-meta { font-size: var(--fs-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .mp-following { font-size: var(--fs-sm); color: var(--muted); }
+    .mp-owner-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     /* references, calibres, spec */
     .mp-ref { padding: var(--space-2-5) var(--space-3-5); border-bottom: 1px solid var(--border); font-size: var(--fs-md); }
     .mp-ref:last-child { border-bottom: 0; }
     .mp-ref.mine { background: var(--gold-dim); }
     .mp-ref-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
-    .mp-ref-note { font-size: var(--fs-sm); color: var(--muted); }
     .mp-ref-yours { font-weight: var(--fw-semibold); color: var(--gold-text); }
     .mp-cals { display: flex; flex-wrap: wrap; gap: var(--space-1-5); }
     .mp-cal { display: inline-flex; flex-direction: column; align-items: center; padding: var(--space-1-5) var(--space-3); border-radius: var(--radius-sm); background: var(--surface2); font-size: var(--fs-base); }
     .mp-specs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-    .mp-spec { padding: var(--space-2-5) var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
-    .mp-spec .l { font-size: var(--fs-sm); color: var(--muted); }
-    .mp-spec .v { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text); }
+    .mp-spec .v { color: var(--text); }
     /* more from brand */
     .mp-rel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-    .mp-rel-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-0-5); padding: var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); font-family: inherit; text-align: left; cursor: pointer; }
+    .mp-rel-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-0-5); font-family: inherit; text-align: left; cursor: pointer; }
     .mp-rel-card:hover { border-color: var(--gold); }
-    .mp-rel-name { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text); }
+    .mp-rel-name { color: var(--text); }
     .mp-edit { display: flex; justify-content: center; padding: var(--space-5) 0; }
-    .mp-pill { display:inline-flex; align-items:center; gap:var(--space-1-5); font-size:var(--fs-xs); font-weight:var(--fw-medium); color:var(--muted); border:1px solid var(--border); border-radius:var(--radius-pill); padding:var(--space-1-5) var(--space-3); cursor:pointer; background:none; font-family:inherit; }
+    .mp-pill { display:inline-flex; align-items:center; gap:var(--space-1-5); font-weight:var(--fw-medium); border:1px solid var(--border); border-radius:var(--radius-pill); padding:var(--space-1-5) var(--space-3); cursor:pointer; background:none; font-family:inherit; }
     .mp-pill:hover { color:var(--gold-text); border-color:var(--gold); }
     /* action bar */
     .mp-actions { position:sticky; bottom:0; display:flex; gap:var(--space-2); padding:var(--space-3) var(--space-4) var(--space-5); border-top:1px solid var(--border); background:var(--bg); }
@@ -635,10 +627,9 @@ function renderBrandPage(el, ctx, h) {
     #page-brand { max-width: var(--size-120); margin: 0 auto; padding: 0 0 var(--space-2); }
     .bp-history { white-space: pre-line; -webkit-line-clamp: 6; }
     .bp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-    .bp-card { display: flex; flex-direction: column; padding: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); font-family: inherit; text-align: left; text-decoration: none; color: inherit; cursor: pointer; }
+    .bp-card { display: flex; flex-direction: column; padding: 0; overflow: hidden; font-family: inherit; text-align: left; text-decoration: none; color: inherit; cursor: pointer; }
     .bp-card:hover { border-color: var(--gold); }
     .bp-card-img { display: block; aspect-ratio: 4 / 3; background: var(--surface2); }
-    .bp-card-img img { display: block; width: 100%; height: 100%; object-fit: cover; }
     .bp-card-txt { display: flex; flex-direction: column; gap: var(--space-0-5); padding: var(--space-2-5) var(--space-3); }
     a.mp-rel-card { text-decoration: none; color: inherit; }
     .bp-all { margin-top: var(--space-2); }

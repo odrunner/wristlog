@@ -282,7 +282,7 @@ describe('i18n: the pages outside the app', () => {
       expect(seen).toEqual(['Steel & <Co>', 'Leather']);
     }
     // The avatar and the @username hold nothing but the member's own letters.
-    expect(pages['profile/index.html'].match(/<div class="avatar" data-i18n-skip>/g)).toHaveLength(2);
+    expect(pages['profile/index.html'].match(/<div class="avatar avatar-gold" data-i18n-skip>/g)).toHaveLength(2);
     expect(pages['profile/index.html'].match(/<div class="username-lbl" data-i18n-skip>/g)).toHaveLength(2);
   });
 });

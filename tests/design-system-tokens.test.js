@@ -448,10 +448,12 @@ describe.each([
 ])('%s', (relPath) => {
   const src = readFileSync(join(root, relPath), 'utf8');
 
-  it('links design-system.css before its inline style block', () => {
+  // privacy and terms have no styles of their own since the public-page shell moved into design-system.css
+  const hasStyle = src.includes('<style>');
+  it('links design-system.css, before any inline style block', () => {
     const link = src.indexOf(DS_LINK);
     expect(link).toBeGreaterThan(-1);
-    expect(link).toBeLessThan(src.indexOf('<style>'));
+    if (hasStyle) expect(link).toBeLessThan(src.indexOf('<style>'));
   });
 
   it('declares no custom properties of its own', () => {
@@ -469,7 +471,7 @@ describe.each([
   });
 
   it('would notice a re-added token declaration', () => {
-    const withToken = src.replace('<style>', '<style>\n    :root { --bg: #fff; }');
+    const withToken = hasStyle ? src.replace('<style>', '<style>\n    :root { --bg: #fff; }') : src.replace('</head>', '<style>\n    :root { --bg: #fff; }\n</style>\n</head>');
     expect([...declaredIn(withToken)]).toEqual(['--bg']);
   });
 });

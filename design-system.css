@@ -300,7 +300,7 @@
 
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: var(--radius-xs); }
 .hidden { display: none !important; }
-.eyebrow { font-size: var(--fs-sm); font-weight: var(--fw-bold); letter-spacing: var(--ls-eyebrow); text-transform: uppercase; color: var(--gold-text); }
+.eyebrow, .profile-page-section-title, .help-section-title { font-size: var(--fs-sm); font-weight: var(--fw-bold); letter-spacing: var(--ls-eyebrow); text-transform: uppercase; color: var(--gold-text); }
 .eyebrow-muted { color: var(--muted); }
 /* close button: .btn-close is the bare × (muted, turns to text colour on hover); where it sits and its size are
    the caller's. .modal-close is that same button placed in the corner of a modal. */
@@ -308,7 +308,7 @@
 .btn-close:hover, .modal-close:hover { color: var(--text); }
 .modal-close { position: absolute; top: var(--size-2); right: var(--size-3); font-size: var(--fs-2xl); opacity: var(--opacity-soft); transition: opacity var(--dur-fast), color var(--dur-fast); }
 .modal-close:hover { opacity: 1; }
-.pill { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-xs); font-weight: var(--fw-semibold); padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-pill); }
+.pill, .vis-badge { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-xs); font-weight: var(--fw-semibold); padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-pill); }
 .card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -316,14 +316,14 @@
       padding: var(--space-5);
       min-width: 0;   /* prevent grid/flex item from forcing parent wider than viewport */
     }
-.card-label {
+.card-label, .club-section-label, .notif-panel-header {
       font-size: var(--fs-sm);
       font-weight: var(--fw-bold);
       letter-spacing: var(--ls-eyebrow);
       text-transform: uppercase;
       color: var(--muted);
-      margin-bottom: var(--space-4);
     }
+.card-label { margin-bottom: var(--space-4); }   /* the label's own space below; the two beside it set theirs */
 .form-group { margin-bottom: var(--space-3-5); }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3-5); }
 .field-error-msg { color: var(--danger-text); font-size: var(--fs-sm); margin-top: var(--space-1); animation: fieldErrorIn .25s ease; }
@@ -382,20 +382,22 @@ kbd { font-family: var(--font-mono); }
       user-select: none;
     }
 .chip:hover { border-color: var(--gold); color: var(--text); }
-.chip.selected { background: var(--gold-dim); border-color: var(--gold); color: var(--gold-text); }
+.chip.selected, .acc-chip.active { background: var(--gold-dim); border-color: var(--gold); color: var(--gold-text); }
 .btn-loading { opacity: var(--opacity-soft); cursor: not-allowed; }
-.tag-pill              { background: var(--surface2); border: 1px solid var(--border); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); padding: var(--space-1) var(--space-2-5); border-radius: var(--radius-pill); cursor: pointer; transition: all var(--dur-fast); font-family: inherit; }
+.tag-pill, .coll-tag-chip, .coll-sort-chip { background: var(--surface2); border: 1px solid var(--border); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); padding: var(--space-1) var(--space-2-5); border-radius: var(--radius-pill); cursor: pointer; transition: all var(--dur-fast); font-family: inherit; }
 .tag-pill:hover        { border-color: var(--badge-border); color: var(--gold-deep); }
 .tag-pill.active       { background: var(--badge-bg); border-color: var(--badge-border); color: var(--gold-deep); font-weight: var(--fw-semibold); }
 .tag-pill.suggested    { border-color:var(--badge-border); color: var(--gold-deep); border-style: dashed; }
 .modal-section { border-top: 1px solid var(--border); margin-top: var(--space-3-5); }
-.modal-section-hdr { display: flex; justify-content: space-between; align-items: center; background: none; border: none; width: 100%; text-align: left; cursor: pointer; padding: var(--space-2) 0 var(--space-1-5); color: var(--text); font-family: inherit; line-height: var(--lh-none); user-select: none; }
-.modal-section-hdr:hover .modal-section-hdr-label { color: var(--text); }
-.modal-section-hdr-label { font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-tight); text-transform: uppercase; color: var(--muted); transition: color var(--dur-fast); }
-.modal-section-chevron { font-size: var(--fs-2xs); color: var(--muted); transition: transform var(--dur-base); display: inline-block; line-height: var(--lh-none); margin-left: var(--space-1); }
-.modal-section-chevron.open { transform: rotate(90deg); }
+.modal-section-hdr, .prof-section-hdr { display: flex; justify-content: space-between; align-items: center; background: none; border: none; width: 100%; text-align: left; cursor: pointer; color: var(--text); font-family: inherit; line-height: var(--lh-none); user-select: none; }
+.modal-section-hdr { padding: var(--space-2) 0 var(--space-1-5); }   /* the profile's section header sets its own */
+.modal-section-hdr:hover .modal-section-hdr-label, .prof-section-hdr:hover .prof-section-label { color: var(--text); }
+.modal-section-hdr-label, .prof-section-label { font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-tight); text-transform: uppercase; color: var(--muted); transition: color var(--dur-fast); }
+.modal-section-chevron, .prof-section-chevron { font-size: var(--fs-2xs); color: var(--muted); transition: transform var(--dur-base); display: inline-block; line-height: var(--lh-none); }
+.modal-section-chevron { margin-left: var(--space-1); }
+.modal-section-chevron.open, .prof-section-chevron.open { transform: rotate(90deg); }
 .modal-section-body { padding-bottom: var(--space-1); }
-.modal-section-body.collapsed { display: none; }
+.modal-section-body.collapsed, .prof-section-body.collapsed { display: none; }
 .overlay {
       position: fixed; inset: 0;
       background: color-mix(in srgb, var(--black) 72%, transparent);
@@ -533,11 +535,7 @@ textarea { resize: vertical; min-height: var(--size-16); }
    element when no other rule could override the class. Change a decision here and it changes everywhere. */
 /* text */
 .item-title { font-size: var(--fs-base); font-weight: var(--fw-semibold); margin-bottom: var(--space-1); }
-.body-muted { font-size: var(--fs-base); color: var(--muted); line-height: var(--lh-body); }
-.note { font-size: var(--fs-base); color: var(--muted); }
-.note-md { font-size: var(--fs-md); color: var(--muted); }
-.caption { font-size: var(--fs-sm); color: var(--muted); }
-.caption-xs { font-size: var(--fs-xs); color: var(--muted); }
+.note-md, .username-field .username-prefix, .af2-btn-skip, .feed-action-btn, .promo-recap-trend-sub { font-size: var(--fs-md); color: var(--muted); }
 .text-muted { color: var(--muted); }
 .text-gold { color: var(--gold-text); }
 .text-gold-strong { color: var(--gold-text); font-weight: var(--fw-semibold); }
@@ -566,12 +564,33 @@ textarea { resize: vertical; min-height: var(--size-16); }
 /* admin: a small stats panel inside an experiment card (Admin → Experiments knob-trial progress) */
 .adm-panel { margin: 0 0 var(--space-2-5); padding: var(--space-2) var(--space-2-5); border: 0.5px solid var(--border); border-radius: var(--radius-btn); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .adm-panel-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)); gap: var(--space-1) var(--space-2-5); align-items: baseline; }
-.adm-panel-head { font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: var(--ls-tight); color: var(--muted); }
 .adm-panel-note { margin-top: var(--space-1-5); }
 .adm-panel-row { display: contents; }
 /* admin: an experiment card's name, which opens the "what does this test" modal */
 .adm-exp-name { background: none; border: none; padding: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .adm-exp-name:hover { color: var(--gold); }
+
+/* ══ Shared shapes: avatars, tags, the page header ══
+   One definition each. Where a page class is listed beside a library name, that class IS the shape: it stays
+   as the hook that code and tests select on, and its own rule (in the page) keeps only what is its own —
+   place, size, tint. scripts/ds-shapes.mjs counts page rules that spell a shape or a text role out again;
+   tests/design-system-shapes.test.js keeps that count from growing. */
+/* avatar: a centred box that never shrinks, round unless it is .avatar-square (or sets its own radius).
+   .avatar-gold is a member's initials on gold. A photo inside an avatar fills it. The sizes (.avatar-2xs 24px,
+   -xs 28, -sm 32, -md 36, -lg 40, -xl 48, -2xl 72) are with the roles below: they repeat their name like the
+   width and height utilities they replace, so they win wherever those did. */
+.avatar, .profile-avatar-lg, .showcase-card-avatar, .wl-card-avatar, .pi-card-avatar, .af2-avatar, .profile-btn,
+  .feed-user-avatar, .feed-wearing-watch-avatar, .promo-recap-thumb, .comment-avatar, .mention-ac-avatar,
+  .club-card-avatar, .club-member-chip-avatar, .mp-owner-av, .post-avatar { display: flex; align-items: center; justify-content: center; flex-shrink: 0; border-radius: var(--radius-round); }
+.avatar-square, .showcase-card-avatar, .wl-card-avatar, .af2-avatar { border-radius: var(--radius-btn); }
+.avatar-gold, .profile-avatar-lg, .profile-btn, .feed-user-avatar, .comment-avatar, .mention-ac-avatar,
+  .club-member-chip-avatar { background: var(--gold); color: var(--black); font-weight: var(--fw-bold); }
+.avatar img, .profile-avatar-lg img, .club-card-avatar img, .club-detail-avatar img, .club-member-chip-avatar img,
+  .mp-owner-av img, .post-avatar img { width: 100%; height: 100%; object-fit: cover; }
+/* tag: the small square label on a card (a watch's type, strap, anniversary) */
+.tag, .card-tag, .enh-chip { font-size: var(--fs-2xs); color: var(--muted); background: var(--surface2); border-radius: var(--radius-xs); padding: var(--space-0-5) var(--space-1-5); white-space: nowrap; letter-spacing: var(--ls-snug); }
+/* page header: title on the left, actions on the right, wrapping on a narrow screen */
+.page-header, .stats-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-6); flex-wrap: wrap; gap: var(--space-4); }
 
 /* ── Generated: roles and single-purpose classes ── */
 /* Written by scripts/design-system/inline_to_classes.py + roles_pass.py. The name repeats so a class
@@ -579,8 +598,31 @@ textarea { resize: vertical; min-height: var(--size-16); }
    Roles first: change one to restyle every place that uses it. */
 .badge-body.badge-body.badge-body.badge-body.badge-body { color: var(--badge-text); font-size: var(--fs-sm); line-height: var(--lh-body); }
 .img-avatar.img-avatar.img-avatar.img-avatar.img-avatar { width: 100%; height: 100%; object-fit: cover; border-radius: var(--radius-round); }
-.img-cover.img-cover.img-cover.img-cover.img-cover { display: block; width: 100%; height: 100%; object-fit: cover; }
-.panel.panel.panel.panel.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.avatar-2xs.avatar-2xs.avatar-2xs.avatar-2xs.avatar-2xs, .feed-wearing-watch-avatar, .club-member-chip-avatar { width: var(--size-6); height: var(--size-6); }
+.avatar-xs.avatar-xs.avatar-xs.avatar-xs.avatar-xs, .comment-avatar, .mention-ac-avatar { width: var(--size-7); height: var(--size-7); }
+.avatar-sm.avatar-sm.avatar-sm.avatar-sm.avatar-sm, .profile-btn { width: var(--size-8); height: var(--size-8); }
+.avatar-md.avatar-md.avatar-md.avatar-md.avatar-md, .feed-user-avatar, .post-avatar { width: var(--size-9); height: var(--size-9); }
+.avatar-lg.avatar-lg.avatar-lg.avatar-lg.avatar-lg, .af2-avatar, .club-card-avatar, .mp-owner-av { width: var(--size-10); height: var(--size-10); }
+.avatar-xl.avatar-xl.avatar-xl.avatar-xl.avatar-xl, .showcase-card-avatar { width: var(--size-12); height: var(--size-12); }
+.avatar-2xl.avatar-2xl.avatar-2xl.avatar-2xl.avatar-2xl, .profile-avatar-lg, .wl-card-avatar { width: var(--size-18); height: var(--size-18); }
+.img-avatar-sm.img-avatar-sm.img-avatar-sm.img-avatar-sm.img-avatar-sm { width: var(--size-8); height: var(--size-8); border-radius: var(--radius-round); object-fit: cover; flex-shrink: 0; }
+.img-cover.img-cover.img-cover.img-cover.img-cover, .profile-post-cell img, .tl-hero-thumb img, .shots-cell img,
+  .feed-card-photo img, .feed-card-thumb img, .feed-card-thumb video, .np-thumb img, .np-thumb video,
+  .feed-card-photo video, .promo-card-hero img, .promo-recap-thumb img, .promo-recap-shot img, .log-photo-preview,
+  .mp-shot img, .bp-card-img img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.modal-section-summary.modal-section-summary.modal-section-summary.modal-section-summary.modal-section-summary { font-weight: var(--fw-normal); letter-spacing: 0; text-overflow: ellipsis; white-space: nowrap; flex: 1; margin-left: var(--space-2); }
+.panel.panel.panel.panel.panel, .admin-card, .profile-page-card, .friend-popover, .brand-card, .watch-card,
+  .enhance-nudge-card, .fb-card, .help-card, .help-mini-card, .stat-card, .wl-card, .wl-folder-header, .yir-card,
+  .rec-card, .pi-card, .af2-row, .snap-match-card, .mention-ac, .club-card, .feed-stale, .notif-panel, .ob-card,
+  .mp-yours, .mp-list, .mp-spec, .mp-rel-card, .bp-card, .post-card, .stats-bar, .section-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.panel-pad-2-5x3.panel-pad-2-5x3.panel-pad-2-5x3.panel-pad-2-5x3.panel-pad-2-5x3, .enhance-nudge-card, .mp-spec { padding: var(--space-2-5) var(--space-3); }
+.panel-pad-3.panel-pad-3.panel-pad-3.panel-pad-3.panel-pad-3, .admin-card, .brand-card, .mp-rel-card { padding: var(--space-3); }
+.panel-pad-3x3-5.panel-pad-3x3-5.panel-pad-3x3-5.panel-pad-3x3-5.panel-pad-3x3-5, .pi-card, .af2-row, .ob-card { padding: var(--space-3) var(--space-3-5); }
+.panel-pad-3x4.panel-pad-3x4.panel-pad-3x4.panel-pad-3x4.panel-pad-3x4, .wl-folder-header, .snap-match-card { padding: var(--space-3) var(--space-4); }
+.panel-pad-3-5x4.panel-pad-3-5x4.panel-pad-3-5x4.panel-pad-3-5x4.panel-pad-3-5x4, .help-mini-card, .wl-card,
+  .club-card { padding: var(--space-3-5) var(--space-4); }
+.panel-pad-4x5.panel-pad-4x5.panel-pad-4x5.panel-pad-4x5.panel-pad-4x5, .profile-page-card, .help-card, .stat-card,
+  .section-card { padding: var(--space-4) var(--space-5); }
 .row.row.row.row.row { display: flex; align-items: center; gap: var(--space-2); }
 .row-between.row-between.row-between.row-between.row-between { display: flex; align-items: center; justify-content: space-between; }
 .row-center.row-center.row-center.row-center.row-center { display: flex; align-items: center; justify-content: center; }
@@ -588,15 +630,42 @@ textarea { resize: vertical; min-height: var(--size-16); }
 .row-start.row-start.row-start.row-start.row-start { display: flex; align-items: flex-start; gap: var(--space-2); }
 .row-start-lg.row-start-lg.row-start-lg.row-start-lg.row-start-lg { display: flex; align-items: flex-start; gap: var(--space-3); }
 .row-tight.row-tight.row-tight.row-tight.row-tight { display: flex; align-items: center; gap: var(--space-1-5); }
+.row-pad.row-pad.row-pad.row-pad.row-pad { padding: var(--space-1-5) 0; }
 .text-alert.text-alert.text-alert.text-alert.text-alert { color: var(--danger-text); font-size: var(--fs-base); }
-.text-body.text-body.text-body.text-body.text-body { color: var(--muted); font-size: var(--fs-base); line-height: var(--lh-body); }
-.text-body-lg.text-body-lg.text-body-lg.text-body-lg.text-body-lg { color: var(--muted); font-size: var(--fs-md); line-height: var(--lh-body); }
-.text-caption.text-caption.text-caption.text-caption.text-caption { color: var(--muted); font-size: var(--fs-xs); }
-.text-caption-xs.text-caption-xs.text-caption-xs.text-caption-xs.text-caption-xs { color: var(--muted); font-size: var(--fs-2xs); }
-.text-default.text-default.text-default.text-default.text-default { color: var(--text); font-size: var(--fs-base); }
-.text-meta.text-meta.text-meta.text-meta.text-meta { color: var(--muted); font-size: var(--fs-sm); }
-.text-secondary.text-secondary.text-secondary.text-secondary.text-secondary { color: var(--muted); font-size: var(--fs-base); }
-.title-lg.title-lg.title-lg.title-lg.title-lg { color: var(--text); font-size: var(--fs-xl); font-weight: var(--fw-bold); }
+.text-body.text-body.text-body.text-body.text-body, .body-muted, .profile-bio-text, .fb-details, .help-step-desc,
+  .promo-body, .promo-recap-note, .cta-sub { color: var(--muted); font-size: var(--fs-base); line-height: var(--lh-body); }
+.text-body-lg.text-body-lg.text-body-lg.text-body-lg.text-body-lg, .state-sub, .bio-text { color: var(--muted); font-size: var(--fs-md); line-height: var(--lh-body); }
+.text-caption.text-caption.text-caption.text-caption.text-caption, .caption-xs, .tl-hero-brand, .tl-label,
+  .admin-tab-models th, .game-card-brand, .game-result-brand, .strap-on-btn, .rec-card-price, .rec-card-line,
+  .coll-list th, .rec-tag, .af2-specs, .promo-recap-podium-count, .feed-scope-caret, .feed-badge-tag, .comment-time,
+  .profile-stat-label, .mp-pill, .watch-card-wears { color: var(--muted); font-size: var(--fs-xs); }
+.text-caption-xs.text-caption-xs.text-caption-xs.text-caption-xs.text-caption-xs, .app-ver, .msr-preset-desc,
+  .msr-slider-desc, .mp-src, .streak-cal-dow, .dow-watch-count, .promo-recap-slide-lbl, .comment-heart-count,
+  .mp-ticks { color: var(--muted); font-size: var(--fs-2xs); }
+.text-default.text-default.text-default.text-default.text-default, .msr-preset-name, .photo-menu-item,
+  .streak-cal-cell, .radio-option, .mention-ac-item, .follow-sugg-name, .mp-legend { color: var(--text); font-size: var(--fs-base); }
+.text-meta.text-meta.text-meta.text-meta.text-meta, .caption, .btn-signout, .msr-slider-val, .reminder-banner-sub,
+  .acc-chip, .ptr-indicator, .no-watch-row button, .watch-info-sub, .brand-card-meta, .watch-card-brand,
+  .enhance-nudge-card .enh-nudge-body, .fb-meta, .help-mini-desc, .strap-mat, .strap-edit-btn, .strap-empty, .stat-lbl,
+  .rank-th, .receipt-date, .chart-range-btn, .wl-brand, .wl-meta, .wl-folder-count, .wl-tile-url, .sim-stat-delta,
+  .sim-unvalued, .sim-helper, .rec-gap, .btn-rec-skip, .yir-hl-sub, .streak-cal-freezes, .rec-watch-brand,
+  .rec-explanation, .pi-card-brand, .enh-preview-note, .af2-brand, .af2-ref, .feed-meta, .np-photo-counter,
+  .draft-meta .draft-info, .draft-form-row > label, .feed-watch-chip, .promo-recap-row b small, .promo-recap-send-line,
+  .promo-recap-vote-q, .promo-recap-vote--done, .feed-badge-ribbon, .comments-view-more, .mention-ac-user,
+  .comments-add-prompt, .club-card-meta, .feed-caught-up-label, .feed-stale, .notif-time, .user-card-username,
+  .ob-count, .mp-sub, .mp-yours-ref, .mp-note, .mp-owner-meta, .mp-following, .mp-ref-note, .mp-spec .l, .post-meta { color: var(--muted); font-size: var(--fs-sm); }
+.text-secondary.text-secondary.text-secondary.text-secondary.text-secondary, .note, .profile-edit-icon,
+  .profile-username-lbl, .brand-ac-request, .card-edit-btn-noimg, .strap-del-btn, .chart-empty, .sim-section-title,
+  .yir-year-btn, .snap-btn, .official-photo-drop, .promo-recap-hero-sub, .feed-edit-btn, .feed-badge-flavor,
+  .log-photo-placeholder, .streak-chip, .ob-chevron, .mp-desc, .username-lbl { color: var(--muted); font-size: var(--fs-base); }
+.title-lg.title-lg.title-lg.title-lg.title-lg, .shots-title, .mp-sec-h { color: var(--text); font-size: var(--fs-xl); font-weight: var(--fw-bold); }
+.title-sm.title-sm.title-sm.title-sm.title-sm, .watch-card-name, .wl-name, .wl-folder-name, .yir-year-label,
+  .streak-cal-head, .rec-watch-name, .promo-heading, .feed-badge-name, .post-name { font-size: var(--fs-body); font-weight: var(--fw-bold); }
+.title-xs.title-xs.title-xs.title-xs.title-xs, .watch-info-name, .game-result-watch, .fb-title, .help-step-title,
+  .yir-hl-val, .pi-card-name, .club-card-name, .mp-spec .v, .mp-rel-name { font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.label-xs.label-xs.label-xs.label-xs.label-xs, .adm-panel-head, .meta-lbl, .mp-label, .sim-stat-lbl, .yir-stat-lbl,
+  .yir-hl-lbl, .dow-day-name { color: var(--muted); font-size: var(--fs-2xs); letter-spacing: var(--ls-tight); text-transform: uppercase; }
+.eyebrow-xs.eyebrow-xs.eyebrow-xs.eyebrow-xs.eyebrow-xs, .brand-card-eyebrow, .mp-eyebrow { color: var(--gold-text); font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-eyebrow); text-transform: uppercase; }
 .u-ac-gold.u-ac-gold.u-ac-gold.u-ac-gold.u-ac-gold { accent-color: var(--gold); }
 .u-anim-spin-p6s-linear-infinite.u-anim-spin-p6s-linear-infinite.u-anim-spin-p6s-linear-infinite.u-anim-spin-p6s-linear-infinite.u-anim-spin-p6s-linear-infinite { animation: spin .6s linear infinite; }
 .u-bc-collapse.u-bc-collapse.u-bc-collapse.u-bc-collapse.u-bc-collapse { border-collapse: collapse; }
@@ -1000,3 +1069,27 @@ textarea { resize: vertical; min-height: var(--size-16); }
 .u-wb-break-word.u-wb-break-word.u-wb-break-word.u-wb-break-word.u-wb-break-word { word-break: break-word; }
 .u-ws-nowrap.u-ws-nowrap.u-ws-nowrap.u-ws-nowrap.u-ws-nowrap { white-space: nowrap; }
 .u-ws-pre-wrap.u-ws-pre-wrap.u-ws-pre-wrap.u-ws-pre-wrap.u-ws-pre-wrap { white-space: pre-wrap; }
+/* ══ Public-page shell ══
+   The parts the standalone pages share, scoped by a class on <html> so the app is untouched:
+   class="shell" on p/ and profile/, class="shell-doc" on privacy, terms and delete-account.
+   :where() keeps each selector as light as the page rule it replaces. This block stays last in the file:
+   a page's own rule beat every library rule of the same weight, and so must these. */
+:where(.shell, .shell *), :where(.shell, .shell *)::before, :where(.shell, .shell *)::after, :where(.shell-doc, .shell-doc *) { margin: 0; padding: 0; box-sizing: border-box; }
+:where(.shell) body { background: var(--bg); color: var(--text); font-family: var(--font-sans); min-height: 100vh; font-size: var(--fs-body); }
+:where(.shell) a { color: var(--gold-text); text-decoration: none; }
+:where(.shell) .topbar { position: sticky; top: 0; z-index: var(--z-header); display: flex; align-items: center; padding: var(--space-3) var(--space-5); background: var(--surface); border-bottom: 1px solid var(--border); }
+:where(.shell) .topbar-logo { font-size: var(--fs-xl); font-weight: var(--fw-heavy); letter-spacing: var(--ls-display); color: var(--gold-text); text-decoration: none; }
+:where(.shell) .topbar-logo:hover { color: var(--gold-lt); }
+:where(.shell) .state-sub { max-width: var(--size-80); margin: 0 auto; }
+/* a document page: one column of headings, paragraphs and lists */
+:where(.shell-doc) body { font-family: var(--font-sans); background: var(--bg); color: var(--text); line-height: var(--lh-prose); }
+:where(.shell-doc) .wrap { max-width: var(--size-170); margin: 0 auto; padding: var(--space-12) var(--space-6); }
+:where(.shell-doc) h1 { font-size: var(--fs-3xl); margin-bottom: var(--space-1); }
+:where(.shell-doc) .updated { font-size: var(--fs-base); color: var(--muted); margin-bottom: var(--space-8); }
+:where(.shell-doc) h2 { font-size: var(--fs-xl); margin: var(--space-8) 0 var(--space-2); }
+:where(.shell-doc) p, :where(.shell-doc) li { font-size: var(--fs-body); color: var(--text); margin-bottom: var(--space-3); }
+:where(.shell-doc) ul, :where(.shell-doc) ol { padding-left: var(--space-6); margin-bottom: var(--space-3); }
+:where(.shell-doc) li { margin-bottom: var(--space-1-5); }
+:where(.shell-doc) a { color: var(--gold-text); }
+:where(.shell-doc) .back { display: inline-block; margin-bottom: var(--space-6); font-size: var(--fs-md); color: var(--gold-text); text-decoration: none; }
+:where(.shell-doc) .back:hover { text-decoration: underline; }

@@ -8,6 +8,12 @@ tools for *making* a change and proving what it did.
   only when the move is tiny. Prints every move. Scopes live in `scope.py`.
 - `snap2.py [--apply]` — the wider, user-approved decisions pass (headings, tracking, tiny text).
 - `compare.sh` — before/after harness (see its header). Always run `compare.sh landing` — it must say 0.
+- `../ds-shapes.mjs` — counts page rules that spell out a library role again (a text style, `.panel`, an avatar, a tag);
+  the permanent guard is `tests/design-system-shapes.test.js`. A page class that IS a role joins that role's selector
+  list in `design-system.css` and keeps only what is its own in the page. Before moving a declaration into the library,
+  check what it used to beat: the library loads first, so a page rule of the same weight that sat ABOVE the moved one
+  now wins, and so does any library rule BELOW the role. Tag-only selectors and ids do not join (they would reach
+  every page). `.funfact-*` and any rule with a line clamp are fenced.
 - `../ds-buttons.mjs` — sorts every `<button>` into library / listed component / leftover and counts them; the
   permanent guard is `tests/design-system-buttons.test.js`. `compare.sh states [ref]` is the proof for a button
   change: all computed properties in default, hover, active, focus and disabled, both themes, two widths.

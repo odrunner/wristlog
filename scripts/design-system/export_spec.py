@@ -102,15 +102,21 @@ if leftover: scale_tables += table(leftover, 'Everything else', show_dark=False)
 
 # components (hand-written rules after the token blocks) and roles (generated block)
 comp = []
-for m in re.finditer(r'(?m)^(\.[^{\n]+)\{([^}]*)\}', hand):
-    sel = m.group(1).strip(); body = re.sub(r'\s+', ' ', re.sub(r'/\*.*?\*/', '', m.group(2), flags=re.S)).strip()
+# a selector list may wrap: its continuation lines are indented (page classes that joined the rule)
+for m in re.finditer(r'(?m)^(\.[^{\n]+(?:\n  [^{\n]+)*)\{([^}]*)\}', hand):
+    sel = re.sub(r'\s+', ' ', m.group(1)).strip(); body = re.sub(r'\s+', ' ', re.sub(r'/\*.*?\*/', '', m.group(2), flags=re.S)).strip()
     if sel.startswith('.promo'): continue
     comp.append((sel, body))
+# a role's rule may also list the page classes that are that role: ".text-meta.text-meta…, .feed-meta, … { … }"
 roles = [(m.group(1), re.sub(r'\s+', ' ', m.group(2)).strip())
-         for m in re.finditer(r'^\.([\w-]+)(?:\.[\w-]+)+\s*\{([^}]*)\}', generated, re.M)]
+         for m in re.finditer(r'^\.([\w-]+)(?:\.\1)+(?:,[^{]*)?\s*\{([^}]*)\}', generated, re.M)]
 ROLE_NAMES = ['text-meta', 'text-caption', 'text-caption-xs', 'text-secondary', 'text-body', 'text-body-lg', 'text-default',
-              'text-alert', 'row', 'row-tight', 'row-between', 'row-center', 'row-start', 'row-start-lg', 'row-inline',
-              'panel', 'title-lg', 'img-cover', 'img-avatar', 'badge-body']
+              'text-alert', 'title-lg', 'title-sm', 'title-xs', 'label-xs', 'eyebrow-xs',
+              'row', 'row-tight', 'row-between', 'row-center', 'row-start', 'row-start-lg', 'row-inline', 'row-pad',
+              'panel', 'panel-pad-2-5x3', 'panel-pad-3', 'panel-pad-3x3-5', 'panel-pad-3x4', 'panel-pad-3-5x4', 'panel-pad-4x5',
+              'img-cover', 'img-avatar', 'img-avatar-sm',
+              'avatar-2xs', 'avatar-xs', 'avatar-sm', 'avatar-md', 'avatar-lg', 'avatar-xl', 'avatar-2xl',
+              'modal-section-summary', 'badge-body']
 role_rows = '\n'.join(f'| `.{n}` | {dict(roles).get(n, "")} |' for n in ROLE_NAMES if n in dict(roles))
 comp_rows = '\n'.join('| `%s` | %s |' % (s, b if len(b) <= 150 else b[:147].rsplit(' ', 1)[0] + ' …') for s, b in comp if b)
 promo_rows = '\n'.join(f'| `{n}` | `{v}` | {note}' + ' |' for n, (v, note) in promo.items() if not n.startswith(('--promo-fs', '--promo-ls', '--promo-lh', '--promo-radius')))
