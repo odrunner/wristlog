@@ -1132,6 +1132,9 @@ textarea { resize: vertical; min-height: var(--size-16); }
 :where(.shell) .topbar { position: sticky; top: 0; z-index: var(--z-header); display: flex; align-items: center; padding: var(--space-3) var(--space-5); background: var(--surface); border-bottom: var(--bw-1) solid var(--border); }
 :where(.shell) .topbar-logo { font-size: var(--fs-xl); font-weight: var(--fw-heavy); letter-spacing: var(--ls-display); color: var(--gold-text); text-decoration: none; }
 :where(.shell) .topbar-logo:hover { color: var(--gold-lt); }
+/* the empty / not-found screen of a public page: one spacing on both */
+:where(.shell) .state-wrap { text-align: center; padding: var(--space-16) var(--space-4); }
+:where(.shell) .state-title { font-size: var(--fs-xl); font-weight: var(--fw-bold); margin-bottom: var(--space-1-5); }
 :where(.shell) .state-sub { max-width: var(--size-80); margin: 0 auto; }
 /* a document page: one column of headings, paragraphs and lists */
 :where(.shell-doc) body { font-family: var(--font-sans); background: var(--bg); color: var(--text); line-height: var(--lh-prose); }

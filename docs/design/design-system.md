@@ -226,7 +226,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--fs-sm` | `.75rem` | 50 |  |
 | `--fs-base` | `.82rem` | 72 |  |
 | `--fs-md` | `.88rem` | 34 |  |
-| `--fs-xl` | `1.1rem` | 27 |  |
+| `--fs-xl` | `1.1rem` | 26 |  |
 | `--fs-2xl` | `1.3rem` | 13 |  |
 | `--fs-3xl` | `1.6rem` | 13 |  |
 | `--fs-4xl` | `2.5rem` | 4 |  |
@@ -242,7 +242,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--fw-normal` | `400` | 8 |  |
 | `--fw-medium` | `500` | 15 |  |
 | `--fw-semibold` | `600` | 80 |  |
-| `--fw-bold` | `700` | 74 |  |
+| `--fw-bold` | `700` | 73 |  |
 | `--fw-heavy` | `800` | 31 |  |
 
 ### Line heights
@@ -277,17 +277,17 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--space-1` | `.25rem` | 160 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-1` | `.25rem` | 159 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-2` | `.5rem` | 168 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-3` | `.75rem` | 136 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-4` | `1rem` | 124 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-4` | `1rem` | 123 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-5` | `1.25rem` | 61 |  |
 | `--space-6` | `1.5rem` | 29 |  |
 | `--space-7` | `1.75rem` | 11 |  |
 | `--space-8` | `2rem` | 11 |  |
 | `--space-9` | `2.25rem` | 1 |  |
 | `--space-10` | `2.5rem` | 4 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
-| `--space-12` | `3rem` | 6 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
+| `--space-12` | `3rem` | 5 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-16` | `4rem` | 5 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-px` | `1px` | 17 | optical nudges: a border's width, an icon settling onto a baseline |
 | `--space-0-5` | `.125rem` | 97 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
