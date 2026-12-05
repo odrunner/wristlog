@@ -3020,5 +3020,16 @@
  "File type not allowed": "Tipo de archivo no permitido",
  "Video upload failed": "Error al subir el vídeo",
  "image fetch failed": "No se pudo obtener la imagen",
- "image could not be copied": "No se pudo copiar la imagen"
+ "image could not be copied": "No se pudo copiar la imagen",
+ "Get the app": "Descarga la app",
+ "Browse all watch models": "Ver todos los modelos de reloj",
+ "This model page doesn’t exist (yet).": "Esta página de modelo no existe (todavía).",
+ "WRotate Watch Model": "Modelo de reloj en WRotate",
+ "{0} — accuracy & who wears it | WRotate": "{0} — precisión y quién lo lleva | WRotate",
+ "{0} watches — history, models & real-world accuracy | WRotate": "Relojes {0} — historia, modelos y precisión real | WRotate",
+ "automatic": "automático",
+ "manual-wind": "cuerda manual",
+ "quartz": "cuarzo",
+ "digital": "digital",
+ "solar": "solar"
 }

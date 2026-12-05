@@ -13,9 +13,10 @@
   const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const escAttr = escHtml;
 
-  // Labels. Inside the app the host page has a dictionary: plain labels in the templates
-  // below are translated as they land (the app's live translator), and tx() does the ones
-  // built around a name or a count. The public /w/ page has neither and shows English.
+  // Labels. The host page has a dictionary when a language was chosen (the app, and the
+  // public /w/ and /b/ pages through /i18n/page.js): plain labels in the templates below
+  // are translated as they land (the live translator), and tx() does the ones built around
+  // a name or a count. With no dictionary everything here is plain English.
   // App Store / Google Play links for the PUBLIC pages (/w/, /b/). Never inside the
   // apps: there the reader already has it. `window` is absent when gen-sitemap.mjs
   // bakes the static copies, so those carry the links and a page opened inside an
@@ -28,6 +29,44 @@
   const tx = (s, vars) => (typeof window.tx === 'function' ? window.tx(s, vars)
     : vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : s);
   const lookup = s => (typeof window.i18nLookup === 'function' && window.i18nLookup(s)) || s;
+  // A member's own name is never translated, even when it spells one of our labels: with a
+  // dictionary it is written between the markers the translator steps over. Plain escape in English.
+  const escUser = s => {
+    const h = escHtml(s);
+    if (!h || !window.WR_I18N || typeof window.i18nMine !== 'function') return h;
+    window.i18nMine(String(s));
+    return '<!--u-->' + h + '<!--/u-->';
+  };
+
+  // The stored translations of a model (watch_models.translations[lang]) laid over its English:
+  // description and history; then, once the entry carries the extras marker, the spec values that
+  // are words, the note under each reference (by position, so only while the list is the length it
+  // was translated at) and the calibre labels that are words (by their English label). Anything
+  // missing stays English. Same rules as modelTr() in index.html (tests/model-page-shared.test.js).
+  function translatedModel(m, lang) {
+    const t = m && lang && lang !== 'en' && m.translations && m.translations[lang];
+    if (!t || typeof t !== 'object') return m;
+    const pick = k => (typeof t[k] === 'string' && t[k].trim()) || m[k];
+    const out = Object.assign({}, m, { description: pick('description'), history: pick('history') });
+    if (t.extras) {
+      if (t.specs && typeof t.specs === 'object' && m.specs) {
+        out.specs = Object.assign({}, m.specs);
+        for (const k of Object.keys(t.specs)) if (typeof t.specs[k] === 'string' && t.specs[k].trim() && m.specs[k]) out.specs[k] = t.specs[k];
+      }
+      if (Array.isArray(t.ref_notes) && Array.isArray(m.refs_by_era) && t.ref_notes.length === m.refs_by_era.length)
+        out.refs_by_era = m.refs_by_era.map((r, i) => (r && r.note && typeof t.ref_notes[i] === 'string' && t.ref_notes[i].trim()) ? Object.assign({}, r, { note: t.ref_notes[i] }) : r);
+      if (t.cals && typeof t.cals === 'object' && Array.isArray(m.calibers_by_era))
+        out.calibers_by_era = m.calibers_by_era.map(c => (c && typeof t.cals[c.caliber] === 'string' && t.cals[c.caliber].trim()) ? Object.assign({}, c, { caliber: t.cals[c.caliber] }) : c);
+    }
+    return out;
+  }
+  // A brand's story the same way (brand_pages.translations[lang]: description + history).
+  function translatedBrand(b, lang) {
+    const t = b && lang && lang !== 'en' && b.translations && b.translations[lang];
+    if (!t || typeof t !== 'object') return b;
+    const pick = k => (typeof t[k] === 'string' && t[k].trim()) || b[k];
+    return Object.assign({}, b, { description: pick('description'), history: pick('history') });
+  }
 
   // Stored images are 1500 px originals (~170-245 KB). Supabase Storage render
   // transforms downscale on the fly — /storage/v1/render/image/public/media/…?
@@ -260,7 +299,7 @@ function renderModelPage(el, ctx, h) {
           : `<button type="button" class="follow-btn follow" data-mp="follow" data-uid="${escAttr(v.user_id)}">Follow</button>`) : '';
       return `<div class="mp-owner" role="button" tabindex="0" data-mp="owner" data-uid="${escAttr(v.user_id)}" data-username="${escAttr(v.username || '')}">
         <span class="mp-owner-av">${v.avatar_url ? `<img src="${escAttr(v.avatar_url)}" alt="">` : init}</span>
-        <span class="mp-owner-txt"><span class="mp-owner-name">${escHtml(name)}</span>${v.username ? `<span class="mp-owner-meta">@${escHtml(v.username)}</span>` : ''}</span>
+        <span class="mp-owner-txt"><span class="mp-owner-name">${v.display_name || v.username ? escUser(name) : escHtml(name)}</span>${v.username ? `<span class="mp-owner-meta">@${escHtml(v.username)}</span>` : ''}</span>
         ${followBtn}
       </div>`;
     };
@@ -640,6 +679,7 @@ function renderBrandPage(el, ctx, h) {
     render(el, ctx, h) { injectStyles(); return renderModelPage(el, ctx, h); },
     renderBrand(el, ctx, h) { injectStyles(); return renderBrandPage(el, ctx, h); },
     fmtRate, featuredFactIndex, rateStrip, agoText, imgSrcAttrs, modelFullName,
+    translatedModel, translatedBrand,
     css: CSS,   // scripts/gen-sitemap.mjs inlines it into the static /w/<slug>/ snapshots
   };
 })();

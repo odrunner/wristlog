@@ -25,6 +25,24 @@
       } catch(e) {}
     })();
   </script>
+  <!-- Languages (docs/i18n.md). English runs none of this: no request, no work. A member who
+       chose another language in the app (wr_lang, same origin) gets that dictionary plus the
+       shared runtime /i18n/page.js; both are generated, and their ?v= hashes stamped here,
+       by scripts/i18n.mjs. -->
+  <script>
+    (function () {
+      try {
+        var FILES = { es: 'i18n/es.js?v=935aacc9', it: 'i18n/it.js?v=03fd5c5f', fr: 'i18n/fr.js?v=f592e875', tr: 'i18n/tr.js?v=6f5a0246', de: 'i18n/de.js?v=9371fc58', pt: 'i18n/pt.js?v=ff5451d3' };
+        var RUNTIME = 'i18n/page.js?v=431de334';
+        var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
+        if (m) localStorage.setItem('wr_lang', m[1]);
+        var lang = localStorage.getItem('wr_lang');
+        if (!lang || !FILES[lang]) return;
+        document.documentElement.lang = lang;
+        document.write('<script src=/' + FILES[lang] + '><\/script><script src=/' + RUNTIME + '><\/script>');
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="/design-system.css?v=3e12ece7">
   <script>
     !function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+" (stub)"},o="init Ke capture register register_once register_for_session unregister unregister_for_session getFeatureFlag getFeatureFlagPayload isFeatureFlagEnabled reloadFeatureFlags updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures on onFeatureFlags onSessionId getSurveys getActiveMatchingSurveys renderSurvey canRenderSurvey identify alias setPersonProperties groupIdentify setPersonPropertiesForFlags resetPersonPropertiesForFlags setGroupPropertiesForFlags resetGroupPropertiesForFlags reset get_distinct_id getGroups get_session_id get_session_replay_url createPersonProfile opt_in_capturing opt_out_capturing has_opted_in_capturing has_opted_out_capturing clear_opt_in_out_capturing debug".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
@@ -176,7 +194,7 @@ After facing financial struggles during the quartz crisis, the brand went throug
   </div>
   <script id="bp-data" type="application/json">{"b":{"id":"0b7405d4-5c23-465b-9175-c2d37a82eaeb","brand":"Zodiac","slug":"zodiac","description":"Zodiac is a Swiss watch brand known for its robust and often colorful tool watches, most notably the Sea Wolf, one of the first commercially available dive watches.","history":"Founded in 1882 in Le Locle, Switzerland, by Ariste Calame, the workshop was initially named after him. The \"Zodiac\" brand name was officially registered in 1908 by Calame's son, Louis Ariste Calame. The company established a reputation for innovation, producing one of the first automatic sports watches in 1930 and the \"Autographic,\" an automatic watch with a power reserve indicator, in 1949.\n\nA defining moment came in 1953 with the introduction of the Sea Wolf, one of the earliest purpose-built dive watches marketed to the public. This model, and its later, more robust successor, the Super Sea Wolf, became iconic and were even used by U.S. Navy SEALs. Throughout the mid-20th century, Zodiac also produced other notable models like the Aerospace GMT and the avant-garde Astrographic with its \"mystery dial.\"\n\nAfter facing financial struggles during the quartz crisis, the brand went through several ownership changes, including a bankruptcy in 1997. In 2001, Zodiac was acquired by the Fossil Group, which has since revived its most famous model lines. Today, the brand continues to produce Swiss-made watches, with a strong focus on heritage-inspired models like the Super Sea Wolf, blending vintage designs with modern technology.","founded":"1882","country":"United States"},"d":{"hero":{"image":"https://api.wrotate.com/storage/v1/object/public/media/watches/d70b1a85-4f31-4431-b3b7-db76543daaf5/model-34d62895-6657-4e5d-995c-6552177da599.jpg?v=1788237276583","credit":null,"model":"Sea Wolf"},"owners":6,"accuracy":{"n_members":3,"n_sessions":5,"med":11.1,"members":[4.9,11.1,187.5]},"models":[{"id":"34d62895-6657-4e5d-995c-6552177da599","name":"Sea Wolf","slug":"zodiac-sea-wolf","hero_image":"https://api.wrotate.com/storage/v1/object/public/media/watches/d70b1a85-4f31-4431-b3b7-db76543daaf5/model-34d62895-6657-4e5d-995c-6552177da599.jpg?v=1788237276583","has_page":true,"owners":2,"med":null,"n_measured":1}],"shots":[],"shots_total":0,"shots_shared":0},"publicMode":true}</script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.98.0/dist/umd/supabase.js" integrity="sha384-NRo2jhGGHu91p1IOcVC3UWI5Vnd+xGXfD/8N7Hr9+aGTK0d/Pl0i+kUZsB/zIlrK" crossorigin="anonymous"></script>
-  <script src="/model-page.js?v=c447c9b4"></script>
+  <script src="/model-page.js?v=e2ab81ba"></script>
   <script>
     const SLUG = "zodiac";
     const db = supabase.createClient("https://api.wrotate.com", "sb_publishable_pxXMl4LD0xTLEqNKCZyQ5Q_qQfhNYbz", { auth: { persistSession: false } });
@@ -201,11 +219,15 @@ After facing financial struggles during the quartz crisis, the brand went throug
       } catch(e) {}
     })();
 
+    // The visitor's language (docs/i18n.md): labels from the dictionary the head loaded, the
+    // story from brand_page()'s translations once the refresh below arrives.
+    const LANG = window.WR_I18N ? window.WR_I18N.lang : 'en';
     const el = document.getElementById('brand-page-content');
     let ctx = JSON.parse(document.getElementById('bp-data').textContent);
     const handlers = {
       async share() {
-        const url = location.href, title = ctx.b.brand + ' on WRotate';
+        const url = location.href;
+        const title = typeof tx === 'function' ? tx('{watch} on WRotate', { watch: ctx.b.brand }) : ctx.b.brand + ' on WRotate';
         if (navigator.share) { try { await navigator.share({ title: title, url: url }); } catch (e) {} }
         else { try { await navigator.clipboard.writeText(url); } catch (e) {} }
       },
@@ -221,7 +243,7 @@ After facing financial struggles during the quartz crisis, the brand went throug
       try {
         const { data, error } = await db.rpc('brand_page', { p_slug: SLUG });
         if (error || !data || !data.brand) return;
-        const b = Object.assign({}, data.brand); delete b.translations;
+        const b = Object.assign({}, WRModelPage.translatedBrand(data.brand, LANG)); delete b.translations;
         ctx = { b: b, d: data, publicMode: true };
         render();
       } catch (e) {}

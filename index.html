@@ -79,7 +79,7 @@
        is in the filename, so upgrading it means renaming here, in SITE_FILES,
        in sw.js PRECACHE and in tests/page-weight.test.js -->
   <script src="/supabase-js-2.98.0.min.js"></script>
-  <script src="/model-page.js?v=c447c9b4"></script>
+  <script src="/model-page.js?v=e2ab81ba"></script>
   <script src="dev-config.js" onerror="/* expected in production */"></script>
   <!-- Safe storage accessor. Reading localStorage THROWS rather than returning null
        in several real configurations: Safari with "Block all cookies", some corporate
@@ -166,7 +166,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=da7ff951', it: 'i18n/it.js?v=b048a603', fr: 'i18n/fr.js?v=d18cbe83', tr: 'i18n/tr.js?v=cf27ddbd', de: 'i18n/de.js?v=20cbc531', pt: 'i18n/pt.js?v=bf04b659' };
+      var FILES = { es: 'i18n/es.js?v=935aacc9', it: 'i18n/it.js?v=03fd5c5f', fr: 'i18n/fr.js?v=f592e875', tr: 'i18n/tr.js?v=6f5a0246', de: 'i18n/de.js?v=9371fc58', pt: 'i18n/pt.js?v=ff5451d3' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -8404,7 +8404,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.09.44';
+const APP_VERSION = '05.09.54';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments

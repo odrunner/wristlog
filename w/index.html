@@ -24,6 +24,24 @@
       } catch(e) {}
     })();
   </script>
+  <!-- Languages (docs/i18n.md). English runs none of this: no request, no work. A member who
+       chose another language in the app (wr_lang, same origin) gets that dictionary plus the
+       shared runtime /i18n/page.js; both are generated, and their ?v= hashes stamped here,
+       by scripts/i18n.mjs. -->
+  <script>
+    (function () {
+      try {
+        var FILES = { es: 'i18n/es.js?v=935aacc9', it: 'i18n/it.js?v=03fd5c5f', fr: 'i18n/fr.js?v=f592e875', tr: 'i18n/tr.js?v=6f5a0246', de: 'i18n/de.js?v=9371fc58', pt: 'i18n/pt.js?v=ff5451d3' };
+        var RUNTIME = 'i18n/page.js?v=431de334';
+        var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
+        if (m) localStorage.setItem('wr_lang', m[1]);
+        var lang = localStorage.getItem('wr_lang');
+        if (!lang || !FILES[lang]) return;
+        document.documentElement.lang = lang;
+        document.write('<script src=/' + FILES[lang] + '><\/script><script src=/' + RUNTIME + '><\/script>');
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="/design-system.css?v=3e12ece7">
   <script>
     !function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+" (stub)"},o="init Ke capture register register_once register_for_session unregister unregister_for_session getFeatureFlag getFeatureFlagPayload isFeatureFlagEnabled reloadFeatureFlags updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures on onFeatureFlags onSessionId getSurveys getActiveMatchingSurveys renderSurvey canRenderSurvey identify alias setPersonProperties groupIdentify setPersonPropertiesForFlags resetPersonPropertiesForFlags setGroupPropertiesForFlags resetGroupPropertiesForFlags reset get_distinct_id getGroups get_session_id get_session_replay_url createPersonProfile opt_in_capturing opt_out_capturing has_opted_in_capturing has_opted_out_capturing clear_opt_in_out_capturing debug".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
@@ -50,7 +68,7 @@
     <footer id="site-footer"><a href="/w/all/">Browse all watch models</a></footer>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.98.0/dist/umd/supabase.js" integrity="sha384-NRo2jhGGHu91p1IOcVC3UWI5Vnd+xGXfD/8N7Hr9+aGTK0d/Pl0i+kUZsB/zIlrK" crossorigin="anonymous"></script>
-  <script src="/model-page.js?v=c447c9b4"></script>
+  <script src="/model-page.js?v=e2ab81ba"></script>
   <script>
     const SUPABASE_URL = 'https://api.wrotate.com';
     const SUPABASE_KEY = 'sb_publishable_pxXMl4LD0xTLEqNKCZyQ5Q_qQfhNYbz';
@@ -93,7 +111,8 @@
     const handlers = {
       back() { if (history.length > 1) history.back(); else location.href = 'https://wrotate.com'; },
       async share() {
-        const url = location.href, title = `${WRModelPage.modelFullName(ctx.m.brand, ctx.m.name)} on WRotate`;
+        const url = location.href, name = WRModelPage.modelFullName(ctx.m.brand, ctx.m.name);
+        const title = typeof tx === 'function' ? tx('{watch} on WRotate', { watch: name }) : name + ' on WRotate';
         if (navigator.share) { try { await navigator.share({ title, url }); } catch (e) {} }
         else { try { await navigator.clipboard.writeText(url); } catch (e) {} }
       },
@@ -103,13 +122,24 @@
       openApp() { location.href = 'https://wrotate.com/?utm_source=model_page&utm_medium=funnel&utm_campaign=' + encodeURIComponent(ctx?.m?.slug || ''); },
       track(ev, props) { if (window.posthog) posthog.capture(ev, { ...props, surface: 'public' }); },
     };
+    // The visitor's language (docs/i18n.md): labels come from the dictionary the head loaded;
+    // the story, spec values, notes and fact teasers are asked for with p_lang. A database that
+    // does not know p_lang yet answers with an error, and the page is asked for again in English.
+    const LANG = window.WR_I18N ? window.WR_I18N.lang : 'en';
+    async function modelPage(slug) {
+      if (LANG !== 'en') {
+        const r = await db.rpc('model_page', { p_slug: slug, p_lang: LANG });
+        if (!r.error) return r;
+      }
+      return db.rpc('model_page', { p_slug: slug });
+    }
     async function load() {
       const params = new URLSearchParams(location.search);
       const slug = (params.get('m') || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
       if (!slug) return show('notfound');
-      const { data, error } = await db.rpc('model_page', { p_slug: slug });
+      const { data, error } = await modelPage(slug);
       if (error || !data || !data.model) return show('notfound');
-      const m = data.model;
+      const m = WRModelPage.translatedModel(data.model, LANG);
       // A merged model's old slug resolves to the canonical model — reflect
       // that in the address bar so copies/shares carry the surviving URL.
       if (m.slug && m.slug !== slug) history.replaceState(null, '', '/w/?m=' + encodeURIComponent(m.slug));

@@ -2,7 +2,8 @@
 //
 //   node scripts/i18n.mjs extract    index.html + model-page.js + PAGES -> i18n/en.keys.json (needs Playwright's chromium)
 //   node scripts/i18n.mjs build      i18n/<lang>.json -> i18n/<lang>.js, index.html's runtime -> i18n/page.js,
-//                                    and stamp their ?v= hashes in index.html and PAGES
+//                                    and stamp their ?v= hashes in index.html, PAGES, the public model
+//                                    page and every /w/<slug>/ and /b/<slug>/ snapshot
 //   node scripts/i18n.mjs status     per language: translated / missing / stale counts
 //   node scripts/i18n.mjs --check    exit 1 if a built file or its stamp is out of date (unit test runs this)
 //
@@ -14,6 +15,7 @@ import { readFileSync, writeFileSync, readdirSync } from 'fs';
 import { createHash } from 'crypto';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
+import { MODEL_SNAPSHOTS, BRAND_SNAPSHOTS } from './ds-stamp.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dir = join(root, 'i18n');
@@ -127,6 +129,13 @@ export function runtimeSource(html) {
 // own generated file, i18n/page.js, only when a language was chosen.
 export const PAGES = ['p/index.html', 'profile/index.html', 'open.html'];
 export const PAGE_RUNTIME = 'i18n/page.js';
+// The public model page (/w/?m=) follows the visitor's language the same way; so do its
+// generated twins, the /w/<slug>/ and /b/<slug>/ snapshots (scripts/gen-sitemap.mjs), which
+// carry the same guard in their head. The snapshots add no labels of their own (their markup
+// is drawn by model-page.js, read below), so they are only stamped, never read for strings.
+export const MODEL_PAGES = ['w/index.html'];
+export const SNAPSHOTS = [...MODEL_SNAPSHOTS, ...BRAND_SNAPSHOTS];
+export const LOADS_RUNTIME = [...PAGES, ...MODEL_PAGES, ...SNAPSHOTS];
 
 // What index.html does right after its first walk: the MutationObserver that translates
 // whatever a script draws later. Taken from the page as written, like the runtime.
@@ -184,7 +193,7 @@ function scriptOnly(script) {
 export const EXTRA_SOURCES = ['model-page.js'];
 
 export async function extract() {
-  const html = read('index.html'), pages = PAGES.map(read);
+  const html = read('index.html'), pages = [...PAGES, ...MODEL_PAGES].map(read);
   const keys = new Set((await markupStrings([html, ...pages], runtimeSource(html))).filter(translatable));
   const script = html.slice(html.indexOf('// i18n-runtime:end'));
   for (const s of scriptStrings(script)) keys.add(s);
@@ -238,9 +247,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else if (cmd === 'build' || cmd === '--check') {
     const check = cmd === '--check'; let stale = 0;
     // Every generated file, then its hash into every page that loads it.
-    const built = languages().map((lang) => ({ name: lang, file: `i18n/${lang}.js`, src: builtSource(lang, liveDict(lang)), into: ['index.html', ...PAGES] }));
-    built.push({ name: 'page', file: PAGE_RUNTIME, src: pageRuntimeSource(read('index.html')), into: PAGES });
-    const htmls = Object.fromEntries(['index.html', ...PAGES].map((f) => [f, read(f)]));
+    const built = languages().map((lang) => ({ name: lang, file: `i18n/${lang}.js`, src: builtSource(lang, liveDict(lang)), into: ['index.html', ...LOADS_RUNTIME] }));
+    built.push({ name: 'page', file: PAGE_RUNTIME, src: pageRuntimeSource(read('index.html')), into: LOADS_RUNTIME });
+    const htmls = Object.fromEntries(['index.html', ...LOADS_RUNTIME].map((f) => [f, read(f)]));
     for (const b of built) {
       let current = ''; try { current = read(b.file); } catch {}
       if (current !== b.src) { stale++; if (check) console.log(`stale: ${b.file}`); else writeFileSync(join(root, b.file), b.src); }

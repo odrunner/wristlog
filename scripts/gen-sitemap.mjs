@@ -25,6 +25,17 @@
 // SITE_FILES (w/ is copied recursively) so the deploy picks them up.
 //
 //   node scripts/gen-sitemap.mjs
+//   node scripts/gen-sitemap.mjs --rebake   after a change to the snapshot TEMPLATE only (head, page
+//                                           script, renderer CSS): every existing w/<slug>/ and
+//                                           b/<slug>/ page gets the new template around the data and
+//                                           the markup already in it. No database, no network; the
+//                                           sitemap, the hub and the set of pages stay as they are.
+//
+// LANGUAGES (docs/i18n.md): a snapshot is baked in English, which is what a crawler reads. Its head
+// carries the same guard as p/ and profile/: a visitor who chose another language in the app
+// (wr_lang) gets the dictionary + /i18n/page.js, so the labels are translated as the page is parsed,
+// and the live refresh brings the story, spec values, notes and fact teasers in that language.
+// The guard's ?v= hashes are kept current by `node scripts/i18n.mjs build`.
 //
 // Reads the model list from the production DB via `supabase db query --linked`
 // (needs SUPABASE_ACCESS_TOKEN, loaded by .zshrc from ~/.config/supabase/env)
@@ -49,20 +60,23 @@ const SQL = `SELECT slug, brand, name,
   WHERE merged_into IS NULL AND description IS NOT NULL AND hero_image IS NOT NULL
   ORDER BY brand, name`;
 
-const raw = execFileSync('npx', ['supabase', 'db', 'query', '--linked', '--read-only', SQL], {
+const REBAKE = process.argv.includes('--rebake');
+// --rebake never asks the database: every query below comes back empty and nothing that
+// depends on the model list (sitemap, hub, removing dropped pages) runs.
+const dbQuery = (sql) => REBAKE ? '{"rows":[]}' : execFileSync('npx', ['supabase', 'db', 'query', '--linked', '--read-only', sql], {
   cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
 });
+
+const raw = dbQuery(SQL);
 const rows = (JSON.parse(raw.slice(raw.indexOf('{'))).rows || [])
   .filter(r => /^[a-z0-9-]+$/.test(r.slug || '') && r.brand && r.name);
-if (rows.length < 50) {
+if (!REBAKE && rows.length < 50) {
   throw new Error(`only ${rows.length} model rows came back — refusing to shrink the sitemap (expected 100+)`);
 }
 
 const BRAND_SQL = `SELECT slug, brand, COALESCE(enriched_at, created_at)::date AS lastmod
   FROM brand_pages WHERE history IS NOT NULL ORDER BY slug`;
-const rawB = execFileSync('npx', ['supabase', 'db', 'query', '--linked', '--read-only', BRAND_SQL], {
-  cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
-});
+const rawB = dbQuery(BRAND_SQL);
 const brandRows = (JSON.parse(rawB.slice(rawB.indexOf('{'))).rows || []).filter(r => /^[a-z0-9-]+$/.test(r.slug || '') && r.brand);
 const brandSlug = new Map(brandRows.map(r => [r.brand, r.slug]));
 
@@ -83,7 +97,7 @@ const xml = [
   '</urlset>',
   '',
 ].join('\n');
-writeFileSync(join(root, 'sitemap.xml'), xml);
+if (!REBAKE) writeFileSync(join(root, 'sitemap.xml'), xml);
 
 // ── w/all/index.html — the static, crawlable model hub ──
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -154,8 +168,10 @@ ${sections}
 </body>
 </html>
 `;
-mkdirSync(join(root, 'w', 'all'), { recursive: true });
-writeFileSync(join(root, 'w', 'all', 'index.html'), hub);
+if (!REBAKE) {
+  mkdirSync(join(root, 'w', 'all'), { recursive: true });
+  writeFileSync(join(root, 'w', 'all', 'index.html'), hub);
+}
 
 // ── w/<slug>/index.html — prerendered model snapshots ──
 
@@ -226,12 +242,16 @@ function pageScript(slug) {
       } catch(e) {}
     })();
 
+    // The visitor's language (docs/i18n.md). The baked page is English; with a dictionary loaded
+    // the labels are already translated, and the refresh below asks for the text in that language.
+    const LANG = window.WR_I18N ? window.WR_I18N.lang : 'en';
     const el = document.getElementById('model-page-content');
     let ctx = JSON.parse(document.getElementById('mp-data').textContent);
     const handlers = {
       back() { if (history.length > 1) history.back(); else location.href = 'https://wrotate.com'; },
       async share() {
-        const url = location.href, title = WRModelPage.modelFullName(ctx.m.brand, ctx.m.name) + ' on WRotate';
+        const url = location.href, name = WRModelPage.modelFullName(ctx.m.brand, ctx.m.name);
+        const title = typeof tx === 'function' ? tx('{watch} on WRotate', { watch: name }) : name + ' on WRotate';
         if (navigator.share) { try { await navigator.share({ title: title, url: url }); } catch (e) {} }
         else { try { await navigator.clipboard.writeText(url); } catch (e) {} }
       },
@@ -247,9 +267,12 @@ function pageScript(slug) {
 
     (async function refresh() {
       try {
-        const { data, error } = await db.rpc('model_page', { p_slug: SLUG });
+        // A database that does not know p_lang yet answers with an error: ask again in English.
+        let res = LANG !== 'en' ? await db.rpc('model_page', { p_slug: SLUG, p_lang: LANG }) : null;
+        if (!res || res.error) res = await db.rpc('model_page', { p_slug: SLUG });
+        const { data, error } = res;
         if (error || !data || !data.model) return;
-        const m = data.model;
+        const m = WRModelPage.translatedModel(data.model, LANG);
         const { data: st } = await db.rpc('model_stats', { p_model_id: m.id });
         ctx = { m: m, o: data.owners || { total_owners: 0, visible: [] }, st: st || {}, facts: data.teasers || [], loggedIn: false, publicMode: true, brandSlug: ctx.brandSlug };
         render();
@@ -267,13 +290,19 @@ const CSP = readFileSync(join(root, 'w', 'index.html'), 'utf8')
   .match(/<meta http-equiv="Content-Security-Policy"[^>]*>/);
 if (!CSP) throw new Error('could not lift the CSP meta from w/index.html');
 
-function snapshotHtml(slug, ctx) {
+// The language guard — verbatim from w/index.html too, so there is one copy to keep right.
+const LANG_GUARD = readFileSync(join(root, 'w', 'index.html'), 'utf8')
+  .match(/<!-- Languages \(docs\/i18n\.md\)[\s\S]*?<\/script>/);
+if (!LANG_GUARD) throw new Error('could not lift the language guard from w/index.html');
+
+// `baked`: markup to keep instead of drawing it again (--rebake).
+function snapshotHtml(slug, ctx, baked) {
   const m = ctx.m;
   const title = `${MP.modelFullName(m.brand, m.name)} — accuracy &amp; who wears it | WRotate`;
   const desc = metaDescription(m, ctx.o.total_owners, (ctx.st || {}).accuracy);
   const canon = `https://wrotate.com/w/${slug}/`;
   const shim = { innerHTML: '', addEventListener: () => {}, querySelector: () => null };
-  MP.render(shim, ctx, {});
+  if (baked != null) shim.innerHTML = baked; else MP.render(shim, ctx, {});
   const json = JSON.stringify(ctx).replace(/</g, '\\u003c');
   return `<!DOCTYPE html>
 <!-- ${GEN_MARK} — do not hand-edit; re-run it instead. -->
@@ -294,6 +323,7 @@ function snapshotHtml(slug, ctx) {
   <meta property="og:description" content="${esc(desc)}">
   <meta property="og:image" content="${esc(m.hero_image || 'https://api.wrotate.com/storage/v1/object/public/media/landing/collection.PNG')}">
   ${THEME_SCRIPT}
+  ${LANG_GUARD[0]}
   <link rel="stylesheet" href="/design-system.css?v=${dsHash()}">
   ${POSTHOG[0]}
   <style>
@@ -317,6 +347,34 @@ function snapshotHtml(slug, ctx) {
 </body>
 </html>
 `;
+}
+
+// ── --rebake: the template changed, the data did not ──
+// The head and the page script are written again; the embedded data and the baked markup
+// are carried over as they are (the markup shows a fact picked by the day it was drawn,
+// so drawing it again would change every page for no reason).
+if (REBAKE) {
+  const parts = (file, id, box) => {
+    const html = readFileSync(file, 'utf8');
+    if (!html.includes(GEN_MARK)) return null;
+    const data = html.match(new RegExp(`<script id="${id}" type="application/json">([\\s\\S]*?)</script>`));
+    const body = html.match(new RegExp(`<div id="${box}">([\\s\\S]*?)</div>\\n    <footer id="site-footer">`));
+    return data && body ? { ctx: JSON.parse(data[1]), baked: body[1] } : null;   // a forwarding page (merged model) has neither: left alone
+  };
+  let nw = 0, nb = 0;
+  for (const [dir, id, box, make] of [['w', 'mp-data', 'model-page-content', snapshotHtml], ['b', 'bp-data', 'brand-page-content', brandSnapshotHtml]]) {
+    if (!existsSync(join(root, dir))) continue;
+    for (const d of readdirSync(join(root, dir), { withFileTypes: true })) {
+      const file = join(root, dir, d.name, 'index.html');
+      if (!d.isDirectory() || d.name === 'all' || !existsSync(file)) continue;
+      const p = parts(file, id, box);
+      if (!p) continue;
+      writeFileSync(file, make(d.name, p.ctx, p.baked));
+      if (dir === 'w') nw++; else nb++;
+    }
+  }
+  console.log(`re-baked from embedded data: ${nw} model pages, ${nb} brand pages (sitemap, hub and page set untouched)`);
+  process.exit(0);
 }
 
 let built = 0, skipped = 0;
@@ -386,11 +444,15 @@ function brandPageScript(slug) {
       } catch(e) {}
     })();
 
+    // The visitor's language (docs/i18n.md): labels from the dictionary the head loaded, the
+    // story from brand_page()'s translations once the refresh below arrives.
+    const LANG = window.WR_I18N ? window.WR_I18N.lang : 'en';
     const el = document.getElementById('brand-page-content');
     let ctx = JSON.parse(document.getElementById('bp-data').textContent);
     const handlers = {
       async share() {
-        const url = location.href, title = ctx.b.brand + ' on WRotate';
+        const url = location.href;
+        const title = typeof tx === 'function' ? tx('{watch} on WRotate', { watch: ctx.b.brand }) : ctx.b.brand + ' on WRotate';
         if (navigator.share) { try { await navigator.share({ title: title, url: url }); } catch (e) {} }
         else { try { await navigator.clipboard.writeText(url); } catch (e) {} }
       },
@@ -406,7 +468,7 @@ function brandPageScript(slug) {
       try {
         const { data, error } = await db.rpc('brand_page', { p_slug: SLUG });
         if (error || !data || !data.brand) return;
-        const b = Object.assign({}, data.brand); delete b.translations;
+        const b = Object.assign({}, WRModelPage.translatedBrand(data.brand, LANG)); delete b.translations;
         ctx = { b: b, d: data, publicMode: true };
         render();
       } catch (e) {}
@@ -414,13 +476,13 @@ function brandPageScript(slug) {
   `;
 }
 
-function brandSnapshotHtml(slug, ctx) {
+function brandSnapshotHtml(slug, ctx, baked) {
   const b = ctx.b;
   const title = `${esc(b.brand)} watches — history, models &amp; real-world accuracy | WRotate`;
   const desc = brandMetaDescription(b, ctx.d);
   const canon = `https://wrotate.com/b/${slug}/`;
   const shim = { innerHTML: '', addEventListener: () => {}, querySelector: () => null };
-  MP.renderBrand(shim, ctx, {});
+  if (baked != null) shim.innerHTML = baked; else MP.renderBrand(shim, ctx, {});
   const json = JSON.stringify(ctx).replace(/</g, '\\u003c');
   const img = (ctx.d.hero && ctx.d.hero.image) || 'https://api.wrotate.com/storage/v1/object/public/media/landing/collection.PNG';
   return `<!DOCTYPE html>
@@ -442,6 +504,7 @@ function brandSnapshotHtml(slug, ctx) {
   <meta property="og:description" content="${esc(desc)}">
   <meta property="og:image" content="${esc(img)}">
   ${THEME_SCRIPT}
+  ${LANG_GUARD[0]}
   <link rel="stylesheet" href="/design-system.css?v=${dsHash()}">
   ${POSTHOG[0]}
   <style>
@@ -476,7 +539,7 @@ for (const r of brandRows) {
   catch (e) { throw new Error(`brand_page(${r.slug}) failed — aborting: ${e.message}`); }
   if (!data || !data.brand) continue;
   const b = { ...data.brand };
-  delete b.translations;   // the public page is English
+  delete b.translations;   // baked in English; the visitor's language arrives with the live refresh
   // Strip member content from what gets committed: wrist shots load live only.
   const ctx = { b, d: { ...data, brand: undefined, shots: [], shots_total: 0 }, publicMode: true };
   mkdirSync(join(root, 'b', r.slug), { recursive: true });

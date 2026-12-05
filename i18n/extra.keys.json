@@ -191,5 +191,13 @@
  "File type not allowed",
  "Video upload failed",
  "image fetch failed",
- "image could not be copied"
+ "image could not be copied",
+ "WRotate Watch Model",
+ "{0} — accuracy & who wears it | WRotate",
+ "{0} watches — history, models & real-world accuracy | WRotate",
+ "automatic",
+ "manual-wind",
+ "quartz",
+ "digital",
+ "solar"
 ]

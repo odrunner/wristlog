@@ -3019,5 +3019,16 @@
  "File type not allowed": "Bu dosya türüne izin verilmiyor",
  "Video upload failed": "Video yüklenemedi",
  "image fetch failed": "Görsel alınamadı",
- "image could not be copied": "Görsel kopyalanamadı"
+ "image could not be copied": "Görsel kopyalanamadı",
+ "Get the app": "Uygulamayı indir",
+ "Browse all watch models": "Tüm saat modellerine göz at",
+ "This model page doesn’t exist (yet).": "Bu model sayfası (henüz) yok.",
+ "WRotate Watch Model": "WRotate saat modeli",
+ "{0} — accuracy & who wears it | WRotate": "{0} — doğruluğu ve kimler takıyor | WRotate",
+ "{0} watches — history, models & real-world accuracy | WRotate": "{0} saatleri — tarihçe, modeller ve gerçek kullanımda doğruluk | WRotate",
+ "automatic": "otomatik",
+ "manual-wind": "elle kurmalı",
+ "quartz": "kuvars",
+ "digital": "dijital",
+ "solar": "güneş enerjili"
 }
