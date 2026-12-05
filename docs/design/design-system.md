@@ -87,7 +87,7 @@ These are not style preferences; they are the reasons the current values were ch
 |---|---|---|---|---|
 | `--bg` | `#e9edf1` | `#0b0b10` | 17 |  |
 | `--surface` | `#ffffff` | `#141419` | 41 |  |
-| `--surface2` | `#f1f4f7` | `#1c1c25` | 75 |  |
+| `--surface2` | `#f1f4f7` | `#1c1c25` | 74 |  |
 | `--border` | `#d3d9e1` | `#272734` | 128 |  |
 | `--text` | `#141a24` | `#e6e6f0` | 68 |  |
 | `--muted` | `#566070` | `#82829d` | 125 | #566070 (2a Mineral) measures 6.36 on --surface, 5.40 on --bg and 5.76 on --surface2 — clear of the 4.5:1 WCAG AA floor that the pre-Mineral values (#70708a, then #6a6a84) only just met. Audit U5. |
@@ -221,7 +221,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--fs-body` | `.9375rem` | 30 | The root size every em and every unsized element inherits from. Exactly 15px at the default 16px root; deliberately NOT a step of the scale below — moving it moves the whole app (and the landing… |
 | `--fs-input` | `1rem` | 4 | Text inside inputs. iOS zooms the page when a focused field is under 16px, so this is a floor, not a step: do not lower it. |
 | `--fs-3xs` | `.56rem` | 10 | Below the UI range: badge counts and chart ticks only. |
-| `--fs-2xs` | `.62rem` | 26 |  |
+| `--fs-2xs` | `.62rem` | 25 |  |
 | `--fs-xs` | `.68rem` | 41 |  |
 | `--fs-sm` | `.75rem` | 50 |  |
 | `--fs-base` | `.82rem` | 72 |  |
@@ -278,7 +278,7 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--space-1` | `.25rem` | 162 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-2` | `.5rem` | 170 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-2` | `.5rem` | 169 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-3` | `.75rem` | 137 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-4` | `1rem` | 124 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-5` | `1.25rem` | 61 |  |
@@ -290,8 +290,8 @@ These are not style preferences; they are the reasons the current values were ch
 | `--space-12` | `3rem` | 6 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-16` | `4rem` | 5 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-px` | `1px` | 17 | optical nudges: a border's width, an icon settling onto a baseline |
-| `--space-0-5` | `.125rem` | 100 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-1-5` | `.375rem` | 138 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-0-5` | `.125rem` | 98 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-1-5` | `.375rem` | 137 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 | `--space-2-5` | `.625rem` | 110 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 | `--space-3-5` | `.875rem` | 71 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 
@@ -396,8 +396,8 @@ These are not style preferences; they are the reasons the current values were ch
 |---|---|---|---|
 | `--radius` | `10px` | 42 |  |
 | `--radius-hair` | `2px` | 5 | bar tops, tiny chips |
-| `--radius-xs` | `4px` | 10 |  |
-| `--radius-sm` | `6px` | 36 |  |
+| `--radius-xs` | `4px` | 9 |  |
+| `--radius-sm` | `6px` | 35 |  |
 | `--radius-btn` | `8px` | 45 |  |
 | `--radius-lg` | `16px` | 9 |  |
 | `--radius-pill` | `999px` | 25 |  |
@@ -712,7 +712,7 @@ They are generated, named after the token they read, and not something a redesig
 | `.avatar-square, .showcase-card-avatar, .wl-card-avatar, .af2-avatar` | border-radius: var(--radius-btn); |
 | `.avatar-gold, .profile-avatar-lg, .profile-btn, .feed-user-avatar, .comment-avatar, .mention-ac-avatar, .club-member-chip-avatar` | background: var(--gold); color: var(--black); font-weight: var(--fw-bold); |
 | `.avatar img, .profile-avatar-lg img, .club-card-avatar img, .club-detail-avatar img, .club-member-chip-avatar img, .mp-owner-av img, .post-avatar img` | width: 100%; height: 100%; object-fit: cover; |
-| `.tag, .card-tag, .enh-chip` | font-size: var(--fs-2xs); color: var(--muted); background: var(--surface2); border-radius: var(--radius-xs); padding: var(--space-0-5) … |
+| `.tag, .card-tag, .enh-chip, .rec-tag, .af2-warn-chip` | font-size: var(--fs-2xs); color: var(--muted); background: var(--surface2); border-radius: var(--radius-xs); padding: var(--space-0-5) … |
 | `.page-header, .stats-top` | display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-6); flex-wrap: wrap; gap: var(--space-4); |
 
 ## Promo cards (fixed palette)

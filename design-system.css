@@ -636,8 +636,9 @@ textarea { resize: vertical; min-height: var(--size-16); }
   .club-member-chip-avatar { background: var(--gold); color: var(--black); font-weight: var(--fw-bold); }
 .avatar img, .profile-avatar-lg img, .club-card-avatar img, .club-detail-avatar img, .club-member-chip-avatar img,
   .mp-owner-av img, .post-avatar img { width: 100%; height: 100%; object-fit: cover; }
-/* tag: the small square label on a card (a watch's type, strap, anniversary) */
-.tag, .card-tag, .enh-chip { font-size: var(--fs-2xs); color: var(--muted); background: var(--surface2); border-radius: var(--radius-xs); padding: var(--space-0-5) var(--space-1-5); white-space: nowrap; letter-spacing: var(--ls-snug); }
+/* tag: the small square label on a card (a watch's type, strap, anniversary), on a daily recommendation, and the
+   yellow warning in the add flow (its colours are its own) */
+.tag, .card-tag, .enh-chip, .rec-tag, .af2-warn-chip { font-size: var(--fs-2xs); color: var(--muted); background: var(--surface2); border-radius: var(--radius-xs); padding: var(--space-0-5) var(--space-1-5); white-space: nowrap; letter-spacing: var(--ls-snug); }
 /* page header: title on the left, actions on the right, wrapping on a narrow screen */
 .page-header, .stats-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-6); flex-wrap: wrap; gap: var(--space-4); }
 
@@ -686,7 +687,7 @@ textarea { resize: vertical; min-height: var(--size-16); }
 .text-body-lg.text-body-lg.text-body-lg.text-body-lg.text-body-lg, .state-sub, .bio-text { color: var(--muted); font-size: var(--fs-md); line-height: var(--lh-body); }
 .text-caption.text-caption.text-caption.text-caption.text-caption, .caption-xs, .tl-hero-brand, .tl-label,
   .admin-tab-models th, .game-card-brand, .game-result-brand, .strap-on-btn, .rec-card-price, .rec-card-line,
-  .coll-list th, .rec-tag, .af2-specs, .promo-recap-podium-count, .feed-scope-caret, .feed-badge-tag, .comment-time,
+  .coll-list th, .af2-specs, .promo-recap-podium-count, .feed-scope-caret, .feed-badge-tag, .comment-time,
   .profile-stat-label, .mp-pill, .watch-card-wears { color: var(--muted); font-size: var(--fs-xs); }
 .text-caption-xs.text-caption-xs.text-caption-xs.text-caption-xs.text-caption-xs, .app-ver, .msr-preset-desc,
   .msr-slider-desc, .mp-src, .streak-cal-dow, .dow-watch-count, .promo-recap-slide-lbl, .comment-heart-count,

@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=38e1d4c9">
+  <link rel="stylesheet" href="/design-system.css?v=103ac877">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -1328,7 +1328,6 @@
     .rec-info { flex:1; min-width:0; }
     .rec-watch-brand { margin-top:var(--space-px); }
     .rec-tags { display:flex; flex-wrap:wrap; gap:var(--space-1); margin-top:var(--space-2); }
-    .rec-tag { background:var(--surface2); border-radius:var(--radius-sm); padding:var(--space-0-5) var(--space-2); }
     .rec-tag-weather { color:var(--tag-weather); background:color-mix(in srgb, var(--tag-weather) var(--tint-8), transparent); }
     .rec-tag-weekend { color:var(--gold-text); background:color-mix(in srgb, var(--gold) var(--tint-8), transparent); }
     .rec-explanation { margin-top:var(--space-2); line-height:var(--lh-body); }
@@ -1388,7 +1387,7 @@
     .af2-check-gold { color:var(--gold-text); font-size:var(--fs-md); }
     .af2-check-green { color:var(--success-text); font-size:var(--fs-base); }
     .af2-theater-text { transition:opacity var(--dur-base); }
-    .af2-warn-chip { display:inline-block; background:var(--chip-warn-bg); color:var(--chip-warn-ink); font-size:var(--fs-2xs); font-weight:var(--fw-medium); padding:var(--space-0-5) var(--space-1-5); border-radius:var(--radius-xs); margin-top:var(--space-1); }
+    .af2-warn-chip { display:inline-block; background:var(--chip-warn-bg); color:var(--chip-warn-ink); font-weight:var(--fw-medium); margin-top:var(--space-1); }
     .af2-strikethrough { text-decoration:line-through; }
 
     /* ── AI PRE-FILL BANNER ── */
@@ -8481,7 +8480,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '04.21.44';
+const APP_VERSION = '05.07.44';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
