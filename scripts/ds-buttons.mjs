@@ -25,7 +25,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const BUTTON_BUDGET_PATH = join(root, 'tests', 'design-system-button-budget.json');
 export const BUTTON_FILES = ['index.html', 'model-page.js', 'p/index.html', 'profile/index.html'];
 
-export const VARIANTS = ['btn-primary', 'btn-ghost', 'btn-danger', 'btn-danger-solid'];
+export const VARIANTS = ['btn-primary', 'btn-ghost', 'btn-danger', 'btn-danger-solid', 'btn-ai'];
 export const SIZES = ['btn-xs', 'btn-sm', 'btn-md', 'btn-lg'];
 // A .btn whose size comes from the component it belongs to instead of a named size.
 export const SIZED_BY_COMPONENT = {
@@ -51,7 +51,6 @@ export const COMPONENTS = {
   'comment-send-btn': 'round send button in a comment box',
   'comment-menu-btn': 'the ⋯ menu on a comment',
   'comment-heart-btn': 'like on a comment',
-  'follow-sugg-close': 'dismiss on the suggestions strip (no hover colour; .btn-close would add one)',
   // chips and segmented choices (the chip step of the audit, B2)
   'chart-range-btn': 'range pill on a chart',
   'acc-chip': 'accuracy filter pill',
@@ -84,9 +83,7 @@ export const COMPONENTS = {
   'profile-edit-icon': 'pencil beside a profile field',
   'btn-signout': 'the quiet outlined Sign out',
   // Enhance / AI (gold-deep scheme, radius-sm: its own look)
-  'af2-btn-confirm': 'AI suggestion: accept (gold-deep fill)',
   'af2-btn-edit': 'AI suggestion: edit (gold-deep outline)',
-  'af2-btn-skip': 'AI suggestion: skip (no hover colour; .btn-close would add one)',
   'af2-btn-undo': 'AI suggestion: undo',
   // promo cards
   'promo-cta': 'call to action on a promo card: each card layout draws its own',
@@ -97,7 +94,6 @@ export const COMPONENTS = {
   'img-viewer-arrow': 'previous / next over the photo',
   'img-viewer-dot': 'page dot',
   // model and brand pages (model-page.js carries its own CSS; also rendered at /w/ and /b/)
-  'mp-act': 'model page action bar (44px, own padding)',
   'mp-link': 'model page text link',
   'mp-fact-nav': 'fact carousel arrow',
   'mp-hbtn': 'section heading that opens a list',
@@ -150,7 +146,7 @@ export function classify(b) {
   const t = b.tokens;
   const has = (x) => t.includes(x);
   if (has('btn')) {
-    if (!VARIANTS.some(has)) return { kind: 'FAIL', why: '.btn with no variant (btn-primary / btn-ghost / btn-danger / btn-danger-solid)' };
+    if (!VARIANTS.some(has)) return { kind: 'FAIL', why: '.btn with no variant (btn-primary / btn-ghost / btn-danger / btn-danger-solid / btn-ai)' };
     if (!SIZES.some(has) && !Object.keys(SIZED_BY_COMPONENT).some(has)) return { kind: 'FAIL', why: '.btn with no named size (btn-xs / btn-sm / btn-md / btn-lg)' };
     return { kind: 'library', override: t.some(x => OVERRIDE.test(x)) };
   }

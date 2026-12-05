@@ -25,7 +25,7 @@
       } catch(e) {}
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=bbd918e6">
+  <link rel="stylesheet" href="/design-system.css?v=1ff2c037">
   <script>
     !function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+" (stub)"},o="init Ke capture register register_once register_for_session unregister unregister_for_session getFeatureFlag getFeatureFlagPayload isFeatureFlagEnabled reloadFeatureFlags updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures on onFeatureFlags onSessionId getSurveys getActiveMatchingSurveys renderSurvey canRenderSurvey identify alias setPersonProperties groupIdentify setPersonPropertiesForFlags resetPersonPropertiesForFlags setGroupPropertiesForFlags resetGroupPropertiesForFlags reset get_distinct_id getGroups get_session_id get_session_replay_url createPersonProfile opt_in_capturing opt_out_capturing has_opted_in_capturing has_opted_out_capturing clear_opt_in_out_capturing debug".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
     posthog.init('phc_6bHbZOQV3XuK5WnnCRMdzI3IKeKpiMR3SQ1UiyNQjXR', {
@@ -44,33 +44,31 @@
     /* Reference (model) page — one scroll, 390px column (cut-down 2026-09-26) */
     #page-model { max-width: var(--size-120); margin: 0 auto; padding: 0 0 var(--space-2); }
     .mp-title { font-size: var(--fs-3xl); font-weight: var(--fw-semibold); letter-spacing: var(--ls-display); line-height: var(--lh-tight); color: var(--white); margin: var(--space-1) 0 var(--space-1-5); }
-    .mp-desc { margin: 0; padding: var(--space-3-5) var(--space-4) 0; font-size: var(--fs-base); line-height: var(--lh-snug); color: var(--muted); }
+    .mp-desc { margin: 0; padding: var(--space-3-5) var(--space-4) 0; line-height: var(--lh-snug); }
     .mp-solo { display: inline-block; margin: var(--space-3) var(--space-4) 0; padding: var(--space-1-5) var(--space-3); border-radius: var(--radius-pill); background: var(--gold-dim); color: var(--gold-text); font-size: var(--fs-base); font-weight: var(--fw-semibold); }
     .mp-sec { padding: var(--space-6) var(--space-4) 0; }
-    .mp-sec-h { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-bold); color: var(--text); }
+    .mp-sec-h { margin: 0; }
     .mp-sec-gap { margin-bottom: var(--space-2-5); }
-    .mp-sec-hrow { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2-5); }
-    .mp-sub { font-size: var(--fs-sm); color: var(--muted); }
-    .mp-eyebrow { font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-eyebrow); text-transform: uppercase; color: var(--gold-text); }    .mp-link { background: none; border: 0; padding: var(--space-1) 0; font-family: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--gold-text); cursor: pointer; }
+    .mp-sec-hrow { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2-5); }    .mp-link { background: none; border: 0; padding: var(--space-1) 0; font-family: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--gold-text); cursor: pointer; }
     /* your watch / how they run */
-    .mp-yours { margin: var(--space-4) var(--space-4) 0; padding: var(--space-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+    .mp-yours { margin: var(--space-4) var(--space-4) 0; padding: var(--space-4); }
     .mp-yours-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
-    .mp-yours-ref { font-size: var(--fs-sm); color: var(--muted); text-align: right; }
+    .mp-yours-ref { text-align: right; }
     .mp-rate { display: flex; align-items: baseline; gap: var(--space-1-5); margin-top: var(--space-1-5); }
     .mp-rate-v { font-size: var(--fs-4xl); font-weight: var(--fw-bold); line-height: var(--lh-tight); letter-spacing: var(--ls-display); color: var(--text); }
     .mp-rate-u { font-size: var(--fs-body); color: var(--muted); }
     .mp-rate-none { margin-top: var(--space-1-5); font-size: var(--fs-xl); font-weight: var(--fw-semibold); color: var(--text); }
-    .mp-note { margin-top: var(--space-1); font-size: var(--fs-sm); line-height: var(--lh-snug); color: var(--muted); }
+    .mp-note { margin-top: var(--space-1); line-height: var(--lh-snug); }
     .mp-strip { position: relative; height: var(--size-14); margin-top: var(--space-4); }
     .mp-axis { position: absolute; left: 0; right: 0; bottom: var(--size-2); height: var(--size-px); background: var(--border); }
     .mp-med { position: absolute; top: 0; bottom: var(--size-2); border-left: 1px dashed var(--muted); }
     .mp-dot { position: absolute; width: var(--size-2); height: var(--size-2); margin-left: calc(-1 * var(--size-1)); border-radius: var(--radius-round); background: var(--muted); }
     .mp-dot.r0 { bottom: var(--size-3); } .mp-dot.r1 { bottom: var(--size-5); } .mp-dot.r2 { bottom: var(--size-7); } .mp-dot.r3 { bottom: var(--size-9); }
     .mp-you { position: absolute; bottom: 0; box-sizing: border-box; width: var(--size-4); height: var(--size-4); margin-left: calc(-1 * var(--size-2)); border-radius: var(--radius-round); border: 2px solid var(--surface); background: var(--gold); box-shadow: var(--shadow-1); }
-    .mp-ticks { position: relative; height: var(--size-4); margin-top: var(--space-1); font-size: var(--fs-2xs); color: var(--muted); }
+    .mp-ticks { position: relative; height: var(--size-4); margin-top: var(--space-1); }
     .mp-tick { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
     .mp-tick.first { transform: none; } .mp-tick.last { transform: translateX(-100%); }
-    .mp-legend { display: flex; flex-direction: column; gap: var(--space-1-5); margin-top: var(--space-3); font-size: var(--fs-base); color: var(--text); }
+    .mp-legend { display: flex; flex-direction: column; gap: var(--space-1-5); margin-top: var(--space-3); }
     .mp-legend-row { display: flex; align-items: flex-start; gap: var(--space-2); }
     .mp-key-dot { flex: none; width: var(--size-2); height: var(--size-2); margin: var(--space-1-5) var(--space-0-5) 0; border-radius: var(--radius-round); background: var(--muted); }
     .mp-key-you { flex: none; width: var(--size-3); height: var(--size-3); margin-top: var(--space-1); border-radius: var(--radius-round); background: var(--gold); }
@@ -86,57 +84,49 @@
     /* wrist shots */
     .mp-shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); }
     .mp-shot { display: block; aspect-ratio: 1; padding: 0; border: 0; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface2); cursor: pointer; }
-    .mp-shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
     /* owners */
-    .mp-list { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+    .mp-list { overflow: hidden; }
     .mp-owner { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2-5) var(--space-3); border-bottom: 1px solid var(--border); cursor: pointer; }
     .mp-owner:last-child { border-bottom: 0; }
     .mp-owner:hover { background: var(--surface2); }
-    .mp-owner-av { flex: none; width: var(--size-10); height: var(--size-10); border-radius: var(--radius-round); overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--surface2); color: var(--muted); font-weight: var(--fw-bold); }
-    .mp-owner-av img { width: 100%; height: 100%; object-fit: cover; }
+    .mp-owner-av { flex: none; overflow: hidden; background: var(--surface2); color: var(--muted); font-weight: var(--fw-bold); }
     .mp-owner-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .mp-owner-name { font-size: var(--fs-body); font-weight: var(--fw-semibold); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .mp-owner-meta { font-size: var(--fs-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .mp-following { font-size: var(--fs-sm); color: var(--muted); }
+    .mp-owner-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     /* references, calibres, spec */
     .mp-ref { padding: var(--space-2-5) var(--space-3-5); border-bottom: 1px solid var(--border); font-size: var(--fs-md); }
     .mp-ref:last-child { border-bottom: 0; }
     .mp-ref.mine { background: var(--gold-dim); }
     .mp-ref-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
-    .mp-ref-note { font-size: var(--fs-sm); color: var(--muted); }
     .mp-ref-yours { font-weight: var(--fw-semibold); color: var(--gold-text); }
     .mp-cals { display: flex; flex-wrap: wrap; gap: var(--space-1-5); }
     .mp-cal { display: inline-flex; flex-direction: column; align-items: center; padding: var(--space-1-5) var(--space-3); border-radius: var(--radius-sm); background: var(--surface2); font-size: var(--fs-base); }
     .mp-specs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-    .mp-spec { padding: var(--space-2-5) var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
-    .mp-spec .l { font-size: var(--fs-sm); color: var(--muted); }
-    .mp-spec .v { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text); }
+    .mp-spec .v { color: var(--text); }
     /* more from brand */
     .mp-rel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-    .mp-rel-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-0-5); padding: var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); font-family: inherit; text-align: left; cursor: pointer; }
+    .mp-rel-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-0-5); font-family: inherit; text-align: left; cursor: pointer; }
     .mp-rel-card:hover { border-color: var(--gold); }
-    .mp-rel-name { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text); }
+    .mp-rel-name { color: var(--text); }
     .mp-edit { display: flex; justify-content: center; padding: var(--space-5) 0; }
-    .mp-pill { display:inline-flex; align-items:center; gap:var(--space-1-5); font-size:var(--fs-xs); font-weight:var(--fw-medium); color:var(--muted); border:1px solid var(--border); border-radius:var(--radius-pill); padding:var(--space-1-5) var(--space-3); cursor:pointer; background:none; font-family:inherit; }
+    .mp-pill { display:inline-flex; align-items:center; gap:var(--space-1-5); font-weight:var(--fw-medium); border:1px solid var(--border); border-radius:var(--radius-pill); padding:var(--space-1-5) var(--space-3); cursor:pointer; background:none; font-family:inherit; }
     .mp-pill:hover { color:var(--gold-text); border-color:var(--gold); }
     /* action bar */
     .mp-actions { position:sticky; bottom:0; display:flex; gap:var(--space-2); padding:var(--space-3) var(--space-4) var(--space-5); border-top:1px solid var(--border); background:var(--bg); }
-    .mp-act { flex:1; min-height: var(--size-11); text-align:center; font-size:var(--fs-base); border-radius:var(--radius-btn); padding:var(--space-3); cursor:pointer; font-family:inherit; }
-    .mp-act-primary { font-weight:var(--fw-semibold); color:var(--black); background:var(--gold); border:0; }
-    .mp-act-ghost { color:var(--text); background:transparent; border:1px solid var(--border); }
-    .mp-act-ghost:disabled { color:var(--muted); }
+    /* the bar's buttons are library buttons (.btn + .btn-primary / .btn-ghost); the bar keeps them equal-width, a full 44px thumb target, label centred */
+    .mp-act { flex:1; min-height: var(--size-11); justify-content:center; text-align:center; }
+    .mp-act.btn-ghost:disabled { color:var(--muted); border-color:var(--border); cursor:default; }
     .mp-stores { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:var(--space-2); padding:var(--space-4) var(--space-4) var(--space-3); }
-    .mp-store { display:inline-flex; align-items:center; min-height:var(--size-11); padding:0 var(--space-4); border:1px solid var(--border); border-radius:var(--radius-pill); color:var(--text); font-size:var(--fs-sm); font-weight:var(--fw-semibold); text-decoration:none; }
+    .mp-store { text-decoration:none; }   /* a link drawn as .btn .btn-ghost .btn-sm */
     .mp-hbtn { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
     .mp-hbtn::after { content: '›'; margin-left: var(--space-1-5); color: var(--gold-text); }
     /* brand page */
     #page-brand { max-width: var(--size-120); margin: 0 auto; padding: 0 0 var(--space-2); }
     .bp-history { white-space: pre-line; -webkit-line-clamp: 6; }
     .bp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-    .bp-card { display: flex; flex-direction: column; padding: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); font-family: inherit; text-align: left; text-decoration: none; color: inherit; cursor: pointer; }
+    .bp-card { display: flex; flex-direction: column; padding: 0; overflow: hidden; font-family: inherit; text-align: left; text-decoration: none; color: inherit; cursor: pointer; }
     .bp-card:hover { border-color: var(--gold); }
     .bp-card-img { display: block; aspect-ratio: 4 / 3; background: var(--surface2); }
-    .bp-card-img img { display: block; width: 100%; height: 100%; object-fit: cover; }
     .bp-card-txt { display: flex; flex-direction: column; gap: var(--space-0-5); padding: var(--space-2-5) var(--space-3); }
     a.mp-rel-card { text-decoration: none; color: inherit; }
     .bp-all { margin-top: var(--space-2); }
@@ -204,13 +194,13 @@
       <div class="mp-sec-hrow"><h2 class="mp-sec-h">More from TAG Heuer</h2><a class="mp-link" href="/b/tag-heuer/">All TAG Heuer watches</a></div>
       <div class="mp-rel"><button type="button" class="mp-rel-card" data-mp="model" data-id="4c32d9bf-d8cd-4599-8fbf-94665fc6d3b4" data-slug="tag-heuer-carrera"><span class="mp-rel-name">Carrera</span><span class="mp-sub">3 members</span></button><button type="button" class="mp-rel-card" data-mp="model" data-id="46278b36-b7b5-4c06-bf43-4efbebd5178e" data-slug="tag-heuer-formula-1-chronograph"><span class="mp-rel-name">Formula 1 Chronograph</span><span class="mp-sub">2 members</span></button><button type="button" class="mp-rel-card" data-mp="model" data-id="30306149-8a40-481a-8ac9-dc705f68993a" data-slug="tag-heuer-2000-exclusive"><span class="mp-rel-name">2000 Exclusive</span><span class="mp-sub">1 member</span></button><button type="button" class="mp-rel-card" data-mp="model" data-id="3d0e6826-8f63-4cba-90ff-cc3c06b8ee75" data-slug="tag-heuer-autavia"><span class="mp-rel-name">Autavia</span><span class="mp-sub">1 member</span></button></div>
     </section><div class="mp-stores"><span class="mp-sub">Get the app</span>
-      <a class="mp-store" data-mp="store" data-store="ios" href="https://apps.apple.com/us/app/wrotate/id6760091102" target="_blank" rel="noopener noreferrer">App Store</a>
-      <a class="mp-store" data-mp="store" data-store="android" href="https://play.google.com/store/apps/details?id=com.wrotate.app" target="_blank" rel="noopener noreferrer">Google Play</a></div><div class="mp-actions"><button class="mp-act mp-act-primary" data-mp="app">Track yours on WRotate</button></div></div>
+      <a class="btn btn-ghost btn-sm mp-store" data-mp="store" data-store="ios" href="https://apps.apple.com/us/app/wrotate/id6760091102" target="_blank" rel="noopener noreferrer">App Store</a>
+      <a class="btn btn-ghost btn-sm mp-store" data-mp="store" data-store="android" href="https://play.google.com/store/apps/details?id=com.wrotate.app" target="_blank" rel="noopener noreferrer">Google Play</a></div><div class="mp-actions"><button class="btn btn-primary btn-lg mp-act" data-mp="app">Track yours on WRotate</button></div></div>
     <footer id="site-footer"><a href="/w/all/">Browse all watch models</a> · <a href="https://wrotate.com">WRotate</a></footer>
   </div>
   <script id="mp-data" type="application/json">{"m":{"id":"30cf220d-49ad-47e2-bbbb-31d5e99cf80a","brand":"TAG Heuer","name":"Aquaracer","slug":"tag-heuer-aquaracer","specs":{"size":"27–45mm","type":"Dive watch","movement":"Swiss quartz, automatic (ETA, Sellita, and in-house calibers), and solar-powered movements","materials":"Stainless steel, titanium, two-tone steel and gold, solid gold","water_resistance":"200–1000m"},"hero_image":"https://api.wrotate.com/storage/v1/object/public/media/watches/d70b1a85-4f31-4431-b3b7-db76543daaf5/model-30cf220d-49ad-47e2-bbbb-31d5e99cf80a.jpg?v=1790466114821","hero_credit":null,"description":"The Aquaracer is TAG Heuer's family of robust and versatile dive watches, defined by its six signature features: a unidirectional rotating bezel, a screw-down crown, water resistance of at least 200 meters, luminous markings, a sapphire crystal, and a double safety clasp. Its design often includes a 12-sided bezel and a horizontally-striped dial.","history":"The Aquaracer's lineage began with the Heuer 2000 series in 1982, a versatile sports watch collection that was an evolution of the brand's first dive watches from the late 1970s. The \"Aquaracer\" name was officially introduced in 2004, rebranding the 2000 series and upgrading the water resistance from 200m to 300m. Subsequent generations saw significant evolution, including the introduction of a more angular 500m-rated model in 2009, the use of ceramic bezels from 2012, and a major redesign in 2021 with the \"Professional 300\" line. The family has consistently offered both quartz and automatic movements, including the popular Calibre 5, and has expanded to include chronographs, GMTs, and innovative Solargraph technology.","refs_by_era":[{"note":"Predecessor to the Aquaracer from the 2000 Series, featuring a 200m water resistance.","years":"c. 1984–1990s","reference":"962.013"},{"note":"An early quartz Aquaracer with a 38.4mm case, representing the transition from the 2000 series.","years":"c. 2000s","reference":"WAF1120"},{"note":"First generation automatic Aquaracer with a 41mm case and aluminum bezel insert.","years":"c. 2004–2008","reference":"WAB2010.BA0804"},{"note":"Early Calibre 16 automatic chronograph with a 41mm case.","years":"c. 2005–2009","reference":"CAF2110"},{"note":"Second generation 500M model with a more angular 43mm case design and helium escape valve.","years":"2009–2012","reference":"WAJ2110"},{"note":"Third generation 500M model that introduced a ceramic bezel and a more traditional 41mm case.","years":"c. 2012–2017","reference":"WAK2110"},{"note":"Popular Calibre 5 model with a 41mm case, ceramic bezel, and horizontal dial pattern.","years":"c. 2014–2021","reference":"WAY211A"},{"note":"Current Professional 300 Date model with a 42mm case and COSC-certified TH31-00 manufacture movement.","years":"2024–Present","reference":"WBP5110.BA0013"}],"calibers_by_era":[{"years":"c. 1980s–Present","caliber":"ETA Swiss Quartz"},{"years":"c. 2004–Present","caliber":"TAG Heuer Calibre 5 (ETA 2824-2 / Sellita SW200 base)"},{"years":"c. 2005–c. 2019","caliber":"TAG Heuer Calibre 16 (Valjoux 7750 base)"},{"years":"c. 2017–Present","caliber":"TAG Heuer Calibre 7 (ETA 2893-2 / Sellita SW300 base)"},{"years":"2022–Present","caliber":"Solargraph (La Joux-Perret TH50-00)"},{"years":"2024–Present","caliber":"TAG Heuer TH31-00"}]},"o":{"total_owners":5,"era_min":"2000","era_max":"2004","visible":[]},"st":{"owners":5,"wishlisted":0,"wishlisted_by_me":false,"top_ref":"WAB2010.BA0804","accuracy":null,"caliber":{"key":"2824","n_members":10,"n_models":5,"med":0.2,"members":[-30.7,-6,-4.8,-4.4,-0.2,0.7,1.4,2,2.6,7.5]},"specs_gen":"2004-2008","specs_agg":{"caliber":{"v":"tag heuer calibre 5 (eta 2824-2 base)","n":1},"case_diameter":{"v":"41mm","n":1},"case_material":{"v":"stainless steel","n":1},"movement_type":{"v":"automatic","n":1},"water_resistance":{"v":"300m","n":1},"year_range":{"v":"2004-2008","n":1}},"photos":[],"shots":[],"shots_total":8,"shots_shared":0,"related":[{"id":"4c32d9bf-d8cd-4599-8fbf-94665fc6d3b4","brand":"TAG Heuer","name":"Carrera","slug":"tag-heuer-carrera","owners":3},{"id":"46278b36-b7b5-4c06-bf43-4efbebd5178e","brand":"TAG Heuer","name":"Formula 1 Chronograph","slug":"tag-heuer-formula-1-chronograph","owners":2},{"id":"30306149-8a40-481a-8ac9-dc705f68993a","brand":"TAG Heuer","name":"2000 Exclusive","slug":"tag-heuer-2000-exclusive","owners":1},{"id":"3d0e6826-8f63-4cba-90ff-cc3c06b8ee75","brand":"TAG Heuer","name":"Autavia","slug":"tag-heuer-autavia","owners":1},{"id":"2048c1e3-ef55-4e50-8c81-42dbfa650c22","brand":"TAG Heuer","name":"Connected Calibre E5 - 45 STE RUB","slug":"tag-heuer-connected-calibre-e5-45-ste-rub","owners":1},{"id":"057c9d26-36d2-4f39-8a31-dd338630c7fd","brand":"TAG Heuer","name":"Tag","slug":"tag-heuer-tag","owners":1}],"brand_models":22,"mine":[],"visible":[]},"facts":["As one of the inaugural references in the Aquaracer collection, this model was originally listed in the 2004/2005 brand catalog under the tr","This model's textured 'Clous de Paris' dial elevated the new Aquaracer line by adopting a guilloché pattern previously reserved for the high","The six prominent studs on the bezel, a defining feature of this model, were a key part of the original 1982 '2000' series design by Eddy Sc","A defining and functional feature of this inaugural Aquaracer generation was its vibrant yellow second hand, specifically chosen to provide ","This generation of the Aquaracer 500M was the first in the model line's history to incorporate a scratch-resistant ceramic bezel.","To accommodate its automatic Calibre 5 movement, this model was produced with a 41mm case, a significant 2.5mm larger than its quartz-powere"],"loggedIn":false,"publicMode":true,"brandSlug":"tag-heuer"}</script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.98.0/dist/umd/supabase.js" integrity="sha384-NRo2jhGGHu91p1IOcVC3UWI5Vnd+xGXfD/8N7Hr9+aGTK0d/Pl0i+kUZsB/zIlrK" crossorigin="anonymous"></script>
-  <script src="/model-page.js?v=440a6d3e"></script>
+  <script src="/model-page.js?v=b70673f7"></script>
   <script>
     const SLUG = "tag-heuer-aquaracer";
     const SUPABASE_URL = "https://api.wrotate.com";

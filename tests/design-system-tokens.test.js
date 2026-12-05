@@ -374,7 +374,7 @@ describe('index.html', () => {
       if (!cls.includes('btn') || m[2].includes('${')) continue;
       // btn-ghost-gold only recolours a ghost button's border and text; alone it left "In simulation" with no
       // border and the browser's grey fill (fixed 2026-12-04).
-      if (!cls.some((c) => (/^btn-(primary|ghost|danger|plain|icon)/.test(c) && c !== 'btn-ghost-gold') || c.startsWith('u-bg-'))) bare.push(m[2]);
+      if (!cls.some((c) => (/^btn-(primary|ghost|danger|ai|plain|icon)/.test(c) && c !== 'btn-ghost-gold') || c.startsWith('u-bg-'))) bare.push(m[2]);
     }
     expect(bare).toEqual([]);
   });

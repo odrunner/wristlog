@@ -358,8 +358,13 @@ kbd { font-family: var(--font-mono); }
 .btn-ghost:hover { border-color: var(--gold); color: var(--gold-text); }
 .btn-danger { background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger-text); border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent); }
 .btn-danger:hover { background: color-mix(in srgb, var(--danger) 20%, transparent); }
-/* the solid destructive button (white on red), for the last step of deleting something */
+/* the solid destructive button (white on red), for every confirmation step of deleting something */
 .btn-danger-solid { background: var(--danger-fill); color: var(--white); }
+/* a button that ASKS AI (Enhance, Re-enhance, Value): the Enhance scheme, cream ground and deep-gold ink.
+   A button that only confirms what AI returned (Apply, Keep, Confirm) is a plain .btn-primary. */
+.btn-ai { background: var(--badge-bg); color: var(--gold-deep); border: 1px solid var(--badge-border); font-weight: var(--fw-medium); }
+.btn-ai:hover { border-color: var(--gold-deep); }
+.btn-ai:disabled { opacity: var(--opacity-soft); cursor: not-allowed; }
 /* round icon button in the header (theme, help, bell): 32px circle, a gold ring on hover */
 .btn-round { width: var(--size-8); height: var(--size-8); border-radius: var(--radius-round); background: none; border: none; color: var(--muted); cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: box-shadow var(--dur-fast), color var(--dur-fast); }
 .btn-round:hover { box-shadow: var(--ring); color: var(--text); }

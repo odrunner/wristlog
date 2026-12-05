@@ -23,8 +23,8 @@
   const inAppShell = () => typeof window !== 'undefined' && !!(window._nativeAppVersion || window._iosAppVersion || window._nativePlatform
     || (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.appAction));
   const storeLinks = (attr) => inAppShell() ? '' : `<div class="mp-stores"><span class="mp-sub">Get the app</span>
-      <a class="mp-store" ${attr}="store" data-store="ios" href="https://apps.apple.com/us/app/wrotate/id6760091102" target="_blank" rel="noopener noreferrer">App Store</a>
-      <a class="mp-store" ${attr}="store" data-store="android" href="https://play.google.com/store/apps/details?id=com.wrotate.app" target="_blank" rel="noopener noreferrer">Google Play</a></div>`;
+      <a class="btn btn-ghost btn-sm mp-store" ${attr}="store" data-store="ios" href="https://apps.apple.com/us/app/wrotate/id6760091102" target="_blank" rel="noopener noreferrer">App Store</a>
+      <a class="btn btn-ghost btn-sm mp-store" ${attr}="store" data-store="android" href="https://play.google.com/store/apps/details?id=com.wrotate.app" target="_blank" rel="noopener noreferrer">Google Play</a></div>`;
   const tx = (s, vars) => (typeof window.tx === 'function' ? window.tx(s, vars)
     : vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : s);
   const lookup = s => (typeof window.i18nLookup === 'function' && window.i18nLookup(s)) || s;
@@ -310,18 +310,18 @@ function renderModelPage(el, ctx, h) {
   const wl = st.wishlisted_by_me;
   let actions = '';
   if (publicMode) {
-    actions = storeLinks('data-mp') + `<div class="mp-actions"><button class="mp-act mp-act-primary" data-mp="app">Track yours on WRotate</button></div>`;
+    actions = storeLinks('data-mp') + `<div class="mp-actions"><button class="btn btn-primary btn-lg mp-act" data-mp="app">Track yours on WRotate</button></div>`;
   } else if (loggedIn && isOwner) {
     const n = mine.length > 1 ? ` (${mine.length})` : '';
     actions = `<div class="mp-actions">${ctx.canMeasure
-      ? `<button class="mp-act mp-act-primary" data-mp="measure" data-id="${escAttr(me.id)}">${myRate != null ? 'Measure again' : 'Measure it'}</button>
-         <button class="mp-act mp-act-ghost" data-mp="watch" data-id="${escAttr(me.id)}">${tx('Open your watch')}${n}</button>`
-      : `<button class="mp-act mp-act-primary" data-mp="watch" data-id="${escAttr(me.id)}">${tx('Open your {name}', { name: escHtml(m.name) })}${n}</button>`}</div>`;
+      ? `<button class="btn btn-primary btn-lg mp-act" data-mp="measure" data-id="${escAttr(me.id)}">${myRate != null ? 'Measure again' : 'Measure it'}</button>
+         <button class="btn btn-ghost btn-lg mp-act" data-mp="watch" data-id="${escAttr(me.id)}">${tx('Open your watch')}${n}</button>`
+      : `<button class="btn btn-primary btn-lg mp-act" data-mp="watch" data-id="${escAttr(me.id)}">${tx('Open your {name}', { name: escHtml(m.name) })}${n}</button>`}</div>`;
   } else if (loggedIn) {
     actions = `<div class="mp-actions">
-      <button class="mp-act mp-act-primary" data-mp="collect">I own one</button>
-      ${wl ? `<button class="mp-act mp-act-ghost" disabled>♥ On your wishlist</button>`
-           : `<button class="mp-act mp-act-ghost" data-mp="wish">♡ Want one</button>`}</div>`;
+      <button class="btn btn-primary btn-lg mp-act" data-mp="collect">I own one</button>
+      ${wl ? `<button class="btn btn-ghost btn-lg mp-act" disabled>♥ On your wishlist</button>`
+           : `<button class="btn btn-ghost btn-lg mp-act" data-mp="wish">♡ Want one</button>`}</div>`;
   }
 
   el.innerHTML = hero + desc + solo + yours + story + shotsHtml + ownersHtml + refsHtml + calsHtml + specHtml + more + reqEdit + actions;
@@ -491,7 +491,7 @@ function renderBrandPage(el, ctx, h) {
       ${!publicMode && Number(d.shots_shared) > 0 ? '<div class="mp-note">Includes posts shared with you. Others see only what they’re allowed to.</div>' : ''}
     </section>` : '';
 
-  const actions = publicMode ? storeLinks('data-bp') + `<div class="mp-actions"><button class="mp-act mp-act-primary" data-bp="app">Track yours on WRotate</button></div>` : '<div class="bp-end"></div>';
+  const actions = publicMode ? storeLinks('data-bp') + `<div class="mp-actions"><button class="btn btn-primary btn-lg mp-act" data-bp="app">Track yours on WRotate</button></div>` : '<div class="bp-end"></div>';
 
   el.innerHTML = heroHtml + desc + accHtml + story + picsHtml + plainHtml + shotsHtml + actions;
   if (!el._bpBound) {
@@ -615,12 +615,11 @@ function renderBrandPage(el, ctx, h) {
     .mp-pill:hover { color:var(--gold-text); border-color:var(--gold); }
     /* action bar */
     .mp-actions { position:sticky; bottom:0; display:flex; gap:var(--space-2); padding:var(--space-3) var(--space-4) var(--space-5); border-top:1px solid var(--border); background:var(--bg); }
-    .mp-act { flex:1; min-height: var(--size-11); text-align:center; font-size:var(--fs-base); border-radius:var(--radius-btn); padding:var(--space-3); cursor:pointer; font-family:inherit; }
-    .mp-act-primary { font-weight:var(--fw-semibold); color:var(--black); background:var(--gold); border:0; }
-    .mp-act-ghost { color:var(--text); background:transparent; border:1px solid var(--border); }
-    .mp-act-ghost:disabled { color:var(--muted); }
+    /* the bar's buttons are library buttons (.btn + .btn-primary / .btn-ghost); the bar keeps them equal-width, a full 44px thumb target, label centred */
+    .mp-act { flex:1; min-height: var(--size-11); justify-content:center; text-align:center; }
+    .mp-act.btn-ghost:disabled { color:var(--muted); border-color:var(--border); cursor:default; }
     .mp-stores { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:var(--space-2); padding:var(--space-4) var(--space-4) var(--space-3); }
-    .mp-store { display:inline-flex; align-items:center; min-height:var(--size-11); padding:0 var(--space-4); border:1px solid var(--border); border-radius:var(--radius-pill); color:var(--text); font-size:var(--fs-sm); font-weight:var(--fw-semibold); text-decoration:none; }
+    .mp-store { text-decoration:none; }   /* a link drawn as .btn .btn-ghost .btn-sm */
     .mp-hbtn { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
     .mp-hbtn::after { content: '›'; margin-left: var(--space-1-5); color: var(--gold-text); }
     /* brand page */
