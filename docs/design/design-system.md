@@ -366,13 +366,9 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--icon-10` | `10px` | 0 | Icons (2026-12-04). An <svg>'s width, height and stroke-width are attributes, and an attribute cannot read a variable, so these are the ONLY values an icon may type:… |
 | `--icon-11` | `11px` | 0 | Icons (2026-12-04). An <svg>'s width, height and stroke-width are attributes, and an attribute cannot read a variable, so these are the ONLY values an icon may type:… |
-| `--icon-13` | `13px` | 0 | Icons (2026-12-04). An <svg>'s width, height and stroke-width are attributes, and an attribute cannot read a variable, so these are the ONLY values an icon may type:… |
 | `--icon-14` | `14px` | 0 | Icons (2026-12-04). An <svg>'s width, height and stroke-width are attributes, and an attribute cannot read a variable, so these are the ONLY values an icon may type:… |
-| `--icon-15` | `15px` | 0 | Icons (2026-12-04). An <svg>'s width, height and stroke-width are attributes, and an attribute cannot read a variable, so these are the ONLY values an icon may type:… |
 | `--icon-16` | `16px` | 0 | Icons (2026-12-04). An <svg>'s width, height and stroke-width are attributes, and an attribute cannot read a variable, so these are the ONLY values an icon may type:… |
-| `--icon-17` | `17px` | 0 | Icons (2026-12-04). An <svg>'s width, height and stroke-width are attributes, and an attribute cannot read a variable, so these are the ONLY values an icon may type:… |
 | `--icon-18` | `18px` | 0 | Icons (2026-12-04). An <svg>'s width, height and stroke-width are attributes, and an attribute cannot read a variable, so these are the ONLY values an icon may type:… |
 | `--icon-20` | `20px` | 0 | Icons (2026-12-04). An <svg>'s width, height and stroke-width are attributes, and an attribute cannot read a variable, so these are the ONLY values an icon may type:… |
 | `--icon-28` | `28px` | 0 |  |

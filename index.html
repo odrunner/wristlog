@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=943c6171">
+  <link rel="stylesheet" href="/design-system.css?v=b7d6648c">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -3126,7 +3126,7 @@
     <div class="header-data">
       <div id="server-dot" class="server-dot" title="Saving to local file"></div>
 
-      <span id="msr-badge" class="msr-badge"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 3.5"/></svg><span id="msr-badge-time"></span></span>
+      <span id="msr-badge" class="msr-badge"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 3.5"/></svg><span id="msr-badge-time"></span></span>
       <button id="theme-btn" class="btn-round theme-btn" aria-label="Toggle theme" onclick="cycleTheme()" title="Toggle theme"></button>
       <button class="btn-round help-btn" id="help-btn" aria-label="Help" onclick="showHelpPage()" style="display:none;" title="Help &amp; Guide">?<span id="wn-dot" class="wn-dot hidden" aria-hidden="true"></span></button>
       <button class="streak-chip hidden" id="streak-chip" onclick="streakChipTap()" title="Consecutive days you've logged — any activity counts." aria-label="Wear streak"></button>
@@ -3250,11 +3250,11 @@
     </div>
     <div id="coll-select-bar" class="panel u-items-center u-fw--wrap u-mb-3 coll-select-bar u-gap-2 u-pt-2 u-pr-3 u-pb-2 u-pl-3" style="display:none;">
       <span id="coll-select-count" class="u-fs-base u-fw-semibold">0 selected</span>
-      <button id="coll-select-all" class="btn btn-ghost btn-sm sel-bar-btn" onclick="collSelectAll()" title="Select all" aria-label="Select all"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span class="sel-bar-text">Select all</span></button>
-      <button id="coll-select-none" class="btn btn-ghost btn-sm sel-bar-btn" onclick="collSelectNone()" title="Clear selection" aria-label="Clear selection"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/></svg><span class="sel-bar-text">Clear</span></button>
+      <button id="coll-select-all" class="btn btn-ghost btn-sm sel-bar-btn" onclick="collSelectAll()" title="Select all" aria-label="Select all"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span class="sel-bar-text">Select all</span></button>
+      <button id="coll-select-none" class="btn btn-ghost btn-sm sel-bar-btn" onclick="collSelectNone()" title="Clear selection" aria-label="Clear selection"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/></svg><span class="sel-bar-text">Clear</span></button>
       <span class="grow"></span>
-      <button id="coll-share-links" class="btn btn-ghost btn-sm sel-bar-btn" onclick="openCollectionShareLinks()" title="Shared links" aria-label="Shared links"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span class="sel-bar-text">Shared links</span></button>
-      <button id="coll-select-cancel" class="btn btn-ghost btn-sm sel-bar-btn" onclick="exitCollectionSelect()" title="Cancel" aria-label="Cancel"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span class="sel-bar-text">Cancel</span></button>
+      <button id="coll-share-links" class="btn btn-ghost btn-sm sel-bar-btn" onclick="openCollectionShareLinks()" title="Shared links" aria-label="Shared links"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span class="sel-bar-text">Shared links</span></button>
+      <button id="coll-select-cancel" class="btn btn-ghost btn-sm sel-bar-btn" onclick="exitCollectionSelect()" title="Cancel" aria-label="Cancel"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span class="sel-bar-text">Cancel</span></button>
       <button id="coll-share-go" class="btn btn-primary btn-sm" onclick="openCollectionShareSheet()" disabled>Share</button>
     </div>
     <div id="coll-sort-bar"></div>
@@ -3275,7 +3275,7 @@
       <!-- Clubs is parked (2026-10-03): nobody used it. The button is hidden, the
            feature is intact (open_clubs deep links still work) — drop the `hidden`
            class to bring it back. -->
-      <button class="btn btn-ghost btn-sm hidden" onclick="showClubsPage()" title="Clubs"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Clubs</button>
+      <button class="btn btn-ghost btn-sm hidden" onclick="showClubsPage()" title="Clubs"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Clubs</button>
     </div>
     <div id="onboarding-checklist" class="ob-wrap"></div>
     <div id="follow-suggest-slot"></div>
@@ -3842,9 +3842,9 @@
     <div class="help-wrap">
 
       <div class="u-gap-2 u-fw--wrap u-mb-8 u-d-flex">
-        <button class="btn btn-ghost btn-lg btn-grow u-ws-nowrap u-justify-center" onclick="openWhatsNew()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg> What's New<span id="wn-dot-help" class="wn-dot wn-dot-inline hidden" aria-hidden="true"></span></button>
-        <button class="btn btn-ghost btn-lg btn-grow u-ws-nowrap u-justify-center" onclick="shareApp()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg> Invite a Friend to WRotate</button>
-        <button class="btn btn-primary btn-lg btn-grow u-ws-nowrap u-justify-center" onclick="openFeedback()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Send Feedback</button>
+        <button class="btn btn-ghost btn-lg btn-grow u-ws-nowrap u-justify-center" onclick="openWhatsNew()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg> What's New<span id="wn-dot-help" class="wn-dot wn-dot-inline hidden" aria-hidden="true"></span></button>
+        <button class="btn btn-ghost btn-lg btn-grow u-ws-nowrap u-justify-center" onclick="shareApp()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg> Invite a Friend to WRotate</button>
+        <button class="btn btn-primary btn-lg btn-grow u-ws-nowrap u-justify-center" onclick="openFeedback()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Send Feedback</button>
         <button id="help-rate-btn" class="btn btn-ghost btn-lg btn-grow u-ws-nowrap u-justify-center hidden" onclick="openStoreReview()">★ Rate WRotate</button>
       </div>
 
@@ -3894,7 +3894,7 @@
               <div class="help-step-desc">On the Collection tab, tap <strong>Share</strong>, tick the watches you want to show, then <strong>Create link</strong>. Add a note first if you like &#8212; who it&#8217;s for, what you&#8217;re asking &#8212; and it appears at the top of the page they open. The page shows each watch&#8217;s photo, brand, model, reference number and any link you saved &#8212; never what you paid, its market value, wears, notes or tags &#8212; and works for anyone, with or without a WRotate account. Tap <strong>Shared links</strong> any time to see what you&#8217;ve sent, how often it was opened, and to revoke a link. Anyone with the link can also leave a <strong>comment</strong> with their name &#8212; you&#8217;ll see it under <strong>Shared links</strong> and in the bell (and by email, unless you turn that off under Notifications).</div>
             </div>
           </div>
-          <div class="row-start help-tip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span><strong>Tip:</strong> "From Photo" works great for a quick start — snap your watch box and add everything in one go. For the most accurate data, use brand website URLs (rolex.com, omegawatches.com…) with the Fetch button.</span></div>
+          <div class="row-start help-tip"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span><strong>Tip:</strong> "From Photo" works great for a quick start — snap your watch box and add everything in one go. For the most accurate data, use brand website URLs (rolex.com, omegawatches.com…) with the Fetch button.</span></div>
         </div>
       </div>
 
@@ -3966,7 +3966,7 @@
               <div class="help-step-desc">The trend icon next to the gear in the header shows every watch on one screen: each with its latest reading and a strip on the same &plusmn;30 s/d scale, so they compare at a glance. Sort by most accurate, most recent or name, and tap a watch to open its history. A watch you haven&#8217;t measured yet has a <strong>Measure</strong> button that takes you straight to measuring it.</div>
             </div>
           </div>
-          <div class="row-start help-tip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span><strong>Tip:</strong> Measure in a quiet environment for best results. Watches with display casebacks (transparent backs) produce a stronger signal than solid steel cases.</span></div>
+          <div class="row-start help-tip"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span><strong>Tip:</strong> Measure in a quiet environment for best results. Watches with display casebacks (transparent backs) produce a stronger signal than solid steel cases.</span></div>
         </div>
       </div>
 
@@ -4016,9 +4016,9 @@
               <div class="help-step-desc">A row of chips under Today&#8217;s Pick lists up to five watches you haven&#8217;t worn for 30+ days (never-worn ones count from the day you added them), longest first. Tap a chip to open the log sheet for that watch.</div>
             </div>
           </div>
-          <div class="row-start help-tip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span>Logged the wrong watch or use case? Tap the <strong>pencil icon</strong> on any feed card or in the Wear History table to edit it.</span></div>
-          <div class="row-start help-tip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span>In a hurry? In <strong>Collection</strong>, tap <strong>Wear today</strong> on a watch, or the check on its picture in gallery view, to log today&#8217;s wear in one tap. <strong>Undo</strong> and <strong>Add details</strong> appear right after.</span></div>
-          <div class="row-start help-tip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span>Every wear surfaces a <strong>fun fact</strong> about that watch &#8212; a fresh bit of trivia each day you wear it. It shows when you log, and rides along on your post so others can read it too &#8212; tap it to read the whole thing.</span></div>
+          <div class="row-start help-tip"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span>Logged the wrong watch or use case? Tap the <strong>pencil icon</strong> on any feed card or in the Wear History table to edit it.</span></div>
+          <div class="row-start help-tip"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span>In a hurry? In <strong>Collection</strong>, tap <strong>Wear today</strong> on a watch, or the check on its picture in gallery view, to log today&#8217;s wear in one tap. <strong>Undo</strong> and <strong>Add details</strong> appear right after.</span></div>
+          <div class="row-start help-tip"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span>Every wear surfaces a <strong>fun fact</strong> about that watch &#8212; a fresh bit of trivia each day you wear it. It shows when you log, and rides along on your post so others can read it too &#8212; tap it to read the whole thing.</span></div>
         </div>
       </div>
 
@@ -4027,39 +4027,39 @@
         <div class="help-section-title"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg> Collection Features</div>
         <div class="help-grid2">
           <div class="help-mini-card">
-            <div class="help-mini-title row-tight"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg> Full-Screen Photos</div>
+            <div class="help-mini-title row-tight"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg> Full-Screen Photos</div>
             <div class="help-mini-desc">Open any watch &#8212; from your Collection, your Wishlist, or a watch&#8217;s info card in the Feed &#8212; and its photo shows at the top. <strong>Tap the photo</strong> to see it full screen; swipe down or tap outside to close.</div>
           </div>
           <div class="help-mini-card">
-            <div class="help-mini-title row-tight"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg> Gallery View</div>
+            <div class="help-mini-title row-tight"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg> Gallery View</div>
             <div class="help-mini-desc">The toggle in the Collection header cycles <strong>cards → gallery → compact</strong>. The gallery is an images-only grid; <strong>compact</strong> shrinks it to tiny tiles so the whole collection fits on one screen (touch and hold a tile for the name). Both follow your sort, tag filter and Post Pics setting; tap a tile to edit. Your choice is remembered.</div>
           </div>
           <div class="help-mini-card">
-            <div class="help-mini-title row-tight"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5h10"/><path d="M11 9h7"/><path d="M11 13h4"/><path d="m3 17 3 3 3-3"/><path d="M6 18V4"/></svg> Sorting</div>
+            <div class="help-mini-title row-tight"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5h10"/><path d="M11 9h7"/><path d="M11 13h4"/><path d="m3 17 3 3 3-3"/><path d="M6 18V4"/></svg> Sorting</div>
             <div class="help-mini-desc">The chips above the grid sort by <strong>Newest</strong> (purchase date), <strong>Most Worn</strong>, <strong>Last Worn</strong> (freshest on the wrist first, never-worn last, with a &#8220;how long ago&#8221; note on each card) and, once you&#8217;ve played the Ranking Game, <strong>My Ranking</strong>. For price, market value and cost-per-wear sorting, tap the <strong>report icon</strong> next to Share to open the sortable table in Stats.</div>
           </div>
           <div class="help-mini-card">
-            <div class="help-mini-title row-tight"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> Ranking Game</div>
+            <div class="help-mini-title row-tight"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> Ranking Game</div>
             <div class="help-mini-desc">Tap <strong>Rank</strong> in the sort bar above your collection (or at the top of your Wishlist) for head-to-head match-ups. Tap the watch you prefer within 3 seconds. Elo scores accumulate over sessions so your ranking gets more accurate over time. On the Wishlist, saving reorders the list by preference &#8212; you can still drag items afterwards.</div>
           </div>
           <div class="help-mini-card">
-            <div class="help-mini-title row-tight"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg> Tag Filtering</div>
+            <div class="help-mini-title row-tight"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg> Tag Filtering</div>
             <div class="help-mini-desc">Add tags when editing a watch (Chronograph, Dress Watch, Diver…). Tag chips appear above the grid — tap one to filter, tap again to clear.</div>
           </div>
           <div class="help-mini-card">
-            <div class="help-mini-title row-tight"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg> Market Prices</div>
+            <div class="help-mini-title row-tight"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg> Market Prices</div>
             <div class="help-mini-desc">Tap <strong>Check price</strong> inside any watch to get an AI-powered market estimate, or use the <strong>$</strong> button in the collection menu to update all watches at once. You can also enter values manually. Price history is tracked over time.</div>
           </div>
           <div class="help-mini-card">
-            <div class="help-mini-title row-tight"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Per-Watch Privacy</div>
+            <div class="help-mini-title row-tight"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Per-Watch Privacy</div>
             <div class="help-mini-desc">On your profile page, tap any watch in your Collection showcase to cycle its privacy: Public &#8594; Followers Only &#8594; Close Friends &#8594; Private. Private watches are hidden from everyone else.</div>
           </div>
           <div class="help-mini-card">
-            <div class="help-mini-title row-tight"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Post Pics</div>
+            <div class="help-mini-title row-tight"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Post Pics</div>
             <div class="help-mini-desc">Toggle <strong>Post Pics</strong> above the collection grid to swap watch photos for your latest wrist shots. Each card shows the most recent post photo for that watch. Toggle off to go back to the standard watch image.</div>
           </div>
           <div class="help-mini-card">
-            <div class="help-mini-title row-tight"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M21 3l-7 7"/><path d="M3 3l7 7"/><path d="M16 21h5v-5"/><path d="M8 21H3v-5"/><path d="M21 21l-7-7"/><path d="M3 21l7-7"/></svg> What-If Simulator</div>
+            <div class="help-mini-title row-tight"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M21 3l-7 7"/><path d="M3 3l7 7"/><path d="M16 21h5v-5"/><path d="M8 21H3v-5"/><path d="M21 21l-7-7"/><path d="M3 21l7-7"/></svg> What-If Simulator</div>
             <div class="help-mini-desc">Tap <strong>What-if</strong> at the top of your collection to try changes before making them: mark watches for sale, add wishlist watches, and see the count, value and change move against your real collection. AI picks from your wishlist appear automatically &#8212; tap <strong>+ Add</strong> to try one. Nothing changes for real, and your scenario is kept until you reset it.</div>
           </div>
         </div>
@@ -4168,7 +4168,7 @@
               <div class="help-step-desc">The view name at the top left of the Feed (<strong>All posts</strong>) is a menu: switch to <strong>People I follow</strong>, <strong>Close friends</strong> or <strong>My posts</strong>. It also names the view when you open one member&#8217;s posts from their profile or one model&#8217;s posts from its page &#8212; pick <strong>All posts</strong> there to go back to the full feed.</div>
             </div>
           </div>
-          <div class="row-start help-tip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span><strong>Tip:</strong> Pull down on the Feed to refresh. Swipe left or right anywhere to switch between tabs — works across the whole app on mobile.</span></div>
+          <div class="row-start help-tip"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span><strong>Tip:</strong> Pull down on the Feed to refresh. Swipe left or right anywhere to switch between tabs — works across the whole app on mobile.</span></div>
           <div class="help-tip">To unfollow, go to their profile and tap <strong>Following</strong> → it turns red and asks <strong>Unfollow?</strong> — tap again to confirm.</div>
         </div>
       </div>
@@ -4530,7 +4530,7 @@
               <div class="help-step-desc">Reported content is hidden from feeds immediately. An admin reviews every report and either confirms the removal or restores the content. Repeated violations may result in account suspension.</div>
             </div>
           </div>
-          <div class="row-start help-tip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span>By using WRotate you agree to the <a href="terms.html" target="_blank" class="u-c-gold-text">Terms of Use</a> and <a href="privacy.html" target="_blank" class="u-c-gold-text">Privacy Policy</a>. We have zero tolerance for objectionable content or abusive behaviour.</span></div>
+          <div class="row-start help-tip"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span>By using WRotate you agree to the <a href="terms.html" target="_blank" class="u-c-gold-text">Terms of Use</a> and <a href="privacy.html" target="_blank" class="u-c-gold-text">Privacy Policy</a>. We have zero tolerance for objectionable content or abusive behaviour.</span></div>
         </div>
       </div>
 
@@ -4888,11 +4888,11 @@
     </div>
     <div id="wl-select-bar" class="panel u-items-center u-fw--wrap u-mb-3 wl-select-bar u-gap-2 u-pt-2 u-pr-3 u-pb-2 u-pl-3" style="display:none;">
       <span id="wl-select-count" class="u-fs-base u-fw-semibold">0 selected</span>
-      <button id="wl-select-all" class="btn btn-ghost btn-sm sel-bar-btn" onclick="wlSelectAll()" title="Select all" aria-label="Select all"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span class="sel-bar-text">Select all</span></button>
-      <button id="wl-select-none" class="btn btn-ghost btn-sm sel-bar-btn" onclick="wlSelectNone()" title="Clear selection" aria-label="Clear selection"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/></svg><span class="sel-bar-text">Clear</span></button>
+      <button id="wl-select-all" class="btn btn-ghost btn-sm sel-bar-btn" onclick="wlSelectAll()" title="Select all" aria-label="Select all"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span class="sel-bar-text">Select all</span></button>
+      <button id="wl-select-none" class="btn btn-ghost btn-sm sel-bar-btn" onclick="wlSelectNone()" title="Clear selection" aria-label="Clear selection"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/></svg><span class="sel-bar-text">Clear</span></button>
       <span class="grow"></span>
-      <button id="wl-share-links" class="btn btn-ghost btn-sm sel-bar-btn" onclick="openWishlistShareLinks()" title="Shared links" aria-label="Shared links"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span class="sel-bar-text">Shared links</span></button>
-      <button id="wl-select-cancel" class="btn btn-ghost btn-sm sel-bar-btn" onclick="exitWishlistSelect()" title="Cancel" aria-label="Cancel"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span class="sel-bar-text">Cancel</span></button>
+      <button id="wl-share-links" class="btn btn-ghost btn-sm sel-bar-btn" onclick="openWishlistShareLinks()" title="Shared links" aria-label="Shared links"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span class="sel-bar-text">Shared links</span></button>
+      <button id="wl-select-cancel" class="btn btn-ghost btn-sm sel-bar-btn" onclick="exitWishlistSelect()" title="Cancel" aria-label="Cancel"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span class="sel-bar-text">Cancel</span></button>
       <button id="wl-share-go" class="btn btn-primary btn-sm" onclick="openWishlistShareSheet()" disabled>Share</button>
     </div>
     <div id="wl-sort-bar"></div>
@@ -5689,7 +5689,7 @@
     <div class="modal-title row" id="new-post-modal-title"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg> New Post</div>
     <div class="form-group">
       <div id="np-photo-area" class="log-photo-area" onclick="document.getElementById('np-photo-input').click()">
-        <div id="np-photo-placeholder" class="row-inline log-photo-placeholder"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Add photos (optional)</div>
+        <div id="np-photo-placeholder" class="row-inline log-photo-placeholder"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Add photos (optional)</div>
         <div id="np-thumbstrip" class="np-thumbstrip" style="display:none;"></div>
         <div id="np-photo-counter" class="np-photo-counter" style="display:none;"></div>
       </div>
@@ -5761,7 +5761,7 @@
     <div class="modal-title" id="edit-post-modal-title">Edit Post</div>
     <div class="form-group">
       <div id="ep-photo-area" class="log-photo-area" onclick="document.getElementById('ep-photo-input').click()">
-        <div id="ep-photo-placeholder" class="row-inline log-photo-placeholder"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Add photos (optional)</div>
+        <div id="ep-photo-placeholder" class="row-inline log-photo-placeholder"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Add photos (optional)</div>
         <div id="ep-thumbstrip" class="np-thumbstrip" style="display:none;"></div>
         <div id="ep-photo-counter" class="np-photo-counter" style="display:none;"></div>
       </div>
@@ -5821,7 +5821,7 @@
     <div class="u-mt-3-5 u-ta-center">
       <button id="ep-delete-btn" onclick="this.dataset.confirm ? confirmDeletePost() : deletePostFromFeed()"
         class="text-alert u-bg-none u-bd-none u-cur-pointer u-pt-1 u-pr-2-5 u-pb-1 u-pl-2-5 u-ff-inherit">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6m4-6v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg> Delete post
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6m4-6v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg> Delete post
       </button>
     </div>
   </div>
@@ -6041,7 +6041,7 @@
     <div class="tl-field">
       <div class="tl-label">Photo <span class="tl-opt">optional</span></div>
       <div id="track-photo-area" class="log-photo-area tl-photo" onclick="if(demoGuard())return;document.getElementById('track-photo-input').click()">
-        <div id="track-photo-placeholder" class="row-inline log-photo-placeholder"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Add a photo</div>
+        <div id="track-photo-placeholder" class="row-inline log-photo-placeholder"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Add a photo</div>
         <img id="track-photo-preview" class="log-photo-preview" style="display:none;" alt="">
         <button type="button" id="track-photo-clear" aria-label="Remove photo" class="btn-scrim log-photo-clear" style="display:none;"
           onclick="event.stopPropagation();clearTrackPhoto()">✕</button>
@@ -8473,7 +8473,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.08.34';
+const APP_VERSION = '05.08.42';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -9522,7 +9522,7 @@ function renderProfilePageHTML(profile, isOwn, isFollowing, logCount, recentLogs
     ? `<span style="display:none">${heroInitials}</span>`
     : `<span>${heroInitials}</span>`;
   const camOverlay = isOwn
-    ? `<div class="profile-avatar-cam" onclick="uploadProfilePic()" title="Change photo"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></div>`
+    ? `<div class="profile-avatar-cam" onclick="uploadProfilePic()" title="Change photo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></div>`
     : '';
   const removeAvatarBtn = (isOwn && profile.avatar_url)
     ? `<button class="btn btn-ghost btn-xs u-mt-1" onclick="removeProfilePic()">Remove photo</button>`
@@ -9883,7 +9883,7 @@ function renderProfilePageHTML(profile, isOwn, isFollowing, logCount, recentLogs
       </div>`;
   }
 
-  const editIcon = isOwn ? `<button class="profile-edit-icon" onclick="toggleProfileEdit()" title="Edit profile" aria-label="Edit profile"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button><button class="profile-edit-icon" onclick="sharePublicProfile()" title="Share profile link" aria-label="Share profile link"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></button>` : '';
+  const editIcon = isOwn ? `<button class="profile-edit-icon" onclick="toggleProfileEdit()" title="Edit profile" aria-label="Edit profile"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button><button class="profile-edit-icon" onclick="sharePublicProfile()" title="Share profile link" aria-label="Share profile link"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></button>` : '';
 
   const adminLink = (isOwn && currentUser?.id === ADMIN_USER_ID)
     ? `<button class="btn-plain u-c-gold-text u-fs-sm u-ff-inherit u-pt-1 u-pr-2 u-pb-1 u-pl-2 u-fw-semibold" onclick="showAdminPage()">⚙ Admin</button>`
@@ -10473,7 +10473,7 @@ function friendIconBtnHTML(userId, req) {
   }
   return `<button class="friend-icon-btn fi-${state}" title="${title}" aria-label="${title}"
     onclick="openFriendPopover(this,'${userId}')">
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
          stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${svgPath}</svg>
   </button>`;
 }
@@ -12816,7 +12816,7 @@ function feedStaleHtml(partial) {
 }
 
 function feedCaughtUpHtml() {
-  return `<div class="feed-caught-up" role="separator" aria-label="You're all caught up"><span class="feed-caught-up-label"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>You&#39;re all caught up</span></div>`;
+  return `<div class="feed-caught-up" role="separator" aria-label="You're all caught up"><span class="feed-caught-up-label"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>You&#39;re all caught up</span></div>`;
 }
 
 // How long one loadFeed() may legitimately run: the sum of its per-phase timeouts —
@@ -14845,7 +14845,7 @@ function recapVoteHtml(slotId) {
   }
   const btn = (kind, label, path) =>
     `<button type="button" class="promo-recap-vote-btn" data-recap-vote="${kind}" aria-label="${label}" title="${label}">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>
     </button>`;
   const up = '<path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>';
   const down = '<path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/>';
@@ -16304,7 +16304,7 @@ function renderFeed() {
               : feedScope === 'friends' && _scopeFriendsArr().length === 0 ? 'No close friends yet.'
               : 'No posts to show';
       const cta = t === 'No posts to show' ? ''
-        : `<button class="btn btn-primary btn-lg" onclick="openDiscover()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Find people</button>`;
+        : `<button class="btn btn-primary btn-lg" onclick="openDiscover()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Find people</button>`;
       el.innerHTML = `
         <div class="empty feed-empty-state">
           <div class="empty-icon"></div>
@@ -16324,7 +16324,7 @@ function renderFeed() {
             ? 'Follow other watch enthusiasts to see their daily wears here.'
             : 'Check back later — or follow more people!'}
         </div>
-        <button class="btn btn-primary btn-lg" onclick="openDiscover()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Find People to Follow</button>
+        <button class="btn btn-primary btn-lg" onclick="openDiscover()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Find People to Follow</button>
       </div>`;
     // The empty feed is the highest-value slot placement — a user following
     // nobody otherwise hits a dead end here. promoInjectPositions() already
@@ -16684,7 +16684,7 @@ function renderFeedCard(item) {
   }
 
   const addPhotoAction = (isMe && compactWear)
-    ? `<button class="feed-action-btn" onclick="addFeedPhoto('${item.id}')" title="Add photo" aria-label="Add photo"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>`
+    ? `<button class="feed-action-btn" onclick="addFeedPhoto('${item.id}')" title="Add photo" aria-label="Add photo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>`
     : '';
 
   let badgeRibbon = '';
@@ -16704,7 +16704,7 @@ function renderFeedCard(item) {
         ${heroIsPhoto ? '' : visBadgeInline}
         <div class="feed-dots-wrap" style="position:relative;">
           ${isMe
-            ? `<button class="feed-edit-btn" onclick="event.stopPropagation();toggleFeedMenu('${item.id}')" title="Edit post" aria-label="Edit post"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>
+            ? `<button class="feed-edit-btn" onclick="event.stopPropagation();toggleFeedMenu('${item.id}')" title="Edit post" aria-label="Edit post"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>
               <div class="feed-menu hidden" id="feed-menu-${item.id}">
                 ${(vis === 'public' || isMe) ? `<div class="feed-menu-item" role="button" tabindex="0" onclick="sharePost('${item.id}');closeFeedMenu('${item.id}')">Share post</div>` : ''}
                 ${dmEnabled() ? `<div class="feed-menu-item" role="button" tabindex="0" onclick="openDmSendTo('${item.id}');closeFeedMenu('${item.id}')">Send to…</div>` : ''}
@@ -16714,7 +16714,7 @@ function renderFeedCard(item) {
                   ? `<div class="feed-menu-item" role="button" tabindex="0" onclick="unfeaturePost('${item.id}');closeFeedMenu('${item.id}')">Un-feature this post</div>`
                   : `<div class="feed-menu-item" role="button" tabindex="0" onclick="featurePost('${item.id}');closeFeedMenu('${item.id}')">★ Feature this post</div>`) : ''}
               </div>`
-            : `<button class="feed-edit-btn" onclick="event.stopPropagation();toggleFeedMenu('${item.id}')" title="More options" aria-label="More options"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
+            : `<button class="feed-edit-btn" onclick="event.stopPropagation();toggleFeedMenu('${item.id}')" title="More options" aria-label="More options"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
               <div class="feed-menu hidden" id="feed-menu-${item.id}">
                 <div class="feed-menu-item" role="button" tabindex="0" data-pid="${escAttr(item.id)}" data-uid="${escAttr(item.user_id)}" data-uname="${escAttr(p?.username || '')}" data-dname="${escAttr(p?.display_name || '')}" onclick="viewUserFeed(this.dataset.uid,this.dataset.uname,this.dataset.dname);closeFeedMenu(this.dataset.pid)">Posts by this member</div>
                 ${(vis === 'public' || isMe) ? `<div class="feed-menu-item" role="button" tabindex="0" onclick="sharePost('${item.id}');closeFeedMenu('${item.id}')">Share post</div>` : ''}
@@ -16730,14 +16730,14 @@ function renderFeedCard(item) {
       ${heroHtml}
       <div class="feed-actions">
         <button class="feed-action-btn${likes.liked ? ' liked' : ''}" onclick="toggleLike('${item.id}')" aria-pressed="${likes.liked ? 'true' : 'false'}" aria-label="Like${likes.count ? `, ${likes.count} like${likes.count === 1 ? '' : 's'}` : ''}">
-          ${likes.liked ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>' : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>'} ${likes.count ? `<span onclick="event.stopPropagation();event.preventDefault();showLikers('${item.id}')">${likes.count}</span>` : ''}
+          ${likes.liked ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>' : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>'} ${likes.count ? `<span onclick="event.stopPropagation();event.preventDefault();showLikers('${item.id}')">${likes.count}</span>` : ''}
         </button>
 
         <button class="feed-action-btn" onclick="toggleComments('${item.id}')" aria-label="Comments${cCount ? `, ${cCount}` : ''}">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>${cCount ? `<span>${cCount}</span>` : ''}
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>${cCount ? `<span>${cCount}</span>` : ''}
         </button>
         ${addPhotoAction}
-        ${(vis === 'public' || isMe) ? `<button class="feed-action-btn" onclick="sharePost('${item.id}')" title="Share post" aria-label="Share post"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></button>` : ''}
+        ${(vis === 'public' || isMe) ? `<button class="feed-action-btn" onclick="sharePost('${item.id}')" title="Share post" aria-label="Share post"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></button>` : ''}
       </div>
       ${captionHtml}
       ${badgeRibbon}
@@ -17725,7 +17725,7 @@ function deletePostFromFeed() {
   btn.dataset.confirm = '1';
   btn.innerHTML = 'Sure? Tap again to delete';
   btn.style.fontWeight = 'var(--fw-semibold)';
-  setTimeout(() => { if (btn) { delete btn.dataset.confirm; btn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6m4-6v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg> Delete post'; btn.style.fontWeight = ''; } }, 3000);
+  setTimeout(() => { if (btn) { delete btn.dataset.confirm; btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6m4-6v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg> Delete post'; btn.style.fontWeight = ''; } }, 3000);
 }
 
 async function confirmDeletePost() {
@@ -24065,8 +24065,8 @@ function updateOfficialPreview() {
       </div>
       ${heroHtml}
       <div class="feed-actions u-pt-1 u-pr-4 u-pb-1 u-pl-4">
-        <button class="feed-action-btn" disabled aria-label="Like"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></button>
-        <button class="feed-action-btn" disabled aria-label="Comment"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button>
+        <button class="feed-action-btn" disabled aria-label="Like"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></button>
+        <button class="feed-action-btn" disabled aria-label="Comment"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button>
       </div>
       ${captionHtml}
     </div>`;
@@ -24165,8 +24165,8 @@ function previewOfficialDraft(draftId) {
         </div>
         ${heroHtml}
         <div class="feed-actions u-pt-1 u-pr-4 u-pb-1 u-pl-4">
-          <button class="feed-action-btn" disabled aria-label="Like"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></button>
-          <button class="feed-action-btn" disabled aria-label="Comment"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button>
+          <button class="feed-action-btn" disabled aria-label="Like"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></button>
+          <button class="feed-action-btn" disabled aria-label="Comment"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button>
         </div>
         ${captionHtml}
       </div>
@@ -25286,7 +25286,7 @@ function renderTrackHistory() {
       <td class="u-ws-nowrap">${fmtDate(log.date)}</td>
       <td><span class="u-c-muted">No watch</span></td>
       <td class="u-ws-nowrap">
-        <button class="btn-icon" title="Edit" aria-label="Edit entry" onclick="openEditLog('${log.id}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+        <button class="btn-icon" title="Edit" aria-label="Edit entry" onclick="openEditLog('${log.id}')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
         <button class="btn-icon" title="Delete" aria-label="Delete entry" onclick="deleteLog('${log.id}',this)">✕</button>
       </td>
     </tr>`;
@@ -25303,7 +25303,7 @@ function renderTrackHistory() {
         </div>
       </td>
       <td class="u-ws-nowrap">
-        <button class="btn-icon" title="Edit" aria-label="Edit entry" onclick="openEditLog('${log.id}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+        <button class="btn-icon" title="Edit" aria-label="Edit entry" onclick="openEditLog('${log.id}')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
         <button class="btn-icon" title="Delete" aria-label="Delete entry" onclick="deleteLog('${log.id}',this)">✕</button>
       </td>
     </tr>`;
@@ -26019,7 +26019,7 @@ async function loadPromoAdmin() {
             ${actionsHtml}
             <span class="u-flex-1 u-minw-2"></span>
             <button class="btn btn-danger btn-lg" data-promo-reset="${escAttr(s.id)}" title="Deletes recorded impressions/clicks and re-arms this slot on every device — separate from Pause/Archive">Reset impressions</button>
-            <button class="btn btn-danger promo-slot-del" data-promo-delete="${escAttr(s.id)}" title="Delete this slot and its recorded events for good" aria-label="Delete this slot"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg></button>
+            <button class="btn btn-danger promo-slot-del" data-promo-delete="${escAttr(s.id)}" title="Delete this slot and its recorded events for good" aria-label="Delete this slot"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg></button>
           </div>
         </div>`;
       };
@@ -26886,7 +26886,7 @@ function renderCollSortBar() {
   const anyPostPhoto = (collView === 'grid' || collView === 'gallery' || collView === 'compact') && _anyLogHasPhoto;
   const _postOn = collPhotoMode === 'post';
   const photoToggle = anyPostPhoto
-    ? `<button class="coll-sort-chip coll-photo-toggle${_postOn ? ' active' : ''}" onclick="toggleCollPhotoMode(${_postOn ? 'false' : 'true'})" title="Show latest post photo instead of watch photo" aria-label="Post pics" aria-pressed="${_postOn}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></button>` : '';
+    ? `<button class="coll-sort-chip coll-photo-toggle${_postOn ? ' active' : ''}" onclick="toggleCollPhotoMode(${_postOn ? 'false' : 'true'})" title="Show latest post photo instead of watch photo" aria-label="Post pics" aria-pressed="${_postOn}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></button>` : '';
   // Ranking Game lives here (next to the "My Ranking" sort it produces) so the
   // header keeps a single row of icons on phones.
   const rankChip = `<button class="coll-sort-chip coll-rank-chip" onclick="startGame()" title="Ranking Game"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg><span class="coll-rank-text">Rank</span></button>`;
@@ -27445,13 +27445,13 @@ function renderCollection(force) {
           const hasImg = !!cardImg;
           const imgBlock = hasImg ? `<div class="watch-card-img-wrap">
           <img loading="lazy" src="${escHtml(cardImg)}" alt="${escHtml(w.brand)} ${escHtml(w.name)}" class="watch-card-img"${isRanking ? ' draggable="false"' : ''} onerror="this.style.display='none'">
-          <button class="btn-scrim card-edit-btn" onclick="openEditWatch('${w.id}')" title="Edit" aria-label="Edit watch"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
-          <button class="btn-scrim card-photo-btn" onclick="openPhotoMenu(event,'${w.id}')" title="Edit photo" aria-label="Edit photo"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+          <button class="btn-scrim card-edit-btn" onclick="openEditWatch('${w.id}')" title="Edit" aria-label="Edit watch"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+          <button class="btn-scrim card-photo-btn" onclick="openPhotoMenu(event,'${w.id}')" title="Edit photo" aria-label="Edit photo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
         </div>` : '';
           const noImgAvatar = !hasImg ? `<div class="avatar avatar-xl u-fs-body" style="background:${escHtml(DEFAULT_WATCH_COLOR)};color:${initialsTextColor(DEFAULT_WATCH_COLOR)};">${initials(w.brand,w.name)}</div>` : '';
           const noImgBtns = !hasImg ? `<div class="u-fd-column u-items-center u-gap-1 u-d-flex">
-            <button class="card-edit-btn-noimg" onclick="openEditWatch('${w.id}')" title="Edit" aria-label="Edit watch"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
-            <button class="card-edit-btn-noimg" onclick="openPhotoMenu(event,'${w.id}')" title="Add photo" aria-label="Add photo"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+            <button class="card-edit-btn-noimg" onclick="openEditWatch('${w.id}')" title="Edit" aria-label="Edit watch"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+            <button class="card-edit-btn-noimg" onclick="openPhotoMenu(event,'${w.id}')" title="Add photo" aria-label="Add photo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
           </div>` : '';
           return `${imgBlock}
         <div class="watch-card-top">
@@ -28235,7 +28235,7 @@ function renderStrapList() {
       <div class="strap-row${s.isOn ? ' strap-on' : ''}">
         <span class="strap-name clickable" onclick="editStrap(${i})"><span>${escUser(s.name)}</span></span>
         ${s.material ? `<span class="strap-mat">${escUser(s.material)}</span>` : ''}
-        <button type="button" class="strap-edit-btn" onclick="editStrap(${i})" title="Edit" aria-label="Edit strap"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+        <button type="button" class="strap-edit-btn" onclick="editStrap(${i})" title="Edit" aria-label="Edit strap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
         <button type="button" class="strap-on-btn${s.isOn ? ' active' : ''}" onclick="setStrapOn(${i})">${s.isOn ? '● ' + tx('On Wrist') : '○ ' + tx('Set on')}</button>
         <button type="button" class="strap-del-btn" onclick="removeStrap(${i})" title="Remove" aria-label="Remove strap">✕</button>
       </div>`;
@@ -29858,7 +29858,7 @@ function skipRec() {
 // Daily fun-fact delight card, shown after logging a wear (mirrored in wrotate_test.js).
 function funFactCardHTML({ fact }) {
   if (!fact || !String(fact).trim()) return '';
-  return `<div class="funfact-card"><span class="funfact-bulb"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg></span><span class="funfact-text">${escHtml(fact)}</span></div>`;
+  return `<div class="funfact-card"><span class="funfact-bulb"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg></span><span class="funfact-text">${escHtml(fact)}</span></div>`;
 }
 
 // Fun-fact footnote row for the feed card — always visible, clamped to 3 lines,
@@ -29869,7 +29869,7 @@ function funFactCardHTML({ fact }) {
 // modal and the watch preview. Mirrored in wrotate_test.js.
 function funFactRowHTML({ fact, logId }) {
   if (!fact || !String(fact).trim()) return '';
-  return `<button type="button" class="funfact-row is-clamped" onclick="toggleFunFact(this)" aria-expanded="false" data-log-id="${escHtml(logId || '')}"><span class="funfact-clamp"><svg class="funfact-bulb" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span class="funfact-label">Fun fact</span> — ${escHtml(fact)}</span><span class="funfact-more" aria-hidden="true">more</span></button>`;
+  return `<button type="button" class="funfact-row is-clamped" onclick="toggleFunFact(this)" aria-expanded="false" data-log-id="${escHtml(logId || '')}"><span class="funfact-clamp"><svg class="funfact-bulb" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span class="funfact-label">Fun fact</span> — ${escHtml(fact)}</span><span class="funfact-more" aria-hidden="true">more</span></button>`;
 }
 
 // One person logging the same watch twice in a day freezes the same fact onto
@@ -30533,9 +30533,9 @@ function openPhotoMenu(ev, watchId) {
   menu.className = 'photo-menu';
   menu.id = 'photo-menu';
   let menuHtml = '';
-  if (w.url) menuHtml += `<button class="photo-menu-item" onclick="closePhotoMenu();fetchWatchImage('${watchId}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Fetch from URL</button>`;
+  if (w.url) menuHtml += `<button class="photo-menu-item" onclick="closePhotoMenu();fetchWatchImage('${watchId}')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Fetch from URL</button>`;
   menuHtml += `<button class="photo-menu-item" onclick="closePhotoMenu();pasteWatchImage('${watchId}')">Paste / Upload</button>`;
-  if (w.image) menuHtml += `<button class="photo-menu-item danger" onclick="closePhotoMenu();removeWatchImage('${watchId}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6m4-6v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg> Remove photo</button>`;
+  if (w.image) menuHtml += `<button class="photo-menu-item danger" onclick="closePhotoMenu();removeWatchImage('${watchId}')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6m4-6v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg> Remove photo</button>`;
   menu.innerHTML = menuHtml;
   document.body.appendChild(menu);
   const r = ev.currentTarget.getBoundingClientRect();
@@ -34256,7 +34256,7 @@ function previewWatch(w) {
           style="display:inline-flex;align-items:center;outline:none;
                  padding:var(--space-1-5);border-radius:var(--radius-btn);background:var(--surface2);
                  border:var(--bw-1) solid var(--border);color:var(--text);text-decoration:none;">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
           <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
         </svg>

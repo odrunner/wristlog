@@ -242,6 +242,8 @@ describe('scales added in step 5', () => {
     expect(scales.typedIconSizes('<svg width="14" height="14" viewBox="0 0 24 24"><svg width="15" height="15"><svg viewBox="0 0 24 24" stroke-width="2"><svg width="${size}" height="${size}"><svg width=\\"16\\" height=\\"19\\">', sizes))
       .toEqual(['<svg width="15" height="15">', '<svg width=\\"16\\" height=\\"19\\">']);
     expect(scales.ICON_SIZES.has('14') && scales.ICON_SIZES.has('48') && !scales.ICON_SIZES.has('1.8')).toBe(true);
+    // 13 and 15 folded into 14 and 16 on 2026-12-05 (10 -> 11, 17 -> 18): the small sizes are 11, 14, 16, 18, 20
+    expect(['10', '13', '15', '17'].some(s => scales.ICON_SIZES.has(s))).toBe(false);
   });
   it('icon-stroke: an <svg> may only type a weight on the --icon-stroke-* list; a stylesheet must use a token; shapes inside are drawing', () => {
     const strokes = new Set(['1.8', '2']);
