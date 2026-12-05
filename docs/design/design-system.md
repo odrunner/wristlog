@@ -99,7 +99,7 @@ These are not style preferences; they are the reasons the current values were ch
 |---|---|---|---|---|
 | `--gold` | `#87661a` | `#c9a84c` | 151 |  |
 | `--gold-text` | `#8b6719` | `var(--gold)` | 96 | Gold as TEXT has its own token from when the surface gold (#9a7628) failed the 4.5:1 WCAG AA floor as text; darkening it would have broken the dark-on-gold buttons, so the two uses got two values… |
-| `--gold-lt` | `#c9a84c` | `#dbbe72` | 18 |  |
+| `--gold-lt` | `#c9a84c` | `#dbbe72` | 17 |  |
 | `--on-gold` | `var(--white)` | `var(--black)` | 8 | Text and glyphs ON a gold fill (the primary button, Follow, the Post button). It flips with the theme because the gold does: white on the light theme's dark gold (5.3:1; 7.1:1 on the --gold-deep… |
 | `--gold-dim` | `color-mix(in srgb, var(--gold) 12%, transparent)` | same | 22 |  |
 | `--ring` | `0 0 0 1px var(--gold)` | same | 7 | Hover / chosen outline on round header buttons and swatches. An alias of --gold, repeated in the dark block on purpose: a var() inside a custom property resolves where it is DECLARED, so an alias… |
@@ -128,7 +128,7 @@ These are not style preferences; they are the reasons the current values were ch
 |---|---|---|---|---|
 | `--scrim` | `rgba(0,0,0,.55)` | same | 4 | Dimmed backdrop behind sheets, viewers and popovers. |
 | `--white` | `#fff` | same | 50 | Fixed ink: white text on a photo or a dark scrim, black on a gold disc. The same in both themes on purpose — these sit on surfaces that do not follow the theme. |
-| `--black` | `#000` | same | 43 |  |
+| `--black` | `#000` | same | 42 |  |
 | `--paper` | `#f5f5f8` | same | 2 | fixed off-white and sand: demo, promo, badges, admin previews |
 | `--sand` | `#F0E2B4` | same | 5 | fixed off-white and sand: demo, promo, badges, admin previews |
 
@@ -360,7 +360,6 @@ These are not style preferences; they are the reasons the current values were ch
 | `--vh-65` | `65vh` | 1 | Two that are not on the five-step scale, one use each, kept because the next step would push content off the screen: the price-update list (its Save row sits under it) and the suspended-account… |
 | `--vh-80` | `80vh` | 1 | Two that are not on the five-step scale, one use each, kept because the next step would push content off the screen: the price-update list (its Save row sits under it) and the suspended-account… |
 | `--vw-50` | `50vw` | 1 |  |
-| `--vw-92` | `92vw` | 0 |  |
 
 ### Icon sizes and stroke weights
 
@@ -454,7 +453,6 @@ These are not style preferences; they are the reasons the current values were ch
 | `--shadow-ring-tag` | `0 0 0 3px color-mix(in srgb, var(--tag-type) 20%, transparent)` | 1 | ranking game: hover |
 | `--shadow-ring-win` | `0 0 0 3px color-mix(in srgb, var(--tg-ink) 25%, transparent)` | 1 | ranking game: winner |
 | `--shadow-btn-hover` | `0 1px 6px color-mix(in srgb, var(--black) 20%, transparent)` | 2 |  |
-| `--shadow-toast` | `0 8px 32px color-mix(in srgb, var(--black) 15%, transparent), 0 0 12px color-mix(in srgb, var(--gold-lt) 6%, transparent)` | 0 |  |
 
 ### Chart and canvas marks (px: a canvas does not follow text size)
 

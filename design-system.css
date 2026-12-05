@@ -118,7 +118,7 @@
   /* Two that are not on the five-step scale, one use each, kept because the next step would push content off the
      screen: the price-update list (its Save row sits under it) and the suspended-account screen (a minimum). */
   --vh-65: 65vh; --vh-80: 80vh;
-  --vw-50: 50vw; --vw-92: 92vw;
+  --vw-50: 50vw;
   /* Blur behind a floating label or bar (backdrop-filter). */
   --blur-sm: 4px; --blur-md: 6px; --blur-lg: 12px;
   --picker-icon-invert: .6;    /* the browser's own calendar glyph in a date field, greyed to sit with --muted */
@@ -186,7 +186,6 @@
   --shadow-ring-tag: 0 0 0 3px color-mix(in srgb, var(--tag-type) 20%, transparent);  /* ranking game: hover */
   --shadow-ring-win: 0 0 0 3px color-mix(in srgb, var(--tg-ink) 25%, transparent);    /* ranking game: winner */
   --shadow-btn-hover: 0 1px 6px color-mix(in srgb, var(--black) 20%, transparent);
-  --shadow-toast: 0 8px 32px color-mix(in srgb, var(--black) 15%, transparent), 0 0 12px color-mix(in srgb, var(--gold-lt) 6%, transparent);
   /* Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row,
      a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10 to 95, plus three
      fine steps at the faint end (6, 8, 12), where 5% apart is too coarse. Written as

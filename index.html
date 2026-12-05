@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=8cdb4f51">
+  <link rel="stylesheet" href="/design-system.css?v=982f8c68">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -6911,7 +6911,11 @@ function showBadgeToast(badges) {
 }
 
 function _drainBadgeToast() {
-  if (_badgeToastQueue.length === 0) { _badgeToastActive = false; return; }
+  if (_badgeToastQueue.length === 0) {
+    _badgeToastActive = false;
+    if (toast._held) { const held = toast._held; toast._held = null; toast(...held); }
+    return;
+  }
   _badgeToastActive = true;
   const batch = _badgeToastQueue.splice(0);
   const el = document.getElementById('badge-toast');
@@ -8405,7 +8409,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.14.51';
+const APP_VERSION = '05.15.00';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -19833,6 +19837,8 @@ function toastText(msg) {
   return label === m[1] && tail === m[3] ? (i18nLookup(s) || s) : label + m[2] + tail;
 }
 function toast(msg, type='success') {
+  // A badge unlock is showing in the same spot: keep the latest message until it leaves.
+  if (document.getElementById('badge-toast')?.classList.contains('show')) { toast._held = [msg, type]; return; }
   const el = document.getElementById('toast');
   el.textContent = toastText(msg);
   el.className = `toast ${type} show`;

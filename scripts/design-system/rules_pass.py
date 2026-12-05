@@ -14,8 +14,7 @@ DUR = {'.1s': '--dur-fast', '.12s': '--dur-fast', '.25s': '--dur-base', '.35s': 
 SHADOW = {'0 0 6px var(--success)': '--glow-success',
           '0 0 0 3px color-mix(in srgb, var(--tag-type) 20%, transparent)': '--shadow-ring-tag',
           '0 0 0 3px color-mix(in srgb, var(--tg-ink) 25%, transparent)': '--shadow-ring-win',
-          '0 0 0 9999px color-mix(in srgb, var(--black) 50%, transparent)': '--shadow-mask',
-          '0 8px 32px color-mix(in srgb, var(--black) 15%, transparent), 0 0 12px rgba(184,149,42,0.06)': '--shadow-toast'}
+          '0 0 0 9999px color-mix(in srgb, var(--black) 50%, transparent)': '--shadow-mask'}
 moves = collections.Counter()
 def fences(f, lines):
     if f != 'index.html': return set()
