@@ -17,6 +17,7 @@ Each open item is one action a single session can pick up. Order = priority. Det
     4. Run on a phone on iOS 26.4+: the app must open exactly as before (outside a regulated region nothing is asked).
     5. To see the block screen once: temporarily set `@AppStorage(AgeGate.blockedKey) private var blocked = true` in `AgeGated`, run, then revert. Check it in German too.
     6. Submit for review by mid-December.
+- **Design library: decisions left from the 2026-12-04 audit** (all 5 steps shipped, sw v1494; detail in `audit-results/2026-12-04-design-standardisation-audit.md` Status sections). Each needs your pick because merging would change the look: (a) avatar variants, tag/chip variants, menus/banners/list rows, public-page spacing (step 4c list); (b) model-page store links are 32px high since the button picks, were 44px; (c) icon sizes 13/14/15/16 as one size, ten sheet heights, the 21-step tint scale, dialog backdrop 72 vs 70%; (d) white-on-gold in dark mode on the edge-function share pages' "Get WRotate" button and the recommendation rank badge (2.3:1; the share pages need six function redeploys).
 
 ## Up Next (prioritized)
 1. **Translate the public `/w/` model page.** `model_page` RPC returns English; return the visitor's language the way the share pages do.
@@ -26,6 +27,8 @@ Each open item is one action a single session can pick up. Order = priority. Det
 5. **Translate `og:` tags and the first `<title>` on `p/` and `profile/`** (the keys are already in the dictionary; nothing applies them).
 6. **Native shell colours onto the palette** (12 literals; iOS loading/offline screens; `manifest.json` dark vs first-paint light). Rides the next native release.
 7. **Tick-log archival stage 2** — rolling 30-day retention for `timegrapher_tick_logs`. Needs your sign-off first: it changes how the rollout cumulative count is computed. Design: `docs/superpowers/specs/2026-06-22-tick-log-archival-design.md`.
+8. **Language leftovers from the 2026-12-04 audit** (`audit-results/2026-12-04-i18n-audit.md`): toast error tails and chart month names, 9 raw `identify-watch` error sentences (B4), calibre labels (B5), translation backfill holes (B8), `/b/` brand pages for logged-out visitors (same gap as item 1).
+9. **Full-width button labels**: the test browser left-aligns the label in a full-width `.btn` (inline-flex, no justify). Check Safari; if it shows, centre in the library rule.
 
 ## To Explore (not decided, not scheduled)
 - **First-tap app opening for shared post links** — Cloudflare Worker on `wrotate.com/p/` serving crawler-only OG HTML. Measured 2026-11-15: 3 opens of a real post by 2 people in 14 days, no link-preview bots — too little traffic to justify it. Smaller fix worth doing first: the share page's "Open WRotate" button links to the bare root, which never opens the app (use `/open`) and is not counted.
