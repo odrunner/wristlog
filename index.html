@@ -79,7 +79,7 @@
        is in the filename, so upgrading it means renaming here, in SITE_FILES,
        in sw.js PRECACHE and in tests/page-weight.test.js -->
   <script src="/supabase-js-2.98.0.min.js"></script>
-  <script src="/model-page.js?v=e8fa6272"></script>
+  <script src="/model-page.js?v=143042e0"></script>
   <script src="dev-config.js" onerror="/* expected in production */"></script>
   <!-- Safe storage accessor. Reading localStorage THROWS rather than returning null
        in several real configurations: Safari with "Block all cookies", some corporate
@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=103ac877">
+  <link rel="stylesheet" href="/design-system.css?v=a754dd8c">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -578,9 +578,8 @@
     .acc-dot-latest { stroke: var(--surface); stroke-width: var(--bw-2); }
     .acc-dot.selected { fill: var(--text); }
     .acc-label { fill: var(--muted); font-size: var(--fs-3xs); }
-    .acc-chip { border: var(--bw-1) solid var(--border); background: var(--surface); border-radius: var(--radius-pill); padding: var(--space-1) var(--space-2-5); cursor: pointer; font-family: inherit; min-height: var(--size-8); }
-    /* Tap area, not looks: the chip stays 32px tall, its hit area reaches 44px. */
-    .acc-chip { position: relative; min-width: var(--size-11); }
+    /* The library filter pill (.tag-pill), 32px tall. Tap area, not looks: its hit area reaches 44px. */
+    .acc-chip { position: relative; min-height: var(--size-8); min-width: var(--size-11); }
     .acc-chip::after { content: ""; position: absolute; left: 0; right: 0; top: calc(-1 * var(--space-1-5)); bottom: calc(-1 * var(--space-1-5)); }
     /* Back arrows in page headers were a 28px target. */
     .page-header > .btn-plain { min-width: var(--size-11); min-height: var(--size-11); display: inline-flex; align-items: center; justify-content: center; margin-left: calc(-1 * var(--space-2)); }
@@ -1058,12 +1057,7 @@
 
     /* Chart time-horizon selector (Collection Value Over Time) */
     .chart-range { display: flex; gap: var(--space-1); justify-content: center; flex-wrap: wrap; margin-top: var(--space-3); }
-    .chart-range-btn {
-      font-family: inherit; font-weight: var(--fw-semibold);
-      background: none; border: var(--bw-1) solid var(--border); border-radius: var(--radius-pill);
-      padding: var(--space-1) var(--space-2-5); cursor: pointer;
-      transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
-    }
+    /* .chart-range-btn is the library filter pill (.tag-pill); its hover and selected state are its own */
     .chart-range-btn:hover { color: var(--text); border-color: var(--gold); }
     .chart-range-btn.active { background: var(--gold); color: var(--on-gold); border-color: var(--gold); }
 
@@ -8480,7 +8474,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.07.44';
+const APP_VERSION = '05.07.54';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments

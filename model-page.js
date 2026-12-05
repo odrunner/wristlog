@@ -611,7 +611,7 @@ function renderBrandPage(el, ctx, h) {
     .mp-rel-card:hover { border-color: var(--gold); }
     .mp-rel-name { color: var(--text); }
     .mp-edit { display: flex; justify-content: center; padding: var(--space-5) 0; }
-    .mp-pill { display:inline-flex; align-items:center; gap:var(--space-1-5); font-weight:var(--fw-medium); border:var(--bw-1) solid var(--border); border-radius:var(--radius-pill); padding:var(--space-1-5) var(--space-3); cursor:pointer; background:none; font-family:inherit; }
+    .mp-pill { display:inline-flex; align-items:center; gap:var(--space-1-5); }
     .mp-pill:hover { color:var(--gold-text); border-color:var(--gold); }
     /* action bar */
     .mp-actions { position:sticky; bottom:0; display:flex; gap:var(--space-2); padding:var(--space-3) var(--space-4) var(--space-5); border-top:var(--bw-1) solid var(--border); background:var(--bg); }

@@ -86,9 +86,9 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
 | `--bg` | `#e9edf1` | `#0b0b10` | 17 |  |
-| `--surface` | `#ffffff` | `#141419` | 41 |  |
+| `--surface` | `#ffffff` | `#141419` | 40 |  |
 | `--surface2` | `#f1f4f7` | `#1c1c25` | 74 |  |
-| `--border` | `#d3d9e1` | `#272734` | 128 |  |
+| `--border` | `#d3d9e1` | `#272734` | 125 |  |
 | `--text` | `#141a24` | `#e6e6f0` | 68 |  |
 | `--muted` | `#566070` | `#82829d` | 125 | #566070 (2a Mineral) measures 6.36 on --surface, 5.40 on --bg and 5.76 on --surface2 — clear of the 4.5:1 WCAG AA floor that the pre-Mineral values (#70708a, then #6a6a84) only just met. Audit U5. |
 | `--overlay-bg` | `rgba(233,237,241,.96)` | `rgba(11,11,16,.94)` | 1 |  |
@@ -240,8 +240,8 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--fw-normal` | `400` | 8 |  |
-| `--fw-medium` | `500` | 16 |  |
-| `--fw-semibold` | `600` | 82 |  |
+| `--fw-medium` | `500` | 15 |  |
+| `--fw-semibold` | `600` | 81 |  |
 | `--fw-bold` | `700` | 74 |  |
 | `--fw-heavy` | `800` | 31 |  |
 
@@ -277,9 +277,9 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--space-1` | `.25rem` | 162 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-1` | `.25rem` | 160 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-2` | `.5rem` | 169 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-3` | `.75rem` | 137 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-3` | `.75rem` | 136 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-4` | `1rem` | 124 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-5` | `1.25rem` | 61 |  |
 | `--space-6` | `1.5rem` | 29 |  |
@@ -291,8 +291,8 @@ These are not style preferences; they are the reasons the current values were ch
 | `--space-16` | `4rem` | 5 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-px` | `1px` | 17 | optical nudges: a border's width, an icon settling onto a baseline |
 | `--space-0-5` | `.125rem` | 98 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-1-5` | `.375rem` | 137 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-2-5` | `.625rem` | 110 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-1-5` | `.375rem` | 136 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-2-5` | `.625rem` | 108 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 | `--space-3-5` | `.875rem` | 71 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 
 ### Sizes (px, boxes and positions)
@@ -400,7 +400,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--radius-sm` | `6px` | 35 |  |
 | `--radius-btn` | `8px` | 45 |  |
 | `--radius-lg` | `16px` | 9 |  |
-| `--radius-pill` | `999px` | 25 |  |
+| `--radius-pill` | `999px` | 22 |  |
 | `--radius-round` | `50%` | 40 | A circle. Not the pill: 50% on a non-square box is an ellipse. |
 
 ### Line widths (borders, outlines, chart strokes)
@@ -408,7 +408,7 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--bw-hair` | `.5px` | 7 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
-| `--bw-1` | `1px` | 126 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+| `--bw-1` | `1px` | 123 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-1-5` | `1.5px` | 14 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-2` | `2px` | 29 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-2-5` | `2.5px` | 1 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
@@ -467,7 +467,7 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--dur-fast` | `.15s` | 90 | Motion |
+| `--dur-fast` | `.15s` | 87 | Motion |
 | `--dur-base` | `.2s` | 21 | Motion |
 | `--dur-slow` | `.3s` | 9 | Motion |
 | `--dur-xslow` | `.5s` | 1 | Motion |
@@ -623,7 +623,7 @@ They are generated, named after the token they read, and not something a redesig
 | `.chip:hover` | border-color: var(--gold); color: var(--text); |
 | `.chip.selected, .acc-chip.active` | background: var(--gold-dim); border-color: var(--gold); color: var(--gold-text); |
 | `.btn-loading` | opacity: var(--opacity-soft); cursor: not-allowed; |
-| `.tag-pill, .coll-tag-chip, .coll-sort-chip` | background: var(--surface2); border: var(--bw-1) solid var(--border); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); … |
+| `.tag-pill, .coll-tag-chip, .coll-sort-chip, .acc-chip, .chart-range-btn, .mp-pill` | background: var(--surface2); border: var(--bw-1) solid var(--border); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); … |
 | `.tag-pill:hover` | border-color: var(--badge-border); color: var(--gold-deep); |
 | `.tag-pill.active` | background: var(--badge-bg); border-color: var(--badge-border); color: var(--gold-deep); font-weight: var(--fw-semibold); |
 | `.tag-pill.suggested` | border-color:var(--badge-border); color: var(--gold-deep); border-style: dashed; |
