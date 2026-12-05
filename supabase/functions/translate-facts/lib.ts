@@ -56,8 +56,10 @@ export function chunk<T>(arr: T[], size: number): T[][] {
 // ── Model pages (watch_models.translations) ──────────────────────────────────
 // Two parts per language, each stored whole or not at all:
 //   the story  — description + history
-//   the extras — the spec values that are words (specs) and the note under each
-//                reference (refs_by_era[].note)
+//   the extras — the spec values that are words (specs), the note under each
+//                reference (refs_by_era[].note) and the calibre labels that are
+//                words rather than a calibre's name (calibers_by_era[].caliber:
+//                "Quartz", "Automatic (self-wind)", never "ETA 2824" or "Alpha")
 // They are tracked apart so a model whose story is already translated is asked
 // only for its extras, never for the story again.
 //
@@ -65,7 +67,8 @@ export function chunk<T>(arr: T[], size: number): T[][] {
 //   { description, history,
 //     specs: { materials: "…", movement: "…" },   only the keys that were translated
 //     ref_notes: ["…", null, "…"],                same length and order as refs_by_era
-//     extras: 1 }                                 the extras were handled (EXTRAS_V)
+//     cals: { "Swiss Quartz": "…" },              calibre labels, keyed by the English label
+//     extras: 2 }                                 the extras were handled (EXTRAS_V)
 // ref_notes go by position. That is safe because the stored translations can
 // never outlive the English they were made from: the database strips the extras
 // whenever specs or refs_by_era change (sql/2026-11-14-model-spec-translations.sql),
@@ -73,15 +76,16 @@ export function chunk<T>(arr: T[], size: number): T[][] {
 // page uses ref_notes only when its length matches refs_by_era.
 export type ModelText = {
   description?: string; history?: string;
-  specs?: Record<string, string>; ref_notes?: (string | null)[]; extras?: number;
+  specs?: Record<string, string>; ref_notes?: (string | null)[]; cals?: Record<string, string>; extras?: number;
 };
 export type ModelRow = {
   id: string; description: string | null; history: string | null;
-  specs?: unknown; refs_by_era?: unknown;
+  specs?: unknown; refs_by_era?: unknown; calibers_by_era?: unknown;
   translations: Record<string, ModelText> | null; translate_attempts: number;
 };
-/** Bump to have every model's extras made again. */
-export const EXTRAS_V = 1;
+/** Bump to have every model's extras made again. 2 (2026-12-05): calibre labels joined
+ *  the extras. A page keeps showing the extras it has while they are made again. */
+export const EXTRAS_V = 2;
 const MODEL_FIELDS = ["description", "history"] as const;
 // The spec values the model page prints (model-page.js: hero caption + reference rows).
 export const SPEC_KEYS = ["type", "size", "water_resistance", "movement", "materials"] as const;
@@ -94,8 +98,19 @@ export function hasWords(v: string): boolean {
 }
 
 const refsOf = (row: ModelRow): unknown[] => Array.isArray(row.refs_by_era) ? row.refs_by_era : [];
+const calsOf = (row: ModelRow): unknown[] => Array.isArray(row.calibers_by_era) ? row.calibers_by_era : [];
 
-/** The English of a model's extras: s_<spec key> and r<position in refs_by_era>. */
+/** True when a calibre label describes a movement in words ("Japanese Quartz",
+ *  "Manual-wind movements", "Unknown") instead of naming one. A label with a digit
+ *  ("ETA 2824-2", "NH35") or without one of these words ("Alpha", "LeCoultre",
+ *  "N-Type") is a name and is never sent. */
+export function calibreIsWords(v: string): boolean {
+  return !/\d/.test(v) &&
+    /quartz|automatic|mechanical|manual|hand-?w|self-?wind|movement|digital|solar|chronograph|various|unknown|not available|module|ebauche/i.test(v);
+}
+
+/** The English of a model's extras: s_<spec key>, r<position in refs_by_era> and
+ *  c<position in calibers_by_era>. */
 export function extraFields(row: ModelRow): Fields {
   const out: Fields = {};
   const sp = (row.specs && typeof row.specs === "object" && !Array.isArray(row.specs)) ? row.specs as Record<string, unknown> : {};
@@ -103,6 +118,10 @@ export function extraFields(row: ModelRow): Fields {
   refsOf(row).forEach((r, j) => {
     const note = (r && typeof r === "object") ? (r as Record<string, unknown>).note : null;
     if (has(note)) out[`r${j}`] = note;
+  });
+  calsOf(row).forEach((c, j) => {
+    const label = (c && typeof c === "object") ? (c as Record<string, unknown>).caliber : null;
+    if (has(label) && calibreIsWords(label)) out[`c${j}`] = label;
   });
   return out;
 }
@@ -209,11 +228,14 @@ export function mergeModelAnswers(
         if (keys.every((k) => has(fields[`m${i}_${k}`]) && numbersKept(wanted[k], fields[`m${i}_${k}`]))) {
           const specs: Record<string, string> = {};
           const notes: (string | null)[] = refsOf(r).map(() => null);
+          const cals: Record<string, string> = {};
           for (const k of keys) {
             const v = fields[`m${i}_${k}`].trim();
-            if (k.startsWith("s_")) specs[k.slice(2)] = v; else notes[Number(k.slice(1))] = v;
+            if (k.startsWith("s_")) specs[k.slice(2)] = v;
+            else if (k.startsWith("c")) cals[wanted[k].trim()] = v;
+            else notes[Number(k.slice(1))] = v;
           }
-          entry.specs = specs; entry.ref_notes = notes; entry.extras = EXTRAS_V;
+          entry.specs = specs; entry.ref_notes = notes; entry.cals = cals; entry.extras = EXTRAS_V;
           got = true;
         }
       }

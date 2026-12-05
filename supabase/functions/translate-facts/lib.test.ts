@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert";
 import {
-  batchFields, chunk, EXTRAS_V, extraFields, hasWords, mergeAnswers, mergeModelAnswers, missingLangs, modelBatchFields,
+  batchFields, calibreIsWords, chunk, EXTRAS_V, extraFields, hasWords, mergeAnswers, mergeModelAnswers, missingLangs, modelBatchFields,
   modelMissing, modelMissingLangs, modelSource, modelWorkFilter, numbersKept,
 } from "./lib.ts";
 import type { FactRow, ModelRow } from "./lib.ts";
@@ -43,7 +43,7 @@ Deno.test("chunk", () => {
 
 // ── model pages ──
 // `done` = the marker a language carries once its spec values and reference notes are handled.
-const done = { specs: {}, ref_notes: [], extras: EXTRAS_V };
+const done = { specs: {}, ref_notes: [], cals: {}, extras: EXTRAS_V };
 const models: ModelRow[] = [
   { id: "m0", description: "A dive watch.", history: "Born in 1953.", translations: {}, translate_attempts: 0 },
   { id: "m1", description: null, history: "Only a history.", translations: { es: { history: "Solo una historia.", ...done }, it: { history: " " } }, translate_attempts: 0 },
@@ -150,12 +150,12 @@ Deno.test("mergeModelAnswers — extras are stored whole, notes line up with ref
     ...story,
     specs: { type: "Chronographe de plongée", movement: "Automatique, calibres ETA et maison", materials: "Acier inoxydable, titane" },
     ref_notes: ["Premier chronographe Superocean à remontage manuel.", null, "Connu sous le nom de Steelfish, avec un boîtier de 44 mm."],
-    extras: EXTRAS_V,
+    cals: {}, extras: EXTRAS_V,
   });
   assertEquals(out[0].translations.de, story);                 // no answer for German: left as it was, still waiting
   assertEquals(modelMissingLangs({ ...full, translations: out[0].translations }), ["es", "it", "tr", "de", "pt"]);
   // nothing to translate: marked done in every language without a call
-  assertEquals(out[1].translations.de, { ...story, specs: {}, ref_notes: [], extras: EXTRAS_V });
+  assertEquals(out[1].translations.de, { ...story, specs: {}, ref_notes: [], cals: {}, extras: EXTRAS_V });
   assertEquals(modelMissingLangs({ ...bare, translations: out[1].translations }), []);
 });
 
@@ -197,7 +197,7 @@ Deno.test("brand row — asks only for the story and is done once the story come
   assertEquals(modelBatchFields([row], "es"), { m0_description: "A Swiss maker.", m0_history: "Founded in 1905." });
   const answers = new Map([["es", { m0_description: "Un fabricante suizo.", m0_history: "Fundada en 1905." }]]) as Map<OtherLang, Fields>;
   const [out] = mergeModelAnswers([row], answers);
-  assertEquals(out.translations.es, { description: "Un fabricante suizo.", history: "Fundada en 1905.", specs: {}, ref_notes: [], extras: 1 });
+  assertEquals(out.translations.es, { description: "Un fabricante suizo.", history: "Fundada en 1905.", specs: {}, ref_notes: [], cals: {}, extras: EXTRAS_V });
   assertEquals(modelMissingLangs({ ...row, translations: out.translations }).includes("es"), false);
 });
 
@@ -233,11 +233,31 @@ Deno.test("modelWorkFilter — a language with a marker but no story is still on
   for (const l of OTHER_LANGS) {
     assertEquals(f.includes(`translations->>${l}.is.null`), true);
     assertEquals(f.includes(`translations->${l}->>extras.is.null`), true);
+    assertEquals(f.includes(`translations->${l}->>extras.neq.${EXTRAS_V}`), true);   // an older marker is made again
     assertEquals(f.includes(`and(history.not.is.null,translations->${l}->>history.is.null)`), true);
     assertEquals(f.includes(`and(description.not.is.null,translations->${l}->>description.is.null)`), true);
   }
   // The six brand pages of 2026-12-05: pt = { extras: 1, specs: {}, ref_notes: [] } and no story.
   const stuck: ModelRow = { id: "b", description: "D", history: "H", translate_attempts: 1,
-    translations: { ...Object.fromEntries(OTHER_LANGS.map((l) => [l, { description: "d", history: "h", extras: 1 }])), pt: { extras: 1, specs: {}, ref_notes: [] } } };
+    translations: { ...Object.fromEntries(OTHER_LANGS.map((l) => [l, { description: "d", history: "h", extras: EXTRAS_V }])), pt: { extras: EXTRAS_V, specs: {}, ref_notes: [] } } };
   assertEquals(modelMissingLangs(stuck), ["pt"]);
+});
+
+Deno.test("calibre labels — the ones that are words are translated, a calibre's name never is", () => {
+  for (const v of ["Quartz", "Japanese Quartz Chronograph", "Automatic (self-wind)", "Manual-wind movements", "Mechanical (manual-wind)", "Various Swiss Ebauches (e.g., Cyma, Revue)", "Unknown", "Not Available"]) assertEquals(calibreIsWords(v), true, v);
+  for (const v of ["ETA 2824-2", "NH35", "Caliber 3135", "Alpha", "LeCoultre", "N-Type", "Soprod Newton", "Quartz 9F62"]) assertEquals(calibreIsWords(v), false, v);
+  const row: ModelRow = { id: "m", description: "D", history: null, translate_attempts: 0,
+    specs: { size: "40mm" }, refs_by_era: [{ reference: "A1", note: "First one." }],
+    calibers_by_era: [{ caliber: "Swiss Quartz", years: "1990-2000" }, { caliber: "ETA 2824-2" }, { caliber: "Swiss Quartz", years: "2001-2010" }],
+    translations: Object.fromEntries(OTHER_LANGS.map((l) => [l, { description: "d", extras: EXTRAS_V - 1, specs: { size: "old" }, ref_notes: ["alt"] }])) };
+  assertEquals(extraFields(row), { r0: "First one.", c0: "Swiss Quartz", c2: "Swiss Quartz" });
+  // The older marker puts it back on the list for its extras only.
+  assertEquals(modelBatchFields([row], "de"), { m0_r0: "First one.", m0_c0: "Swiss Quartz", m0_c2: "Swiss Quartz" });
+  const out = mergeModelAnswers([row], new Map<OtherLang, Fields>([["de", { m0_r0: "Die erste.", m0_c0: "Schweizer Quarz", m0_c2: "Schweizer Quarz" }]]));
+  // Stored by the English label, so a reordered list can never show the wrong one.
+  assertEquals(out[0].translations.de, { description: "d", specs: {}, ref_notes: ["Die erste."], cals: { "Swiss Quartz": "Schweizer Quarz" }, extras: EXTRAS_V });
+  // A language whose answer did not come keeps what it had.
+  assertEquals(out[0].translations.es, { description: "d", extras: EXTRAS_V - 1, specs: { size: "old" }, ref_notes: ["alt"] });
+  // An edit to the calibres is a different source, so a run in flight drops its answer.
+  assertEquals(modelSource(row) === modelSource({ ...row, calibers_by_era: [{ caliber: "Quartz" }] }), false);
 });

@@ -2,8 +2,9 @@
 //
 // Fills watch_facts.translations (sql/2026-11-13-fact-translations.sql) and, once
 // the facts are done, watch_models.translations: the model page's description
-// and history (sql/2026-11-13-model-translations.sql), its spec values and the
-// notes under its references (sql/2026-11-14-model-spec-translations.sql). Run by
+// and history (sql/2026-11-13-model-translations.sql), its spec values, the
+// notes under its references (sql/2026-11-14-model-spec-translations.sql) and its
+// calibre labels that are words (sql/2026-12-05-model-page-languages.sql). Run by
 // pg_cron every five minutes with the campaign secret; each run takes the oldest
 // facts still missing a language, asks the model once per language per batch,
 // and stores only answers that pass _shared/translate-lib.ts. It works through
@@ -29,7 +30,7 @@ import type { FactRow, ModelRow, PromoRow } from "./lib.ts";
 const BATCH = 12;      // facts per model call
 const MAX_FACTS = 36;  // facts per run: 3 batches x 6 languages = 18 calls
 const MAX_MODELS = 6;  // model pages per run (~900 characters for the story, about as much again for specs + notes): one call per language
-const MODEL_SRC = "id, description, history, specs, refs_by_era";
+const MODEL_SRC = "id, description, history, specs, refs_by_era, calibers_by_era";
 
 // Model pages are done only on a run with no fact waiting, so one run never does
 // both workloads inside the cron's two-minute limit.

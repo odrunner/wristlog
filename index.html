@@ -6358,6 +6358,9 @@ function modelTr(m) {
     }
     if (Array.isArray(t.ref_notes) && Array.isArray(m.refs_by_era) && t.ref_notes.length === m.refs_by_era.length)
       out.refs_by_era = m.refs_by_era.map((r, i) => (r && r.note && typeof t.ref_notes[i] === 'string' && t.ref_notes[i].trim()) ? Object.assign({}, r, { note: t.ref_notes[i] }) : r);
+    // Calibre labels that are words ("Quartz"), keyed by the English label itself.
+    if (t.cals && typeof t.cals === 'object' && Array.isArray(m.calibers_by_era))
+      out.calibers_by_era = m.calibers_by_era.map(c => (c && typeof t.cals[c.caliber] === 'string' && t.cals[c.caliber].trim()) ? Object.assign({}, c, { caliber: t.cals[c.caliber] }) : c);
   }
   return out;
 }
@@ -8401,7 +8404,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.09.42';
+const APP_VERSION = '05.09.44';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments

@@ -213,6 +213,12 @@ describe('i18n: the model page', () => {
     expect(make('en').modelTr(m)).toBe(m);
     expect(make('de').modelTr(m)).toMatchObject({ description: 'Eine Taucheruhr.', history: 'Born in 1953.' });
     expect(make('fr').modelTr(m)).toMatchObject({ description: 'A dive watch.', history: 'Born in 1953.' });
+    // Calibre labels that are words come translated, by their English label; a calibre's name stays.
+    const c = { id: 2, description: 'D', calibers_by_era: [{ caliber: 'Swiss Quartz', years: '1990' }, { caliber: 'ETA 2824-2' }],
+      translations: { de: { extras: 2, cals: { 'Swiss Quartz': 'Schweizer Quarz', 'ETA 2824-2': ' ' } }, it: { cals: { 'Swiss Quartz': 'Quarzo svizzero' } } } };
+    expect(make('de').modelTr(c).calibers_by_era).toEqual([{ caliber: 'Schweizer Quarz', years: '1990' }, { caliber: 'ETA 2824-2' }]);
+    expect(make('it').modelTr(c).calibers_by_era).toBe(c.calibers_by_era);   // no marker: the extras are not done
+    expect(c.calibers_by_era[0].caliber).toBe('Swiss Quartz');              // the row itself is never changed
     expect(make('tr').modelTr(m)).toBe(m);
     expect(make('de').modelTr(null)).toBe(null);
   });
