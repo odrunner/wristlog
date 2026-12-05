@@ -93,8 +93,8 @@ const JS_STYLE = /\.style\.(?:color|background|backgroundColor|border\w*|fontSiz
 //   3. `prop:${cond ? '20px' : '2px'} 0 .1rem`   a declaration with a hole: quoted alternatives inside the hole,
 //                                            and px / rem / s figures typed around it
 // Percentages are not figures here (50%, a colour-mix strength: a later scale), nor is anything inside var().
-// Border and outline WIDTHS in a declaration (`border-left:3px solid ${…}`) are left out of form 3, as they are
-// in stylesheets: widths have no scale yet (audit A5).
+// Border and outline WIDTHS in a declaration (`border-left:3px solid ${…}`) are left out of form 3: the
+// border-width category below counts them, in stylesheets and in script alike.
 const SCRIPT_KEYS = 'color|background\\w*|border\\w*|outline\\w*|font\\w*|lineHeight|letterSpacing|padding\\w*|margin\\w*|gap|boxShadow|opacity|zIndex|transform|transition';
 const SCRIPT_ASSIGN = new RegExp(`\\.style\\.(${SCRIPT_KEYS})\\s*=(?!=)\\s*([^;\\n]*)`, 'g');
 const SCRIPT_OBJECT = /Object\.assign\(\s*[\w.$[\]]+\.style\s*,\s*\{([^{}]*)\}/g;
@@ -133,6 +133,18 @@ export function scriptBuilt(text) {
     if (inHole || /(?<![\w.-])\d*\.?\d+(?:px|rem|s|ms)\b/.test(bare(m[2]))) found.push(m[0].trim());
   }
   return found;
+}
+
+// ── Scales added 2026-12-04 (audit step 5) ──
+// Kinds of value the categories above never looked at. Each got a named scale in design-system.css and a
+// category here, so a hand-typed one fails the ratchet like a hand-typed colour does.
+// What is left of a value once tokens, device insets and `${…}` data are taken out.
+const typed = (v) => v.replace(HOLE, ' ').replace(/\$\{[^}]*$/, ' ').replace(/env\([^()]*\)/g, ' ').replace(/var\([^()]*\)/g, ' ');
+const LENGTH = /(?<![\w.#-])-?(?!0(?:px|rem|em)?(?![\w.]))\d*\.?\d+(?:px|rem|em)(?![\w-])/;
+// border-width: the width in border / border-<side> / border-width / outline / outline-offset. Scale: --bw-*.
+const LINE_WIDTH = /(?<![-\w])(?:border(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?(?:-width)?|outline(?:-width|-offset)?|column-rule(?:-width)?)\s*:\s*([^;"'}<`]+)/g;
+export function typedLineWidths(text) {
+  return [...text.matchAll(LINE_WIDTH)].filter(m => LENGTH.test(typed(m[1])) || /(?<![\w-])(?:thin|medium|thick)(?![\w-])/.test(typed(m[1]))).map(m => m[0].trim());
 }
 
 // Strips the token declarations themselves (a page may still own a few local
@@ -188,6 +200,7 @@ export function countHardcoded(src) {
   out['js-style-assign'] = js;
   out['script-built-style'] = scriptBuilt(text).length;
   // (?<![-\w]): `font-style="italic"` on an SVG glyph is not a style attribute
+  out['border-width'] = typedLineWidths(text).length;
   out['inline-style-attr'] = [...text.matchAll(/(?<![-\w])style=\\?(["'])((?:(?!\1).)*)\1/g)].filter(m => isDesignStyle(m[2])).length;
   return out;
 }

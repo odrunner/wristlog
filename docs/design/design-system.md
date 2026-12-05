@@ -357,6 +357,17 @@ These are not style preferences; they are the reasons the current values were ch
 | `--radius-pill` | `999px` | 25 |  |
 | `--radius-round` | `50%` | 40 | A circle. Not the pill: 50% on a non-square box is an ellipse. |
 
+### Line widths (borders, outlines, chart strokes)
+
+| Token | Value | Uses | What it is for |
+|---|---|---|---|
+| `--bw-hair` | `.5px` | 7 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+| `--bw-1` | `1px` | 126 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+| `--bw-1-5` | `1.5px` | 14 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+| `--bw-2` | `2px` | 27 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+| `--bw-2-5` | `2.5px` | 1 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+| `--bw-3` | `3px` | 7 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+
 ### Shadows and glow
 
 | Token | Value | Uses | What it is for |
@@ -460,7 +471,7 @@ What an element says it is. Change one of these to restyle every place that uses
 | `.row-start-lg` | display: flex; align-items: flex-start; gap: var(--space-3); |
 | `.row-inline` | display: inline-flex; align-items: center; gap: var(--space-1-5); |
 | `.row-pad` | padding: var(--space-1-5) 0; |
-| `.panel` | background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); |
+| `.panel` | background: var(--surface); border: var(--bw-1) solid var(--border); border-radius: var(--radius); |
 | `.panel-pad-2-5x3` | padding: var(--space-2-5) var(--space-3); |
 | `.panel-pad-3` | padding: var(--space-3); |
 | `.panel-pad-3x3-5` | padding: var(--space-3) var(--space-3-5); |
@@ -495,7 +506,7 @@ They are generated, named after the token they read, and not something a redesig
 | `.modal-close` | position: absolute; top: var(--size-2); right: var(--size-3); font-size: var(--fs-2xl); opacity: var(--opacity-soft); transition: opacity … |
 | `.modal-close:hover` | opacity: 1; |
 | `.pill, .vis-badge` | display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-xs); font-weight: var(--fw-semibold); padding: … |
-| `.card` | background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-5); min-width: 0; |
+| `.card` | background: var(--surface); border: var(--bw-1) solid var(--border); border-radius: var(--radius); padding: var(--space-5); min-width: 0; |
 | `.card-label, .club-section-label, .notif-panel-header` | font-size: var(--fs-sm); font-weight: var(--fw-bold); letter-spacing: var(--ls-eyebrow); text-transform: uppercase; color: var(--muted); |
 | `.card-label` | margin-bottom: var(--space-4); |
 | `.form-group` | margin-bottom: var(--space-3-5); |
@@ -506,12 +517,12 @@ They are generated, named after the token they read, and not something a redesig
 | `.btn-primary` | background: var(--gold); color: var(--on-gold); |
 | `.btn-primary:hover, .btn-cta:hover` | background: var(--gold-deep); |
 | `.btn-primary:disabled` | opacity: var(--opacity-faint); cursor: not-allowed; |
-| `.btn-ghost` | background: var(--surface2); color: var(--text); border: 1px solid var(--border); |
+| `.btn-ghost` | background: var(--surface2); color: var(--text); border: var(--bw-1) solid var(--border); |
 | `.btn-ghost:hover` | border-color: var(--gold); color: var(--gold-text); |
-| `.btn-danger` | background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger-text); border: 1px solid color-mix(in srgb, var(--danger) 25%, … |
+| `.btn-danger` | background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger-text); border: var(--bw-1) solid color-mix(in srgb, … |
 | `.btn-danger:hover` | background: color-mix(in srgb, var(--danger) 20%, transparent); |
 | `.btn-danger-solid` | background: var(--danger-fill); color: var(--white); |
-| `.btn-ai` | background: var(--badge-bg); color: var(--gold-deep); border: 1px solid var(--badge-border); font-weight: var(--fw-medium); |
+| `.btn-ai` | background: var(--badge-bg); color: var(--gold-deep); border: var(--bw-1) solid var(--badge-border); font-weight: var(--fw-medium); |
 | `.btn-ai:hover` | border-color: var(--gold-deep); |
 | `.btn-ai:disabled` | opacity: var(--opacity-soft); cursor: not-allowed; |
 | `.btn-cta` | display: inline-block; background: var(--gold); color: var(--on-gold); font-weight: var(--fw-semibold); font-size: var(--fs-md); border: none; … |
@@ -522,15 +533,15 @@ They are generated, named after the token they read, and not something a redesig
 | `.btn-icon` | padding: var(--space-1-5) var(--space-2); background: none; border: none; color: var(--muted); cursor: pointer; font-size: var(--fs-base); … |
 | `.btn-icon:hover` | color: var(--danger-text); |
 | `.chips` | display: flex; flex-wrap: wrap; gap: var(--space-2); |
-| `.chip` | background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-pill); padding: var(--space-1-5) var(--space-3-5); … |
+| `.chip` | background: var(--surface2); border: var(--bw-1) solid var(--border); border-radius: var(--radius-pill); padding: var(--space-1-5) … |
 | `.chip:hover` | border-color: var(--gold); color: var(--text); |
 | `.chip.selected, .acc-chip.active` | background: var(--gold-dim); border-color: var(--gold); color: var(--gold-text); |
 | `.btn-loading` | opacity: var(--opacity-soft); cursor: not-allowed; |
-| `.tag-pill, .coll-tag-chip, .coll-sort-chip` | background: var(--surface2); border: 1px solid var(--border); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); … |
+| `.tag-pill, .coll-tag-chip, .coll-sort-chip` | background: var(--surface2); border: var(--bw-1) solid var(--border); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); … |
 | `.tag-pill:hover` | border-color: var(--badge-border); color: var(--gold-deep); |
 | `.tag-pill.active` | background: var(--badge-bg); border-color: var(--badge-border); color: var(--gold-deep); font-weight: var(--fw-semibold); |
 | `.tag-pill.suggested` | border-color:var(--badge-border); color: var(--gold-deep); border-style: dashed; |
-| `.modal-section` | border-top: 1px solid var(--border); margin-top: var(--space-3-5); |
+| `.modal-section` | border-top: var(--bw-1) solid var(--border); margin-top: var(--space-3-5); |
 | `.modal-section-hdr, .prof-section-hdr` | display: flex; justify-content: space-between; align-items: center; background: none; border: none; width: 100%; text-align: left; cursor: … |
 | `.modal-section-hdr` | padding: var(--space-2) 0 var(--space-1-5); |
 | `.modal-section-hdr:hover .modal-section-hdr-label, .prof-section-hdr:hover .prof-section-label` | color: var(--text); |
@@ -555,7 +566,7 @@ They are generated, named after the token they read, and not something a redesig
 | `.dm-msg` | display: flex; align-items: flex-end; gap: var(--space-1); margin-bottom: var(--space-2); |
 | `.dm-msg-own` | flex-direction: row-reverse; |
 | `.dm-msg-pending` | opacity: var(--opacity-soft); |
-| `.dm-bubble` | max-width: 80%; min-width: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--surface2); border: 1px solid … |
+| `.dm-bubble` | max-width: 80%; min-width: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--surface2); border: … |
 | `.dm-msg-own .dm-bubble` | background: var(--gold-dim); border-color: var(--gold); |
 | `.dm-card` | padding: var(--space-2); |
 | `.dm-composer` | position: sticky; bottom: 0; z-index: var(--z-raised); background: var(--bg); padding: var(--space-2) 0; |
@@ -565,20 +576,20 @@ They are generated, named after the token they read, and not something a redesig
 | `.toggle-label` | font-size:var(--fs-base); color:var(--text); |
 | `.toggle-switch` | position:relative; display:inline-block; width:var(--size-10); height:var(--size-6); flex-shrink:0; |
 | `.toggle-switch input` | opacity:0; width:0; height:0; |
-| `.toggle-slider` | position:absolute; top:0; left:0; right:0; bottom:0; background:var(--surface2); border:1px solid var(--border); border-radius: … |
+| `.toggle-slider` | position:absolute; top:0; left:0; right:0; bottom:0; background:var(--surface2); border:var(--bw-1) solid var(--border); border-radius: … |
 | `.toggle-slider::before` | content:''; position:absolute; height:var(--size-4); width:var(--size-4); left:var(--size-0-5); bottom:var(--size-0-5); background:var(--muted); … |
 | `.toggle-switch input:checked + .toggle-slider` | background:var(--gold); border-color:var(--gold); |
 | `.toggle-switch input:checked + .toggle-slider::before` | transform:translateX(18px); background:var(--black); |
-| `.modal` | background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-7); width: 100%; max-width: … |
-| `.toast` | position: fixed; bottom: var(--size-7); right: var(--size-7); background: var(--surface); border: 1px solid var(--border); border-radius: … |
+| `.modal` | background: var(--surface); border: var(--bw-1) solid var(--border); border-radius: var(--radius-lg); padding: var(--space-7); width: 100%; … |
+| `.toast` | position: fixed; bottom: var(--size-7); right: var(--size-7); background: var(--surface); border: var(--bw-1) solid var(--border); border-radius: … |
 | `.toast.success` | border-color: color-mix(in srgb, var(--success) 45%, transparent); color: var(--success-text); |
 | `.toast.error` | border-color: color-mix(in srgb, var(--danger) 45%, transparent); color: var(--danger-text); |
 | `.toast.show` | transform: translateY(0); opacity: 1; |
-| `.spinner` | display: inline-block; width: var(--size-4); height: var(--size-4); border: 2px solid var(--border); border-top-color: var(--gold); border-radius: … |
+| `.spinner` | display: inline-block; width: var(--size-4); height: var(--size-4); border: var(--bw-2) solid var(--border); border-top-color: var(--gold); … |
 | `.spinner-sm` | width: var(--size-3); height: var(--size-3); vertical-align: middle; |
 | `.spinner-md` | width: var(--size-6); height: var(--size-6); |
 | `.spinner-current` | border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; |
-| `.spinner-lg` | width: var(--size-9); height: var(--size-9); border-width: 3px; |
+| `.spinner-lg` | width: var(--size-9); height: var(--size-9); border-width: var(--bw-3); |
 | `.item-title` | font-size: var(--fs-base); font-weight: var(--fw-semibold); margin-bottom: var(--space-1); |
 | `.note-md, .username-field .username-prefix, .af2-btn-skip, .feed-action-btn, .promo-recap-trend-sub` | font-size: var(--fs-md); color: var(--muted); |
 | `.text-muted` | color: var(--muted); |
@@ -586,7 +597,7 @@ They are generated, named after the token they read, and not something a redesig
 | `.text-gold-strong` | color: var(--gold-text); font-weight: var(--fw-semibold); |
 | `.text-danger` | color: var(--danger-text); |
 | `.text-success` | color: var(--success-text); |
-| `.divider-top` | margin: var(--space-3) 0; border-top: 1px solid var(--border); padding-top: var(--space-3); |
+| `.divider-top` | margin: var(--space-3) 0; border-top: var(--bw-1) solid var(--border); padding-top: var(--space-3); |
 | `.stack-1` | margin-bottom: var(--space-1); |
 | `.stack-1-5` | margin-bottom: var(--space-1-5); |
 | `.stack-2` | margin-bottom: var(--space-2); |
@@ -600,12 +611,12 @@ They are generated, named after the token they read, and not something a redesig
 | `.btn-grow` | flex: 1; |
 | `.btn-xs` | font-size: var(--fs-sm); padding: var(--space-1) var(--space-2-5); |
 | `.btn-md` | font-size: var(--fs-base); padding: var(--space-2) var(--space-3); |
-| `.field.field-compact` | width: 100%; padding: var(--space-1); border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface); color: … |
+| `.field.field-compact` | width: 100%; padding: var(--space-1); border-radius: var(--radius-sm); border: var(--bw-1) solid var(--border); background: var(--surface); color: … |
 | `.btn-plain` | background: none; border: none; color: var(--muted); cursor: pointer; padding: var(--space-1); |
 | `.btn-ghost-gold, .btn-ghost-gold:hover` | border-color: var(--gold); color: var(--gold-text); |
 | `.btn-ghost-muted, .btn-ghost-muted:hover` | border-color: var(--border); color: var(--muted); |
 | `.btn-ghost-danger, .btn-ghost-danger:hover` | border-color: var(--danger); color: var(--danger-text); |
-| `.adm-panel` | margin: 0 0 var(--space-2-5); padding: var(--space-2) var(--space-2-5); border: 0.5px solid var(--border); border-radius: var(--radius-btn); … |
+| `.adm-panel` | margin: 0 0 var(--space-2-5); padding: var(--space-2) var(--space-2-5); border: var(--bw-hair) solid var(--border); border-radius: … |
 | `.adm-panel-grid` | display: grid; grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)); gap: var(--space-1) var(--space-2-5); align-items: baseline; |
 | `.adm-panel-note` | margin-top: var(--space-1-5); |
 | `.adm-panel-row` | display: contents; |

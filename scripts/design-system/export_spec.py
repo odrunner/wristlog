@@ -71,7 +71,9 @@ GROUPS = [
 SCALES = [
     ('Type sizes', r'^--fs-'), ('Type weights', r'^--fw-'), ('Line heights', r'^--lh-'), ('Letter spacing', r'^--ls-'),
     ('Fonts', r'^--font-'), ('Spacing (rem, scales with text)', r'^--space-'), ('Sizes (px, boxes and positions)', r'^--size-'),
-    ('Icon sizes', r'^--icon-'), ('Corner radius', r'^--radius'), ('Shadows and glow', r'^--(shadow|glow)'),
+    ('Sheet and viewer heights (share of the screen)', r'^--(vh|vw)-'),
+    ('Icon sizes and stroke weights', r'^--icon-'), ('Corner radius', r'^--radius'), ('Line widths (borders, outlines, chart strokes)', r'^--bw-'),
+    ('Tint strengths (how much of a colour shows)', r'^--tint-'), ('Blur', r'^--(blur-|picker-)'), ('Shadows and glow', r'^--(shadow|glow)'),
     ('Motion', r'^--(dur-|ease-)'), ('Opacity', r'^--opacity-'), ('Breakpoints', r'^--bp-'), ('Layers (z-index)', r'^--z-'),
 ]
 def table(names, title, show_dark=True):

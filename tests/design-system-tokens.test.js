@@ -66,6 +66,9 @@ export const SHARED_LIGHT = {
   '--radius-sm': '6px',
   '--radius-lg': '16px',
   '--radius-round': '50%',
+  // Added 2026-12-04 (audit-results/2026-12-04-design-standardisation-audit.md, step 5): scales for the kinds of
+  // value that had none, each at a value the app already typed by hand.
+  '--bw-hair': '.5px', '--bw-1': '1px', '--bw-1-5': '1.5px', '--bw-2': '2px', '--bw-2-5': '2.5px', '--bw-3': '3px',
   '--lh-none': '1',
   '--ls-tight': '.04em',
   '--ls-snug': '.02em',

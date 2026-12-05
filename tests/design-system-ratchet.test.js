@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { countAll, countHardcoded, isTokenised, isDesignStyle, readBudget, withoutEmailRanges, scriptBuilt, literalFigure, PAGES } from '../scripts/ds-count.mjs';
+import * as scales from '../scripts/ds-count.mjs';
 import { readFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -215,5 +216,15 @@ describe('countHardcoded', () => {
     expect(literalFigure('1', 'opacity')).toBe(false);
     expect(literalFigure('1', 'zIndex')).toBe(true);
     expect(scriptBuilt("el.style.zIndex = '1';")).toEqual([".style.zIndex = '1'"]);
+  });
+});
+
+// Audit 2026-12-04, step 5: the kinds of value that had no scale. Each counter must see a hand-typed value
+// and must pass the same value read from its token.
+describe('scales added in step 5', () => {
+  it('border-width: a typed border, outline or offset width counts; a --bw-* token, none and 0 do not', () => {
+    const found = scales.typedLineWidths('a{border:1px solid red} b{border:var(--bw-1) solid} c{border:0} d{border-left:3px solid ${x ? 1 : 2}} ' +
+      'e{outline-offset:calc(-1 * var(--bw-2))} f{border-top:thin solid} g{border:none} h{border-radius:4px} i{outline:2px solid}');
+    expect(found).toEqual(['border:1px solid red', 'border-left:3px solid ${x ? 1 : 2', 'border-top:thin solid', 'outline:2px solid']);
   });
 });

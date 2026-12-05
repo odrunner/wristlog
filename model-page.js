@@ -563,10 +563,10 @@ function renderBrandPage(el, ctx, h) {
     .mp-note { margin-top: var(--space-1); line-height: var(--lh-snug); }
     .mp-strip { position: relative; height: var(--size-14); margin-top: var(--space-4); }
     .mp-axis { position: absolute; left: 0; right: 0; bottom: var(--size-2); height: var(--size-px); background: var(--border); }
-    .mp-med { position: absolute; top: 0; bottom: var(--size-2); border-left: 1px dashed var(--muted); }
+    .mp-med { position: absolute; top: 0; bottom: var(--size-2); border-left: var(--bw-1) dashed var(--muted); }
     .mp-dot { position: absolute; width: var(--size-2); height: var(--size-2); margin-left: calc(-1 * var(--size-1)); border-radius: var(--radius-round); background: var(--muted); }
     .mp-dot.r0 { bottom: var(--size-3); } .mp-dot.r1 { bottom: var(--size-5); } .mp-dot.r2 { bottom: var(--size-7); } .mp-dot.r3 { bottom: var(--size-9); }
-    .mp-you { position: absolute; bottom: 0; box-sizing: border-box; width: var(--size-4); height: var(--size-4); margin-left: calc(-1 * var(--size-2)); border-radius: var(--radius-round); border: 2px solid var(--surface); background: var(--gold); box-shadow: var(--shadow-1); }
+    .mp-you { position: absolute; bottom: 0; box-sizing: border-box; width: var(--size-4); height: var(--size-4); margin-left: calc(-1 * var(--size-2)); border-radius: var(--radius-round); border: var(--bw-2) solid var(--surface); background: var(--gold); box-shadow: var(--shadow-1); }
     .mp-ticks { position: relative; height: var(--size-4); margin-top: var(--space-1); }
     .mp-tick { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
     .mp-tick.first { transform: none; } .mp-tick.last { transform: translateX(-100%); }
@@ -588,7 +588,7 @@ function renderBrandPage(el, ctx, h) {
     .mp-shot { display: block; aspect-ratio: 1; padding: 0; border: 0; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface2); cursor: pointer; }
     /* owners */
     .mp-list { overflow: hidden; }
-    .mp-owner { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2-5) var(--space-3); border-bottom: 1px solid var(--border); cursor: pointer; }
+    .mp-owner { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2-5) var(--space-3); border-bottom: var(--bw-1) solid var(--border); cursor: pointer; }
     .mp-owner:last-child { border-bottom: 0; }
     .mp-owner:hover { background: var(--surface2); }
     .mp-owner-av { flex: none; overflow: hidden; background: var(--surface2); color: var(--muted); font-weight: var(--fw-bold); }
@@ -596,7 +596,7 @@ function renderBrandPage(el, ctx, h) {
     .mp-owner-name { font-size: var(--fs-body); font-weight: var(--fw-semibold); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .mp-owner-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     /* references, calibres, spec */
-    .mp-ref { padding: var(--space-2-5) var(--space-3-5); border-bottom: 1px solid var(--border); font-size: var(--fs-md); }
+    .mp-ref { padding: var(--space-2-5) var(--space-3-5); border-bottom: var(--bw-1) solid var(--border); font-size: var(--fs-md); }
     .mp-ref:last-child { border-bottom: 0; }
     .mp-ref.mine { background: var(--gold-dim); }
     .mp-ref-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
@@ -611,10 +611,10 @@ function renderBrandPage(el, ctx, h) {
     .mp-rel-card:hover { border-color: var(--gold); }
     .mp-rel-name { color: var(--text); }
     .mp-edit { display: flex; justify-content: center; padding: var(--space-5) 0; }
-    .mp-pill { display:inline-flex; align-items:center; gap:var(--space-1-5); font-weight:var(--fw-medium); border:1px solid var(--border); border-radius:var(--radius-pill); padding:var(--space-1-5) var(--space-3); cursor:pointer; background:none; font-family:inherit; }
+    .mp-pill { display:inline-flex; align-items:center; gap:var(--space-1-5); font-weight:var(--fw-medium); border:var(--bw-1) solid var(--border); border-radius:var(--radius-pill); padding:var(--space-1-5) var(--space-3); cursor:pointer; background:none; font-family:inherit; }
     .mp-pill:hover { color:var(--gold-text); border-color:var(--gold); }
     /* action bar */
-    .mp-actions { position:sticky; bottom:0; display:flex; gap:var(--space-2); padding:var(--space-3) var(--space-4) var(--space-5); border-top:1px solid var(--border); background:var(--bg); }
+    .mp-actions { position:sticky; bottom:0; display:flex; gap:var(--space-2); padding:var(--space-3) var(--space-4) var(--space-5); border-top:var(--bw-1) solid var(--border); background:var(--bg); }
     /* the bar's buttons are library buttons (.btn + .btn-primary / .btn-ghost); the bar keeps them equal-width, a full 44px thumb target, label centred */
     .mp-act { flex:1; min-height: var(--size-11); justify-content:center; text-align:center; }
     .mp-act.btn-ghost:disabled { color:var(--muted); border-color:var(--border); cursor:default; }

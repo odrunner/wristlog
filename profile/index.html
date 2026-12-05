@@ -43,7 +43,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=b9a9bb94">
+  <link rel="stylesheet" href="/design-system.css?v=ec1bc959">
   <style>
     a:hover { color: var(--gold-lt); }
 
@@ -74,7 +74,7 @@
     .stats-bar { display: flex; justify-content: center; gap: 0; overflow: hidden; margin-bottom: var(--space-5); }
     .stat-cell {
       flex: 1; text-align: center; padding: var(--space-3-5) var(--space-2);
-      border-right: 1px solid var(--border);
+      border-right: var(--bw-1) solid var(--border);
     }
     .stat-cell:last-child { border-right: none; }
     .stat-val { font-size: var(--fs-2xl); font-weight: var(--fw-bold); color: var(--gold-text); }
@@ -91,7 +91,7 @@
     }
     .watch-card {
       border-radius: var(--radius-btn); overflow: hidden;
-      background: var(--surface2); border: 1px solid var(--border);
+      background: var(--surface2); border: var(--bw-1) solid var(--border);
       cursor: default;
     }
     .watch-card-img {
@@ -111,7 +111,7 @@
 
     /* ── CTA banner ── */
     .cta-banner {
-      background: var(--gold-dim); border: 1px solid color-mix(in srgb, var(--gold) 25%, transparent);
+      background: var(--gold-dim); border: var(--bw-1) solid color-mix(in srgb, var(--gold) 25%, transparent);
       border-radius: var(--radius); padding: var(--space-6); text-align: center;
       margin-top: var(--space-6);
     }
