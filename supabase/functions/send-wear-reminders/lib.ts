@@ -7,6 +7,7 @@
 
 import { aiNote, fill, SHELL_STRINGS } from "../_shared/lang.ts";
 import type { Lang } from "../_shared/lang.ts";
+import { bodyBlock, contentRow, ctaRow, emailDocument, footerRow, headerRow, unsubLinks } from "../_shared/email-shell.ts";
 import { WEAR_STRINGS } from "./strings.ts";
 
 export type LastWatch = { brand: string; name: string } | null | undefined;
@@ -177,37 +178,15 @@ export async function sendPush(
 // Wrap a campaign body in the branded HTML email shell.
 export function buildHtmlEmail(subject: string, body: string, unsubUrl: string, lang: Lang = "en"): string {
   const S = SHELL_STRINGS[lang];
-  const unsubLine = `${aiNote(lang)}<a href="${unsubUrl}" style="color:#87661a;text-decoration:underline;">${S.unsub}</a> · <a href="https://wrotate.com/open" style="color:#999;text-decoration:underline;">${S.manage}</a>`;
   // English keeps the bare <html> it always had; any other language is declared on it.
-  return `<!DOCTYPE html>
-<html${lang === "en" ? "" : ` lang="${lang}"`}>
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:0;background:#f4f4f4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4;padding:40px 20px;">
-    <tr><td align="center">
-      <table width="100%" style="max-width:480px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08);">
-        <tr><td style="padding:28px 28px 20px;text-align:center;border-bottom:1px solid #eee;">
-          <img src="https://wrotate.com/icon.svg" alt="WRotate" width="40" height="40" style="display:inline-block;border-radius:9px;margin-bottom:8px;">
-          <div style="font-size:18px;font-weight:700;color:#87661a;letter-spacing:.03em;">WRotate</div>
-        </td></tr>
-        <tr><td style="padding:24px 28px;">
-          <div style="font-size:14px;color:#555;line-height:1.6;">${body}</div>
-        </td></tr>
-        <tr><td style="padding:4px 28px 28px;">
-          <!-- /open, never the bare root: .well-known/apple-app-site-association
-               EXCLUDES "/" and "/index.html", so a root link opens Safari instead
-               of the installed iOS app. The utm_* params are kept — they do not
-               affect Universal Link matching, which is path-based. -->
-          <a href="https://wrotate.com/open?utm_source=email&utm_medium=campaign&utm_campaign=wear-reminder" style="display:inline-block;background:#87661a;color:#fff;font-size:13px;font-weight:600;padding:10px 24px;border-radius:8px;text-decoration:none;">${S.open}</a>
-        </td></tr>
-        <tr><td style="padding:16px 28px;border-top:1px solid #eee;">
-          <div style="font-size:11px;color:#999;line-height:1.5;">${unsubLine}</div>
-        </td></tr>
-      </table>
-    </td></tr>
-  </table>
-</body>
-</html>`;
+  return emailDocument([
+    headerRow(),
+    contentRow([bodyBlock(body)]),
+    // /open, never the bare root (see ctaRow). The utm_* params are kept: they do not
+    // affect Universal Link matching, which is path-based.
+    ctaRow("https://wrotate.com/open?utm_source=email&utm_medium=campaign&utm_campaign=wear-reminder", S.open, "utm"),
+    footerRow(`${aiNote(lang)}${unsubLinks(unsubUrl, S)}`),
+  ], { lang });
 }
 
 // Build the unsubscribe URL for a recipient.

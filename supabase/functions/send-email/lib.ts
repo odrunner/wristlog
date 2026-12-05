@@ -2,6 +2,7 @@
 // index.ts imports these; lib.test.ts tests them. Behavior unchanged.
 import { aiNote, fill, SOMEONE } from "../_shared/lang.ts";
 import type { Lang } from "../_shared/lang.ts";
+import { bodyBlock, contentRow, ctaRow, emailDocument, footerRow, headerRow, headingBlock, quoteBlock, unsubLinks } from "../_shared/email-shell.ts";
 import { EMAIL_STRINGS } from "./strings.ts";
 
 // Notification type → email category for preference lookup
@@ -58,7 +59,7 @@ export function esc(s: string): string {
 // Styled blockquote for comment text in emails
 export function commentQuote(text: string): string {
   const escaped = esc(text.length > 300 ? text.slice(0, 300) + '…' : text);
-  return `<div style="margin:12px 0 8px;padding:10px 14px;background:#f9f7f1;border-left:3px solid #87661a;border-radius:4px;font-size:14px;color:#333;line-height:1.5;">${escaped}</div>`;
+  return quoteBlock(escaped, "notification");
 }
 
 // Notification type → human-readable email subject + body
@@ -165,32 +166,12 @@ export function base64UrlEncode(bytes: Uint8Array): string {
 export function buildHtmlEmail(subject: string, body: string, unsubUrl?: string, lang: Lang = "en"): string {
   const S = EMAIL_STRINGS[lang];
   const unsubLine = unsubUrl
-    ? `${aiNote(lang)}${S.why}<br><a href="${unsubUrl}" style="color:#87661a;text-decoration:underline;">${S.unsub}</a> · <a href="https://wrotate.com/open" style="color:#999;text-decoration:underline;">${S.manage}</a>`
+    ? `${aiNote(lang)}${S.why}<br>${unsubLinks(unsubUrl, S)}`
     : `${aiNote(lang)}${S.why} ${S.whyNoLink}`;
-  return `<!DOCTYPE html>
-<html${lang === "en" ? "" : ` lang="${lang}"`}>
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:0;background:#f4f4f4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4;padding:40px 20px;">
-    <tr><td align="center">
-      <table width="100%" style="max-width:480px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08);">
-        <tr><td style="padding:28px 28px 20px;text-align:center;border-bottom:1px solid #eee;">
-          <img src="https://wrotate.com/icon.svg" alt="WRotate" width="40" height="40" style="display:inline-block;border-radius:9px;margin-bottom:8px;">
-          <div style="font-size:18px;font-weight:700;color:#87661a;letter-spacing:.03em;">WRotate</div>
-        </td></tr>
-        <tr><td style="padding:24px 28px;">
-          <div style="font-size:15px;font-weight:600;color:#1a1a1a;margin-bottom:8px;">${subject}</div>
-          <div style="font-size:14px;color:#555;line-height:1.55;">${body}</div>
-        </td></tr>
-        <tr><td style="padding:4px 28px 28px;">
-          <a href="https://wrotate.com/open" style="display:inline-block;background:#87661a;color:#fff;font-size:13px;font-weight:600;padding:10px 24px;border-radius:8px;text-decoration:none;">${S.open}</a>
-        </td></tr>
-        <tr><td style="padding:16px 28px;border-top:1px solid #eee;">
-          <div style="font-size:11px;color:#999;line-height:1.5;">${unsubLine}</div>
-        </td></tr>
-      </table>
-    </td></tr>
-  </table>
-</body>
-</html>`;
+  return emailDocument([
+    headerRow(),
+    contentRow([headingBlock(subject), bodyBlock(body, "1.55")]),
+    ctaRow("https://wrotate.com/open", S.open),
+    footerRow(unsubLine),
+  ], { lang });
 }

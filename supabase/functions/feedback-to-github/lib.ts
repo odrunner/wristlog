@@ -1,5 +1,6 @@
 // feedback-to-github — pure logic extracted for testability (no Deno/IO/network).
 // index.ts imports these; lib.test.ts tests them. Behavior unchanged.
+import { ADMIN_LABEL, ADMIN_TEXT, contentRow, ctaRow, emailDocument, fieldRow, fieldTable, headerRow } from "../_shared/email-shell.ts";
 
 export interface FeedbackRecord {
   id?: string;
@@ -114,45 +115,26 @@ export function buildAdminEmail(
     ? esc(sanitizeIssueText(record.details))
     : "No details provided";
   const githubNote = record.type === "bug"
-    ? `<div style="margin-top:14px;font-size:12px;color:#888;">A GitHub issue was also opened in the private feedback repo.</div>`
+    ? `<div style="margin-top:14px;font-size:12px;color:${ADMIN_LABEL};">A GitHub issue was also opened in the private feedback repo.</div>`
     : "";
-  const row = (label: string, value: string) =>
-    `<tr><td style="padding:8px 0;font-weight:600;color:#888;width:110px;vertical-align:top;">${label}</td><td style="padding:8px 0;">${value}</td></tr>`;
-  const html = `
-<!DOCTYPE html>
-<html>
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:0;background:#f4f4f4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4;padding:40px 20px;">
-    <tr><td align="center">
-      <table width="100%" style="max-width:480px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08);">
-        <tr><td style="padding:28px 28px 20px;text-align:center;border-bottom:1px solid #eee;">
-          <img src="https://wrotate.com/icon.svg" alt="WRotate" width="40" height="40" style="display:inline-block;border-radius:9px;margin-bottom:8px;">
-          <div style="font-size:18px;font-weight:700;color:#87661a;letter-spacing:.03em;">New Feedback</div>
-        </td></tr>
-        <tr><td style="padding:24px 28px;">
-          <table style="width:100%;border-collapse:collapse;font-size:14px;color:#333;">
-            ${row("Type", esc(type))}
-            ${row("From", esc(username))}
-            ${row("Title", esc(sanitizeInline(record.title)) || "Untitled")}
-            ${row("App version", esc(sanitizeInline(record.app_version)) || "unknown")}
-            ${row("Browser", esc(sanitizeInline(record.browser)) || "unknown")}
-            ${row("Submitted", esc(sanitizeInline(record.created_at)) || esc(nowIso))}
-          </table>
-          <div style="margin-top:16px;padding:14px;background:#f8f8f8;border-radius:8px;font-size:14px;color:#333;white-space:pre-wrap;">${details}</div>
-          ${githubNote}
-        </td></tr>
-        <tr><td style="padding:4px 28px 28px;">
-          <!-- /open, never the bare root: .well-known/apple-app-site-association
-               EXCLUDES "/" and "/index.html", so a root link opens Safari instead
-               of the installed iOS app. "/open" is the matched path. -->
-          <a href="https://wrotate.com/open" style="display:inline-block;background:#87661a;color:#fff;font-size:13px;font-weight:600;padding:10px 24px;border-radius:8px;text-decoration:none;">Open WRotate</a>
-        </td></tr>
-      </table>
-    </td></tr>
-  </table>
-</body>
-</html>`;
+  const row = (label: string, value: string) => fieldRow(label, value, "width:110px;vertical-align:top;");
+  const html = emailDocument([
+    headerRow("New Feedback"),
+    contentRow([
+      ...fieldTable([
+        row("Type", esc(type)),
+        row("From", esc(username)),
+        row("Title", esc(sanitizeInline(record.title)) || "Untitled"),
+        row("App version", esc(sanitizeInline(record.app_version)) || "unknown"),
+        row("Browser", esc(sanitizeInline(record.browser)) || "unknown"),
+        row("Submitted", esc(sanitizeInline(record.created_at)) || esc(nowIso)),
+      ]),
+      `<div style="margin-top:16px;padding:14px;background:#f8f8f8;border-radius:8px;font-size:14px;color:${ADMIN_TEXT};white-space:pre-wrap;">${details}</div>`,
+      githubNote,
+    ]),
+    // /open, never the bare root (see ctaRow).
+    ctaRow("https://wrotate.com/open", "Open WRotate", "matched"),
+  ], { leadingNewline: true });
   return { subject, html };
 }
 

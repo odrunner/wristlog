@@ -83,11 +83,12 @@ function reach(start) {
   }
   return seen;
 }
-// Email is the one place literals are right (mail clients have no CSS variables). Two email builders sit in
-// files a page function reaches: [first line of the builder, first line after it — null = end of file].
+// Email is the one place literals are right (mail clients have no CSS variables). Since 2026-12-05 every
+// email is assembled from _shared/email-shell.ts, which a page function reaches through the share-link
+// comment email; the senders themselves no longer type a colour, so only the shell is set aside:
+// [first line of the email markup, first line after it — null = end of file].
 const EMAIL_BUILDERS = {
-  '_shared/share-comments-lib.ts': ['\nexport function buildCommentEmail(', null],
-  'send-wear-reminders/lib.ts': ['\nexport function buildHtmlEmail(', '\nexport function unsubUrl('],
+  '_shared/email-shell.ts': ['\nexport const EMAIL_GOLD', null],
 };
 function pageSource(file) {
   let src = read(`supabase/functions/${file}`);

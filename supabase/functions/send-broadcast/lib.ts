@@ -2,6 +2,7 @@
 // index.ts imports these; lib.test.ts tests them. Behavior unchanged.
 import { aiNote, SHELL_STRINGS } from "../_shared/lang.ts";
 import type { Lang } from "../_shared/lang.ts";
+import { standaloneFooter, unsubLinks } from "../_shared/email-shell.ts";
 import { FALLBACK_FACT, FALLBACK_FACT_TRANSLATIONS } from "../_shared/email-personalize.ts";
 
 // Signup-window cohorts. Each cohort maps to an optional [gte, lt) created_at range.
@@ -260,14 +261,7 @@ export function batchSegment<T>(recipients: T[], segment: string): T[] {
 // that depended on either template's exact closing markup would fix only one.
 export function unsubFooter(unsubUrl: string, lang: Lang = "en"): string {
   const SH = SHELL_STRINGS[lang];
-  return `<table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">` +
-    `<tr><td align="center" style="padding:0 20px 40px;">` +
-    `<table width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;">` +
-    `<tr><td align="center" style="font-size:11px;color:#999;line-height:1.5;">` +
-    aiNote(lang) +
-    `<a href="${unsubUrl}" style="color:#87661a;text-decoration:underline;">${SH.unsub}</a> · ` +
-    `<a href="https://wrotate.com/open" style="color:#999;text-decoration:underline;">${SH.manage}</a>` +
-    `</td></tr></table></td></tr></table>`;
+  return standaloneFooter(aiNote(lang) + unsubLinks(unsubUrl, SH));
 }
 
 // Put the footer INSIDE the document, immediately before </body>, so it sits in
