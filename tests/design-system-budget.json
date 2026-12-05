@@ -18,6 +18,9 @@
     "js-style-assign": 0,
     "script-built-style": 0,
     "border-width": 0,
+    "grid-track": 0,
+    "screen-share": 0,
+    "filter": 0,
     "inline-style-attr": 43
   },
   "p/index.html": {
@@ -39,6 +42,9 @@
     "js-style-assign": 0,
     "script-built-style": 0,
     "border-width": 0,
+    "grid-track": 0,
+    "screen-share": 0,
+    "filter": 0,
     "inline-style-attr": 0
   },
   "profile/index.html": {
@@ -60,6 +66,9 @@
     "js-style-assign": 0,
     "script-built-style": 0,
     "border-width": 0,
+    "grid-track": 0,
+    "screen-share": 0,
+    "filter": 0,
     "inline-style-attr": 0
   },
   "privacy.html": {
@@ -81,6 +90,9 @@
     "js-style-assign": 0,
     "script-built-style": 0,
     "border-width": 0,
+    "grid-track": 0,
+    "screen-share": 0,
+    "filter": 0,
     "inline-style-attr": 0
   },
   "terms.html": {
@@ -102,6 +114,9 @@
     "js-style-assign": 0,
     "script-built-style": 0,
     "border-width": 0,
+    "grid-track": 0,
+    "screen-share": 0,
+    "filter": 0,
     "inline-style-attr": 0
   },
   "open.html": {
@@ -123,6 +138,9 @@
     "js-style-assign": 0,
     "script-built-style": 0,
     "border-width": 0,
+    "grid-track": 0,
+    "screen-share": 0,
+    "filter": 0,
     "inline-style-attr": 0
   },
   "w/index.html": {
@@ -144,6 +162,9 @@
     "js-style-assign": 0,
     "script-built-style": 0,
     "border-width": 0,
+    "grid-track": 0,
+    "screen-share": 0,
+    "filter": 0,
     "inline-style-attr": 0
   },
   "model-page.js": {
@@ -165,6 +186,9 @@
     "js-style-assign": 0,
     "script-built-style": 0,
     "border-width": 0,
+    "grid-track": 0,
+    "screen-share": 0,
+    "filter": 0,
     "inline-style-attr": 0
   },
   "design-system.css": {
@@ -186,6 +210,9 @@
     "js-style-assign": 0,
     "script-built-style": 0,
     "border-width": 0,
+    "grid-track": 0,
+    "screen-share": 0,
+    "filter": 0,
     "inline-style-attr": 0
   }
 }

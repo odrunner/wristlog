@@ -227,4 +227,16 @@ describe('scales added in step 5', () => {
       'e{outline-offset:calc(-1 * var(--bw-2))} f{border-top:thin solid} g{border:none} h{border-radius:4px} i{outline:2px solid}');
     expect(found).toEqual(['border:1px solid red', 'border-left:3px solid ${x ? 1 : 2', 'border-top:thin solid', 'outline:2px solid']);
   });
+  it('grid-track: a typed column size counts; a --size-* token and fr do not', () => {
+    expect(scales.typedGridTracks('a{grid-template-columns:repeat(auto-fill, minmax(88px,1fr))} b{grid-template-columns:var(--size-8) 1fr} c{grid-auto-rows:2rem} d{grid-template-columns:1fr 1fr}'))
+      .toEqual(['grid-template-columns:repeat(auto-fill, minmax(88px,1fr))', 'grid-auto-rows:2rem']);
+  });
+  it('screen-share: a typed vh / vw counts wherever it is; the whole screen and a token do not', () => {
+    expect(scales.typedScreenShares('a{max-height:85vh;min-height:100vh;width:min(92vw, var(--size-105));height:100dvh;top:calc(50vw - 1px);max-height:var(--vh-85);height:72.5svh}'))
+      .toEqual(['85vh', '92vw', '50vw', '72.5svh']);
+  });
+  it('filter: a typed blur or invert amount counts; a token and none do not', () => {
+    expect(scales.typedFilters('a{backdrop-filter:blur(4px)} b{-webkit-backdrop-filter:blur(var(--blur-sm))} c{filter:invert(.6)} d{filter:none} e{filter:invert(var(--picker-icon-invert))}'))
+      .toEqual(['backdrop-filter:blur(4px)', 'filter:invert(.6)']);
+  });
 });

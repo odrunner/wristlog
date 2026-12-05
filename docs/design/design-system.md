@@ -311,19 +311,19 @@ These are not style preferences; they are the reasons the current values were ch
 | `--size-5` | `20px` | 8 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
 | `--size-6` | `24px` | 22 |  |
 | `--size-7` | `28px` | 22 |  |
-| `--size-8` | `32px` | 32 |  |
+| `--size-8` | `32px` | 33 |  |
 | `--size-9` | `36px` | 13 |  |
 | `--size-10` | `40px` | 9 |  |
 | `--size-11` | `44px` | 15 |  |
 | `--size-12` | `48px` | 19 |  |
 | `--size-14` | `56px` | 7 |  |
-| `--size-16` | `64px` | 17 |  |
+| `--size-16` | `64px` | 18 |  |
 | `--size-18` | `72px` | 9 |  |
 | `--size-20` | `80px` | 10 |  |
 | `--size-24` | `96px` | 6 |  |
 | `--size-30` | `120px` | 5 |  |
-| `--size-35` | `140px` | 4 |  |
-| `--size-40` | `160px` | 7 |  |
+| `--size-35` | `140px` | 6 |  |
+| `--size-40` | `160px` | 8 |  |
 | `--size-45` | `180px` | 5 |  |
 | `--size-50` | `200px` | 8 |  |
 | `--size-55` | `220px` | 5 |  |
@@ -342,7 +342,28 @@ These are not style preferences; they are the reasons the current values were ch
 | `--size-170` | `680px` | 3 |  |
 | `--size-215` | `860px` | 1 |  |
 | `--size-290` | `1160px` | 2 |  |
+| `--size-22` | `88px` | 1 | Grid tile minimums, between the ladder's steps on purpose: the narrowest a tile may get before its grid drops a column (showcase 88, year-in-review stats 110, wishlist gallery 150, watch cards… |
+| `--size-27-5` | `110px` | 1 | Grid tile minimums, between the ladder's steps on purpose: the narrowest a tile may get before its grid drops a column (showcase 88, year-in-review stats 110, wishlist gallery 150, watch cards… |
+| `--size-37-5` | `150px` | 1 | Grid tile minimums, between the ladder's steps on purpose: the narrowest a tile may get before its grid drops a column (showcase 88, year-in-review stats 110, wishlist gallery 150, watch cards… |
+| `--size-68` | `272px` | 1 | Grid tile minimums, between the ladder's steps on purpose: the narrowest a tile may get before its grid drops a column (showcase 88, year-in-review stats 110, wishlist gallery 150, watch cards… |
 | `--size-max` | `9999px` | 3 |  |
+
+### Sheet and viewer heights (share of the screen)
+
+| Token | Value | Uses | What it is for |
+|---|---|---|---|
+| `--vh-50` | `50vh` | 2 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and two widths. The whole screen is written 100vh / 100vw, like 100%. |
+| `--vh-52` | `52vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and two widths. The whole screen is written 100vh / 100vw, like 100%. |
+| `--vh-55` | `55vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and two widths. The whole screen is written 100vh / 100vw, like 100%. |
+| `--vh-60` | `60vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and two widths. The whole screen is written 100vh / 100vw, like 100%. |
+| `--vh-65` | `65vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and two widths. The whole screen is written 100vh / 100vw, like 100%. |
+| `--vh-70` | `70vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and two widths. The whole screen is written 100vh / 100vw, like 100%. |
+| `--vh-80` | `80vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and two widths. The whole screen is written 100vh / 100vw, like 100%. |
+| `--vh-85` | `85vh` | 3 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and two widths. The whole screen is written 100vh / 100vw, like 100%. |
+| `--vh-88` | `88vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and two widths. The whole screen is written 100vh / 100vw, like 100%. |
+| `--vh-92` | `92vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and two widths. The whole screen is written 100vh / 100vw, like 100%. |
+| `--vw-50` | `50vw` | 1 |  |
+| `--vw-92` | `92vw` | 1 |  |
 
 ### Corner radius
 
@@ -367,6 +388,15 @@ These are not style preferences; they are the reasons the current values were ch
 | `--bw-2` | `2px` | 27 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-2-5` | `2.5px` | 1 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-3` | `3px` | 7 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+
+### Blur
+
+| Token | Value | Uses | What it is for |
+|---|---|---|---|
+| `--blur-sm` | `4px` | 3 | Blur behind a floating label or bar (backdrop-filter). |
+| `--blur-md` | `6px` | 2 | Blur behind a floating label or bar (backdrop-filter). |
+| `--blur-lg` | `12px` | 1 | Blur behind a floating label or bar (backdrop-filter). |
+| `--picker-icon-invert` | `.6` | 1 | the browser's own calendar glyph in a date field, greyed to sit with --muted |
 
 ### Shadows and glow
 
@@ -551,7 +581,7 @@ They are generated, named after the token they read, and not something a redesig
 | `.modal-section-chevron.open, .prof-section-chevron.open` | transform: rotate(90deg); |
 | `.modal-section-body` | padding-bottom: var(--space-1); |
 | `.modal-section-body.collapsed, .prof-section-body.collapsed` | display: none; |
-| `.overlay` | position: fixed; inset: 0; background: color-mix(in srgb, var(--black) 72%, transparent); backdrop-filter: blur(4px); display: flex; align-items: … |
+| `.overlay` | position: fixed; inset: 0; background: color-mix(in srgb, var(--black) 72%, transparent); backdrop-filter: blur(var(--blur-sm)); display: flex; … |
 | `.overlay.hidden` | display: none; |
 | `.modal-title` | font-size: var(--fs-xl); font-weight: var(--fw-bold); margin-bottom: var(--space-6); |
 | `.modal-actions` | display: flex; gap: var(--space-2-5); margin-top: var(--space-6); |

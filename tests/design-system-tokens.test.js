@@ -69,6 +69,10 @@ export const SHARED_LIGHT = {
   // Added 2026-12-04 (audit-results/2026-12-04-design-standardisation-audit.md, step 5): scales for the kinds of
   // value that had none, each at a value the app already typed by hand.
   '--bw-hair': '.5px', '--bw-1': '1px', '--bw-1-5': '1.5px', '--bw-2': '2px', '--bw-2-5': '2.5px', '--bw-3': '3px',
+  '--size-22': '88px', '--size-27-5': '110px', '--size-37-5': '150px', '--size-68': '272px',
+  '--vh-50': '50vh', '--vh-52': '52vh', '--vh-55': '55vh', '--vh-60': '60vh', '--vh-65': '65vh', '--vh-70': '70vh', '--vh-80': '80vh', '--vh-85': '85vh', '--vh-88': '88vh', '--vh-92': '92vh',
+  '--vw-50': '50vw', '--vw-92': '92vw',
+  '--blur-sm': '4px', '--blur-md': '6px', '--blur-lg': '12px', '--picker-icon-invert': '.6',
   '--lh-none': '1',
   '--ls-tight': '.04em',
   '--ls-snug': '.02em',

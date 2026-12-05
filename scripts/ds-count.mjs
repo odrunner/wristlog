@@ -146,6 +146,16 @@ const LINE_WIDTH = /(?<![-\w])(?:border(?:-(?:top|right|bottom|left|block|inline
 export function typedLineWidths(text) {
   return [...text.matchAll(LINE_WIDTH)].filter(m => LENGTH.test(typed(m[1])) || /(?<![\w-])(?:thin|medium|thick)(?![\w-])/.test(typed(m[1]))).map(m => m[0].trim());
 }
+// grid-track: a column or row size typed in a grid template. Scale: the --size-* ladder.
+const GRID_TRACK = /(?<![-\w])grid-(?:template-(?:columns|rows)|auto-(?:columns|rows))\s*:\s*([^;"'}<`]+)/g;
+export const typedGridTracks = (text) => [...text.matchAll(GRID_TRACK)].filter(m => LENGTH.test(typed(m[1]))).map(m => m[0].trim());
+// screen-share: a share of the screen (vh, vw and their d/s/l forms) typed anywhere. Scale: --vh-* / --vw-*.
+// 100 is the whole screen, like 100%: not a figure.
+const SCREEN_SHARE = /(?<![\w.#-])(?!100[dsl]?v)\d*\.?\d+[dsl]?v(?:h|w|min|max)(?![\w-])/g;
+export const typedScreenShares = (text) => text.match(SCREEN_SHARE) || [];
+// filter: an amount typed in filter / backdrop-filter (a blur radius, an invert share). Scale: --blur-*.
+const FILTER = /(?<![-\w])(?:-webkit-)?(?:backdrop-)?filter\s*:\s*([^;"'}<`]+)/g;
+export const typedFilters = (text) => [...text.matchAll(FILTER)].filter(m => /\d/.test(typed(m[1]).replace(/(?<![\w.])0(?![\w.])/g, ''))).map(m => m[0].trim());
 
 // Strips the token declarations themselves (a page may still own a few local
 // ones) so that `--x: #abc` is not counted as a hardcoded use.
@@ -201,6 +211,9 @@ export function countHardcoded(src) {
   out['script-built-style'] = scriptBuilt(text).length;
   // (?<![-\w]): `font-style="italic"` on an SVG glyph is not a style attribute
   out['border-width'] = typedLineWidths(text).length;
+  out['grid-track'] = typedGridTracks(text).length;
+  out['screen-share'] = typedScreenShares(text).length;
+  out['filter'] = typedFilters(text).length;
   out['inline-style-attr'] = [...text.matchAll(/(?<![-\w])style=\\?(["'])((?:(?!\1).)*)\1/g)].filter(m => isDesignStyle(m[2])).length;
   return out;
 }
