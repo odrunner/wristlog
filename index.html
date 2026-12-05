@@ -166,7 +166,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=1515eab8', it: 'i18n/it.js?v=9bbadcd9', fr: 'i18n/fr.js?v=c70d42cf', tr: 'i18n/tr.js?v=930a1c8c', de: 'i18n/de.js?v=7885dbd6', pt: 'i18n/pt.js?v=67ffcb55' };
+      var FILES = { es: 'i18n/es.js?v=72d44165', it: 'i18n/it.js?v=5d9da230', fr: 'i18n/fr.js?v=450c0079', tr: 'i18n/tr.js?v=785e7b1a', de: 'i18n/de.js?v=c44b8ffe', pt: 'i18n/pt.js?v=f86a11e6' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -1378,8 +1378,6 @@
     .af2-strikethrough { text-decoration:line-through; }
 
     /* ── AI PRE-FILL BANNER ── */
-    .ai-prefill-banner { display:flex; align-items:center; justify-content:space-between; background:var(--badge-bg); border:var(--bw-1) solid var(--badge-border); color:var(--gold-deep); padding:var(--space-2) var(--space-3); border-radius:var(--radius-btn); margin-bottom:var(--space-3); font-size:var(--fs-base); line-height:var(--lh-snug); }
-    .ai-prefill-banner.hidden { display:none; }
 
     /* ── SNAP TO TRACK ── */
     .snap-btn { width:100%; display:flex; align-items:center; justify-content:center; gap:var(--space-2-5); padding:var(--space-3-5) var(--space-4); border:var(--bw-2) dashed var(--border); border-radius:var(--radius); background:transparent; font-weight:var(--fw-medium); cursor:pointer; transition:border-color var(--dur-base), color var(--dur-base); }
@@ -4958,10 +4956,6 @@
       <div class="modal-title u-mb-0" id="watch-modal-title">Add Watch</div>
       <button class="btn-icon u-lh-none u-fs-2xl u-c-muted u-pt-1 u-pr-1-5 u-pb-1 u-pl-1-5" onclick="closeWatchModal()" aria-label="Close">&times;</button>
     </div>
-    <div id="ai-prefill-banner" class="ai-prefill-banner hidden">
-      <span>Identified from your photo — review the details below, then tap <b>Save Watch</b></span>
-      <button aria-label="Dismiss" onclick="document.getElementById('ai-prefill-banner').classList.add('hidden')" class="btn-plain u-lh-none u-c-inherit u-fs-xl u-pt-0 u-pr-0 u-pb-0 u-pl-2">&times;</button>
-    </div>
     <!-- ── Identity strip (non-collapsible) ── -->
     <div id="edit-identity-strip" style="display:none;">
       <div class="row-start-lg">
@@ -8463,7 +8457,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.09.01';
+const APP_VERSION = '05.09.10';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -28394,7 +28388,6 @@ function openAddWatch() {
   document.getElementById('modal-delete-btn').style.display = 'none';
   document.getElementById('footer-enhance-btn').style.display = 'none';
   document.getElementById('footer-value-btn').style.display = 'none';
-  document.getElementById('ai-prefill-banner').classList.add('hidden');
   document.getElementById('edit-identity-strip').style.display = 'none';
   buildBrandSelect();
   renderTagPicker([], []);
@@ -28671,7 +28664,6 @@ function openEditWatch(id) {
   document.getElementById('modal-delete-btn').style.display = '';
   document.getElementById('footer-enhance-btn').style.display = '';
   document.getElementById('footer-value-btn').style.display = '';
-  document.getElementById('ai-prefill-banner').classList.add('hidden');
   // Identity strip
   updateIdentityStrip(w.name, w.brand, w.ref);
   document.getElementById('edit-identity-strip').style.display = '';
