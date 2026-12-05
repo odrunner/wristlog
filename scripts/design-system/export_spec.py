@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Writes docs/design/design-system.md: every token with its light/dark value and the reason it exists, the
 components and roles, and the rules a redesign has to respect. Generated from design-system.css so it cannot
-drift.  export_spec.py
+drift.
+  export_spec.py           write the file
+  export_spec.py --check   write nothing; exit 1 if the file is stale (tests/design-spec.test.js runs this)
+The check ignores the "Uses" column: that count moves with every page edit, and a spec that is one use out is
+not a stale spec. Token values, notes, components and roles must match exactly.
 """
-import re, os, collections
+import re, os, sys, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '..', '..') + '/'
 css = open(ROOT + 'design-system.css', encoding='utf-8').read()
 MARK = '/* ── Generated: roles and single-purpose classes ── */'
@@ -114,6 +118,17 @@ promo_rows = '\n'.join(f'| `{n}` | `{v}` | {note}' + ' |' for n, (v, note) in pr
 doc = open(ROOT + 'docs/design/spec-intro.md', encoding='utf-8').read()
 doc = doc.replace('<!--COLOURS-->', colour_tables).replace('<!--SCALES-->', scale_tables)
 doc = doc.replace('<!--ROLES-->', role_rows).replace('<!--COMPONENTS-->', comp_rows).replace('<!--PROMO-->', promo_rows)
+if '--check' in sys.argv:
+    # | `--token` | `value` | [dark] | USES | note |  ->  the uses cell blanked on both sides
+    blank = lambda t: re.sub(r'(?m)^(\| `--[^`]+` \| `[^`]*` \|(?: (?:`[^`]*`|same) \|)?) \d+ \|', r'\1 - |', t)
+    have = open(ROOT + 'docs/design/design-system.md', encoding='utf-8').read()
+    if blank(have) != blank(doc):
+        a, b = blank(have).split('\n'), blank(doc).split('\n')
+        diff = [f'  file: {x}\n  now:  {y}' for x, y in zip(a, b) if x != y][:5]
+        print(f'docs/design/design-system.md is stale ({len(a)} lines in the file, {len(b)} generated). First differences:\n' + '\n'.join(diff))
+        print('Run: python3 scripts/design-system/export_spec.py')
+        sys.exit(1)
+    print('docs/design/design-system.md is current'); sys.exit(0)
 open(ROOT + 'docs/design/design-system.md', 'w', encoding='utf-8').write(doc)
 print('wrote docs/design/design-system.md —', len(doc.split('\n')), 'lines,',
       len(light), 'light tokens,', len(dark), 'dark overrides,', len(comp), 'component rules,', len(ROLE_NAMES), 'roles')

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'fs';
+import { existsSync, readdirSync, readFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { render } from '../scripts/design-system/export_page_tokens.mjs';
@@ -57,4 +57,80 @@ describe('share pages carry the design system tokens', () => {
       for (const name of used) expect(declared.has(name) ? 'ok' : name).toBe('ok');
     });
   }
+});
+
+// The two halves above read a typed list of files and only their <style> blocks. Two things got past that
+// (audit 2026-12-04, A3): the link-preview image builders typed the palette as hex constants, and a new
+// HTML-returning function (share-watches) was on no list. So: find every function that answers with a page,
+// follow its imports, and read the whole source of each file that writes markup.
+const FN = join(root, 'supabase/functions');
+// A function serves a page when it sets the RESPONSE type (an Accept header asking for HTML is not that).
+const servesHtml = (src) => /["']Content-Type["']\s*:\s*["']text\/html/.test(src);
+const htmlFunctions = readdirSync(FN, { withFileTypes: true })
+  .filter((d) => d.isDirectory() && existsSync(join(FN, d.name, 'index.ts')) && servesHtml(read(`supabase/functions/${d.name}/index.ts`)))
+  .map((d) => d.name).sort();
+
+// index.ts and every local module it reaches, as paths under supabase/functions.
+function reach(start) {
+  const seen = new Set(); const todo = [start];
+  while (todo.length) {
+    const f = todo.pop();
+    if (seen.has(f) || !existsSync(join(FN, f))) continue;
+    seen.add(f);
+    for (const m of read(`supabase/functions/${f}`).matchAll(/from\s+["'](\.{1,2}\/[^"']+\.ts)["']/g)) {
+      todo.push(join(dirname(f), m[1]).split('\\').join('/'));
+    }
+  }
+  return seen;
+}
+// Email is the one place literals are right (mail clients have no CSS variables). Two email builders sit in
+// files a page function reaches: [first line of the builder, first line after it — null = end of file].
+const EMAIL_BUILDERS = {
+  '_shared/share-comments-lib.ts': ['\nexport function buildCommentEmail(', null],
+  'send-wear-reminders/lib.ts': ['\nexport function buildHtmlEmail(', '\nexport function unsubUrl('],
+};
+function pageSource(file) {
+  let src = read(`supabase/functions/${file}`);
+  if (EMAIL_BUILDERS[file]) {
+    const [from, to] = EMAIL_BUILDERS[file];
+    const a = src.indexOf(from), b = to ? src.indexOf(to, a) : src.length;
+    if (a === -1 || b === -1) throw new Error(`${file}: email builder not found — update EMAIL_BUILDERS`);
+    if (!src.slice(a, b).includes('<table')) throw new Error(`${file}: the exempt range is not an email`);
+    src = src.slice(0, a) + src.slice(b);
+  }
+  // comments are prose; `(?<!:)` keeps the // of a URL
+  return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(?<![:"'`\w])\/\/[^\n]*/g, '');
+}
+const writesMarkup = (src) => /<style>|\sstyle="|<svg[\s>]/.test(src);
+const pageFiles = [...new Set(htmlFunctions.flatMap((fn) => [...reach(`${fn}/index.ts`)]))]
+  .filter((f) => f !== '_shared/page-tokens.ts' && writesMarkup(read(`supabase/functions/${f}`))).sort();
+// '&#39;' is an entity, '#c0' in url(#c0) a fragment, '#comments' an id: none is a colour.
+const COLOUR = /(?<![&\w(])#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![\w-])|rgba?\(/g;
+
+describe('every edge-function page, found by scanning', () => {
+  it('finds the functions that answer with a page', () => {
+    for (const fn of ['email-unsubscribe', 'share-collection', 'share-post', 'share-recap', 'share-watches', 'share-wishlist']) expect(htmlFunctions).toContain(fn);
+    // every file the typed list above names is reached this way too
+    for (const [file] of PAGES) expect(pageFiles).toContain(file);
+  });
+  for (const file of pageFiles) {
+    const src = pageSource(file);
+    it(`${file}: no colour is typed anywhere in the file (constants, inline styles, SVG)`, () => {
+      expect(src.match(COLOUR) || []).toEqual([]);
+    });
+    it(`${file}: inline style attributes read tokens`, () => {
+      const typed = [...src.matchAll(/\sstyle=\\?"([^"]*)"/g)].map((m) => m[1])
+        .filter((v) => /(?<![\w.-])\d*\.?\d+(?:px|rem|s)\b/.test(v.replace(/var\([^()]*\)/g, '').replace(/\$\{[^{}]*\}/g, '')));
+      expect(typed).toEqual([]);
+    });
+  }
+  it('the link-preview images take their palette from the token copy', () => {
+    for (const f of ['share-collection/lib.ts', 'share-wishlist/lib.ts', 'share-recap/lib.ts']) {
+      expect(read(`supabase/functions/${f}`)).toMatch(/\} = LIGHT_COLOURS;/);
+    }
+    const light = Object.fromEntries([...tokensFile.match(/TOKENS_LIGHT = `([^`]*)`/)[1].matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]));
+    const values = JSON.parse(tokensFile.match(/LIGHT_COLOURS = (\{[^}]*\})/)[1]);
+    expect(Object.keys(values).length).toBeGreaterThan(6);
+    for (const [name, v] of Object.entries(values)) expect(`${name}: ${v}`).toBe(`${name}: ${light[name]}`);
+  });
 });

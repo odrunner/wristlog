@@ -103,6 +103,7 @@ export const SHARED_LIGHT = {
   '--opacity-dim': '.5',
   '--opacity-soft': '.7',
   '--opacity-hover': '.85',
+  '--opacity-lifted': '.9',
   '--google-ink': '#3c4043',
   '--google-line': '#dadce0',
   '--lh-body': '1.55',
@@ -361,15 +362,19 @@ describe('index.html', () => {
   // Browsers draw a <button> in their own control font and grey unless told otherwise. Until 2026-11-14
   // nothing told them: 22 groups of buttons rendered in Arial, and three `.btn` buttons with no variant
   // (.btn sets no background) showed the browser's grey in both themes.
-  it('gives every button the app font from one base rule', () => {
-    expect(css).toMatch(/^button \{ font-family: inherit; \}$/m);
+  it('gives every button the app font, and a size from the scale, from one base rule', () => {
+    // font-size too (2026-12-04): unsized buttons computed the browser's 13.33px control size.
+    expect(css).toMatch(/^button \{ font-family: inherit; font-size: var\(--fs-base\); \}$/m);
+    expect(css).toMatch(/^kbd \{ font-family: var\(--font-mono\); \}$/m);
   });
   it('gives every .btn button a look: a variant class or a background utility', () => {
     const bare = [];
     for (const m of indexHtml.matchAll(/<button[^>]*?class=(["'`])(.*?)\1/g)) {
       const cls = m[2].split(/\s+/);
       if (!cls.includes('btn') || m[2].includes('${')) continue;
-      if (!cls.some((c) => /^btn-(primary|ghost|danger|plain|icon)/.test(c) || c.startsWith('u-bg-'))) bare.push(m[2]);
+      // btn-ghost-gold only recolours a ghost button's border and text; alone it left "In simulation" with no
+      // border and the browser's grey fill (fixed 2026-12-04).
+      if (!cls.some((c) => (/^btn-(primary|ghost|danger|plain|icon)/.test(c) && c !== 'btn-ghost-gold') || c.startsWith('u-bg-'))) bare.push(m[2]);
     }
     expect(bare).toEqual([]);
   });

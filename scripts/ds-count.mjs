@@ -83,6 +83,58 @@ const RGB = /rgba?\([^)]*\)/g;
 // width…) are state, not design, and are left out.
 const JS_STYLE = /\.style\.(?:color|background|backgroundColor|border\w*|fontSize|fontWeight|lineHeight|letterSpacing|padding\w*|margin\w*|gap|boxShadow|opacity)\s*=\s*(['"`])((?:(?!\1).)*)\1/g;
 
+// ── Styles built in script that the patterns above pass (audit 2026-12-04, A5) ──
+// The property patterns stop at a quote and skip any value with a `${…}` hole, and JS_STYLE reads only a bare
+// string of a few properties. Nine literals lived in those gaps. scriptBuilt() reads the same places for a
+// FIGURE — a length, a time, a bare number or a hex colour that no token supplied:
+//   1. el.style.<prop> = <anything>          every quoted alternative (a ternary), strings that mix var() with
+//                                            a literal, and transition / transform / zIndex, which JS_STYLE omits
+//   2. Object.assign(el.style, { … })        the same properties as keys
+//   3. `prop:${cond ? '20px' : '2px'} 0 .1rem`   a declaration with a hole: quoted alternatives inside the hole,
+//                                            and px / rem / s figures typed around it
+// Percentages are not figures here (50%, a colour-mix strength: a later scale), nor is anything inside var().
+// Border and outline WIDTHS in a declaration (`border-left:3px solid ${…}`) are left out of form 3, as they are
+// in stylesheets: widths have no scale yet (audit A5).
+const SCRIPT_KEYS = 'color|background\\w*|border\\w*|outline\\w*|font\\w*|lineHeight|letterSpacing|padding\\w*|margin\\w*|gap|boxShadow|opacity|zIndex|transform|transition';
+const SCRIPT_ASSIGN = new RegExp(`\\.style\\.(${SCRIPT_KEYS})\\s*=(?!=)\\s*([^;\\n]*)`, 'g');
+const SCRIPT_OBJECT = /Object\.assign\(\s*[\w.$[\]]+\.style\s*,\s*\{([^{}]*)\}/g;
+const SCRIPT_PAIR = new RegExp(`(?<![\\w-])(${SCRIPT_KEYS})\\s*:\\s*((?:'[^']*'|"[^"]*"|\`[^\`]*\`|[^,'"\`])*)`, 'g');
+const SCRIPT_DECL = /(?<![\w-])((?:min-|max-)?(?:width|height)|top|right|bottom|left|inset|flex-basis|font-size|font-weight|line-height|letter-spacing|border-radius|padding(?:-[a-z]+)?|margin(?:-[a-z]+)?|gap|box-shadow|transition|transform|z-index|opacity|color|background(?:-color)?)\s*:\s*((?:[^;"'`<>{}$]|\$\{[^{}]*\})*\$\{[^{}]*\}(?:[^;"'`<>{}$]|\$\{[^{}]*\})*)/g;
+const QUOTED = /(['"`])((?:(?!\1).)*)\1/g;
+const HOLE = /\$\{([^{}]*)\}/g;
+
+// What is left of a value once tokens, holes, percentages and plain zeros are taken out.
+function bare(v) {
+  return v.replace(HOLE, ' ').replace(/env\([^()]*\)/g, ' ').replace(/var\([^()]*\)/g, ' ').replace(/\d*\.?\d+%/g, ' ')
+    .replace(/(?<![\w.#-])0(?:px|rem|s|ms)?(?![\w.])/g, ' ');
+}
+// A quoted string that types a figure. `prop` settles the two readings of a bare 1: full opacity is a state.
+export function literalFigure(v, prop = '') {
+  v = v.trim().toLowerCase();
+  if (!v || NEUTRAL.has(v) || /^ds(px|token|color)\(/.test(v)) return false;
+  if (/^opacity$/i.test(prop) && v === '1') return false;
+  const rest = bare(v);
+  return /#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})(?![\w-])/.test(rest) || /\d/.test(rest);
+}
+// Every string literal an expression can produce: the ones inside its holes, then the ones around them.
+function literals(expr) {
+  const out = [];
+  for (const h of expr.matchAll(HOLE)) for (const q of h[1].matchAll(QUOTED)) out.push(q[2]);
+  for (const q of expr.replace(HOLE, '${}').matchAll(QUOTED)) out.push(q[2]);
+  return out;
+}
+export function scriptBuilt(text) {
+  const found = [];
+  for (const m of text.matchAll(SCRIPT_ASSIGN)) if (literals(m[2]).some(l => literalFigure(l, m[1]))) found.push(m[0]);
+  for (const o of text.matchAll(SCRIPT_OBJECT))
+    for (const m of o[1].matchAll(SCRIPT_PAIR)) if (literals(m[2]).some(l => literalFigure(l, m[1]))) found.push(m[0].trim());
+  for (const m of text.matchAll(SCRIPT_DECL)) {
+    const inHole = [...m[2].matchAll(HOLE)].some(h => [...h[1].matchAll(QUOTED)].some(q => literalFigure(q[2], m[1])));
+    if (inHole || /(?<![\w.-])\d*\.?\d+(?:px|rem|s|ms)\b/.test(bare(m[2]))) found.push(m[0].trim());
+  }
+  return found;
+}
+
 // Strips the token declarations themselves (a page may still own a few local
 // ones) so that `--x: #abc` is not counted as a hardcoded use.
 function withoutDeclarations(src) {
@@ -134,6 +186,7 @@ export function countHardcoded(src) {
     js++;
   }
   out['js-style-assign'] = js;
+  out['script-built-style'] = scriptBuilt(text).length;
   // (?<![-\w]): `font-style="italic"` on an SVG glyph is not a style attribute
   out['inline-style-attr'] = [...text.matchAll(/(?<![-\w])style=\\?(["'])((?:(?!\1).)*)\1/g)].filter(m => isDesignStyle(m[2])).length;
   return out;
@@ -176,6 +229,9 @@ export function readBudget() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const now = countAll();
+  if (process.argv.includes('--script')) {   // list what the script-built-style category found
+    for (const p of PAGES) for (const f of scriptBuilt(withoutDeclarations(withoutEmailRanges(withoutExempt(readFileSync(join(root, p), 'utf8')))))) console.log(`${p}: ${f.slice(0, 160)}`);
+  }
   if (process.argv.includes('--write')) {
     let prev = {};
     try { prev = readBudget(); } catch { /* first run */ }

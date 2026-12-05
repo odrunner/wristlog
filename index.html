@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=b55de348">
+  <link rel="stylesheet" href="/design-system.css?v=7ccde1c4">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -1530,6 +1530,12 @@
     .af2-avatar-gray { background:var(--surface2); color:var(--muted); }
     .af2-avatar-gold { background:var(--gold-deep); }
     .af2-spinner-sm { display:inline-block; width:var(--size-4); height:var(--size-4); border:2px solid color-mix(in srgb, var(--white) 30%, transparent); border-top-color:var(--white); border-radius:var(--radius-round); animation:spin .7s linear infinite; }
+    /* Built in script and appended to <body>: the club member menu and the "Enriching N watches" pill. */
+    #member-menu-popup { position: fixed; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3); z-index: var(--z-menu); min-width: var(--size-45); box-shadow: var(--shadow-4); }
+    #af2-pill { position: fixed; bottom: var(--size-18); left: 50%; transform: translateX(-50%); background: var(--surface); border: 0.5px solid var(--border); padding: var(--space-2-5) var(--space-4); border-radius: var(--radius-pill); font-size: var(--fs-sm); display: flex; align-items: center; gap: var(--space-2); cursor: pointer; z-index: var(--z-menu); box-shadow: var(--shadow-2); }
+    /* The copy of a card that follows the finger while reordering (Wishlist, Collection). It keeps the card's own
+       classes (.dragging dims it, hover lifts it), so these must win the way the inline style they replace did. */
+    .drag-ghost { position: fixed !important; z-index: var(--z-popover) !important; opacity: var(--opacity-lifted) !important; pointer-events: none !important; box-shadow: var(--shadow-4) !important; transform: scale(1.03) !important; transition: none !important; border-radius: var(--radius) !important; }
     .af2-spinner-gold { display:inline-block; width:var(--size-4); height:var(--size-4); border:2px solid var(--border); border-top-color:var(--gold); border-radius:var(--radius-round); animation:spin .7s linear infinite; }
     .af2-info { flex:1; min-width:0; }
     .af2-model { font-size:var(--fs-md); font-weight:var(--fw-medium); }
@@ -4837,7 +4843,7 @@
               <div class="help-step-desc">Reported content is hidden from feeds immediately. An admin reviews every report and either confirms the removal or restores the content. Repeated violations may result in account suspension.</div>
             </div>
           </div>
-          <div class="row-start help-tip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span>By using WRotate you agree to the <a href="terms.html" target="_blank" class="u-c-gold">Terms of Use</a> and <a href="privacy.html" target="_blank" class="u-c-gold">Privacy Policy</a>. We have zero tolerance for objectionable content or abusive behaviour.</span></div>
+          <div class="row-start help-tip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span>By using WRotate you agree to the <a href="terms.html" target="_blank" class="u-c-gold-text">Terms of Use</a> and <a href="privacy.html" target="_blank" class="u-c-gold-text">Privacy Policy</a>. We have zero tolerance for objectionable content or abusive behaviour.</span></div>
         </div>
       </div>
 
@@ -8780,7 +8786,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '04.18.34';
+const APP_VERSION = '04.18.55';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -11245,7 +11251,6 @@ function showMemberMenu(userId, clubId, displayName, triggerBtn) {
   if (existing) existing.remove();
   const menu = document.createElement('div');
   menu.id = 'member-menu-popup';
-  menu.style.cssText = 'position:fixed;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:var(--space-3);z-index:var(--z-menu);min-width:var(--size-45);box-shadow:var(--shadow-4)';
   menu.innerHTML = `
     <div class="text-secondary u-mb-2-5 u-pb-2 u-bdb-1px-solid-border">${escUser(displayName)}</div>
     <button data-uid="${escAttr(userId)}" data-cid="${escAttr(clubId)}" onclick="promoteToOwner(this.dataset.uid,this.dataset.cid);document.getElementById('member-menu-popup').remove()" class="text-default btn-plain u-w-100pct u-ta-left u-pt-1-5 u-pr-1 u-pb-1-5 u-pl-1 u-d-block">Promote to owner</button>
@@ -14162,8 +14167,8 @@ async function scrollToFeedPost(postId) {
     if (!card) return false;
     card.scrollIntoView(true);
     window.scrollBy(0, -70);
-    card.style.transition = 'box-shadow .3s';
-    card.style.boxShadow = '0 0 0 2px var(--gold)';
+    card.style.transition = 'box-shadow var(--dur-slow)';
+    card.style.boxShadow = '0 0 0 var(--size-0-5) var(--gold)';
     setTimeout(() => { card.style.boxShadow = ''; }, 2500);
     return true;
   };
@@ -21133,7 +21138,7 @@ function renderDevFlags() {
       <label class="u-w-10 u-h-6 u-cur-pointer u-d-inline-block" style="position:relative;">
         <input type="checkbox" ${on ? 'checked' : ''} data-flag="${escAttr(key)}" onchange="setFeatureFlag(this.dataset.flag,this.checked);renderDevFlags()" style="opacity:0;width:0;height:0;">
         <span style="position:absolute;inset:0;background:${on ? 'var(--gold)' : 'var(--border)'};border-radius:var(--radius);transition:background var(--dur-base);"></span>
-        <span style="position:absolute;top:var(--size-0-5);left:${on ? '20px' : '2px'};width:var(--size-4);height:var(--size-4);background:var(--white);border-radius:var(--radius-round);transition:left var(--dur-base);box-shadow:var(--shadow-1);"></span>
+        <span style="position:absolute;top:var(--size-0-5);left:${on ? 'var(--size-5)' : 'var(--size-0-5)'};width:var(--size-4);height:var(--size-4);background:var(--white);border-radius:var(--radius-round);transition:left var(--dur-base);box-shadow:var(--shadow-1);"></span>
       </label>
     </div>`;
   }).join('');
@@ -23759,7 +23764,7 @@ function renderEmailEngagement(data) {
       const base = s.delivered || s.sent || 1;
       const g = groupOf(subj);
       const header = g !== lastGroup
-        ? `<div style="font-size:var(--fs-2xs);letter-spacing:var(--ls-eyebrow);text-transform:uppercase;color:var(--muted);padding:${lastGroup === -1 ? '0' : '.6rem'} 0 .1rem;">${GROUP_LABELS[g]}</div>`
+        ? `<div style="font-size:var(--fs-2xs);letter-spacing:var(--ls-eyebrow);text-transform:uppercase;color:var(--muted);padding:${lastGroup === -1 ? '0' : 'var(--space-2-5)'} 0 var(--space-0-5);">${GROUP_LABELS[g]}</div>`
         : '';
       lastGroup = g;
       // Onboarding drips are numbered 1-8 by their position in the sequence.
@@ -25275,7 +25280,7 @@ async function sendBroadcastAll() {
 function syncBroadcastStageUI() {
   const staged = document.querySelector('input[name="bc-stage"]:checked')?.value === 'batch';
   const box = document.getElementById('broadcast-first-batch');
-  if (box) { box.disabled = !staged; box.style.opacity = staged ? '1' : '.45'; }
+  if (box) { box.disabled = !staged; box.style.opacity = staged ? '1' : 'var(--opacity-dim)'; }
 }
 
 // null means "no staging" — the value confirmBroadcastAll() sends when the
@@ -28193,7 +28198,7 @@ function recRailHTML(surface) {
     const badge = surface === 'wishlist' ? `<span class="rec-rank-badge">${i + 1}</span>` : '';
     const btn = surface === 'sim'
       ? (simState.added.includes(p.id)
-        ? `<button class="btn btn-ghost-gold btn-sm btn-block" onclick="simToggleWish('${p.id}')">In simulation ✓</button>`
+        ? `<button class="btn btn-ghost btn-sm btn-block btn-ghost-gold" onclick="simToggleWish('${p.id}')">In simulation ✓</button>`
         : `<button class="btn btn-primary btn-sm btn-block" onclick="simToggleWish('${p.id}')">+ Add</button>`)
       : '';
     const hl = surface === 'wishlist' && _recHighlight === p.id ? ' rec-card-hl' : '';
@@ -32816,7 +32821,6 @@ function af2ShowPill() {
   if (!pill) {
     pill = document.createElement('div');
     pill.id = 'af2-pill';
-    pill.style.cssText = 'position:fixed;bottom:var(--size-18);left:50%;transform:translateX(-50%);background:var(--surface);border:0.5px solid var(--border);padding:var(--space-2-5) var(--space-4);border-radius:var(--radius-pill);font-size:var(--fs-sm);display:flex;align-items:center;gap:var(--space-2);cursor:pointer;z-index:var(--z-menu);box-shadow:var(--shadow-2);';
     pill.onclick = () => { pill.remove(); document.getElementById('af2-sheet').classList.remove('hidden'); };
     document.body.appendChild(pill);
   }
@@ -34348,19 +34352,8 @@ function wlTouchStart(e, id) {
 
   // Clone the card as a floating ghost that follows the finger
   wlTouchGhost = card.cloneNode(true);
-  Object.assign(wlTouchGhost.style, {
-    position:      'fixed',
-    left:          rect.left  + 'px',
-    top:           rect.top   + 'px',
-    width:         rect.width + 'px',
-    zIndex:        '9999',
-    opacity:       '0.9',
-    pointerEvents: 'none',
-    boxShadow:     'var(--shadow-4)',
-    transform:     'scale(1.03)',
-    transition:    'none',
-    borderRadius:  '10px',
-  });
+  wlTouchGhost.classList.add('drag-ghost');
+  Object.assign(wlTouchGhost.style, { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px' });
   document.body.appendChild(wlTouchGhost);
 
   document.addEventListener('touchmove',   wlTouchMove, { passive: false });
@@ -34465,12 +34458,8 @@ function collTouchStart(e, id) {
   const rect  = card.getBoundingClientRect();
   collTouchOffset = touch.clientY - rect.top;
   collTouchGhost = card.cloneNode(true);
-  Object.assign(collTouchGhost.style, {
-    position: 'fixed', left: rect.left + 'px', top: rect.top + 'px',
-    width: rect.width + 'px', zIndex: '9999', opacity: '0.9',
-    pointerEvents: 'none', boxShadow: 'var(--shadow-4)',
-    transform: 'scale(1.03)', transition: 'none', borderRadius: '10px',
-  });
+  collTouchGhost.classList.add('drag-ghost');
+  Object.assign(collTouchGhost.style, { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px' });
   document.body.appendChild(collTouchGhost);
   document.addEventListener('touchmove',   collTouchMove, { passive: false });
   document.addEventListener('touchend',    collTouchEnd,  { once: true });
@@ -35380,8 +35369,8 @@ function scrollToPost(postId) {
     const el = document.getElementById('feedcard-' + postId);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el.style.transition = 'box-shadow .3s';
-      el.style.boxShadow = '0 0 0 2px color-mix(in srgb, var(--gold) 60%, transparent)';
+      el.style.transition = 'box-shadow var(--dur-slow)';
+      el.style.boxShadow = '0 0 0 var(--size-0-5) color-mix(in srgb, var(--gold) 60%, transparent)';
       setTimeout(() => { el.style.boxShadow = ''; }, 2000);
     } else if (attempts > 0) {
       setTimeout(() => tryScroll(attempts - 1), 500);

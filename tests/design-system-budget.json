@@ -16,6 +16,7 @@
     "opacity": 0,
     "size": 0,
     "js-style-assign": 0,
+    "script-built-style": 0,
     "inline-style-attr": 43
   },
   "p/index.html": {
@@ -35,6 +36,7 @@
     "opacity": 0,
     "size": 0,
     "js-style-assign": 0,
+    "script-built-style": 0,
     "inline-style-attr": 0
   },
   "profile/index.html": {
@@ -54,6 +56,7 @@
     "opacity": 0,
     "size": 0,
     "js-style-assign": 0,
+    "script-built-style": 0,
     "inline-style-attr": 0
   },
   "privacy.html": {
@@ -73,6 +76,7 @@
     "opacity": 0,
     "size": 0,
     "js-style-assign": 0,
+    "script-built-style": 0,
     "inline-style-attr": 0
   },
   "terms.html": {
@@ -92,6 +96,7 @@
     "opacity": 0,
     "size": 0,
     "js-style-assign": 0,
+    "script-built-style": 0,
     "inline-style-attr": 0
   },
   "open.html": {
@@ -111,6 +116,7 @@
     "opacity": 0,
     "size": 0,
     "js-style-assign": 0,
+    "script-built-style": 0,
     "inline-style-attr": 0
   },
   "w/index.html": {
@@ -130,6 +136,7 @@
     "opacity": 0,
     "size": 0,
     "js-style-assign": 0,
+    "script-built-style": 0,
     "inline-style-attr": 0
   },
   "model-page.js": {
@@ -149,6 +156,7 @@
     "opacity": 0,
     "size": 0,
     "js-style-assign": 0,
+    "script-built-style": 0,
     "inline-style-attr": 0
   },
   "design-system.css": {
@@ -168,6 +176,7 @@
     "opacity": 0,
     "size": 0,
     "js-style-assign": 0,
+    "script-built-style": 0,
     "inline-style-attr": 0
   }
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { countAll, countHardcoded, isTokenised, isDesignStyle, readBudget, withoutEmailRanges, PAGES } from '../scripts/ds-count.mjs';
+import { countAll, countHardcoded, isTokenised, isDesignStyle, readBudget, withoutEmailRanges, scriptBuilt, literalFigure, PAGES } from '../scripts/ds-count.mjs';
 import { readFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -172,5 +172,48 @@ describe('countHardcoded', () => {
     expect(isDesignStyle('width:${pct}%;color:var(--muted)')).toBe(true);
     const c = countHardcoded('<div style="display:none"></div><div style="color:red"></div><i style="width:${w}%"></i>');
     expect(c['inline-style-attr']).toBe(1);
+  });
+
+  // Audit 2026-12-04 (A5): nine literals sat in script-built styles that the patterns above pass — a value
+  // behind a ternary, a string that mixes var() with a literal, Object.assign(el.style, …), and properties
+  // JS_STYLE never read. Each form below is one of the nine as it was written.
+  const sb = (src) => countHardcoded(src)['script-built-style'];
+  it('counts a literal behind a ternary in a style assignment', () => {
+    expect(sb("box.style.opacity = staged ? '1' : '.45';")).toBe(1);
+    expect(sb("box.style.opacity = staged ? '1' : 'var(--opacity-dim)';")).toBe(0);
+    expect(sb("el.style.color = ok ? 'var(--status-good)' : bad ? 'var(--danger)' : '#f00';")).toBe(1);
+    expect(sb("el.style.display = on ? 'block' : 'none'; if (el.style.opacity === '0.5') x();")).toBe(0);
+  });
+  it('counts a string that reads a token and also types a figure', () => {
+    expect(sb("card.style.boxShadow = '0 0 0 2px var(--gold)';")).toBe(1);
+    expect(sb("card.style.boxShadow = '0 0 0 var(--size-0-5) var(--gold)';")).toBe(0);
+    // a colour-mix strength is a percentage: not a figure here (tint scale is a later step)
+    expect(sb("el.style.boxShadow = '0 0 0 var(--size-0-5) color-mix(in srgb, var(--gold) 60%, transparent)';")).toBe(0);
+  });
+  it('counts transition, transform and zIndex assignments', () => {
+    expect(sb("card.style.transition = 'box-shadow .3s';")).toBe(1);
+    expect(sb("el.style.transform = 'scale(1.03)'; el.style.zIndex = '9999';")).toBe(2);
+    expect(sb("card.style.transition = 'box-shadow var(--dur-slow)'; bar.style.transition = 'none'; nav.style.transform = '';")).toBe(0);
+    // built from data: a pull distance, a duration held in a constant, a centring percentage
+    expect(sb("s.style.transform = `rotate(${pull / MAX * 360}deg)`; bar.style.transition = `width ${GAME_MS}ms linear`; p.style.transform = 'translateX(-50%)';")).toBe(0);
+  });
+  it('counts figures in Object.assign(el.style, { … })', () => {
+    expect(sb("Object.assign(ghost.style, { position: 'fixed', left: rect.left + 'px', zIndex: '9999', opacity: '0.9', transform: 'scale(1.03)', transition: 'none', borderRadius: '10px' });")).toBe(4);
+    expect(sb("Object.assign(ghost.style, { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px' });")).toBe(0);
+    expect(sb("Object.assign(win.document.body.style, { margin: '0', background: dsColor('--black'), minHeight: '100vh', boxShadow: 'var(--shadow-4)' });")).toBe(0);
+  });
+  it('counts quoted alternatives inside a ${} hole, and figures typed around it', () => {
+    expect(sb("h = `<span style=\"left:${on ? '20px' : '2px'};width:var(--size-4)\"></span>`;")).toBe(1);
+    expect(sb("h = `<div style=\"padding:${first ? '0' : '.6rem'} 0 .1rem;\">`;")).toBe(1);
+    expect(sb("h = `<span style=\"left:${on ? 'var(--size-5)' : 'var(--size-0-5)'}\"></span><div style=\"padding:${first ? '0' : 'var(--space-2-5)'} 0 var(--space-0-5);\">`;")).toBe(0);
+    // data: a progress width, a pixel offset the code measured, a watch's own colour
+    expect(sb("h = `<i style=\"width:${pct}%;left:${x}px;background:${w.color};opacity:${dim ? 'var(--opacity-dim)' : '1'}\"></i>`;")).toBe(0);
+  });
+  it('literalFigure: tokens, neutrals, percentages and runtime token reads are not figures', () => {
+    for (const v of ['', 'none', '0', 'var(--radius)', '0 var(--space-4)', '50%', "dsToken('--radius')", 'translateX(-50%)', 'px']) expect(literalFigure(v), v).toBe(false);
+    for (const v of ['10px', '.45', '#b8941f', 'scale(1.03)', 'box-shadow .3s', '0 0 0 2px var(--gold)', '9999']) expect(literalFigure(v), v).toBe(true);
+    expect(literalFigure('1', 'opacity')).toBe(false);
+    expect(literalFigure('1', 'zIndex')).toBe(true);
+    expect(scriptBuilt("el.style.zIndex = '1';")).toEqual([".style.zIndex = '1'"]);
   });
 });

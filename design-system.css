@@ -100,6 +100,7 @@
   --opacity-dim: .5;     /* set aside: dragging, skipped, inactive rows */
   --opacity-soft: .7;    /* secondary: quieter text and icons, locked */
   --opacity-hover: .85;  /* pressed / hovered */
+  --opacity-lifted: .9;  /* picked up: the card that follows the finger while reordering */
   /* --lh-none is for icons, numerals and single-line badges, never running text. */
   --lh-none: 1; --lh-tight: 1.2; --lh-compact: 1.3; --lh-snug: 1.4; --lh-body: 1.55; --lh-prose: 1.7;
   --ls-snug: .02em; --ls-wide: .16em; --ls-display: -.02em;
@@ -323,8 +324,13 @@
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3-5); }
 .field-error-msg { color: var(--danger-text); font-size: var(--fs-sm); margin-top: var(--space-1); animation: fieldErrorIn .25s ease; }
 /* Browsers give buttons their own control font (Arial in Chromium on macOS), not the page's.
-   One rule here so a button class that sets no family still reads in the app font. */
-button { font-family: inherit; }
+   One rule here so a button class that sets no family still reads in the app font.
+   Size too: unsized buttons computed the browser's 13.33px control size. --fs-base is the scale step
+   nearest to it, so a button that sets no size of its own reads a token and nothing visibly moves
+   (font: inherit would hand them the 15px body size and grow every unsized button's line box). */
+button { font-family: inherit; font-size: var(--fs-base); }
+/* Key caps: the browser's monospace differs per platform; read the system's. */
+kbd { font-family: var(--font-mono); }
 .btn {
       padding: var(--space-2-5) var(--space-4);
       border-radius: var(--radius-btn);

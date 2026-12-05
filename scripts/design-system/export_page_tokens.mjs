@@ -65,6 +65,10 @@ export function render(src) {
 export const TOKENS_LIGHT = \`${line([...COLOURS, ...SCALE], light)}\`;
 export const TOKENS_DARK = \`${line(COLOURS, dark)}\`;
 
+/** The light colours as plain values, for what is drawn in script and cannot read a CSS variable
+ *  (the link-preview images: an SVG handed to a crawler). */
+export const LIGHT_COLOURS = {${COLOURS.map((n) => ` "${n}": "${resolve(light[n], light)}"`).join(',')} } as const;
+
 /** Both themes, for a page that follows the reader's light/dark setting. */
 export const PAGE_TOKENS_CSS = \`:root { \${TOKENS_LIGHT} }
     @media (prefers-color-scheme: dark) { :root { \${TOKENS_DARK} } }\`;

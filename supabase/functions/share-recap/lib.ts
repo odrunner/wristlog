@@ -14,7 +14,7 @@
 // The page is written in the reader's language (pageLang in _shared/lang.ts);
 // every `lang` below defaults to English, which is the text the page always
 // had. The og:image SVG stays English: only preview fetchers request it.
-import { PAGE_TOKENS_CSS } from "../_shared/page-tokens.ts";
+import { LIGHT_COLOURS, PAGE_TOKENS_CSS } from "../_shared/page-tokens.ts";
 import { count, fill, isCrawlerUA, LOCALES, num, SHELL_STRINGS } from "../_shared/lang.ts";
 import type { Lang } from "../_shared/lang.ts";
 import { SHARE_STRINGS } from "../_shared/share-strings.ts";
@@ -173,8 +173,9 @@ export function generateRecapSvg(
   watchById: Record<string, any>,
 ): string {
   const W = 1200, H = 630;
-  const bg = "#e9edf1", surface = "#ffffff", ph = "#e8e9f2";
-  const gold = "#87661a", text = "#141a24", muted = "#566070", border = "#d3d9e1";
+  // The palette comes from the generated token copy, like the page's own styles. An image cannot read a CSS
+  // variable, so these are the light values. The no-photo tile is --surface2.
+  const { "--bg": bg, "--surface": surface, "--surface2": ph, "--gold": gold, "--text": text, "--muted": muted, "--border": border } = LIGHT_COLOURS;
   const font = `font-family="Arial, Helvetica, sans-serif"`;
 
   // Baselines, not a layout engine — SVG text has no flow, so the vertical
