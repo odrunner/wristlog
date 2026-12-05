@@ -625,7 +625,7 @@ textarea { resize: vertical; min-height: var(--size-16); }
    place, size, tint. scripts/ds-shapes.mjs counts page rules that spell a shape or a text role out again;
    tests/design-system-shapes.test.js keeps that count from growing. */
 /* avatar: a centred box that never shrinks, round unless it is .avatar-square (or sets its own radius).
-   .avatar-gold is a member's initials on gold. A photo inside an avatar fills it. The sizes (.avatar-2xs 24px,
+   .avatar-gold is a member's initials on gold, .avatar-tint a club's on a gold wash. A photo inside an avatar fills it. The sizes (.avatar-2xs 24px,
    -xs 28, -sm 32, -md 36, -lg 40, -xl 48, -2xl 72) are with the roles below: they repeat their name like the
    width and height utilities they replace, so they win wherever those did. */
 .avatar, .profile-avatar-lg, .showcase-card-avatar, .wl-card-avatar, .pi-card-avatar, .af2-avatar, .profile-btn,
@@ -634,6 +634,8 @@ textarea { resize: vertical; min-height: var(--size-16); }
 .avatar-square, .showcase-card-avatar, .wl-card-avatar, .af2-avatar { border-radius: var(--radius-btn); }
 .avatar-gold, .profile-avatar-lg, .profile-btn, .feed-user-avatar, .comment-avatar, .mention-ac-avatar,
   .club-member-chip-avatar { background: var(--gold); color: var(--black); font-weight: var(--fw-bold); }
+/* .avatar-tint is a club's or a pick's initials: gold ink on a pale gold wash, where a member's sit black on gold */
+.avatar-tint, .club-card-avatar, .club-detail-avatar, .rec-pick-avatar { background: var(--gold-dim); color: var(--gold-text); }
 .avatar img, .profile-avatar-lg img, .club-card-avatar img, .club-detail-avatar img, .club-member-chip-avatar img,
   .mp-owner-av img, .post-avatar img { width: 100%; height: 100%; object-fit: cover; }
 /* tag: the small square label on a card (a watch's type, strap, anniversary), on a daily recommendation, and the

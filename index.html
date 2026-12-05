@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=9a9f7c42">
+  <link rel="stylesheet" href="/design-system.css?v=a58fa62a">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -1225,7 +1225,7 @@
     .rec-card-thumb { position: relative; width: var(--size-11); height: var(--size-11); border-radius: var(--radius-sm); overflow: hidden; flex-shrink: 0; border: var(--bw-1) solid var(--border); background: var(--surface2); }
     .rec-card-name { font-size: var(--fs-sm); font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .rec-card-line { line-height: var(--lh-snug); }
-    .rec-pick-avatar { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-size: var(--fs-sm); font-weight: var(--fw-bold); color: var(--gold-text); background: var(--gold-dim); }
+    .rec-pick-avatar { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-size: var(--fs-sm); font-weight: var(--fw-bold); }   /* colours: the library .avatar-tint */
     .rec-rank-badge { position: absolute; top: var(--space-0-5); left: var(--space-0-5); z-index: var(--z-raised-2); display: flex; align-items: center; justify-content: center; width: var(--size-5); height: var(--size-5); border-radius: var(--radius-pill); background: var(--gold); color: var(--white); border: var(--bw-2) solid var(--surface); font-size: var(--fs-2xs); font-weight: var(--fw-bold); }
     /* Wishlist tiles the AI picked: faint gold ring, stronger when the matching
        rail card is tapped. The tile's own 2px border doubles as the ring. */
@@ -2318,15 +2318,14 @@
     .club-badge:hover { opacity: 1; }
     .club-card { display: flex; align-items: center; gap: var(--space-3-5); margin-bottom: var(--space-2-5); cursor: pointer; transition: border-color var(--dur-fast); }
     .club-card:hover { border-color: var(--gold); }
-    .club-card-avatar { border-radius: var(--radius); background: var(--gold-dim); color: var(--gold-text); font-weight: var(--fw-bold); font-size: var(--fs-body); overflow: hidden; }
+    .club-card-avatar { border-radius: var(--radius); font-weight: var(--fw-bold); font-size: var(--fs-body); overflow: hidden; }
     .club-card-meta { margin-top: var(--space-0-5); }
     .club-detail-header {
       display: flex; flex-direction: column; align-items: center; text-align: center;
       padding: var(--space-5) 0 var(--space-4); gap: var(--space-1-5);
     }
     .club-detail-avatar {
-      width: var(--size-16); height: var(--size-16); border-radius: var(--radius-lg);
-      background: var(--gold-dim); color: var(--gold-text);
+      width: var(--size-16); height: var(--size-16); border-radius: var(--radius-lg);   /* colours: the library .avatar-tint */
       display: flex; align-items: center; justify-content: center;
       font-weight: var(--fw-heavy); font-size: var(--fs-2xl); overflow: hidden; margin-bottom: var(--space-1);
     }
@@ -8474,7 +8473,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.08.01';
+const APP_VERSION = '05.08.08';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments

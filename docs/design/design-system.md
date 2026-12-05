@@ -98,10 +98,10 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
 | `--gold` | `#87661a` | `#c9a84c` | 151 |  |
-| `--gold-text` | `#8b6719` | `var(--gold)` | 98 | Gold as TEXT has its own token from when the surface gold (#9a7628) failed the 4.5:1 WCAG AA floor as text; darkening it would have broken the dark-on-gold buttons, so the two uses got two values… |
+| `--gold-text` | `#8b6719` | `var(--gold)` | 96 | Gold as TEXT has its own token from when the surface gold (#9a7628) failed the 4.5:1 WCAG AA floor as text; darkening it would have broken the dark-on-gold buttons, so the two uses got two values… |
 | `--gold-lt` | `#c9a84c` | `#dbbe72` | 17 |  |
 | `--on-gold` | `#fff` | `#000` | 7 | Text and glyphs ON a gold fill (the primary button, Follow, the Post button). It flips with the theme because the gold does: white on the light theme's dark gold (5.3:1; 7.1:1 on the --gold-deep… |
-| `--gold-dim` | `rgba(135,102,26,.12)` | `color-mix(in srgb, var(--gold) 12%, transparent)` | 24 |  |
+| `--gold-dim` | `rgba(135,102,26,.12)` | `color-mix(in srgb, var(--gold) 12%, transparent)` | 22 |  |
 | `--ring` | `0 0 0 1px var(--gold)` | same | 7 | Hover / chosen outline on round header buttons and swatches. An alias of --gold, repeated in the dark block on purpose: a var() inside a custom property resolves where it is DECLARED, so an alias… |
 
 ### Feedback
@@ -711,6 +711,7 @@ They are generated, named after the token they read, and not something a redesig
 | `.avatar, .profile-avatar-lg, .showcase-card-avatar, .wl-card-avatar, .pi-card-avatar, .af2-avatar, .profile-btn, .feed-user-avatar, .feed-wearing-watch-avatar, .promo-recap-thumb, .comment-avatar, .mention-ac-avatar, .club-card-avatar, .club-member-chip-avatar, .mp-owner-av, .post-avatar` | display: flex; align-items: center; justify-content: center; flex-shrink: 0; border-radius: var(--radius-round); |
 | `.avatar-square, .showcase-card-avatar, .wl-card-avatar, .af2-avatar` | border-radius: var(--radius-btn); |
 | `.avatar-gold, .profile-avatar-lg, .profile-btn, .feed-user-avatar, .comment-avatar, .mention-ac-avatar, .club-member-chip-avatar` | background: var(--gold); color: var(--black); font-weight: var(--fw-bold); |
+| `.avatar-tint, .club-card-avatar, .club-detail-avatar, .rec-pick-avatar` | background: var(--gold-dim); color: var(--gold-text); |
 | `.avatar img, .profile-avatar-lg img, .club-card-avatar img, .club-detail-avatar img, .club-member-chip-avatar img, .mp-owner-av img, .post-avatar img` | width: 100%; height: 100%; object-fit: cover; |
 | `.tag, .card-tag, .enh-chip, .rec-tag, .af2-warn-chip` | font-size: var(--fs-2xs); color: var(--muted); background: var(--surface2); border-radius: var(--radius-xs); padding: var(--space-0-5) … |
 | `.page-header, .stats-top` | display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-6); flex-wrap: wrap; gap: var(--space-4); |
