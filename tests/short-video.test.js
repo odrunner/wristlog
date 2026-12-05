@@ -92,7 +92,7 @@ describe('feed video rendering', () => {
   });
 
   it('inline feed videos render a custom mute toggle wired to toggleFeedVideoSound', () => {
-    expect(html).toContain('class="feed-vid-mute"');
+    expect(html).toContain('class="btn-scrim feed-vid-mute"');
     expect(html).toMatch(/toggleFeedVideoSound\(event,/);
   });
 

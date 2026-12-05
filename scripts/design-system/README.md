@@ -8,6 +8,9 @@ tools for *making* a change and proving what it did.
   only when the move is tiny. Prints every move. Scopes live in `scope.py`.
 - `snap2.py [--apply]` — the wider, user-approved decisions pass (headings, tracking, tiny text).
 - `compare.sh` — before/after harness (see its header). Always run `compare.sh landing` — it must say 0.
+- `../ds-buttons.mjs` — sorts every `<button>` into library / listed component / leftover and counts them; the
+  permanent guard is `tests/design-system-buttons.test.js`. `compare.sh states [ref]` is the proof for a button
+  change: all computed properties in default, hover, active, focus and disabled, both themes, two widths.
 
 Fences that every pass must keep (each one was learned the hard way):
 1. **Email HTML** (`EMAIL_RANGES` in `scripts/ds-count.mjs`): mail clients have no CSS variables.

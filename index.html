@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=0f478522">
+  <link rel="stylesheet" href="/design-system.css?v=1563de4f">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -580,12 +580,7 @@
     .reminder-banner-body { flex: 1; }
     .reminder-banner-title { font-size: var(--fs-md); font-weight: var(--fw-bold); color: var(--gold-text); }
     .reminder-banner-sub   { font-size: var(--fs-sm); color: var(--muted); margin-top: var(--space-1); }
-    .reminder-banner-close {
-      background: none; border: none; color: var(--muted);
-      cursor: pointer; font-size: var(--fs-body); padding: var(--space-1);
-      transition: color var(--dur-fast); flex-shrink: 0; line-height: var(--lh-none);
-    }
-    .reminder-banner-close:hover { color: var(--text); }
+    .reminder-banner-close { font-size: var(--fs-body); padding: var(--space-1); flex-shrink: 0; }   /* a .btn-close */
     /* Accuracy history chart (Measure hint card + History page) */
     .acc-band-15 { fill: color-mix(in srgb, var(--status-warn) 9%, transparent); }
     .acc-band-5  { fill: color-mix(in srgb, var(--status-good) 12%, transparent); }
@@ -830,24 +825,11 @@
       transition: opacity var(--dur-base);
     }
     .watch-card-img.loading { opacity: var(--opacity-dim); }
-    .card-edit-btn {
-      position: absolute; top: var(--size-2); right: var(--size-2);
-      width: var(--size-7); height: var(--size-7); border-radius: var(--radius-round);
-      background: var(--scrim); border: none; color: var(--white);
-      font-size: var(--fs-base); cursor: pointer; display: flex;
-      align-items: center; justify-content: center;
-      opacity: 0; transition: opacity var(--dur-fast);
-    }
+    /* the two circles on a card photo are .btn-scrim; shown on hover (always on touch, below) */
+    .card-edit-btn { top: var(--size-2); right: var(--size-2); font-size: var(--fs-base); opacity: 0; transition: opacity var(--dur-fast); }
     .watch-card:hover .card-edit-btn { opacity: 1; }
     .card-edit-btn:hover { background: color-mix(in srgb, var(--black) 75%, transparent); }
-    .card-photo-btn {
-      position: absolute; bottom: var(--size-2); right: var(--size-2);
-      width: var(--size-7); height: var(--size-7); border-radius: var(--radius-round);
-      background: var(--scrim); border: none; color: var(--white);
-      font-size: var(--fs-xs); cursor: pointer; display: flex;
-      align-items: center; justify-content: center;
-      opacity: 0; transition: opacity var(--dur-fast);
-    }
+    .card-photo-btn { bottom: var(--size-2); right: var(--size-2); font-size: var(--fs-xs); opacity: 0; transition: opacity var(--dur-fast); }
     .watch-card:hover .card-photo-btn { opacity: 1; }
     .card-photo-btn:hover { background: color-mix(in srgb, var(--black) 75%, transparent); }
     .card-edit-btn-noimg {
@@ -1635,16 +1617,8 @@
       flex-shrink: 0; transition: box-shadow var(--dur-fast); overflow: hidden; padding: 0;
     }
     .profile-btn:hover { box-shadow: var(--ring); }
-    .help-btn {
-      position: relative;
-      width: var(--size-8); height: var(--size-8); border-radius: var(--radius-round);
-      background: none; border: none;
-      color: var(--muted); font-size: var(--fs-body); font-weight: var(--fw-bold);
-      cursor: pointer; display: flex; align-items: center; justify-content: center;
-      flex-shrink: 0; transition: box-shadow var(--dur-fast), color var(--dur-fast); padding: 0;
-      font-family: inherit;
-    }
-    .help-btn:hover { box-shadow: var(--ring); color: var(--text); }
+    /* header icon buttons (theme, help, bell, admin) are .btn-round */
+    .help-btn { position: relative; font-size: var(--fs-body); font-weight: var(--fw-bold); padding: 0; font-family: inherit; }
     /* What's New unread dot */
     .wn-dot { position: absolute; top: var(--space-0-5); right: var(--space-0-5); width: var(--size-2); height: var(--size-2); border-radius: var(--radius-round); background: var(--gold); }
     /* Same dot, inline after the Help page's What's New label, so the header dot has somewhere to lead */
@@ -1694,7 +1668,7 @@
     .np-thumb { width: var(--size-16); height: var(--size-16); border-radius: var(--radius-sm); overflow: hidden; position: relative; flex-shrink: 0; border: 2px solid transparent; }
     .np-thumb.hero { border-color: var(--gold); }
     .np-thumb img, .np-thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .np-thumb .np-thumb-remove { position: absolute; top: var(--size-0-5); right: var(--size-0-5); width: var(--size-4); height: var(--size-4); border-radius: var(--radius-round); background: color-mix(in srgb, var(--black) 70%, transparent); color: var(--white); font-size: var(--fs-xs); border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; line-height: var(--lh-none); padding: 0; }
+    .np-thumb .np-thumb-remove { top: var(--size-0-5); right: var(--size-0-5); width: var(--size-4); height: var(--size-4); background: color-mix(in srgb, var(--black) 70%, transparent); font-size: var(--fs-xs); line-height: var(--lh-none); padding: 0; }   /* a small .btn-scrim */
     .np-thumb-add { width: var(--size-16); height: var(--size-16); border-radius: var(--radius-sm); border: 2px dashed var(--muted); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; color: var(--muted); font-size: var(--fs-2xl); background: none; }
     .np-thumb-add:hover { border-color: var(--gold); color: var(--gold); }
     .np-photo-counter { font-size: var(--fs-sm); color: var(--muted); padding: var(--space-0-5) 0; }
@@ -1716,7 +1690,7 @@
     .np-thumb-video-badge { position: absolute; bottom: var(--size-1); left: var(--size-1); width: var(--size-4); height: var(--size-4); background: color-mix(in srgb, var(--black) 70%, transparent); border-radius: var(--radius-round); display: flex; align-items: center; justify-content: center; color: var(--white); font-size: var(--fs-3xs); pointer-events: none; }
     .feed-card-thumb-video-badge { position: absolute; bottom: var(--size-1); right: var(--size-1); width: var(--size-3-5); height: var(--size-3-5); background: color-mix(in srgb, var(--black) 60%, transparent); border-radius: var(--radius-round); display: flex; align-items: center; justify-content: center; color: var(--white); font-size: var(--fs-3xs); pointer-events: none; }
     .feed-card-photo video { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .feed-vid-mute { position: absolute; bottom: var(--size-2-5); right: var(--size-2-5); width: var(--size-8); height: var(--size-8); border-radius: var(--radius-round); background: var(--scrim); color: var(--white); border: none; font-size: var(--fs-body); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; z-index: var(--z-raised-3); }
+    .feed-vid-mute { bottom: var(--size-2-5); right: var(--size-2-5); width: var(--size-8); height: var(--size-8); font-size: var(--fs-body); padding: 0; z-index: var(--z-raised-3); }   /* a .btn-scrim */
     .np-thumb-video-placeholder { width: 100%; height: 100%; background: var(--demo-ink); display: flex; align-items: center; justify-content: center; }
     .np-thumb-spinner { border-color: color-mix(in srgb, var(--white) 20%, transparent); border-top-color: color-mix(in srgb, var(--white) 85%, transparent); animation-duration: .8s; }   /* a .spinner on the dark video tile */
     .feed-video-tap-overlay { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: var(--size-16); height: var(--size-16); border-radius: var(--radius-round); background: color-mix(in srgb, var(--black) 60%, transparent); color: var(--white); border: none; font-size: var(--fs-icon); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; z-index: var(--z-raised-2); }
@@ -1801,7 +1775,7 @@
     }
     .official-photo-drop:hover, .official-photo-drop.dragover { border-color:var(--gold); color:var(--gold-text); }
     .official-photo-drop img { max-width:100%; max-height:var(--size-50); border-radius:var(--radius-sm); object-fit:contain; }
-    .official-photo-drop .photo-clear { position:absolute; top:var(--size-1); right:var(--size-1-5); background:color-mix(in srgb, var(--black) 60%, transparent); color:var(--white); border:none; border-radius:var(--radius-round); width:var(--size-6); height:var(--size-6); font-size:var(--fs-sm); cursor:pointer; display:flex; align-items:center; justify-content:center; }
+    .official-photo-drop .photo-clear { top:var(--size-1); right:var(--size-1-5); background:color-mix(in srgb, var(--black) 60%, transparent); width:var(--size-6); height:var(--size-6); font-size:var(--fs-sm); }   /* a .btn-scrim */
     .official-feed-preview { max-width:var(--size-95); margin:0 auto; }
     .official-feed-preview .feed-card { pointer-events:none; }
 
@@ -2361,12 +2335,7 @@
     .log-photo-area.has-photo { border-style: solid; border-color: var(--border); }
     .log-photo-placeholder { font-size: var(--fs-base); color: var(--muted); text-align: center; pointer-events: none; }
     .log-photo-preview     { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .log-photo-clear {
-      position: absolute; top: var(--size-1-5); right: var(--size-1-5); width: var(--size-7); height: var(--size-7);
-      border-radius: var(--radius-round); background: color-mix(in srgb, var(--black) 65%, transparent); color: var(--white); border: none;
-      cursor: pointer; font-size: var(--fs-sm); display: flex; align-items: center; justify-content: center;
-      line-height: var(--lh-none);
-    }
+    .log-photo-clear { top: var(--size-1-5); right: var(--size-1-5); background: color-mix(in srgb, var(--black) 65%, transparent); font-size: var(--fs-sm); line-height: var(--lh-none); }   /* a .btn-scrim */
 
     /* ── COMMENTS ──────────────────────────────── */
     .feed-comments-section {
@@ -2560,9 +2529,7 @@
     }
 
     /* ── BELL ICON ──────────────────────────────── */
-    .bell-btn { position:relative; width:var(--size-8); height:var(--size-8); border-radius:var(--radius-round); background:none; border:none; cursor:pointer; color:var(--muted);
-      display:flex; align-items:center; justify-content:center; flex-shrink:0; transition:box-shadow var(--dur-fast), color var(--dur-fast); }
-    .bell-btn:hover { box-shadow:var(--ring); color:var(--text); }
+    .bell-btn { position:relative; }   /* a .btn-round */
     /* Floating Post button — sits over the feed at top right, appearing only
        once the feed's own Post button has scrolled out of view, so there are
        never two Post buttons on screen. --header-h is measured in JS so it
@@ -2592,12 +2559,8 @@
     .streak-chip:hover { box-shadow:var(--ring); color:var(--text); }
     .streak-chip .streak-count { font-variant-numeric:tabular-nums; }
     .streak-chip.streak-chip-atrisk { color:var(--watch-gold); }
-    .theme-btn { width:var(--size-8); height:var(--size-8); border-radius:var(--radius-round); background:none; border:none; cursor:pointer; color:var(--muted);
-      display:flex; align-items:center; justify-content:center; flex-shrink:0; transition:box-shadow var(--dur-fast), color var(--dur-fast); }
-    .theme-btn:hover { box-shadow:var(--ring); color:var(--text); }
-    .admin-nav-btn { width:var(--size-8); height:var(--size-8); border-radius:var(--radius-round); background:none; border:none; cursor:pointer; color:var(--muted); opacity:var(--opacity-dim); padding:0; margin-left:var(--space-0-5); align-self:center;
-      display:flex; align-items:center; justify-content:center; flex-shrink:0; transition:box-shadow var(--dur-fast), opacity var(--dur-fast), color var(--dur-fast); }
-    .admin-nav-btn:hover { box-shadow:var(--ring); opacity:1; color:var(--text); }
+    .admin-nav-btn { opacity:var(--opacity-dim); padding:0; margin-left:var(--space-0-5); align-self:center; transition:box-shadow var(--dur-fast), opacity var(--dur-fast), color var(--dur-fast); }   /* a .btn-round */
+    .admin-nav-btn:hover { opacity:1; }
     .bell-badge { position:absolute; top:var(--size-0-5); right:var(--size-0-5); min-width:var(--size-4); height:var(--size-4); border-radius:var(--radius-btn);
       background:var(--danger); color:var(--white); font-size:var(--fs-2xs); font-weight:var(--fw-bold);
       display:flex; align-items:center; justify-content:center; padding:0 var(--space-1); pointer-events:none; }
@@ -2784,8 +2747,8 @@
     <div id="update-prices-status" class="text-meta u-mb-3">Loading...</div>
     <div id="update-prices-body" class="u-maxh-65vh" style="overflow-y:auto;overflow-x:hidden;"></div>
     <div id="update-prices-actions" class="u-mt-4 u-gap-2 u-justify-flex-end" style="display:none;">
-      <button class="btn btn-ghost" onclick="closeUpdatePrices()">Cancel</button>
-      <button class="btn btn-primary" id="update-prices-save-btn" onclick="saveUpdatedPrices()">Save Selected</button>
+      <button class="btn btn-ghost btn-lg" onclick="closeUpdatePrices()">Cancel</button>
+      <button class="btn btn-primary btn-lg" id="update-prices-save-btn" onclick="saveUpdatedPrices()">Save Selected</button>
     </div>
   </div>
 </div>
@@ -3173,7 +3136,7 @@
       </div>
     </div>
     <div class="modal-actions u-mt-4">
-      <button class="btn btn-ghost" onclick="closeWhatsNew()">Close</button>
+      <button class="btn btn-ghost btn-lg" onclick="closeWhatsNew()">Close</button>
     </div>
   </div>
 </div>
@@ -3184,7 +3147,7 @@
     <div class="modal-title" id="streak-calendar-title">Streak Calendar</div>
     <div id="streak-calendar-body"></div>
     <div class="modal-actions u-mt-4">
-      <button class="btn btn-ghost" onclick="closeStreakCalendar()">Close</button>
+      <button class="btn btn-ghost btn-lg" onclick="closeStreakCalendar()">Close</button>
     </div>
   </div>
 </div>
@@ -3196,7 +3159,7 @@
     <div id="anniversary-watch-img" class="stack-5"></div>
     <div id="anniversary-modal-title" class="title-lg u-lh-body u-mb-1-5"></div>
     <div id="anniversary-text" class="text-body u-mb-6"></div>
-    <button class="btn btn-ghost btn-block btn-ghost-gold" onclick="dismissAnniversary()">Dismiss</button>
+    <button class="btn btn-ghost btn-lg btn-block btn-ghost-gold" onclick="dismissAnniversary()">Dismiss</button>
   </div>
 </div>
 
@@ -3211,7 +3174,7 @@
       <div class="follow-sugg-row" id="follow-sugg-modal-row"></div>
     </div>
     <div class="modal-actions u-mt-4">
-      <button class="btn btn-ghost" onclick="dismissFollowSuggest('add')">Close</button>
+      <button class="btn btn-ghost btn-lg" onclick="dismissFollowSuggest('add')">Close</button>
     </div>
   </div>
 </div>
@@ -3223,8 +3186,8 @@
     <div id="push-ask-title" class="title-lg u-mb-2">Get the 5pm nudge on your lock screen</div>
     <div id="push-ask-body" class="text-body u-mb-6">Right now your reminders arrive quietly. Turn on notifications and the 5pm nudge names the watch you wore last — one tap to log it again.</div>
     <div class="u-gap-2 u-d-flex">
-      <button class="btn btn-ghost btn-grow btn-ghost-muted" onclick="pushAskNotNow()">Not now</button>
-      <button class="btn btn-ghost btn-grow btn-ghost-gold" onclick="pushAskTurnOn()">Turn on</button>
+      <button class="btn btn-ghost btn-lg btn-grow btn-ghost-muted" onclick="pushAskNotNow()">Not now</button>
+      <button class="btn btn-ghost btn-lg btn-grow btn-ghost-gold" onclick="pushAskTurnOn()">Turn on</button>
     </div>
   </div>
 </div>
@@ -3236,8 +3199,8 @@
     <div id="review-prompt-title" class="title-lg u-mb-2">Enjoying WRotate?</div>
     <div class="text-body u-mb-6">A rating takes a few seconds and helps other watch people find the app.</div>
     <div class="u-gap-2 u-d-flex">
-      <button class="btn btn-ghost btn-grow btn-ghost-muted" onclick="reviewPromptNo()">Not really</button>
-      <button class="btn btn-ghost btn-grow btn-ghost-gold" onclick="reviewPromptYes()">Yes, rate it</button>
+      <button class="btn btn-ghost btn-lg btn-grow btn-ghost-muted" onclick="reviewPromptNo()">Not really</button>
+      <button class="btn btn-ghost btn-lg btn-grow btn-ghost-gold" onclick="reviewPromptYes()">Yes, rate it</button>
     </div>
   </div>
 </div>
@@ -3275,7 +3238,7 @@
         </div>
       </div>
     </div>
-    <button class="btn btn-ghost btn-block btn-ghost-gold" onclick="closeMsrHelp()">Got it</button>
+    <button class="btn btn-ghost btn-lg btn-block btn-ghost-gold" onclick="closeMsrHelp()">Got it</button>
   </div>
 </div>
 
@@ -3284,7 +3247,7 @@
     <div class="modal-title" id="followers-modal-title">Followers</div>
     <div id="followers-list" class="u-maxh-55vh u-mt-0 u-mr-calc-1-1 u-mb-0 u-ml-calc-1-1" style="overflow-y:auto;"></div>
     <div class="modal-actions u-mt-4">
-      <button class="btn btn-ghost" onclick="closeFollowersModal()">Close</button>
+      <button class="btn btn-ghost btn-lg" onclick="closeFollowersModal()">Close</button>
     </div>
   </div>
 </div>
@@ -3294,7 +3257,7 @@
     <div class="modal-title" id="following-modal-title">Following</div>
     <div id="following-modal-list" class="u-maxh-55vh u-mt-0 u-mr-calc-1-1 u-mb-0 u-ml-calc-1-1" style="overflow-y:auto;"></div>
     <div class="modal-actions u-mt-4">
-      <button class="btn btn-ghost" onclick="closeFollowingModal()">Close</button>
+      <button class="btn btn-ghost btn-lg" onclick="closeFollowingModal()">Close</button>
     </div>
   </div>
 </div>
@@ -3317,8 +3280,8 @@
       <input type="checkbox" id="eula-gate-check" onchange="document.getElementById('eula-gate-btn').disabled = !this.checked">
       <span>I agree to the Terms of Use and Privacy Policy</span>
     </label>
-    <button class="btn btn-primary btn-block" id="eula-gate-btn" onclick="acceptEula()" disabled>I Agree</button>
-    <button class="btn btn-ghost btn-block u-mt-2" onclick="declineEula()">Decline &amp; Sign Out</button>
+    <button class="btn btn-primary btn-lg btn-block" id="eula-gate-btn" onclick="acceptEula()" disabled>I Agree</button>
+    <button class="btn btn-ghost btn-lg btn-block u-mt-2" onclick="declineEula()">Decline &amp; Sign Out</button>
   </div>
 </div>
 
@@ -3331,7 +3294,7 @@
         <circle cx="16" cy="16" r="2.5" fill="currentColor"/>
       </svg>W<span class="logo-r" data-i18n-skip>Rotate</span>
     </button>
-    <button id="admin-nav-btn" class="admin-nav-btn" onclick="showAdminPage()" title="Admin" style="display:none;" aria-label="Admin portal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    <button id="admin-nav-btn" class="btn-round admin-nav-btn" onclick="showAdminPage()" title="Admin" style="display:none;" aria-label="Admin portal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     <nav aria-label="Main navigation">
       <button class="active" aria-current="page" data-page="feed" aria-label="Feed"        onclick="nav(this)"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 21V9l8-6 8 6v12h-6v-6h-4v6z"/></svg></span><span class="nav-label">Feed</span></button>
       <button               data-page="track" aria-label="Track"       onclick="nav(this)"><span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 3.5"/></svg></span><span class="nav-label">Track</span></button>
@@ -3344,13 +3307,13 @@
       <div id="server-dot" class="server-dot" title="Saving to local file"></div>
 
       <span id="msr-badge" class="msr-badge"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 3.5"/></svg><span id="msr-badge-time"></span></span>
-      <button id="theme-btn" class="theme-btn" aria-label="Toggle theme" onclick="cycleTheme()" title="Toggle theme"></button>
-      <button class="help-btn" id="help-btn" aria-label="Help" onclick="showHelpPage()" style="display:none;" title="Help &amp; Guide">?<span id="wn-dot" class="wn-dot hidden" aria-hidden="true"></span></button>
+      <button id="theme-btn" class="btn-round theme-btn" aria-label="Toggle theme" onclick="cycleTheme()" title="Toggle theme"></button>
+      <button class="btn-round help-btn" id="help-btn" aria-label="Help" onclick="showHelpPage()" style="display:none;" title="Help &amp; Guide">?<span id="wn-dot" class="wn-dot hidden" aria-hidden="true"></span></button>
       <button class="streak-chip hidden" id="streak-chip" onclick="streakChipTap()" title="Consecutive days you've logged — any activity counts." aria-label="Wear streak"></button>
-      <button class="bell-btn hidden" id="dm-btn" onclick="openMessagesPage()" title="Messages" aria-label="Messages">
+      <button class="btn-round bell-btn hidden" id="dm-btn" onclick="openMessagesPage()" title="Messages" aria-label="Messages">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg><span class="bell-badge hidden" id="dm-badge">0</span>
       </button>
-      <button class="bell-btn" id="bell-btn" onclick="toggleNotifPanel();event.stopPropagation();" style="display:none;" title="Notifications" aria-label="Notifications" aria-expanded="false" aria-controls="notif-panel">
+      <button class="btn-round bell-btn" id="bell-btn" onclick="toggleNotifPanel();event.stopPropagation();" style="display:none;" title="Notifications" aria-label="Notifications" aria-expanded="false" aria-controls="notif-panel">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="bell-badge hidden" id="bell-badge">0</span>
       </button>
       <button class="profile-btn" id="profile-btn" aria-label="My profile" onclick="openProfileModal()" style="display:none;" title="My Profile">?</button>
@@ -3383,7 +3346,7 @@
         <button class="btn btn-md btn-ghost u-minh-9" id="logagain-other" onclick="dismissReminder(); nav(document.querySelector('nav button[data-page=\'track\']'));">Different watch</button>
       </div>
     </div>
-    <button class="reminder-banner-close btn-plain-touch" onclick="dismissReminder()" title="Dismiss" aria-label="Dismiss">✕</button>
+    <button class="btn-close reminder-banner-close btn-plain-touch" onclick="dismissReminder()" title="Dismiss" aria-label="Dismiss">✕</button>
   </div>
 
   <!-- ════ WARRANTY REMINDER BANNER ════ -->
@@ -3393,7 +3356,7 @@
       <div class="reminder-banner-title u-c-success-text">Warranty Expiring Soon</div>
       <div class="reminder-banner-sub" id="warranty-banner-sub"></div>
     </div>
-    <button class="reminder-banner-close btn-plain-touch" aria-label="Dismiss" onclick="dismissWarrantyBanner()" title="Dismiss">✕</button>
+    <button class="btn-close reminder-banner-close btn-plain-touch" aria-label="Dismiss" onclick="dismissWarrantyBanner()" title="Dismiss">✕</button>
   </div>
 
   <!-- ════ LANGUAGE OFFER ════ shown once, in the device's own language, when that
@@ -3403,7 +3366,7 @@
       <div class="reminder-banner-title" id="lang-banner-title"></div>
     </div>
     <button class="btn btn-primary btn-sm" id="lang-banner-go" onclick="acceptLangBanner()"></button>
-    <button class="reminder-banner-close btn-plain-touch" aria-label="Dismiss" onclick="dismissLangBanner()">✕</button>
+    <button class="btn-close reminder-banner-close btn-plain-touch" aria-label="Dismiss" onclick="dismissLangBanner()">✕</button>
   </div>
 
   <!-- ════ TRACK PAGE ════ -->
@@ -3453,16 +3416,16 @@
         <button class="chip" role="tab" aria-selected="false" data-seg="wishlist" onclick="collSeg('wishlist')">Wishlist</button>
       </div>
       <span class="grow"></span>
-      <button id="coll-share-btn" class="btn btn-ghost u-gap-1-5 u-ws-nowrap u-pt-2 u-pr-3 u-pb-2 u-pl-3 u-fs-base" onclick="enterCollectionSelect()" title="Share" aria-label="Share" style="display:none;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg><span class="wl-actions-text">Share</span></button>
+      <button id="coll-share-btn" class="btn btn-ghost btn-md u-ws-nowrap" onclick="enterCollectionSelect()" title="Share" aria-label="Share" style="display:none;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg><span class="wl-actions-text">Share</span></button>
     </div>
     <div class="page-header">
       <div class="wl-actions" id="coll-header-actions">
         <button id="coll-view-btn" class="btn btn-md btn-ghost" onclick="toggleCollView()" title="Gallery view" aria-label="Gallery view"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></button>
         <button class="btn btn-md btn-ghost" onclick="openAddWatch()" title="Add Manually" aria-label="Add watch manually"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
-        <button class="btn btn-primary btn-md u-gap-1-5 u-ws-nowrap u-d-inline-flex" onclick="openPhotoIdentify()" title="Add from Photo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>Add from Photo</button>
-        <button id="coll-enhance-all-btn" class="btn btn-ghost u-gap-1-5 u-ws-nowrap coll-enhance-all-btn u-pt-2 u-pr-3 u-pb-2 u-pl-3 u-fs-base" onclick="enhanceAllWatches()" title="Enhance All with AI" style="display:none;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.4H22l-6 4.6 2.3 7-6.3-4.6L5.7 21 8 14 2 9.4h7.6z"/></svg><span class="wl-actions-text">Enhance</span></button>
-        <button id="coll-update-prices-btn" class="btn btn-ghost u-pt-2 u-pr-3 u-pb-2 u-pl-3 u-fs-md" onclick="openUpdatePrices()" title="Update Market Prices" aria-label="Update market prices" style="display:none;">$</button>
-        <button id="coll-whatif-btn" class="btn btn-ghost u-gap-1-5 u-ws-nowrap u-pt-2 u-pr-3 u-pb-2 u-pl-3 u-fs-base" onclick="enterCollectionSim()" title="Simulate selling watches and adding from your wishlist" aria-label="What-if simulator" style="display:none;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg><span class="wl-actions-text">What-if</span></button>
+        <button class="btn btn-primary btn-md u-ws-nowrap" onclick="openPhotoIdentify()" title="Add from Photo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>Add from Photo</button>
+        <button id="coll-enhance-all-btn" class="btn btn-ghost btn-md u-ws-nowrap coll-enhance-all-btn" onclick="enhanceAllWatches()" title="Enhance All with AI" style="display:none;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.4H22l-6 4.6 2.3 7-6.3-4.6L5.7 21 8 14 2 9.4h7.6z"/></svg><span class="wl-actions-text">Enhance</span></button>
+        <button id="coll-update-prices-btn" class="btn btn-ghost btn-md u-fs-md" onclick="openUpdatePrices()" title="Update Market Prices" aria-label="Update market prices" style="display:none;">$</button>
+        <button id="coll-whatif-btn" class="btn btn-ghost btn-md u-ws-nowrap" onclick="enterCollectionSim()" title="Simulate selling watches and adding from your wishlist" aria-label="What-if simulator" style="display:none;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg><span class="wl-actions-text">What-if</span></button>
       </div>
     </div>
     <div id="coll-select-bar" class="panel u-items-center u-fw--wrap u-mb-3 coll-select-bar u-gap-2 u-pt-2 u-pr-3 u-pb-2 u-pl-3" style="display:none;">
@@ -3488,7 +3451,7 @@
         <div id="feed-scope-menu" class="feed-menu hidden" role="menu"></div>
       </div>
       <button class="feed-search-pill" onclick="openDiscover()" aria-label="Search people and watches"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span class="feed-search-pill-text">Search watches and people</span></button>
-      <button id="feed-post-btn" class="btn btn-primary btn-md u-gap-1-5 u-ws-nowrap u-d-inline-flex" onclick="openNewPost()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>Post</button>
+      <button id="feed-post-btn" class="btn btn-primary btn-md u-ws-nowrap" onclick="openNewPost()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>Post</button>
       <!-- Clubs is parked (2026-10-03): nobody used it. The button is hidden, the
            feature is intact (open_clubs deep links still work) — drop the `hidden`
            class to bring it back. -->
@@ -3545,7 +3508,7 @@
     <div id="explore-brand-card"></div>
     <div id="explore-grid" class="watches-grid"></div>
     <div id="explore-more-wrap" class="u-ta-center u-mt-4" style="display:none;">
-      <button class="btn btn-ghost" onclick="loadExploreModels(false)">Load more</button>
+      <button class="btn btn-ghost btn-lg" onclick="loadExploreModels(false)">Load more</button>
     </div>
     <div id="explore-empty" class="empty" style="display:none;">No models found. The database grows as members add watches to their collections.</div>
   </div>
@@ -3554,7 +3517,7 @@
     <div id="dm-inbox-view">
       <div class="row-between u-mb-3-5">
         <h1 class="page-title u-fs-xl u-fw-bold">Messages</h1>
-        <button class="bell-btn" id="dm-new-btn" onclick="openDmNewMessage()" title="New message" aria-label="New message">
+        <button class="btn-round bell-btn" id="dm-new-btn" onclick="openDmNewMessage()" title="New message" aria-label="New message">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>
         </button>
       </div>
@@ -3696,7 +3659,7 @@
                ondrop="event.preventDefault();this.classList.remove('dragover');handleOfficialPhotoDrop(event)">
             <div id="official-photo-placeholder"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><div>Click to upload, drag &amp; drop, or paste an image</div></div>
             <img id="official-photo-preview" style="display:none;" alt="">
-            <button type="button" class="photo-clear" id="official-photo-clear" aria-label="Remove photo" style="display:none;" onclick="event.stopPropagation();clearOfficialPhoto()">✕</button>
+            <button type="button" class="btn-scrim photo-clear" id="official-photo-clear" aria-label="Remove photo" style="display:none;" onclick="event.stopPropagation();clearOfficialPhoto()">✕</button>
           </div>
           <input type="file" id="official-photo-file" accept="image/*" style="display:none" onchange="handleOfficialPhotoFile(this)">
         </div>
@@ -3717,7 +3680,7 @@
           </div>
         </div>
 
-        <button class="btn btn-primary btn-block u-mt-1" onclick="saveOfficialDraft()">Save as Draft</button>
+        <button class="btn btn-primary btn-lg btn-block u-mt-1" onclick="saveOfficialDraft()">Save as Draft</button>
       </div>
 
       <!-- Draft filter chips -->
@@ -3764,14 +3727,14 @@
                  ondrop="event.preventDefault();this.classList.remove('dragover');handleBroadcastPhotoDrop(event,0)">
               <div class="broadcast-photo-placeholder" data-idx="0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><div>Click to upload or drag &amp; drop</div></div>
               <img class="broadcast-photo-preview" data-idx="0" style="display:none;" alt="Image 1 preview">
-              <button type="button" class="photo-clear broadcast-photo-clear" data-idx="0" style="display:none;" onclick="event.stopPropagation();clearBroadcastPhoto(0)" aria-label="Remove image 1">✕</button>
+              <button type="button" class="btn-scrim photo-clear broadcast-photo-clear" data-idx="0" style="display:none;" onclick="event.stopPropagation();clearBroadcastPhoto(0)" aria-label="Remove image 1">✕</button>
             </div>
             <input type="file" id="broadcast-photo-file-0" accept="image/*" style="display:none" onchange="handleBroadcastPhotoFile(this,0)">
             <input type="text" class="broadcast-image-url" data-idx="0" placeholder="Or paste image URL" oninput="updateBroadcastPreview()" aria-label="Image 1 URL">
             <input type="text" class="broadcast-image-caption" data-idx="0" placeholder="Image caption (optional)" oninput="updateBroadcastPreview()" aria-label="Image 1 caption">
           </div>
         </div>
-        <button class="btn btn-ghost u-mb-2-5 u-fs-sm" onclick="addBroadcastImageSlot()" id="broadcast-add-image-btn">+ Add another image</button>
+        <button class="btn btn-ghost btn-lg u-mb-2-5 u-fs-sm" onclick="addBroadcastImageSlot()" id="broadcast-add-image-btn">+ Add another image</button>
 
         <!-- Preview -->
         <div class="draft-form-row">
@@ -3783,9 +3746,9 @@
 
         <!-- Draft management -->
         <div class="u-gap-2 u-mt-1 u-mb-2 u-d-flex">
-          <button class="btn btn-ghost btn-grow" onclick="saveBroadcastDraft()">Save Draft</button>
-          <button class="btn btn-ghost btn-grow" onclick="loadBroadcastDraft()">Load Draft</button>
-          <button class="btn btn-ghost btn-grow" onclick="clearBroadcastForm()">Clear</button>
+          <button class="btn btn-ghost btn-lg btn-grow" onclick="saveBroadcastDraft()">Save Draft</button>
+          <button class="btn btn-ghost btn-lg btn-grow" onclick="loadBroadcastDraft()">Load Draft</button>
+          <button class="btn btn-ghost btn-lg btn-grow" onclick="clearBroadcastForm()">Clear</button>
         </div>
         <div id="broadcast-draft-status" aria-live="polite" class="text-meta u-mb-2"></div>
 
@@ -3868,8 +3831,8 @@
 
         <!-- Actions -->
         <div class="u-gap-2 u-d-flex">
-          <button class="btn btn-ghost btn-grow" id="broadcast-test-btn" onclick="sendBroadcastTest()">Send Test to Me</button>
-          <button class="btn btn-primary btn-grow" id="broadcast-send-btn" onclick="sendBroadcastAll()">Send to Segment</button>
+          <button class="btn btn-ghost btn-lg btn-grow" id="broadcast-test-btn" onclick="sendBroadcastTest()">Send Test to Me</button>
+          <button class="btn btn-primary btn-lg btn-grow" id="broadcast-send-btn" onclick="sendBroadcastAll()">Send to Segment</button>
         </div>
         <div id="broadcast-status" aria-live="polite" class="u-fs-base u-mt-2"></div>
         <div id="broadcast-queue-status" aria-live="polite" class="text-meta u-mt-1-5"></div>
@@ -3995,8 +3958,8 @@
 
       <!-- Save/cancel act on Design + Delivery together, so they live right after both. -->
       <div class="u-gap-2 u-mt-4 u-d-flex">
-        <button class="btn btn-primary btn-grow" id="promo-save-btn" onclick="savePromoSlot()">Save as Draft</button>
-        <button class="btn btn-ghost btn-grow" id="promo-cancel-edit-btn" onclick="clearPromoForm()">Clear form</button>
+        <button class="btn btn-primary btn-lg btn-grow" id="promo-save-btn" onclick="savePromoSlot()">Save as Draft</button>
+        <button class="btn btn-ghost btn-lg btn-grow" id="promo-cancel-edit-btn" onclick="clearPromoForm()">Clear form</button>
       </div>
       <div id="promo-status" aria-live="polite" class="u-fs-base u-mt-2 u-mb-6"></div>
 
@@ -4016,7 +3979,7 @@
           <input type="number" id="promo-cfg-imp" min="0"></div>
         <div class="draft-form-row"><label for="promo-cfg-suppress">Suppress when a modal already fired</label>
           <input type="checkbox" id="promo-cfg-suppress"></div>
-        <button class="btn btn-ghost btn-block" onclick="savePromoConfig()">Save Global Defaults</button>
+        <button class="btn btn-ghost btn-lg btn-block" onclick="savePromoConfig()">Save Global Defaults</button>
         <div id="promo-cfg-status" aria-live="polite" class="u-fs-base u-mt-2"></div>
       </div>
     </div>
@@ -4059,10 +4022,10 @@
     <div class="help-wrap">
 
       <div class="u-gap-2 u-fw--wrap u-mb-8 u-d-flex">
-        <button class="btn btn-ghost btn-grow u-ws-nowrap u-justify-center" onclick="openWhatsNew()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg> What's New<span id="wn-dot-help" class="wn-dot wn-dot-inline hidden" aria-hidden="true"></span></button>
-        <button class="btn btn-ghost btn-grow u-ws-nowrap u-justify-center" onclick="shareApp()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg> Invite a Friend to WRotate</button>
-        <button class="btn btn-primary btn-grow u-ws-nowrap u-justify-center" onclick="openFeedback()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Send Feedback</button>
-        <button id="help-rate-btn" class="btn btn-ghost btn-grow u-ws-nowrap u-justify-center hidden" onclick="openStoreReview()">★ Rate WRotate</button>
+        <button class="btn btn-ghost btn-lg btn-grow u-ws-nowrap u-justify-center" onclick="openWhatsNew()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg> What's New<span id="wn-dot-help" class="wn-dot wn-dot-inline hidden" aria-hidden="true"></span></button>
+        <button class="btn btn-ghost btn-lg btn-grow u-ws-nowrap u-justify-center" onclick="shareApp()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg> Invite a Friend to WRotate</button>
+        <button class="btn btn-primary btn-lg btn-grow u-ws-nowrap u-justify-center" onclick="openFeedback()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Send Feedback</button>
+        <button id="help-rate-btn" class="btn btn-ghost btn-lg btn-grow u-ws-nowrap u-justify-center hidden" onclick="openStoreReview()">★ Rate WRotate</button>
       </div>
 
       <!-- ── BUILDING COLLECTION ── -->
@@ -4763,13 +4726,13 @@
   <div id="page-measure" class="page">
     <div class="page-header">
       <div class="u-d-flex u-gap-2 u-items-center">
-        <button id="msr-history-btn" onclick="openMsrHistory('header')" class="btn btn-ghost u-gap-1-5 u-ws-nowrap u-pt-2 u-pr-3 u-pb-2 u-pl-3 u-fs-base" style="display:none;" aria-label="Accuracy history" title="Accuracy history">
+        <button id="msr-history-btn" onclick="openMsrHistory('header')" class="btn btn-ghost btn-md u-ws-nowrap" style="display:none;" aria-label="Accuracy history" title="Accuracy history">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg><span>History</span>
         </button>
-        <button id="msr-settings-gear" onclick="openMsrSettings()" class="btn btn-ghost u-gap-1-5 u-ws-nowrap u-pt-2 u-pr-3 u-pb-2 u-pl-3 u-fs-base" style="display:none;" aria-label="Advanced settings">
+        <button id="msr-settings-gear" onclick="openMsrSettings()" class="btn btn-ghost btn-md u-ws-nowrap" style="display:none;" aria-label="Advanced settings">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Advanced</span>
         </button>
-        <button onclick="showMsrHelp()" class="btn btn-ghost u-pt-2 u-pr-3 u-pb-2 u-pl-3" aria-label="How to measure">
+        <button onclick="showMsrHelp()" class="btn btn-ghost btn-md" aria-label="How to measure">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
         </button>
         <button id="msr-mode-chip" onclick="openMsrSettings()" class="u-items-center u-gap-1-5 u-bg-gold-dim u-bd-1px-solid-gold u-c-gold-text u-r-pill u-pt-1 u-pr-2-5 u-pb-1 u-pl-2-5 u-fs-xs u-fw-semibold u-lh-none u-cur-pointer u-ws-nowrap" style="display:none;" aria-label="Active measurement mode — tap to change"></button>
@@ -4780,7 +4743,7 @@
       <svg aria-hidden="true" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" class="u-mb-4 u-op-dim"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 3.5"/></svg>
       <div class="u-fs-body u-fw-semibold u-mb-2">Add a watch first</div>
       <div class="text-body u-mb-5">To measure accuracy, you need at least one watch in your collection. Add your first watch to get started.</div>
-      <button class="btn btn-primary" onclick="nav(document.querySelector('[data-page=collection]'));openAddWatch()">+ Add Your First Watch</button>
+      <button class="btn btn-primary btn-lg" onclick="nav(document.querySelector('[data-page=collection]'));openAddWatch()">+ Add Your First Watch</button>
     </div>
     <!-- Measure content (shown when user has watches) -->
     <div id="measure-content" style="display:none;">
@@ -5091,16 +5054,16 @@
         <button class="chip selected" role="tab" aria-selected="true" data-seg="wishlist" onclick="collSeg('wishlist')">Wishlist</button>
       </div>
       <span class="grow"></span>
-      <button id="wl-share-btn" class="btn btn-ghost u-gap-1-5 u-pt-2 u-pr-3 u-pb-2 u-pl-3 u-fs-base" onclick="enterWishlistSelect()" title="Share" aria-label="Share" style="display:none;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg><span class="wl-actions-text">Share</span></button>
+      <button id="wl-share-btn" class="btn btn-ghost btn-md" onclick="enterWishlistSelect()" title="Share" aria-label="Share" style="display:none;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg><span class="wl-actions-text">Share</span></button>
     </div>
     <div class="page-header">
       <div class="wl-actions">
         <!-- One icon cycles list → folders → gallery → compact → list; like the Collection
              toggle, the icon shows the view you GET on tap (see updateWishlistViewBtn). -->
-        <button id="wl-view-btn" class="btn btn-ghost u-pt-2 u-pr-2 u-pb-2 u-pl-2" data-view="list" onclick="cycleWishlistView()" title="Brand folders" aria-label="Brand folders" style="display:none;"></button>
-        <button class="btn btn-ghost u-pt-2 u-pr-2 u-pb-2 u-pl-2" onclick="openAddWishlist()" title="Add Manually" aria-label="Add Manually"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
-        <button class="btn btn-primary u-gap-1-5 u-pt-2 u-pr-3 u-pb-2 u-pl-3 u-fs-base" onclick="openWishlistPhoto()" aria-label="Add from Photo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>Add from Photo</button>
-        <button id="wl-rec-btn" class="btn btn-ghost u-gap-1-5 u-ws-nowrap u-pt-2 u-pr-3 u-pb-2 u-pl-3 u-fs-base" onclick="toggleWishlistRecs()" title="AI picks from your wishlist" aria-label="AI picks from your wishlist" style="display:none;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 10.7l-5.9 1.9L12 18.4l-2.1-5.8L4 10.7l6.1-1.9z"/><path d="M19 15l.7 2.1L22 18l-2.3.9L19 21l-.7-2.1L16 18l2.3-.9z"/></svg><span class="wl-actions-text" id="wl-rec-btn-label">AI Picks</span></button>
+        <button id="wl-view-btn" class="btn btn-ghost btn-md u-pr-2 u-pl-2" data-view="list" onclick="cycleWishlistView()" title="Brand folders" aria-label="Brand folders" style="display:none;"></button>
+        <button class="btn btn-ghost btn-md u-pr-2 u-pl-2" onclick="openAddWishlist()" title="Add Manually" aria-label="Add Manually"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+        <button class="btn btn-primary btn-md" onclick="openWishlistPhoto()" aria-label="Add from Photo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>Add from Photo</button>
+        <button id="wl-rec-btn" class="btn btn-ghost btn-md u-ws-nowrap" onclick="toggleWishlistRecs()" title="AI picks from your wishlist" aria-label="AI picks from your wishlist" style="display:none;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 10.7l-5.9 1.9L12 18.4l-2.1-5.8L4 10.7l6.1-1.9z"/><path d="M19 15l.7 2.1L22 18l-2.3.9L19 21l-.7-2.1L16 18l2.3-.9z"/></svg><span class="wl-actions-text" id="wl-rec-btn-label">AI Picks</span></button>
       </div>
     </div>
     <div id="wl-select-bar" class="panel u-items-center u-fw--wrap u-mb-3 wl-select-bar u-gap-2 u-pt-2 u-pr-3 u-pb-2 u-pl-3" style="display:none;">
@@ -5534,10 +5497,10 @@
     </div>
 
     <div class="modal-actions u-fw--nowrap u-gap-1-5">
-      <button id="save-watch-btn" class="btn btn-primary btn-grow" onclick="saveWatch()">Save</button>
+      <button id="save-watch-btn" class="btn btn-primary btn-lg btn-grow" onclick="saveWatch()">Save</button>
       <button type="button" id="footer-enhance-btn" onclick="enhanceSingleWatch()" class="u-fw-medium u-ff-inherit u-cur-pointer u-ws-nowrap u-bg-badge-bg u-bd-0p5px-solid-badge-border u-c-gold-deep u-fs-sm u-pt-2-5 u-pr-3 u-pb-2-5 u-pl-3 u-r-btn" style="display:none;">★ Enhance</button>
       <button type="button" id="footer-value-btn" onclick="checkSingleWatchValue()" class="u-fw-medium u-ff-inherit u-cur-pointer u-ws-nowrap u-bg-badge-bg u-bd-0p5px-solid-badge-border u-c-gold-deep u-fs-sm u-pt-2-5 u-pr-3 u-pb-2-5 u-pl-3 u-r-btn" style="display:none;">$ Value</button>
-      <button class="btn btn-danger" id="modal-delete-btn" style="display:none;" onclick="openDelModal(editingId);closeWatchModal();" aria-label="Delete watch">
+      <button class="btn btn-danger btn-lg" id="modal-delete-btn" style="display:none;" onclick="openDelModal(editingId);closeWatchModal();" aria-label="Delete watch">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>
       </button>
     </div>
@@ -5554,8 +5517,8 @@
       This will permanently remove the watch and <strong>all its wear logs</strong>. This cannot be undone.
     </p>
     <div class="modal-actions">
-      <button class="btn btn-danger" onclick="confirmDelete()">Yes, Delete</button>
-      <button class="btn btn-ghost"  onclick="closeDelModal()">Cancel</button>
+      <button class="btn btn-danger btn-lg" onclick="confirmDelete()">Yes, Delete</button>
+      <button class="btn btn-ghost btn-lg"  onclick="closeDelModal()">Cancel</button>
     </div>
   </div>
 </div>
@@ -5566,8 +5529,8 @@
     <div class="modal-title" id="confirm-modal-title">Are you sure?</div>
     <p id="confirm-msg" class="text-body-lg u-mb-5"></p>
     <div class="modal-actions">
-      <button id="confirm-ok-btn" class="btn btn-danger" onclick="_confirmOk()">Confirm</button>
-      <button class="btn btn-ghost" onclick="_confirmCancel()">Cancel</button>
+      <button id="confirm-ok-btn" class="btn btn-danger btn-lg" onclick="_confirmOk()">Confirm</button>
+      <button class="btn btn-ghost btn-lg" onclick="_confirmCancel()">Cancel</button>
     </div>
   </div>
 </div>
@@ -5578,7 +5541,7 @@
     <div class="modal-title" id="dm-send-title">Send to…</div>
     <div id="dm-send-list"></div>
     <div class="modal-actions">
-      <button class="btn btn-ghost" onclick="closeDmSendTo()">Cancel</button>
+      <button class="btn btn-ghost btn-lg" onclick="closeDmSendTo()">Cancel</button>
     </div>
   </div>
 </div>
@@ -5591,7 +5554,7 @@
     </div>
     <div id="dm-new-list" class="u-maxh-50vh u-minh-50vh" style="overflow-y:auto;"></div>
     <div class="modal-actions">
-      <button class="btn btn-ghost" onclick="closeDmNewMessage()">Cancel</button>
+      <button class="btn btn-ghost btn-lg" onclick="closeDmNewMessage()">Cancel</button>
     </div>
   </div>
 </div>
@@ -5610,10 +5573,10 @@
         Press <kbd class="u-bg-surface2 u-bd-1px-solid-border u-r-xs u-pt-px u-pr-1-5 u-pb-px u-pl-1-5 u-fs-sm">⌘V</kbd> / <kbd class="u-bg-surface2 u-bd-1px-solid-border u-r-xs u-pt-px u-pr-1-5 u-pb-px u-pl-1-5 u-fs-sm">Ctrl+V</kbd> to paste<br>
         or drag &amp; drop an image here
       </div>
-      <button class="btn btn-ghost" onclick="document.getElementById('photo-file-input').click()">Browse files…</button>
+      <button class="btn btn-ghost btn-lg" onclick="document.getElementById('photo-file-input').click()">Browse files…</button>
       <input type="file" id="photo-file-input" accept="image/*" style="display:none" onchange="handlePhotoFileInput(this)">
     </div>
-    <button class="btn btn-ghost btn-block u-mt-2-5 u-c-muted" onclick="closePhotoPasteModal()">Cancel</button>
+    <button class="btn btn-ghost btn-lg btn-block u-mt-2-5 u-c-muted" onclick="closePhotoPasteModal()">Cancel</button>
   </div>
 </div>
 
@@ -5638,7 +5601,7 @@
     </div>
     <div id="enhance-all-list" class="u-maxh-60vh" style="overflow-y:auto;"></div>
     <div class="modal-actions u-mt-4">
-      <button id="enhance-all-close-btn" class="btn btn-ghost" onclick="closeEnhanceAll()">Close</button>
+      <button id="enhance-all-close-btn" class="btn btn-ghost btn-lg" onclick="closeEnhanceAll()">Close</button>
       <button id="enhance-all-save-all-btn" class="btn btn-md btn-primary" style="display:none;" onclick="saveAllEnhanceResults()">Save All</button>
     </div>
   </div>
@@ -5652,7 +5615,7 @@
     </div>
     <div id="snap-match-list" class="u-maxh-50vh" style="overflow-y:auto;"></div>
     <div class="modal-actions u-mt-4">
-      <button class="btn btn-ghost" onclick="closeSnapMatch()">Cancel</button>
+      <button class="btn btn-ghost btn-lg" onclick="closeSnapMatch()">Cancel</button>
     </div>
   </div>
 </div>
@@ -5733,10 +5696,10 @@
          `.modal-actions { flex-wrap: wrap }` rule, which pushed the delete button
          off the right edge on phones. -->
     <div class="modal-actions u-gap-1-5">
-      <button class="btn btn-primary btn-grow" onclick="saveWishlistItem()">Save</button>
-      <button class="btn btn-ghost"   onclick="closeWishlistModal()">Cancel</button>
-      <button id="wl-move-btn" class="btn btn-ghost u-ws-nowrap" onclick="moveWishlistToCollection()" style="display:none;">Move to Collection</button>
-      <button id="wl-delete-btn" class="btn btn-danger" onclick="wlDeleteFromEdit()" style="display:none;" aria-label="Delete">
+      <button class="btn btn-primary btn-lg btn-grow" onclick="saveWishlistItem()">Save</button>
+      <button class="btn btn-ghost btn-lg"   onclick="closeWishlistModal()">Cancel</button>
+      <button id="wl-move-btn" class="btn btn-ghost btn-lg u-ws-nowrap" onclick="moveWishlistToCollection()" style="display:none;">Move to Collection</button>
+      <button id="wl-delete-btn" class="btn btn-danger btn-lg" onclick="wlDeleteFromEdit()" style="display:none;" aria-label="Delete">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>
       </button>
     </div>
@@ -5750,7 +5713,7 @@
     <div id="wl-share-done" style="display:none;"></div>
     <div id="wl-share-manage" class="u-mt-4"></div>
     <div class="modal-actions">
-      <button class="btn btn-ghost" onclick="closeWishlistShareSheet()">Close</button>
+      <button class="btn btn-ghost btn-lg" onclick="closeWishlistShareSheet()">Close</button>
     </div>
   </div>
 </div>
@@ -5762,7 +5725,7 @@
     <div id="coll-share-done" style="display:none;"></div>
     <div id="coll-share-manage" class="u-mt-4"></div>
     <div class="modal-actions">
-      <button class="btn btn-ghost" onclick="closeCollectionShareSheet()">Close</button>
+      <button class="btn btn-ghost btn-lg" onclick="closeCollectionShareSheet()">Close</button>
     </div>
   </div>
 </div>
@@ -5781,8 +5744,8 @@
     <div id="wpm-fields" class="u-maxh-50vh" style="overflow-y:auto;"></div>
     <div id="wpm-model-row"></div>
     <div class="modal-actions wpm-actions u-fd-row u-gap-2">
-      <button class="btn btn-primary btn-grow" onclick="addPreviewedWatchToWishlist()">+ Wishlist</button>
-      <button class="btn btn-ghost btn-grow" onclick="closeWatchPreview()">Close</button>
+      <button class="btn btn-primary btn-lg btn-grow" onclick="addPreviewedWatchToWishlist()">+ Wishlist</button>
+      <button class="btn btn-ghost btn-lg btn-grow" onclick="closeWatchPreview()">Close</button>
     </div>
   </div>
 </div>
@@ -5795,8 +5758,8 @@
       This will permanently delete the item from your wishlist. This cannot be undone.
     </p>
     <div class="modal-actions">
-      <button class="btn btn-danger" onclick="confirmDeleteWishlist()">Yes, Delete</button>
-      <button class="btn btn-ghost"  onclick="closeDelWlModal()">Cancel</button>
+      <button class="btn btn-danger btn-lg" onclick="confirmDeleteWishlist()">Yes, Delete</button>
+      <button class="btn btn-ghost btn-lg"  onclick="closeDelWlModal()">Cancel</button>
     </div>
   </div>
 </div>
@@ -5811,8 +5774,8 @@
       Head-to-head match-ups between your watches. Tap the one you prefer — you have 3 seconds per round.
       Elo scores accumulate over sessions so your ranking gets more accurate over time.
     </p>
-    <button class="btn btn-primary btn-block u-mb-3-5" onclick="beginRankingGame()">Let's go</button>
-    <button class="btn btn-ghost btn-block u-mb-3-5" onclick="dismissGame()">Try next time</button>
+    <button class="btn btn-primary btn-lg btn-block u-mb-3-5" onclick="beginRankingGame()">Let's go</button>
+    <button class="btn btn-ghost btn-lg btn-block u-mb-3-5" onclick="dismissGame()">Try next time</button>
     <label class="text-meta row u-cur-pointer">
       <input type="checkbox" id="game-skip-intro-chk" class="u-w-auto u-mt-0 u-mr-0 u-mb-0 u-ml-0">
       Don't show this again
@@ -5848,9 +5811,9 @@
     </div>
     <div id="game-result-list" class="game-result-list"></div>
     <div class="u-gap-2-5 u-mt-5 u-fw--wrap u-justify-center u-d-flex">
-      <button class="btn btn-primary" onclick="saveRanking()">Save Ranking</button>
-      <button class="btn btn-ghost" onclick="startGame(gameMode)">Play Again</button>
-      <button class="btn btn-ghost" onclick="closeGame()">✕ Close</button>
+      <button class="btn btn-primary btn-lg" onclick="saveRanking()">Save Ranking</button>
+      <button class="btn btn-ghost btn-lg" onclick="startGame(gameMode)">Play Again</button>
+      <button class="btn btn-ghost btn-lg" onclick="closeGame()">✕ Close</button>
     </div>
   </div>
 
@@ -5871,8 +5834,8 @@
       <div id="following-list"></div>
     </div>
     <div class="modal-actions u-mt-5">
-      <button class="btn btn-ghost u-gap-1-5 u-d-inline-flex" onclick="shareApp()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg> Invite a Friend to WRotate</button>
-      <button class="btn btn-ghost" onclick="closeDiscover()">Close</button>
+      <button class="btn btn-ghost btn-lg" onclick="shareApp()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg> Invite a Friend to WRotate</button>
+      <button class="btn btn-ghost btn-lg" onclick="closeDiscover()">Close</button>
     </div>
   </div>
 </div>
@@ -5888,7 +5851,7 @@
     <div id="club-invite-results"></div>
     <div id="club-pending-invites"></div>
     <div class="modal-actions u-mt-5">
-      <button class="btn btn-ghost" onclick="closeClubInviteModal()">Close</button>
+      <button class="btn btn-ghost btn-lg" onclick="closeClubInviteModal()">Close</button>
     </div>
   </div>
 </div>
@@ -5952,8 +5915,8 @@
       <div class="chips" id="np-vis-chips"></div>
     </div>
     <div class="modal-actions">
-      <button class="btn btn-primary" onclick="saveNewPost()">Post</button>
-      <button class="btn btn-ghost"   onclick="closeNewPost()">Cancel</button>
+      <button class="btn btn-primary btn-lg" onclick="saveNewPost()">Post</button>
+      <button class="btn btn-ghost btn-lg"   onclick="closeNewPost()">Cancel</button>
     </div>
   </div>
 </div>
@@ -5966,8 +5929,8 @@
     <div class="modal-title u-justify-center" id="msr-share-popup-title">Share to feed?</div>
     <div id="msr-share-popup-msg" class="u-fs-md u-c-text u-mt-1-5 u-mr-0 u-mb-4 u-ml-0 u-lh-body"></div>
     <div class="modal-actions u-fd-column u-gap-2">
-      <button id="msr-share-popup-confirm" class="btn btn-primary btn-block">Share to feed</button>
-      <button class="btn btn-ghost btn-block u-c-muted" onclick="dismissMsrSharePopup()">Not now</button>
+      <button id="msr-share-popup-confirm" class="btn btn-primary btn-lg btn-block">Share to feed</button>
+      <button class="btn btn-ghost btn-lg btn-block u-c-muted" onclick="dismissMsrSharePopup()">Not now</button>
     </div>
   </div>
 </div>
@@ -6032,8 +5995,8 @@
       <div class="chips" id="ep-club-chips"></div>
     </div>
     <div class="modal-actions">
-      <button class="btn btn-primary" onclick="saveEditPost()">Save</button>
-      <button class="btn btn-ghost"   onclick="closeEditPost()">Cancel</button>
+      <button class="btn btn-primary btn-lg" onclick="saveEditPost()">Save</button>
+      <button class="btn btn-ghost btn-lg"   onclick="closeEditPost()">Cancel</button>
     </div>
     <div class="u-mt-3-5 u-ta-center">
       <button id="ep-delete-btn" onclick="this.dataset.confirm ? confirmDeletePost() : deletePostFromFeed()"
@@ -6053,8 +6016,8 @@
       <p class="text-body-lg u-mt-2 u-mr-0 u-mb-5 u-ml-0">
         This will permanently erase <strong class="u-c-text">all</strong> your watches, wear logs, wishlists, posts, and social data. <strong class="u-c-text">This cannot be undone.</strong>
       </p>
-      <button class="btn btn-block u-mb-2-5 u-bg-danger u-c-white" onclick="deleteAccountStep2()">Yes, Delete My Account</button>
-      <button class="btn btn-ghost btn-block" onclick="closeDeleteAccount()">Cancel</button>
+      <button class="btn btn-danger-solid btn-lg btn-block u-mb-2-5 u-bg-danger" onclick="deleteAccountStep2()">Yes, Delete My Account</button>
+      <button class="btn btn-ghost btn-lg btn-block" onclick="closeDeleteAccount()">Cancel</button>
     </div>
     <div id="da-step-2" class="del-acct-step hidden">
       <div class="u-mb-2 u-justify-center u-d-flex"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6m4-6v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></div>
@@ -6062,8 +6025,8 @@
       <p class="text-body-lg u-mt-2 u-mr-0 u-mb-5 u-ml-0">
         Every watch, every wear log, every wishlist item — <strong class="u-c-text">gone forever.</strong> There is no way to recover this data.
       </p>
-      <button id="da-final-btn" class="btn btn-block u-mb-2-5 u-bg-danger-fill u-c-white u-fw-bold" onclick="deleteAccount()">Permanently Delete Everything</button>
-      <button class="btn btn-ghost btn-block" onclick="closeDeleteAccount()">Cancel</button>
+      <button id="da-final-btn" class="btn btn-danger-solid btn-lg btn-block u-mb-2-5 u-fw-bold" onclick="deleteAccount()">Permanently Delete Everything</button>
+      <button class="btn btn-ghost btn-lg btn-block" onclick="closeDeleteAccount()">Cancel</button>
     </div>
   </div>
 </div>
@@ -6087,8 +6050,8 @@
       <div class="modal-title text-danger" id="delete-club-modal-title">Delete this club?</div>
       <p id="dc-club-name" class="u-fw-bold u-mt-1 u-mr-0 u-mb-3 u-ml-0"></p>
       <p class="text-body-lg u-mb-5">All members will lose access. Posts tagged to this club will remain but lose their club association. <strong class="u-c-text">This cannot be undone.</strong></p>
-      <button class="btn btn-block u-mb-2-5 u-bg-danger u-c-white" onclick="deleteClub()">Yes, Delete This Club</button>
-      <button class="btn btn-ghost btn-block" onclick="closeDeleteClubModal()">Cancel</button>
+      <button class="btn btn-danger-solid btn-lg btn-block u-mb-2-5 u-bg-danger" onclick="deleteClub()">Yes, Delete This Club</button>
+      <button class="btn btn-ghost btn-lg btn-block" onclick="closeDeleteClubModal()">Cancel</button>
     </div>
   </div>
 </div>
@@ -6110,8 +6073,8 @@
     </div>
 
     <div class="modal-actions">
-      <button class="btn btn-primary" id="fb-submit-btn" onclick="submitFeedback()">Submit Feedback</button>
-      <button class="btn btn-ghost"   onclick="closeFeedback()">Cancel</button>
+      <button class="btn btn-primary btn-lg" id="fb-submit-btn" onclick="submitFeedback()">Submit Feedback</button>
+      <button class="btn btn-ghost btn-lg"   onclick="closeFeedback()">Cancel</button>
     </div>
   </div>
 </div>
@@ -6144,8 +6107,8 @@
       <textarea id="report-details" aria-label="Additional details" placeholder="Additional details (optional)" class="u-h-18" maxlength="500"></textarea>
     </div>
     <div class="modal-actions">
-      <button class="btn btn-primary" id="report-submit-btn" onclick="submitReport()">Submit Report</button>
-      <button class="btn btn-ghost" onclick="closeReport()">Cancel</button>
+      <button class="btn btn-primary btn-lg" id="report-submit-btn" onclick="submitReport()">Submit Report</button>
+      <button class="btn btn-ghost btn-lg" onclick="closeReport()">Cancel</button>
     </div>
   </div>
 </div>
@@ -6158,8 +6121,8 @@
       <div class="note-md">Loading…</div>
     </div>
     <div class="modal-actions u-mt-4">
-      <button class="btn btn-ghost" onclick="viewUserProfile(window._adminDetailUserId);closeAdminUserModal()">View Profile</button>
-      <button class="btn btn-ghost" onclick="closeAdminUserModal()">Close</button>
+      <button class="btn btn-ghost btn-lg" onclick="viewUserProfile(window._adminDetailUserId);closeAdminUserModal()">View Profile</button>
+      <button class="btn btn-ghost btn-lg" onclick="closeAdminUserModal()">Close</button>
     </div>
   </div>
 </div>
@@ -6171,7 +6134,7 @@
     <div class="text-caption u-ff-font-mono u-wb-break-all u-mb-4" id="adm-exp-info-sub"></div>
     <div id="adm-exp-info-body"></div>
     <div class="modal-actions u-mt-4">
-      <button class="btn btn-ghost" onclick="closeAdminExpInfo()">Close</button>
+      <button class="btn btn-ghost btn-lg" onclick="closeAdminExpInfo()">Close</button>
     </div>
   </div>
 </div>
@@ -6195,8 +6158,8 @@
       </div>
     </div>
     <div id="up-username-status" class="username-status stack-3"></div>
-    <button class="btn btn-primary btn-block stack-2" id="up-save-btn" onclick="saveUsernamePrompt()">Continue</button>
-    <button class="btn btn-ghost btn-block" onclick="closeUsernamePrompt()">Cancel</button>
+    <button class="btn btn-primary btn-lg btn-block stack-2" id="up-save-btn" onclick="saveUsernamePrompt()">Continue</button>
+    <button class="btn btn-ghost btn-lg btn-block" onclick="closeUsernamePrompt()">Cancel</button>
   </div>
 </div>
 
@@ -6260,7 +6223,7 @@
       <div id="track-photo-area" class="log-photo-area tl-photo" onclick="if(demoGuard())return;document.getElementById('track-photo-input').click()">
         <div id="track-photo-placeholder" class="row-inline log-photo-placeholder"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Add a photo</div>
         <img id="track-photo-preview" class="log-photo-preview" style="display:none;" alt="">
-        <button type="button" id="track-photo-clear" aria-label="Remove photo" class="log-photo-clear" style="display:none;"
+        <button type="button" id="track-photo-clear" aria-label="Remove photo" class="btn-scrim log-photo-clear" style="display:none;"
           onclick="event.stopPropagation();clearTrackPhoto()">✕</button>
       </div>
       <input type="file" id="track-photo-input" accept="image/*"
@@ -6286,8 +6249,8 @@
     </div>
 
     <div class="modal-actions u-mt-4">
-      <button class="btn btn-primary" onclick="saveLog()">Log This Wear</button>
-      <button class="btn btn-ghost"   onclick="closeTrackModal()">Cancel</button>
+      <button class="btn btn-primary btn-lg" onclick="saveLog()">Log This Wear</button>
+      <button class="btn btn-ghost btn-lg"   onclick="closeTrackModal()">Cancel</button>
     </div>
   </div>
 </div>
@@ -6322,8 +6285,8 @@
       <div class="chips" id="edit-log-club-chips"></div>
     </div>
     <div class="modal-actions">
-      <button class="btn btn-primary" onclick="saveEditLog()">Save</button>
-      <button class="btn btn-ghost"   onclick="closeEditLog()">Cancel</button>
+      <button class="btn btn-primary btn-lg" onclick="saveEditLog()">Save</button>
+      <button class="btn btn-ghost btn-lg"   onclick="closeEditLog()">Cancel</button>
     </div>
   </div>
 </div>
@@ -6347,8 +6310,8 @@
       </div>
     </div>
     <div class="modal-actions">
-      <button class="btn btn-primary" onclick="submitCreateClub()">Create Club</button>
-      <button class="btn btn-ghost"   onclick="closeCreateClub()">Cancel</button>
+      <button class="btn btn-primary btn-lg" onclick="submitCreateClub()">Create Club</button>
+      <button class="btn btn-ghost btn-lg"   onclick="closeCreateClub()">Cancel</button>
     </div>
   </div>
 </div>
@@ -6356,16 +6319,16 @@
 <div id="toast" class="toast" aria-live="polite" role="status"></div>
 <div id="wear-strip" class="toast success wear-strip" aria-live="polite" role="status" inert><span id="wear-strip-msg" class="wear-strip-msg"></span><button class="btn btn-ghost btn-sm" id="wear-strip-undo" onclick="undoWearLog()">Undo</button><button class="btn btn-primary btn-sm" onclick="wearStripDetails()">Add details</button></div>
 <div id="badge-toast" class="badge-toast" aria-live="polite"></div>
-<div id="badge-wall-modal" class="overlay hidden"><div class="modal u-bdc-badge-border u-maxw-130 u-bg-badge-bg" style="position:relative;"><button onclick="closeBadgeWall()" class="modal-close" aria-label="Close">&times;</button><div id="badge-wall-content"></div></div></div>
-<div id="badge-detail-modal" class="overlay hidden" style="z-index:var(--z-modal-top);"><div class="modal u-bdc-badge-border u-maxw-90 u-bg-badge-bg" style="position:relative;"><button onclick="closeBadgeDetail()" class="modal-close" aria-label="Close">&times;</button><div id="badge-detail-content"></div></div></div>
+<div id="badge-wall-modal" class="overlay hidden"><div class="modal u-bdc-badge-border u-maxw-130 u-bg-badge-bg" style="position:relative;"><button onclick="closeBadgeWall()" class="btn-close modal-close" aria-label="Close">&times;</button><div id="badge-wall-content"></div></div></div>
+<div id="badge-detail-modal" class="overlay hidden" style="z-index:var(--z-modal-top);"><div class="modal u-bdc-badge-border u-maxw-90 u-bg-badge-bg" style="position:relative;"><button onclick="closeBadgeDetail()" class="btn-close modal-close" aria-label="Close">&times;</button><div id="badge-detail-content"></div></div></div>
 <div id="badge-reveal-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="badge-reveal-title">
   <div class="modal u-bdc-badge-border u-maxw-85 u-bg-badge-bg u-ta-center">
     <div class="modal-title u-justify-center u-c-badge-text" id="badge-reveal-title"><span id="badge-reveal-count"></span></div>
     <div id="badge-reveal-medallions" class="u-gap-1-5 u-fw--wrap u-justify-center u-mt-3 u-mr-0 u-mb-1-5 u-ml-0 u-d-flex"></div>
     <div id="badge-reveal-names" class="u-fs-base u-c-badge-text u-op-soft u-mb-4 u-lh-body"></div>
     <div class="u-gap-2 u-d-flex">
-      <button class="btn btn-primary btn-grow" onclick="badgeRevealSeeThem()">See them</button>
-      <button class="btn btn-ghost btn-grow u-c-muted" onclick="closeBadgeReveal()">Dismiss</button>
+      <button class="btn btn-primary btn-lg btn-grow" onclick="badgeRevealSeeThem()">See them</button>
+      <button class="btn btn-ghost btn-lg btn-grow u-c-muted" onclick="closeBadgeReveal()">Dismiss</button>
     </div>
   </div>
 </div>
@@ -6376,8 +6339,8 @@
     <div id="fact-modal-eyebrow" class="u-fs-xs u-fw-bold u-ls-eyebrow u-tt-uppercase u-c-gold-text u-mt-2 u-mr-0 u-mb-1-5 u-ml-0 u-ta-center"></div>
     <div id="fact-modal-card" class="u-mb-3-5"></div>
     <div class="text-body u-mb-4 u-ta-center">You get a new one every day you wear it.</div>
-    <button class="btn btn-primary btn-block stack-2" onclick="factModalLogNow()">Log this watch</button>
-    <button class="btn btn-ghost btn-block u-c-muted" onclick="closeFactModal()">Maybe later</button>
+    <button class="btn btn-primary btn-lg btn-block stack-2" onclick="factModalLogNow()">Log this watch</button>
+    <button class="btn btn-ghost btn-lg btn-block u-c-muted" onclick="closeFactModal()">Maybe later</button>
   </div>
 </div>
 
@@ -8690,7 +8653,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '04.19.22';
+const APP_VERSION = '04.19.51';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -10759,7 +10722,7 @@ function renderFriendPopoverContent(userId, req) {
   if (!req) {
     return `
       <div class="text-body u-mb-3">Ask to be close friends. Both users must follow each other first.</div>
-      <button class="btn btn-primary btn-block u-fs-base"
+      <button class="btn btn-primary btn-lg btn-block"
         onclick="initiateFriendRequest('${userId}')">Ask to Be Close Friends</button>`;
   }
 
@@ -10767,7 +10730,7 @@ function renderFriendPopoverContent(userId, req) {
   if (req.status === 'pending' && isSender) {
     return `
       <div class="text-body u-mb-3">Close friend request sent — waiting for them to accept.</div>
-      <button class="btn btn-ghost btn-block u-fs-base"
+      <button class="btn btn-ghost btn-lg btn-block"
         onclick="closeFriendPopover();removeFriend('${userId}')">Cancel Request</button>`;
   }
 
@@ -10775,9 +10738,9 @@ function renderFriendPopoverContent(userId, req) {
     return `
       <div class="text-body u-mb-3">They sent you a close friend request.</div>
       <div class="u-gap-2 u-d-flex">
-        <button class="btn btn-primary btn-grow u-fs-base"
+        <button class="btn btn-primary btn-lg btn-grow"
           onclick="acceptFriendRequestFromPopover('${userId}')">Accept</button>
-        <button class="btn btn-ghost btn-grow u-fs-base"
+        <button class="btn btn-ghost btn-lg btn-grow"
           onclick="closeFriendPopover();removeFriend('${userId}')">Decline</button>
       </div>`;
   }
@@ -11122,9 +11085,9 @@ async function renderClubDetail(clubId) {
       </div>
 
       <div class="u-gap-2 u-fw--wrap u-bdt-1px-solid-border u-pt-3-5 u-d-flex">
-        <button class="btn btn-primary" onclick="saveClubEdit('${clubId}')">Save</button>
-        <button class="btn btn-ghost"  onclick="document.getElementById('club-edit-section').style.display='none'">Cancel</button>
-        <button class="btn btn-danger u-ml-auto" data-cid="${escAttr(clubId)}" data-name="${escAttr(club.name)}" onclick="openDeleteClubModal(this.dataset.cid, this.dataset.name)">Delete Club</button>
+        <button class="btn btn-primary btn-lg" onclick="saveClubEdit('${clubId}')">Save</button>
+        <button class="btn btn-ghost btn-lg"  onclick="document.getElementById('club-edit-section').style.display='none'">Cancel</button>
+        <button class="btn btn-danger btn-lg u-ml-auto" data-cid="${escAttr(clubId)}" data-name="${escAttr(club.name)}" onclick="openDeleteClubModal(this.dataset.cid, this.dataset.name)">Delete Club</button>
       </div>
     </div>` : '';
 
@@ -12170,14 +12133,14 @@ function renderNotificationPanel() {
                : n.type === 'badge_earned'         ? (BADGE_BY_REF[Number(n.ref_id)]?.name ? `You earned the ${BADGE_BY_REF[Number(n.ref_id)].name} badge` : 'You earned a new badge') : '';
     const actionsHtml = (n.type === 'follow_request' && !n._declined && !frAccepted) ? `
       <div class="notif-follow-actions">
-        <button class="btn btn-primary"
+        <button class="btn btn-primary btn-lg"
           onclick="event.stopPropagation();acceptFollowRequest('${n.actor_id}','${n.id}')">Accept</button>
-        <button class="btn btn-ghost"
+        <button class="btn btn-ghost btn-lg"
           onclick="event.stopPropagation();declineFollowRequest('${n.actor_id}','${n.id}')">Decline</button>
       </div>`
       : ((n.type === 'follow_request' && frAccepted) || n.type === 'follow') && !following.has(n.actor_id) && !n._followedBack && !pendingRequests.has(n.actor_id) ? `
       <div class="notif-follow-actions">
-        <button class="btn btn-primary"
+        <button class="btn btn-primary btn-lg"
           onclick="event.stopPropagation();followBackFromNotif('${n.actor_id}','${n.id}')">Follow Back</button>
       </div>`
       // Someone engaged with your post and you don't follow them: one tap to reciprocate
@@ -12189,23 +12152,23 @@ function renderNotificationPanel() {
       </div>`
       : n.type === 'club_join_request' ? `
       <div class="notif-follow-actions">
-        <button class="btn btn-primary" data-actor="${escAttr(n.actor_id || '')}" data-ref="${escAttr(n.ref_id || '')}" data-nid="${escAttr(n.id)}"
+        <button class="btn btn-primary btn-lg" data-actor="${escAttr(n.actor_id || '')}" data-ref="${escAttr(n.ref_id || '')}" data-nid="${escAttr(n.id)}"
           onclick="event.stopPropagation();acceptClubJoinRequest(this.dataset.actor,this.dataset.ref,this.dataset.nid)">Accept</button>
-        <button class="btn btn-ghost" data-actor="${escAttr(n.actor_id || '')}" data-ref="${escAttr(n.ref_id || '')}" data-nid="${escAttr(n.id)}"
+        <button class="btn btn-ghost btn-lg" data-actor="${escAttr(n.actor_id || '')}" data-ref="${escAttr(n.ref_id || '')}" data-nid="${escAttr(n.id)}"
           onclick="event.stopPropagation();declineClubJoinRequest(this.dataset.actor,this.dataset.ref,this.dataset.nid)">Decline</button>
       </div>`
       : n.type === 'club_invite' ? `
       <div class="notif-follow-actions">
-        <button class="btn btn-primary" data-ref="${escAttr(n.ref_id || '')}" data-nid="${escAttr(n.id)}"
+        <button class="btn btn-primary btn-lg" data-ref="${escAttr(n.ref_id || '')}" data-nid="${escAttr(n.id)}"
           onclick="event.stopPropagation();acceptClubInvite(this.dataset.ref,this.dataset.nid)">Join Club</button>
-        <button class="btn btn-ghost" data-ref="${escAttr(n.ref_id || '')}" data-nid="${escAttr(n.id)}"
+        <button class="btn btn-ghost btn-lg" data-ref="${escAttr(n.ref_id || '')}" data-nid="${escAttr(n.id)}"
           onclick="event.stopPropagation();declineClubInvite(this.dataset.ref,this.dataset.nid)">Decline</button>
       </div>`
       : (n.type === 'friend_request' && !n._declined && !n._accepted && !friendships.has(n.actor_id) && friendRequests.some(r => r.initiator_id === n.actor_id && r.status === 'pending')) ? `
       <div class="notif-follow-actions">
-        <button class="btn btn-primary"
+        <button class="btn btn-primary btn-lg"
           onclick="event.stopPropagation();acceptFriendRequest('${n.actor_id}','${n.id}')">Accept</button>
-        <button class="btn btn-ghost"
+        <button class="btn btn-ghost btn-lg"
           onclick="event.stopPropagation();declineFriendRequest('${n.actor_id}','${n.id}')">Decline</button>
       </div>` : '';
     // ref_id is TEXT and written by the sending user's client — it must never
@@ -16495,7 +16458,7 @@ function renderFeed() {
         <div class="u-fs-3xl u-mb-2">⚠</div>
         <div class="u-fw-semibold u-mb-1-5 u-c-text">Couldn't load your feed</div>
         <div class="text-secondary u-mb-5">Check your connection and try again.</div>
-        <button class="btn btn-primary" onclick="loadFeed()">↻ Retry</button>
+        <button class="btn btn-primary btn-lg" onclick="loadFeed()">↻ Retry</button>
       </div>`;
     return;
   }
@@ -16521,7 +16484,7 @@ function renderFeed() {
               : feedScope === 'friends' && _scopeFriendsArr().length === 0 ? 'No close friends yet.'
               : 'No posts to show';
       const cta = t === 'No posts to show' ? ''
-        : `<button class="btn btn-primary" onclick="openDiscover()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Find people</button>`;
+        : `<button class="btn btn-primary btn-lg" onclick="openDiscover()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Find people</button>`;
       el.innerHTML = `
         <div class="empty feed-empty-state">
           <div class="empty-icon"></div>
@@ -16541,7 +16504,7 @@ function renderFeed() {
             ? 'Follow other watch enthusiasts to see their daily wears here.'
             : 'Check back later — or follow more people!'}
         </div>
-        <button class="btn btn-primary" onclick="openDiscover()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Find People to Follow</button>
+        <button class="btn btn-primary btn-lg" onclick="openDiscover()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Find People to Follow</button>
       </div>`;
     // The empty feed is the highest-value slot placement — a user following
     // nobody otherwise hits a dead end here. promoInjectPositions() already
@@ -16711,7 +16674,7 @@ function renderFeedCard(item) {
     heroIsPhoto = true;
     heroHtml = `<div class="feed-card-photo${isAccuracyCard ? ' feed-card-photo--accuracy' : ''}" data-usecase="${escAttr(item.use_case || '')}" data-idx="0" onclick="openImageViewer(${escAttr(JSON.stringify(_urls))}, +(this.dataset.idx||0))">
       ${heroInner}
-      ${heroIsVideo ? `<button class="feed-vid-mute" onclick="toggleFeedVideoSound(event,'${item.id}')" aria-label="Toggle sound">${MUTE_ICON_OFF}</button>` : ''}
+      ${heroIsVideo ? `<button class="btn-scrim feed-vid-mute" onclick="toggleFeedVideoSound(event,'${item.id}')" aria-label="Toggle sound">${MUTE_ICON_OFF}</button>` : ''}
       ${_urls.length > 1 ? `<span class="feed-card-photo-count${visBadgeOverlay ? ' feed-card-photo-count--left' : ''}">1/${_urls.length}</span>` : ''}
       ${visBadgeOverlay}
     </div>`;
@@ -17160,7 +17123,7 @@ function feedThumbTap(logId, idx, urls) {
   let innerHtml = '';
   if (isVid) {
     innerHtml = `<video id="feed-hero-${logId}" muted loop playsinline webkit-playsinline preload="none" class="img-cover"><source src="${escHtml(url)}" type="${videoSourceType(url)}"></video>`
-      + `<button class="feed-vid-mute" onclick="toggleFeedVideoSound(event,'${logId}')" aria-label="Toggle sound">${MUTE_ICON_OFF}</button>`;
+      + `<button class="btn-scrim feed-vid-mute" onclick="toggleFeedVideoSound(event,'${logId}')" aria-label="Toggle sound">${MUTE_ICON_OFF}</button>`;
   } else {
     innerHtml = `<img id="feed-hero-${logId}" src="${escHtml(url)}" alt="Photo from this post" loading="lazy" onerror="this.parentElement.style.display='none'">`;
   }
@@ -17538,7 +17501,7 @@ function renderEpThumbstrip() {
       ondrop="epThumbDrop(event,${i})" ondragend="npThumbDragEnd(event)">
       ${media}
       ${isVideo ? '<div class="np-thumb-video-badge">▶</div>' : ''}
-      <button type="button" class="np-thumb-remove" aria-label="Remove photo" onclick="removeEpPhoto(${i})">✕</button>
+      <button type="button" class="btn-scrim np-thumb-remove" aria-label="Remove photo" onclick="removeEpPhoto(${i})">✕</button>
     </div>`;
   }
   if (epFiles.length < 6) {
@@ -18171,7 +18134,7 @@ function renderNpThumbstrip() {
       ondrop="npThumbDrop(event,${i})" ondragend="npThumbDragEnd(event)">
       ${media}
       ${fileIsVideo ? '<div class="np-thumb-video-badge">▶</div>' : ''}
-      <button type="button" class="np-thumb-remove" aria-label="Remove photo" onclick="removeNpPhoto(${i})">✕</button>
+      <button type="button" class="btn-scrim np-thumb-remove" aria-label="Remove photo" onclick="removeNpPhoto(${i})">✕</button>
     </div>`;
   }
   if (newPostFiles.length < 6) {
@@ -20031,7 +19994,7 @@ function showConfirm(message, { title = 'Are you sure?', confirmLabel = 'Confirm
     document.getElementById('confirm-msg').textContent   = message;
     const btn = document.getElementById('confirm-ok-btn');
     btn.textContent = confirmLabel;
-    btn.className   = danger ? 'btn btn-danger' : 'btn btn-primary';
+    btn.className   = danger ? 'btn btn-danger btn-lg' : 'btn btn-primary btn-lg';
     document.getElementById('confirm-modal').classList.remove('hidden');
   });
 }
@@ -21448,7 +21411,7 @@ async function loadAdminReports() {
     .select('*')
     .order('created_at', { ascending: false })
     .limit(1000), 10000);
-  if (error) { el.innerHTML = `<div class="u-ta-center u-pt-6 u-pr-0 u-pb-6 u-pl-0"><div class="text-alert u-mb-3">Error: ${escHtml(error.message)}</div><button class="btn btn-ghost u-fs-sm" onclick="loadAdminReports()">↻ Retry</button></div>`; return; }
+  if (error) { el.innerHTML = `<div class="u-ta-center u-pt-6 u-pr-0 u-pb-6 u-pl-0"><div class="text-alert u-mb-3">Error: ${escHtml(error.message)}</div><button class="btn btn-ghost btn-lg u-fs-sm" onclick="loadAdminReports()">↻ Retry</button></div>`; return; }
   _adminReportsData = data || [];
 
   // Fetch profiles for reporters and reported users
@@ -22107,7 +22070,7 @@ async function loadAdminStats() {
   } catch(e) {
     el.innerHTML = `<div class="u-ta-center u-pt-6 u-pr-0 u-pb-6 u-pl-0">
       <div class="text-alert u-mb-3">Failed to load stats: ${escHtml(e.message)}</div>
-      <button class="btn btn-ghost u-fs-sm" onclick="loadAdminStats()">↻ Retry</button>
+      <button class="btn btn-ghost btn-lg u-fs-sm" onclick="loadAdminStats()">↻ Retry</button>
     </div>`;
   }
 }
@@ -22244,7 +22207,7 @@ async function openAdminUserDetail(userId) {
   } catch(e) {
     body.innerHTML = `<div class="u-ta-center u-pt-6 u-pr-0 u-pb-6 u-pl-0">
       <div class="text-alert u-mb-3">Failed to load: ${escHtml(e.message)}</div>
-      <button class="btn btn-ghost u-fs-sm" data-uid="${escAttr(userId)}" onclick="openAdminUserDetail(this.dataset.uid)">Retry</button>
+      <button class="btn btn-ghost btn-lg u-fs-sm" data-uid="${escAttr(userId)}" onclick="openAdminUserDetail(this.dataset.uid)">Retry</button>
     </div>`;
   }
 }
@@ -22403,7 +22366,7 @@ async function renderAdminTraffic() {
   } catch(e) {
     el.innerHTML = `<div class="u-ta-center u-pt-6 u-pr-0 u-pb-6 u-pl-0">
       <div class="text-alert u-mb-3">Failed to load traffic: ${escHtml(e.message)}</div>
-      <button class="btn btn-ghost u-fs-sm" onclick="renderAdminTraffic()">↻ Retry</button>
+      <button class="btn btn-ghost btn-lg u-fs-sm" onclick="renderAdminTraffic()">↻ Retry</button>
     </div>`;
   }
 }
@@ -23815,7 +23778,7 @@ async function loadAdminFeedback() {
     withTimeout(db.from('app_feedback').select('*').order('created_at', { ascending: false }), 10000),
   ]);
   const { data, error } = fbRes;
-  if (error) { el.innerHTML = `<div class="u-ta-center u-pt-6 u-pr-0 u-pb-6 u-pl-0"><div class="text-alert u-mb-3">Error: ${escHtml(error.message)}</div><button class="btn btn-ghost u-fs-sm" onclick="loadAdminFeedback()">↻ Retry</button></div>`; return; }
+  if (error) { el.innerHTML = `<div class="u-ta-center u-pt-6 u-pr-0 u-pb-6 u-pl-0"><div class="text-alert u-mb-3">Error: ${escHtml(error.message)}</div><button class="btn btn-ghost btn-lg u-fs-sm" onclick="loadAdminFeedback()">↻ Retry</button></div>`; return; }
   // Normalize review-prompt feedback (app_feedback) into the same card shape
   const appFeedback = (appFbRes?.data || []).map(a => ({
     id: a.id,
@@ -24680,7 +24643,7 @@ function addBroadcastImageSlot() {
          ondrop="event.preventDefault();this.classList.remove('dragover');handleBroadcastPhotoDrop(event,${idx})">
       <div class="broadcast-photo-placeholder" data-idx="${idx}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><div>Click to upload or drag &amp; drop</div></div>
       <img class="broadcast-photo-preview" data-idx="${idx}" style="display:none;" alt="Image ${idx + 1} preview">
-      <button type="button" class="photo-clear broadcast-photo-clear" data-idx="${idx}" style="display:none;" onclick="event.stopPropagation();clearBroadcastPhoto(${idx})" aria-label="Remove image ${idx + 1}">&#x2715;</button>
+      <button type="button" class="btn-scrim photo-clear broadcast-photo-clear" data-idx="${idx}" style="display:none;" onclick="event.stopPropagation();clearBroadcastPhoto(${idx})" aria-label="Remove image ${idx + 1}">&#x2715;</button>
     </div>
     <input type="file" id="broadcast-photo-file-${idx}" accept="image/*" style="display:none" onchange="handleBroadcastPhotoFile(this,${idx})">
     <input type="text" class="broadcast-image-url" data-idx="${idx}" placeholder="Or paste image URL" oninput="updateBroadcastPreview()" aria-label="Image ${idx + 1} URL">
@@ -25051,7 +25014,7 @@ function renderBroadcastDrafts() {
       <button class="btn btn-ghost btn-reorder" ${i === 0 ? 'disabled' : ''} onclick="moveBroadcastDraft(${d.id}, -1)" aria-label="Send earlier: ${escAttr(d.subject || 'untitled')}">▲</button>
       <button class="btn btn-ghost btn-reorder" ${i === drafts.length - 1 ? 'disabled' : ''} onclick="moveBroadcastDraft(${d.id}, 1)" aria-label="Send later: ${escAttr(d.subject || 'untitled')}">▼</button>
       <span class="text-meta u-ws-nowrap">${new Date(d.savedAt).toLocaleDateString()}</span>
-      <button class="btn btn-ghost" style="padding:var(--space-0-5) var(--space-1);font-size:var(--fs-xs);" onclick="deleteBroadcastDraft(${d.id})" aria-label="Delete draft: ${escAttr(d.subject || 'untitled')}">✕</button>
+      <button class="btn btn-ghost btn-lg" style="padding:var(--space-0-5) var(--space-1);font-size:var(--fs-xs);" onclick="deleteBroadcastDraft(${d.id})" aria-label="Delete draft: ${escAttr(d.subject || 'untitled')}">✕</button>
     </div>`).join('');
 }
 
@@ -25379,7 +25342,7 @@ function renderWatchSelector() {
     el.innerHTML = `<div class="empty"><div class="empty-icon"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></div>
       <div class="empty-text">Nothing to track yet</div>
       <div class="empty-sub">Add a watch to your collection to start logging wears.</div>
-      <button class="btn btn-primary u-mt-4"
+      <button class="btn btn-primary btn-lg u-mt-4"
         onclick="nav(document.querySelector('nav button[data-page=\\'collection\\']'))">Go to Collection →</button>
     </div>`;
     return;
@@ -26205,7 +26168,7 @@ async function loadPromoAdmin() {
           ? `position ${s.first_position}`
           : `position ${cfg?.first_position ?? 0} (default)`;
         const actionsHtml = promoStatusActions(s.status).map((a) =>
-          `<button class="btn btn-ghost" data-promo-toggle="${escAttr(s.id)}" data-promo-next="${escAttr(a.next)}">${escHtml(a.label)}</button>`
+          `<button class="btn btn-ghost btn-lg" data-promo-toggle="${escAttr(s.id)}" data-promo-next="${escAttr(a.next)}">${escHtml(a.label)}</button>`
         ).join('');
         return `<div class="admin-card">
           <!-- The 'recap' variant builds its content from each viewer's own month,
@@ -26232,10 +26195,10 @@ async function loadPromoAdmin() {
                panel is narrower than it looks, and a wrapped Delete on its own
                row made every card taller than its content deserved. -->
           <div class="row-tight promo-slot-actions u-mt-1-5 u-fw--nowrap">
-            <button class="btn btn-ghost" data-promo-edit="${escAttr(s.id)}">Edit</button>
+            <button class="btn btn-ghost btn-lg" data-promo-edit="${escAttr(s.id)}">Edit</button>
             ${actionsHtml}
             <span class="u-flex-1 u-minw-2"></span>
-            <button class="btn btn-danger" data-promo-reset="${escAttr(s.id)}" title="Deletes recorded impressions/clicks and re-arms this slot on every device — separate from Pause/Archive">Reset impressions</button>
+            <button class="btn btn-danger btn-lg" data-promo-reset="${escAttr(s.id)}" title="Deletes recorded impressions/clicks and re-arms this slot on every device — separate from Pause/Archive">Reset impressions</button>
             <button class="btn btn-danger promo-slot-del" data-promo-delete="${escAttr(s.id)}" title="Delete this slot and its recorded events for good" aria-label="Delete this slot"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg></button>
           </div>
         </div>`;
@@ -26247,7 +26210,7 @@ async function loadPromoAdmin() {
   const archivedSlots = _promoAdminSlots.filter((s) => s.status === 'archived');
   const archivedHtml = archivedSlots.length
     ? `<div class="u-mt-1">
-        <button class="btn btn-ghost u-c-muted" data-promo-archived-toggle>${archivedSlots.length} archived</button>
+        <button class="btn btn-ghost btn-lg u-c-muted" data-promo-archived-toggle>${archivedSlots.length} archived</button>
         <div id="promo-archived-list" class="u-mt-1-5" style="display:none;">${archivedSlots.map(slotCard).join('')}</div>
       </div>`
     : '';
@@ -26351,9 +26314,9 @@ async function loadCampaigns() {
         <input type="number" id="camp-backfill-${c.id}" value="${c.backfill_daily || 0}" min="0" max="100" class="u-fs-base u-w-16">
       </div>
       <div class="u-gap-2 u-mt-2 u-d-flex">
-        <button class="btn btn-ghost btn-grow" onclick="saveCampaign('${c.id}')">Save</button>
-        <button class="btn btn-ghost btn-grow" onclick="testCampaign('${c.id}')">Send Test to Me</button>
-        <button class="btn btn-ghost btn-grow" onclick="runCampaignNow()">Run Now</button>
+        <button class="btn btn-ghost btn-lg btn-grow" onclick="saveCampaign('${c.id}')">Save</button>
+        <button class="btn btn-ghost btn-lg btn-grow" onclick="testCampaign('${c.id}')">Send Test to Me</button>
+        <button class="btn btn-ghost btn-lg btn-grow" onclick="runCampaignNow()">Run Now</button>
       </div>
       <div id="camp-status-${c.id}" class="text-meta u-mt-1-5" aria-live="polite"></div>
       <div class="draft-form-row u-mt-2-5">
@@ -26525,7 +26488,7 @@ function snapToTrack() {
     const statusEl = document.getElementById('snap-status');
     const btnEl = document.getElementById('snap-to-track-btn');
     if (btnEl) btnEl.disabled = true;
-    if (statusEl) { statusEl.style.display = ''; statusEl.innerHTML = `<div class="pi-loading"><div class="pi-loading-spinner"></div><div class="u-fs-base">Identifying your watch\u2026</div></div>`; }
+    if (statusEl) { statusEl.style.display = ''; statusEl.innerHTML = `<div class="pi-loading row-inline"><span class="spinner pi-loading-spinner"></span><div class="u-fs-base">Identifying your watch\u2026</div></div>`; }
     try {
       const base64 = await blobToResizedBase64Fast(file);
       const resp = await authedFetch(`${SUPABASE_URL}/functions/v1/identify-watch`, {
@@ -27532,7 +27495,7 @@ function renderCollection(force) {
       <div class="empty-icon"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></div>
       <div class="empty-text">${watches.length === 0 ? 'No watches yet' : `No ${collTagFilter} watches`}</div>
       <div class="empty-sub">${watches.length === 0 ? 'Add your first watch — snap a photo or enter it manually.' : 'Clear the filter to see all watches'}</div>
-      ${watches.length === 0 ? `<div class="u-mt-4 u-justify-center u-gap-2 u-d-flex"><button class="btn btn-primary" onclick="openPhotoIdentify()">Add from Photo</button><button class="btn btn-ghost" onclick="openAddWatch()">Add Manually</button></div>` : ''}
+      ${watches.length === 0 ? `<div class="u-mt-4 u-justify-center u-gap-2 u-d-flex"><button class="btn btn-primary btn-lg" onclick="openPhotoIdentify()">Add from Photo</button><button class="btn btn-ghost btn-lg" onclick="openAddWatch()">Add Manually</button></div>` : ''}
     </div></div>`;
     return;
   }
@@ -27662,8 +27625,8 @@ function renderCollection(force) {
           const hasImg = !!cardImg;
           const imgBlock = hasImg ? `<div class="watch-card-img-wrap">
           <img loading="lazy" src="${escHtml(cardImg)}" alt="${escHtml(w.brand)} ${escHtml(w.name)}" class="watch-card-img"${isRanking ? ' draggable="false"' : ''} onerror="this.style.display='none'">
-          <button class="card-edit-btn" onclick="openEditWatch('${w.id}')" title="Edit" aria-label="Edit watch"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
-          <button class="card-photo-btn" onclick="openPhotoMenu(event,'${w.id}')" title="Edit photo" aria-label="Edit photo"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+          <button class="btn-scrim card-edit-btn" onclick="openEditWatch('${w.id}')" title="Edit" aria-label="Edit watch"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+          <button class="btn-scrim card-photo-btn" onclick="openPhotoMenu(event,'${w.id}')" title="Edit photo" aria-label="Edit photo"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
         </div>` : '';
           const noImgAvatar = !hasImg ? `<div class="avatar u-w-12 u-h-12 u-fs-body" style="background:${escHtml(DEFAULT_WATCH_COLOR)};color:${initialsTextColor(DEFAULT_WATCH_COLOR)};">${initials(w.brand,w.name)}</div>` : '';
           const noImgBtns = !hasImg ? `<div class="u-fd-column u-items-center u-gap-1 u-d-flex">
@@ -27966,8 +27929,8 @@ function renderCollectionSim() {
     ${pool.length ? `<div class="sim-section-title">Add from wishlist</div>
     <div class="wl-gallery wl-compact">${pool.map(w => simTileHTML(w, 'wish')).join('')}</div>` : ''}
     <div class="panel sim-fab">
-      <button class="btn btn-ghost sim-fab-reset" onclick="resetCollectionSim()">Reset</button>
-      <button class="btn btn-primary sim-fab-save" onclick="exitCollectionSim()">Done</button>
+      <button class="btn btn-ghost btn-lg sim-fab-reset" onclick="resetCollectionSim()">Reset</button>
+      <button class="btn btn-primary btn-lg sim-fab-save" onclick="exitCollectionSim()">Done</button>
     </div>`;
 }
 
@@ -28282,7 +28245,7 @@ function renderStorySection() {
   if (sum) sum.textContent = hasContent ? (desc ? (desc.length > 40 ? desc.slice(0, 40) + '…' : desc) : '—') : '—';
   if (!hasContent) {
     el.innerHTML = `<div class="u-bg-badge-bg u-r-btn u-pt-2-5 u-pr-3 u-pb-2-5 u-pl-3">
-      <button type="button" class="btn btn-primary btn-block u-bg-gold-deep u-c-white u-fw-medium" onclick="enhanceSingleWatch()">★ Enhance with AI</button>
+      <button type="button" class="btn btn-primary btn-lg btn-block u-bg-gold-deep u-c-white u-fw-medium" onclick="enhanceSingleWatch()">★ Enhance with AI</button>
     </div>`;
     return;
   }
@@ -32088,19 +32051,19 @@ function af2RenderSheet() {
   if (anyIdentifying && awaitingConfirm.length === 0) {
     footerEl.innerHTML = '';
   } else if (awaitingConfirm.length > 1) {
-    footerEl.innerHTML = `<button class="btn btn-primary btn-grow" onclick="af2ConfirmAll()">Confirm all</button>`
-      + `<button class="btn btn-ghost u-shrink-0" onclick="af2SkipAll()">Skip all</button>`;
+    footerEl.innerHTML = `<button class="btn btn-primary btn-lg btn-grow" onclick="af2ConfirmAll()">Confirm all</button>`
+      + `<button class="btn btn-ghost btn-lg u-shrink-0" onclick="af2SkipAll()">Skip all</button>`;
   } else if (awaitingConfirm.length === 1) {
     footerEl.innerHTML = '';
   } else if (allDoneOrSkipped) {
     const doneWatches = _af2Watches.filter(w => w._af2State === 'done' && w._af2WatchId);
     if (doneWatches.length === 1) {
       const wId = doneWatches[0]._af2WatchId;
-      footerEl.innerHTML = `<button class="btn btn-primary btn-grow" onclick="closeAf2Sheet();renderCollection(true);openEditWatch('${wId}')">See details</button>`
-        + `<button class="btn btn-ghost u-shrink-0" onclick="closeAf2Sheet();renderCollection(true);openAddFlowV2()">Add another</button>`;
+      footerEl.innerHTML = `<button class="btn btn-primary btn-lg btn-grow" onclick="closeAf2Sheet();renderCollection(true);openEditWatch('${wId}')">See details</button>`
+        + `<button class="btn btn-ghost btn-lg u-shrink-0" onclick="closeAf2Sheet();renderCollection(true);openAddFlowV2()">Add another</button>`;
     } else {
-      footerEl.innerHTML = `<button class="btn btn-primary btn-grow" onclick="closeAf2Sheet();renderCollection(true);">View collection</button>`
-        + `<button class="btn btn-ghost u-shrink-0" onclick="closeAf2Sheet();renderCollection(true);openAddFlowV2()">Add another</button>`;
+      footerEl.innerHTML = `<button class="btn btn-primary btn-lg btn-grow" onclick="closeAf2Sheet();renderCollection(true);">View collection</button>`
+        + `<button class="btn btn-ghost btn-lg u-shrink-0" onclick="closeAf2Sheet();renderCollection(true);openAddFlowV2()">Add another</button>`;
     }
   } else {
     footerEl.innerHTML = '';
@@ -32219,8 +32182,8 @@ async function af2RunDetectAndIdentify(base64) {
       <div class="u-fs-base">No watches detected in that photo.</div>
       <div class="text-meta u-mt-2">Try a clearer shot or add manually.</div>
       <div class="u-gap-2 u-justify-center u-mt-4 u-d-flex">
-        <button class="btn btn-primary" onclick="closeAf2Sheet();openAddFlowV2()">Try another photo</button>
-        <button class="btn btn-ghost" onclick="closeAf2Sheet();openAddWatch()">Add manually</button>
+        <button class="btn btn-primary btn-lg" onclick="closeAf2Sheet();openAddFlowV2()">Try another photo</button>
+        <button class="btn btn-ghost btn-lg" onclick="closeAf2Sheet();openAddWatch()">Add manually</button>
       </div>
     </div>`;
     document.getElementById('af2-footer').innerHTML = '';
@@ -32760,7 +32723,7 @@ async function enhanceSingleWatch() {
   logEnhanceRun('edit');
   const storyBtn = document.querySelector('#story-content button');
   const footerBtn = document.getElementById('footer-enhance-btn');
-  if (storyBtn) { storyBtn.disabled = true; storyBtn.innerHTML = '<span class="spinner-sm"></span> Enhancing…'; }
+  if (storyBtn) { storyBtn.disabled = true; storyBtn.innerHTML = '<span class="spinner spinner-sm spinner-current"></span> Enhancing…'; }
   if (footerBtn) { footerBtn.disabled = true; footerBtn.textContent = tx('Enhancing…'); }
   const statusMsgs = [
     'Searching watch databases…',
@@ -32867,8 +32830,8 @@ function showEnhancePreview(pending) {
     <div class="enh-preview-list">${rows}</div>
     <div class="enh-preview-note">Only empty fields will be filled. Your existing data won't change.</div>
     <div class="enh-preview-actions">
-      <button class="btn btn-primary u-flex-1" id="enh-preview-apply">Apply ${pending.length} detail${pending.length !== 1 ? 's' : ''}</button>
-      <button class="btn btn-ghost" id="enh-preview-cancel">Cancel</button>
+      <button class="btn btn-primary btn-lg u-flex-1" id="enh-preview-apply">Apply ${pending.length} detail${pending.length !== 1 ? 's' : ''}</button>
+      <button class="btn btn-ghost btn-lg" id="enh-preview-cancel">Cancel</button>
     </div>`;
   const identityStrip = document.getElementById('edit-identity-strip');
   if (identityStrip) identityStrip.after(panel);
@@ -33471,7 +33434,7 @@ function openWishlistShareSheet() {
     ${priv ? `<div id="wl-share-private-note" class="text-meta u-mb-3">${escHtml(priv === 1 ? tx('1 private item included.') : tx('{n} private items included.', { n: priv }))}</div>` : ''}
     <label class="text-meta u-mb-1 u-d-block">Add a note (optional)</label>
     <textarea id="wl-share-label" aria-label="Share message" maxlength="280" rows="3" placeholder="Anything you want to say — who it's for, sizes, budget, questions." class="u-w-100pct u-rs-vertical"></textarea>
-    <button class="btn btn-primary btn-block u-mt-3" id="wl-share-create" onclick="mintWishlistShare()">Create link</button>`;
+    <button class="btn btn-primary btn-lg btn-block u-mt-3" id="wl-share-create" onclick="mintWishlistShare()">Create link</button>`;
   document.getElementById('wl-share-modal').classList.remove('hidden');
   loadWishlistShareLinks();
 }
@@ -33560,8 +33523,8 @@ async function mintWishlistShare() {
     <div class="u-fs-md u-mb-2">Your link is ready.</div>
     <div id="wl-share-url" class="text-meta u-wb-break-all u-bg-surface2 u-r-btn u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-mb-3">${escHtml(url)}</div>
     <div class="u-gap-2 u-d-flex">
-      <button class="btn btn-primary btn-grow" data-token="${escAttr(token)}" onclick="shareWishlistUrl(this.dataset.token)">Share</button>
-      <button class="btn btn-ghost btn-grow" data-token="${escAttr(token)}" onclick="copyWishlistShareUrl(this.dataset.token)">Copy</button>
+      <button class="btn btn-primary btn-lg btn-grow" data-token="${escAttr(token)}" onclick="shareWishlistUrl(this.dataset.token)">Share</button>
+      <button class="btn btn-ghost btn-lg btn-grow" data-token="${escAttr(token)}" onclick="copyWishlistShareUrl(this.dataset.token)">Copy</button>
     </div>`;
   exitWishlistSelect();
   loadWishlistShareLinks();
@@ -33781,7 +33744,7 @@ function openCollectionShareSheet() {
     ${priv ? `<div id="coll-share-private-note" class="text-meta u-mb-3">${escHtml(priv === 1 ? tx('1 private item included.') : tx('{n} private items included.', { n: priv }))}</div>` : ''}
     <label class="text-meta u-mb-1 u-d-block">Add a note (optional)</label>
     <textarea id="coll-share-label" aria-label="Share message" maxlength="280" rows="3" placeholder="Anything you want to say — who it's for, what you're asking, questions." class="u-w-100pct u-rs-vertical"></textarea>
-    <button class="btn btn-primary btn-block u-mt-3" id="coll-share-create" onclick="mintCollectionShare()">Create link</button>`;
+    <button class="btn btn-primary btn-lg btn-block u-mt-3" id="coll-share-create" onclick="mintCollectionShare()">Create link</button>`;
   document.getElementById('coll-share-modal').classList.remove('hidden');
   loadCollectionShareLinks();
 }
@@ -33864,8 +33827,8 @@ async function mintCollectionShare() {
     <div class="u-fs-md u-mb-2">Your link is ready.</div>
     <div id="coll-share-url" class="text-meta u-wb-break-all u-bg-surface2 u-r-btn u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-mb-3">${escHtml(url)}</div>
     <div class="u-gap-2 u-d-flex">
-      <button class="btn btn-primary btn-grow" data-token="${escAttr(token)}" onclick="shareCollectionUrl(this.dataset.token)">Share</button>
-      <button class="btn btn-ghost btn-grow" data-token="${escAttr(token)}" onclick="copyCollectionShareUrl(this.dataset.token)">Copy</button>
+      <button class="btn btn-primary btn-lg btn-grow" data-token="${escAttr(token)}" onclick="shareCollectionUrl(this.dataset.token)">Share</button>
+      <button class="btn btn-ghost btn-lg btn-grow" data-token="${escAttr(token)}" onclick="copyCollectionShareUrl(this.dataset.token)">Copy</button>
     </div>`;
   exitCollectionSelect();
   loadCollectionShareLinks();
@@ -34086,8 +34049,8 @@ function _renderWishlistBody(force) {
       <div class="empty-text">Your wishlist is empty</div>
       <div class="empty-sub">Save watches you're dreaming about — track prices and links.</div>
       <div class="u-gap-2 u-fw--wrap u-justify-center u-mt-4 u-d-flex">
-        <button class="btn btn-primary" onclick="openWishlistPhoto()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>Add from Photo</button>
-        <button class="btn btn-ghost" onclick="openAddWishlist()">Add to Wishlist</button>
+        <button class="btn btn-primary btn-lg" onclick="openWishlistPhoto()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>Add from Photo</button>
+        <button class="btn btn-ghost btn-lg" onclick="openAddWishlist()">Add to Wishlist</button>
       </div>
     </div>`;
     return;
@@ -35712,7 +35675,7 @@ function initApp() {
             <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--danger)" stroke-width="1.8" class="u-mb-3"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
             <div class="u-fs-xl u-fw-bold u-mb-2 u-c-danger-text">Account Suspended</div>
             <div class="text-body-lg u-mb-4">Your account has been suspended for violating our Terms of Use. If you believe this is a mistake, contact <a href="mailto:support@wrotate.com" class="text-gold">support@wrotate.com</a>.</div>
-            <button class="btn btn-ghost" onclick="signOut()">Sign Out</button>
+            <button class="btn btn-ghost btn-lg" onclick="signOut()">Sign Out</button>
           </div>
         </div>`;
       return;
@@ -37263,7 +37226,7 @@ function renderMsrHistOverview() {
   const list = document.getElementById('msr-hist-ov-list');
   if (!list) return;
   if (_msrHistAllRows === null) {
-    list.innerHTML = `<div class="card u-pt-3 u-pr-4 u-pb-3 u-pl-4"><div class="text-muted u-mb-2">${tx('Could not load your readings.')}</div><button class="btn btn-ghost" onclick="renderMsrHistory()">${tx('Try again')}</button></div>`;
+    list.innerHTML = `<div class="card u-pt-3 u-pr-4 u-pb-3 u-pl-4"><div class="text-muted u-mb-2">${tx('Could not load your readings.')}</div><button class="btn btn-ghost btn-lg" onclick="renderMsrHistory()">${tx('Try again')}</button></div>`;
     return;
   }
   list.innerHTML = '<div class="card acc-ov-card"><div id="msr-hist-ov-inner"></div></div>';
@@ -39642,7 +39605,7 @@ setTimeout(() => {
       '<div class="u-fs-3xl u-mb-2">\u26A0</div>' +
       '<div class="u-fw-semibold u-mb-1-5 u-c-text">Taking too long to load</div>' +
       '<div class="text-secondary u-mb-5">Try refreshing the page.</div>' +
-      '<button class="btn btn-primary" onclick="location.reload()">Refresh</button></div>';
+      '<button class="btn btn-primary btn-lg" onclick="location.reload()">Refresh</button></div>';
   }
 }, 6000);
 

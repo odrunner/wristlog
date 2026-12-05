@@ -24,7 +24,7 @@ describe('username form logging', () => {
     expect(fn.indexOf('if (myProfile && myProfile.username_set) { callback(); return; }')).toBeLessThan(fn.indexOf("_logUsernamePrompt('username_prompt_shown')"));
   });
   it('Cancel, the backdrop and Escape all go through the same close', () => {
-    expect(html).toContain('<button class="btn btn-ghost btn-block" onclick="closeUsernamePrompt()">Cancel</button>');
+    expect(html).toContain('<button class="btn btn-ghost btn-lg btn-block" onclick="closeUsernamePrompt()">Cancel</button>');
     expect(html).toContain("'username-prompt-modal': closeUsernamePrompt,");
   });
   it('every caller names its source', () => {
