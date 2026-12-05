@@ -168,9 +168,6 @@
   --tint-50: 50%; --tint-55: 55%; --tint-60: 60%; --tint-65: 65%; --tint-70: 70%; --tint-75: 75%; --tint-80: 80%; --tint-85: 85%; --tint-90: 90%; --tint-95: 95%;
   /* Dimmed backdrop behind sheets, viewers and popovers. */
   --scrim: rgba(0,0,0,.55);
-  /* The blurred backdrop behind a dialog (.overlay): the largest tinted surface in the app, so it keeps its own
-     strength rather than moving to a step of the scale. */
-  --scrim-modal: color-mix(in srgb, var(--black) 72%, transparent);
 
   /* ── Layers ── one name per stacking layer, lowest first. A new fixed or
      absolute surface picks one of these; it does not invent a number. */
@@ -449,7 +446,7 @@ kbd { font-family: var(--font-mono); }
 .modal-section-body.collapsed, .prof-section-body.collapsed { display: none; }
 .overlay {
       position: fixed; inset: 0;
-      background: var(--scrim-modal);
+      background: color-mix(in srgb, var(--black) var(--tint-70), transparent);
       backdrop-filter: blur(var(--blur-sm));
       display: flex; align-items: center; justify-content: center;
       z-index: var(--z-modal); padding: var(--space-4);

@@ -433,7 +433,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--tint-55` | `55%` | 1 |  |
 | `--tint-60` | `60%` | 15 |  |
 | `--tint-65` | `65%` | 1 |  |
-| `--tint-70` | `70%` | 19 |  |
+| `--tint-70` | `70%` | 20 |  |
 | `--tint-75` | `75%` | 3 |  |
 | `--tint-80` | `80%` | 7 |  |
 | `--tint-85` | `85%` | 2 |  |
@@ -527,7 +527,6 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--gold-deep` | `#6E5514` | 38 | The deep gold: gold ink on the badge / promo cream (clears AA where --gold fails) and the pressed state of a gold button. Took over --badge-accent/-close/-deep and --promo-gold-deep 2026-09-23. |
-| `--scrim-modal` | `color-mix(in srgb, var(--black) 72%, transparent)` | 1 | The blurred backdrop behind a dialog (.overlay): the largest tinted surface in the app, so it keeps its own strength rather than moving to a step of the scale. |
 
 
 ## Roles
@@ -637,7 +636,7 @@ They are generated, named after the token they read, and not something a redesig
 | `.modal-section-chevron.open, .prof-section-chevron.open` | transform: rotate(90deg); |
 | `.modal-section-body` | padding-bottom: var(--space-1); |
 | `.modal-section-body.collapsed, .prof-section-body.collapsed` | display: none; |
-| `.overlay` | position: fixed; inset: 0; background: var(--scrim-modal); backdrop-filter: blur(var(--blur-sm)); display: flex; align-items: center; … |
+| `.overlay` | position: fixed; inset: 0; background: color-mix(in srgb, var(--black) var(--tint-70), transparent); backdrop-filter: blur(var(--blur-sm)); … |
 | `.overlay.hidden` | display: none; |
 | `.modal-title` | font-size: var(--fs-xl); font-weight: var(--fw-bold); margin-bottom: var(--space-6); |
 | `.modal-actions` | display: flex; gap: var(--space-2-5); margin-top: var(--space-6); |
