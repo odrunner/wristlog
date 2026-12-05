@@ -292,8 +292,8 @@ These are not style preferences; they are the reasons the current values were ch
 | `--space-px` | `1px` | 17 | optical nudges: a border's width, an icon settling onto a baseline |
 | `--space-0-5` | `.125rem` | 98 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 | `--space-1-5` | `.375rem` | 126 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-2-5` | `.625rem` | 95 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-3-5` | `.875rem` | 66 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-2-5` | `.625rem` | 94 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-3-5` | `.875rem` | 65 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 
 ### Sizes (px, boxes and positions)
 
@@ -543,6 +543,7 @@ What an element says it is. Change one of these to restyle every place that uses
 | `.eyebrow-xs` | color: var(--gold-text); font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-eyebrow); text-transform: uppercase; |
 | `.row` | display: flex; align-items: center; gap: var(--space-2); |
 | `.row-tight` | display: flex; align-items: center; gap: var(--space-1-5); |
+| `.row-lg` | display: flex; align-items: center; gap: var(--space-3); |
 | `.row-between` | display: flex; align-items: center; justify-content: space-between; |
 | `.row-center` | display: flex; align-items: center; justify-content: center; |
 | `.row-start` | display: flex; align-items: flex-start; gap: var(--space-2); |

@@ -41,8 +41,8 @@ export const ROLES = {
   'tag': '.tag', 'tag-pill': '.tag-pill', 'pill': '.pill', 'chip-selected': '.chip.selected', 'page-header': '.page-header',
   // menus
   'menu': x5('menu'), 'menu-item': x5('menu-item'),
-  // rows: things side by side on one line (a list row is avatar or icon + text + action). The gap is the name.
-  'row': x5('row'), 'row-tight': x5('row-tight'), 'row-md': x5('row-md'), 'row-lg': x5('row-lg'), 'row-xl': x5('row-xl'),
+  // rows: things side by side on one line (a list row is avatar or icon + text + action). Three gaps only: 6 (row-tight), 8 (row), 12 (row-lg).
+  'row': x5('row'), 'row-tight': x5('row-tight'), 'row-lg': x5('row-lg'),
   'row-between': x5('row-between'), 'row-baseline': x5('row-baseline'), 'row-start': x5('row-start'), 'row-start-lg': x5('row-start-lg'),
   // boxed row: a row that is its own small box
   'box-row': x5('box-row'),

@@ -114,7 +114,7 @@ roles = [(m.group(1), re.sub(r'\s+', ' ', m.group(2)).strip())
          for m in re.finditer(r'^\.([\w-]+)(?:\.\1)+(?:,[^{]*)?\s*\{([^}]*)\}', generated, re.M)]
 ROLE_NAMES = ['text-meta', 'text-caption', 'text-caption-xs', 'text-secondary', 'text-body', 'text-body-lg', 'text-default',
               'text-alert', 'title-lg', 'title-sm', 'title-xs', 'label-xs', 'eyebrow-xs',
-              'row', 'row-tight', 'row-between', 'row-center', 'row-start', 'row-start-lg', 'row-inline', 'row-pad',
+              'row', 'row-tight', 'row-lg', 'row-between', 'row-center', 'row-start', 'row-start-lg', 'row-inline', 'row-pad',
               'list-row', 'list-row-compact', 'box-row',
               'panel', 'panel-pad-2-5x3', 'panel-pad-3', 'panel-pad-3x3-5', 'panel-pad-3x4', 'panel-pad-3-5x4', 'panel-pad-4x5',
               'img-cover', 'img-avatar', 'img-avatar-sm',

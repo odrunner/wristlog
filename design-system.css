@@ -702,11 +702,11 @@ textarea { resize: vertical; min-height: var(--size-16); }
 .row-tight.row-tight.row-tight.row-tight.row-tight, .profile-name-row, .profile-posts-link, .add-strap-row,
   .market-price-row, .enh-preview-title, .np-thumbstrip, .feed-wearing-row, .radio-option,
   .feed-chip-row, .feed-badge-ribbon, .club-member-chip { display: flex; align-items: center; gap: var(--space-1-5); }
-.row-md.row-md.row-md.row-md.row-md, .topbar-actions, .post-header, .enhance-nudge-card, .fb-card-header,
-  .stats-filters, .yir-year-nav, .snap-btn, .watch-suggestion, .promo-tag-strip, .promo-recap-vote, .feed-stale { display: flex; align-items: center; gap: var(--space-2-5); }
+/* Three gaps between things in a row: 6 (.row-tight), 8 (.row) and 12 (.row-lg). There is no 10 or 14. */
 .row-lg.row-lg.row-lg.row-lg.row-lg, .shots-head, .wl-folder-header, .pi-card, .af2-row, .snap-match-card, .feed-card-header, .promo-card-header,
-  .feed-caught-up, .club-card, .wl-card { display: flex; align-items: center; gap: var(--space-3); }
-.row-xl.row-xl.row-xl.row-xl.row-xl, .tl-hero, .watch-card-top, .promo-band--nudge { display: flex; align-items: center; gap: var(--space-3-5); }
+  .feed-caught-up, .club-card, .wl-card, .topbar-actions, .post-header, .enhance-nudge-card, .fb-card-header,
+  .stats-filters, .yir-year-nav, .snap-btn, .watch-suggestion, .promo-tag-strip, .promo-recap-vote, .feed-stale,
+  .tl-hero, .watch-card-top, .promo-band--nudge { display: flex; align-items: center; gap: var(--space-3); }
 .row-baseline.row-baseline.row-baseline.row-baseline.row-baseline, .mp-sec-hrow, .mp-yours-top, .mp-ref-top,
   .acc-ov-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
 .row-pad.row-pad.row-pad.row-pad.row-pad { padding: var(--space-1-5) 0; }
