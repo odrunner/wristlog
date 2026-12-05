@@ -38,6 +38,16 @@ export function splitAlreadySent<T extends { id: string }>(
 }
 
 import { campaignLink, campaignSlug } from "../_shared/campaign-slug.ts";
+import {
+  FALLBACK_FACT,
+  FALLBACK_FACT_TRANSLATIONS,
+  looksLikeRealWatchLabel,
+  personalizeBody,
+  personalizeSubject,
+  watchLabel,
+  watchPhrase,
+  watchPhraseIn,
+} from "../_shared/email-personalize.ts";
 
 // Personalization + fun-fact helpers live in _shared/email-personalize.ts so
 // send-broadcast renders identical copy. Re-exported here because this module
@@ -79,6 +89,52 @@ export function buildHtmlEmail(subject: string, body: string, unsubUrl: string, 
     ctaRow(ctaHref, SH.open),
     ...(unsubUrl ? [footerRow(`${aiNote(lang)}${unsubLinks(unsubUrl, SH)}`)] : []),
   ], lang);
+}
+
+// ── The streak broadcast ──
+// The one-off send of the day-3 "Start your streak" drip to members who joined before it
+// existed. Its queue label: the admin stats key on it and streak_broadcast_audience() uses it
+// to leave out anyone already queued, so it stays this English text in every language.
+export const STREAK_BROADCAST_LABEL = "Start your streak — fun fact";
+
+// One member's row of the streak broadcast as broadcast_queue stores it: fully rendered and
+// footer-less (the drain adds the footer). `loc` is the campaign in the member's language,
+// from the drip's own stored translations; without one (English chosen, never chosen, or the
+// translation failed or was rejected) the row is the English one, byte for byte what it
+// always was. `hit` is the best pool fact for the member's newest watch, if any.
+export function buildStreakRow(
+  campaign: { subject: string; body_html: string },
+  member: { display_name: string | null; brand: string | null; name: string | null },
+  hit: { fact: string; translations?: Record<string, unknown> | null } | undefined,
+  lang: Lang = "en",
+  loc?: { subject?: string; body_html?: string } | null,
+): { subject: string; html: string; lang: Lang | null; personalized: boolean } {
+  const label = member.brand && member.name ? watchLabel(member.brand.trim(), member.name.trim()) : "";
+  const personalized = !!hit && looksLikeRealWatchLabel(label);
+  if (!loc || lang === "en") {
+    const vars = personalized ? { watch: label, watchPhrase: watchPhrase(label), fact: hit!.fact } : { ...FALLBACK_FACT };
+    return {
+      subject: personalizeSubject(campaign.subject, member.display_name, vars),
+      html: buildHtmlEmail("", personalizeBody(campaign.body_html, member.display_name, vars), "", STREAK_BROADCAST_LABEL),
+      lang: null,
+      personalized,
+    };
+  }
+  // The fact in the member's language when the pool has it (watch_facts.translations), as the
+  // drip does; the English fact otherwise. The curated fallback carries its own translations.
+  const stored = personalized ? hit!.translations?.[lang] : FALLBACK_FACT_TRANSLATIONS[lang];
+  const english = personalized ? hit!.fact : FALLBACK_FACT.fact;
+  const vars = {
+    watch: personalized ? label : FALLBACK_FACT.watch,
+    watchPhrase: watchPhraseIn(lang, personalized ? label : FALLBACK_FACT.watch, personalized),
+    fact: typeof stored === "string" && stored.trim() ? stored.trim() : english,
+  };
+  return {
+    subject: personalizeSubject(loc.subject ?? campaign.subject, member.display_name, vars, lang),
+    html: buildHtmlEmail("", personalizeBody(loc.body_html ?? campaign.body_html, member.display_name, vars, lang), "", STREAK_BROADCAST_LABEL, lang),
+    lang,
+    personalized,
+  };
 }
 
 // Build the unsubscribe URL for a recipient.

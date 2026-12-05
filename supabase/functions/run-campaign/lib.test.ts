@@ -1,6 +1,8 @@
 import { assertEquals } from "jsr:@std/assert";
 import {
   buildHtmlEmail,
+  buildStreakRow,
+  STREAK_BROADCAST_LABEL,
   countByUser,
   dropDone,
   keepRequired,
@@ -570,4 +572,93 @@ Deno.test("buildHtmlEmail — anything that is not a plain key never reaches the
     const out = buildHtmlEmail("S", "<p>b</p>", "https://u/x", "c", "en", bad);
     assertEquals(out.includes("&go="), false, bad);
   }
+});
+
+// ---- buildStreakRow: the streak broadcast, one queued row ----
+const STREAK = { subject: "A fun fact about {{watchPhrase}}", body_html: "<p>Hi {{name}},</p><p>{{fact}}</p><p>Log {{watch}} today.</p>" };
+const STREAK_DE = { subject: "Wissenswertes über {{watchPhrase}}", body_html: "<p>Hallo {{name}},</p><p>{{fact}}</p><p>Trag heute {{watch}} ein.</p>" };
+const OWNER = { display_name: "Ada", brand: " Seiko ", name: " SKX007 " };
+const HIT = { fact: "It was the diver ISO 6425 was written around & more.", translations: { de: "Um sie herum wurde die ISO 6425 geschrieben & mehr." } };
+
+Deno.test("buildStreakRow — English is byte for byte what the function queued before it knew languages", () => {
+  const label = watchLabel("Seiko", "SKX007");
+  const vars = { watch: label, watchPhrase: watchPhrase(label), fact: HIT.fact };
+  const was = {
+    subject: personalizeSubject(STREAK.subject, OWNER.display_name, vars),
+    html: buildHtmlEmail("", personalizeBody(STREAK.body_html, OWNER.display_name, vars), "", "Start your streak — fun fact"),
+  };
+  for (const row of [buildStreakRow(STREAK, OWNER, HIT), buildStreakRow(STREAK, OWNER, HIT, "en"), buildStreakRow(STREAK, OWNER, HIT, "en", STREAK_DE)]) {
+    assertEquals(row.subject, was.subject);
+    assertEquals(row.html, was.html);
+    assertEquals(row.lang, null);
+    assertEquals(row.personalized, true);
+  }
+  assertEquals(was.subject, "A fun fact about your Seiko SKX007");
+  assertEquals(STREAK_BROADCAST_LABEL, "Start your streak — fun fact");
+});
+
+Deno.test("buildStreakRow — English fallback: no watch, no fact, or a label that is not a watch", () => {
+  const vars = { ...FALLBACK_FACT };
+  const was = {
+    subject: personalizeSubject(STREAK.subject, null, vars),
+    html: buildHtmlEmail("", personalizeBody(STREAK.body_html, null, vars), "", "Start your streak — fun fact"),
+  };
+  const nobody = { display_name: null, brand: null, name: null };
+  for (const row of [
+    buildStreakRow(STREAK, nobody, undefined),
+    buildStreakRow(STREAK, nobody, HIT),                                              // a fact but no watch
+    buildStreakRow(STREAK, { display_name: null, brand: "Seiko", name: "SKX007" }, undefined),   // a watch but no fact
+    buildStreakRow(STREAK, { display_name: null, brand: "123", name: "456" }, HIT),   // not a watch name
+  ]) {
+    assertEquals(row.subject, was.subject);
+    assertEquals(row.html, was.html);
+    assertEquals(row.lang, null);
+    assertEquals(row.personalized, false);
+  }
+});
+
+Deno.test("buildStreakRow — a member whose language has no translation gets the English row", () => {
+  const en = buildStreakRow(STREAK, OWNER, HIT);
+  for (const loc of [undefined, null]) {
+    const row = buildStreakRow(STREAK, OWNER, HIT, "de", loc);
+    assertEquals(row.subject, en.subject);
+    assertEquals(row.html, en.html);
+    assertEquals(row.lang, null);
+  }
+});
+
+Deno.test("buildStreakRow — translated: copy, watch phrase, fact, greeting and button in the member's language", () => {
+  const row = buildStreakRow(STREAK, OWNER, HIT, "de", STREAK_DE);
+  assertEquals(row.lang, "de");
+  assertEquals(row.personalized, true);
+  assertEquals(row.subject, "Wissenswertes über deine Seiko SKX007");
+  assertEquals(row.html.includes("<p>Hallo Ada,</p><p>Um sie herum wurde die ISO 6425 geschrieben &amp; mehr.</p><p>Trag heute Seiko SKX007 ein.</p>"), true);
+  assertEquals(row.html, buildHtmlEmail("", "<p>Hallo Ada,</p><p>Um sie herum wurde die ISO 6425 geschrieben &amp; mehr.</p><p>Trag heute Seiko SKX007 ein.</p>", "", STREAK_BROADCAST_LABEL, "de"));
+  assertEquals(row.html.includes(`<html lang="de">`), true);
+  assertEquals(row.html.includes("unsubscribe"), false);   // footer-less: the drain adds it
+});
+
+Deno.test("buildStreakRow — translated, the fact has no translation yet: the English fact in the translated email", () => {
+  for (const translations of [undefined, null, {}, { de: "  " }, { de: 7 }, { fr: "Autre." }]) {
+    const row = buildStreakRow(STREAK, OWNER, { fact: HIT.fact, translations }, "de", STREAK_DE);
+    assertEquals(row.lang, "de");
+    assertEquals(row.html.includes("It was the diver ISO 6425 was written around &amp; more."), true);
+  }
+});
+
+Deno.test("buildStreakRow — translated fallback: the curated fact and 'the …' phrase in every language", () => {
+  for (const lang of Object.keys(FALLBACK_FACT_TRANSLATIONS) as Array<"es" | "it" | "fr" | "tr" | "de" | "pt">) {
+    const row = buildStreakRow(STREAK, { display_name: " ", brand: null, name: null }, undefined, lang, { subject: "S {{watchPhrase}}", body_html: "<p>{{name}}|{{fact}}|{{watch}}</p>" });
+    assertEquals(row.lang, lang);
+    assertEquals(row.personalized, false);
+    assertEquals(row.subject, `S ${watchPhraseIn(lang, FALLBACK_FACT.watch, false)}`);
+    assertEquals(row.html.includes(`|${escapeHtml(FALLBACK_FACT_TRANSLATIONS[lang])}|Omega Speedmaster</p>`), true);
+    assertEquals(row.html.includes(`>${personalizeName(null, lang)}|`), true);
+  }
+});
+
+Deno.test("buildStreakRow — a translation missing one field falls back to the English field", () => {
+  const row = buildStreakRow(STREAK, OWNER, HIT, "de", { body_html: STREAK_DE.body_html });
+  assertEquals(row.subject, "A fun fact about deine Seiko SKX007");
+  assertEquals(row.lang, "de");
 });

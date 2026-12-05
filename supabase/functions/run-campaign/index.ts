@@ -14,6 +14,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 import { excludeBounced, fetchBouncedEmails } from "../_shared/bounced.ts";
 import {
   buildHtmlEmail,
+  buildStreakRow,
   countByUser,
   dropDone,
   FALLBACK_FACT,
@@ -33,6 +34,7 @@ import {
   signupWindow,
   skipTable,
   splitAlreadySent,
+  STREAK_BROADCAST_LABEL,
   unsubUrl,
   watchLabel,
   watchPhrase,
@@ -45,7 +47,7 @@ import { sendBatch } from "../_shared/mailer.ts";
 import { fetchTrackedUids, TRACKED_CONFIG_SET } from "../_shared/tracked.ts";
 import type { MailMessage } from "../_shared/mailer.ts";
 import { serviceKey } from "../_shared/keys.ts";
-import { pickLang } from "../_shared/lang.ts";
+import { fetchLangs, pickLang } from "../_shared/lang.ts";
 import type { Lang } from "../_shared/lang.ts";
 import { freshTranslation, OTHER_LANGS, srcHash } from "../_shared/translate-lib.ts";
 import type { Fields, OtherLang } from "../_shared/translate-lib.ts";
@@ -700,11 +702,11 @@ async function pooled<T>(jobs: Array<() => Promise<T>>, width: number): Promise<
 async function fetchFactsForKeys(
   supabase: Db,
   keys: string[],
-): Promise<Array<{ model_key: string; position: number; fact: string }>> {
-  const all: Array<{ model_key: string; position: number; fact: string }> = [];
+): Promise<Array<{ model_key: string; position: number; fact: string; translations?: Record<string, unknown> | null }>> {
+  const all: Array<{ model_key: string; position: number; fact: string; translations?: Record<string, unknown> | null }> = [];
   for (let i = 0; i < keys.length; i += 50) {
     const { data, error } = await supabase
-      .from("watch_facts").select("model_key, position, fact").in("model_key", keys.slice(i, i + 50));
+      .from("watch_facts").select("model_key, position, fact, translations").in("model_key", keys.slice(i, i + 50));
     if (error) throw new Error(`watch_facts read failed: ${error.message}`);
     all.push(...(data ?? []));
   }
@@ -792,9 +794,14 @@ async function prewarmFacts(supabase: Db, limit: number, segment = "never_logged
 
 // Render the campaign per recipient and queue it. Pool reads only — anything
 // still uncovered after prewarm falls back rather than generating here.
+// Each row is written in its recipient's app language (profiles.language), the
+// way a queued broadcast is: one translation per language the audience uses,
+// here the drip's own stored one (campaignTranslations), so the broadcast and
+// the day-3 drip read the same. English when no language was chosen or the
+// translation is missing; `label` stays the English name in every language.
 async function enqueueStreakBroadcast(supabase: Db, limit: number) {
   const { data: campaign, error: cErr } = await supabase
-    .from("email_campaigns").select("subject, body_html").eq("id", STREAK_CAMPAIGN_ID).single();
+    .from("email_campaigns").select("id, name, subject, body_html, translations").eq("id", STREAK_CAMPAIGN_ID).single();
   if (cErr || !campaign) throw new Error(`campaign read failed: ${cErr?.message}`);
 
   const audience = (await loadAudience(supabase)).slice(0, Math.max(0, limit));
@@ -802,17 +809,31 @@ async function enqueueStreakBroadcast(supabase: Db, limit: number) {
 
   const keys = [...new Set(audience.map((r) => r.model_key).filter(Boolean))] as string[];
   const facts = await fetchFactsForKeys(supabase, keys);
-  const bestByKey = new Map<string, { position: number; fact: string }>();
+  const bestByKey = new Map<string, { position: number; fact: string; translations?: Record<string, unknown> | null }>();
   for (const f of facts) {
     if (!looksCompleteFact(f.fact)) continue;
     const cur = bestByKey.get(f.model_key);
     if (!cur || f.position < cur.position) bestByKey.set(f.model_key, f);
   }
 
-  // Names this send in the admin Broadcast tab. Per-recipient subjects mean
-  // the queue can't identify it by subject the way single-subject sends do.
-  const STREAK_BROADCAST_LABEL = "Start your streak — fun fact";
-  const rows: Array<{ uid: string; email: string; subject: string; html: string; label: string }> = [];
+  // Who reads in which language. Read in slices (a long .in() overflows the
+  // request URL); a slice that fails leaves its members on English.
+  const langs = new Map<string, Lang>();
+  for (let i = 0; i < audience.length; i += 100) {
+    const got = await fetchLangs(supabase, audience.slice(i, i + 100).map((r) => r.user_id));
+    for (const [uid, l] of got) langs.set(uid, l);
+  }
+  const wanted = [...new Set(langs.values())].filter((l): l is OtherLang => l !== "en");
+  let localized = new Map<Lang, Fields>();
+  if (wanted.length) {
+    try { localized = await campaignTranslations(supabase, campaign, wanted); } catch (e) {
+      console.error("[run-campaign] streak broadcast: translations failed, queueing English:", (e as Error)?.message);
+    }
+  }
+
+  // STREAK_BROADCAST_LABEL names this send in the admin Broadcast tab. Per-recipient
+  // subjects mean the queue can't identify it by subject the way single-subject sends do.
+  const rows: Array<{ uid: string; email: string; subject: string; html: string; label: string; lang: Lang | null }> = [];
   let personalized = 0;
   let fallback = 0;
   let noEmail = 0;
@@ -823,23 +844,19 @@ async function enqueueStreakBroadcast(supabase: Db, limit: number) {
     if (!email) { noEmail++; continue; }
 
     const hit = r.model_key ? bestByKey.get(r.model_key) : undefined;
-    const label = r.brand && r.name ? watchLabel(r.brand.trim(), r.name.trim()) : "";
-    let vars: Record<string, string>;
-    if (hit && looksLikeRealWatchLabel(label)) {
-      vars = { watch: label, watchPhrase: watchPhrase(label), fact: hit.fact };
-      personalized++;
-    } else {
-      vars = { ...FALLBACK_FACT };
-      fallback++;
-    }
+    const lang = langs.get(r.user_id) ?? "en";
+    // Footer-less: the drain adds the footer row (withUnsubFooter) with a freshly signed URL,
+    // in the row's language.
+    const row = buildStreakRow(campaign, r, hit, lang, localized.get(lang));
+    if (row.personalized) personalized++; else fallback++;
 
     rows.push({
       uid: r.user_id,
       email,
-      subject: personalizeSubject(campaign.subject, r.display_name, vars),
-      // Footer-less: the drain adds the footer row (withUnsubFooter) with a freshly signed URL.
-      html: buildHtmlEmail("", personalizeBody(campaign.body_html, r.display_name, vars), "", STREAK_BROADCAST_LABEL),
+      subject: row.subject,
+      html: row.html,
       label: STREAK_BROADCAST_LABEL,
+      lang: row.lang,
     });
   }
 
@@ -862,7 +879,14 @@ async function enqueueStreakBroadcast(supabase: Db, limit: number) {
   // streak_broadcast_audience() excludes anyone already in broadcast_queue
   // under this label, so re-running here is still idempotent.
 
-  return { audience: audience.length, queued, personalized, fallback, no_email: noEmail, skipped_bounced: bouncedSkipped };
+  const byLang: Record<string, number> = {};
+  for (const r of liveRows) byLang[r.lang ?? "en"] = (byLang[r.lang ?? "en"] ?? 0) + 1;
+  return {
+    audience: audience.length, queued, personalized, fallback, no_email: noEmail, skipped_bounced: bouncedSkipped,
+    // How many rows were queued in each language, and the languages wanted but not available (queued in English).
+    by_lang: byLang,
+    translation_failed: wanted.filter((l) => !localized.has(l)),
+  };
 }
 
 Deno.serve(async (req: Request) => {

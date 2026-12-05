@@ -45,6 +45,11 @@ const COMPOSER_DOC = `<!DOCTYPE html>
 </body>
 </html>`;
 
+// The streak broadcast's campaign row, and a stand-in for its stored translation (the real one is
+// machine-made per language; what is pinned here is where each piece lands).
+const STREAK = { subject: "A fun fact about {{watchPhrase}}", body_html: `<p style="margin:0 0 12px;">Hi {{name}},</p><p style="margin:0;">{{fact}} Log {{watch}} today.</p>` };
+const STREAK_LOC = { subject: "[t] {{watchPhrase}}", body_html: `<p style="margin:0 0 12px;">[t] {{name}},</p><p style="margin:0;">{{fact}} [t] {{watch}}.</p>` };
+
 export function goldenCases(): Record<string, string> {
   const out: Record<string, string> = {};
   for (const lang of LANGS) {
@@ -89,6 +94,13 @@ export function goldenCases(): Record<string, string> {
     out[`campaign/go/${lang}`] = campaign.buildHtmlEmail("Day 7", BODY, UNSUB, "Day 7 — did it hold?", lang, "open_measure");
     out[`campaign/default-name/${lang}`] = campaign.buildHtmlEmail("Hello", BODY, UNSUB, undefined, lang);
     out[`campaign/no-footer/${lang}`] = campaign.buildHtmlEmail("", BODY, "", "Streak broadcast", lang);
+    // the streak broadcast's queued row: English for a member with no translation, otherwise the
+    // campaign's stored translation, the watch phrase and the fact in the member's language
+    const streak = campaign.buildStreakRow(STREAK, { display_name: "Ada", brand: "Seiko", name: "SKX007" },
+      { fact: "An English fact & more.", translations: { [lang]: `A fact in ${lang} & more.` } }, lang, lang === "en" ? null : STREAK_LOC);
+    out[`campaign/streak-row/${lang}`] = streak.html;
+    out[`campaign/streak-row-fallback/${lang}`] = campaign.buildStreakRow(STREAK, { display_name: null, brand: null, name: null }, undefined, lang, lang === "en" ? null : STREAK_LOC).html;
+    out[`campaign/streak-row-untranslated/${lang}`] = campaign.buildStreakRow(STREAK, { display_name: "Ada", brand: "Seiko", name: "SKX007" }, { fact: "An English fact & more." }, lang, null).html;
 
     // share-link comment email
     const comment = { name: `Bob <b> & "Al"`, body: `Love the <Speedy>!\n  & the "strap"` };
@@ -102,6 +114,8 @@ export function goldenCases(): Record<string, string> {
     // and run-campaign's footer-less card (the streak broadcast)
     out[`broadcast/composer-card/${lang}`] = broadcast.withUnsubFooter(COMPOSER_DOC, UNSUB, lang);
     out[`broadcast/campaign-card/${lang}`] = broadcast.withUnsubFooter(campaign.buildHtmlEmail("", BODY, "", "Streak broadcast"), UNSUB, lang);
+    // … and the streak row as the drain sends it: the footer in the language the row was queued in
+    out[`broadcast/streak-row/${lang}`] = broadcast.withUnsubFooter(streak.html, UNSUB, streak.lang ?? "en");
     out[`broadcast/no-body-tag/${lang}`] = broadcast.withUnsubFooter(`<div>${BODY}</div>`, UNSUB, lang);
   }
 
