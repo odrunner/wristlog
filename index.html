@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=566d69d6">
+  <link rel="stylesheet" href="/design-system.css?v=38e1d4c9">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -628,7 +628,7 @@
     .ptr-indicator.refreshing { height: var(--size-12) !important; }
     /* a .spinner that turns with the pull (JS sets its rotation) and only spins on its own while refreshing */
     .ptr-spinner { animation: none; transition: transform var(--dur-base) ease; }
-    .ptr-indicator.refreshing .ptr-spinner { animation: spin .6s linear infinite; }
+    .ptr-indicator.refreshing .ptr-spinner { animation: spin var(--dur-spin) linear infinite; }
     @keyframes msr-blink { 0%,100%{opacity:1} 50%{opacity:var(--opacity-faint)} }
 
     /* ── BRAND SELECT ── */
@@ -1117,7 +1117,7 @@
     /* ── NAV ICONS / LABEL ── */
     nav button { display: flex; align-items: center; gap: var(--space-1-5); }
     .nav-icon { line-height: var(--lh-none); display: inline-flex; align-items: center; }
-    .nav-icon svg { width: var(--size-4); height: var(--size-4); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .nav-icon svg { width: var(--size-4); height: var(--size-4); fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
     .nav-label { }
 
     /* ── 3-COLUMN FORM ROW ── */
@@ -1347,7 +1347,7 @@
     .funfact-bulb{flex:0 0 auto;}
     .funfact-text{color:var(--muted);}
 
-    .spin { animation:spin .8s linear infinite; }
+    .spin { animation:spin var(--dur-spin) linear infinite; }
 
     /* ── ENHANCE PREVIEW ── */
     .enh-preview { background:var(--surface2); border:var(--bw-1) solid var(--border); border-radius:var(--radius); padding:var(--space-4) var(--space-4); margin-bottom:var(--space-4); }
@@ -1601,7 +1601,7 @@
     .feed-card-thumb-video-badge { position: absolute; bottom: var(--size-1); right: var(--size-1); width: var(--size-3-5); height: var(--size-3-5); background: color-mix(in srgb, var(--black) var(--tint-60), transparent); border-radius: var(--radius-round); display: flex; align-items: center; justify-content: center; color: var(--white); font-size: var(--fs-3xs); pointer-events: none; }
     .feed-vid-mute { bottom: var(--size-2-5); right: var(--size-2-5); width: var(--size-8); height: var(--size-8); font-size: var(--fs-body); padding: 0; z-index: var(--z-raised-3); }   /* a .btn-scrim */
     .np-thumb-video-placeholder { width: 100%; height: 100%; background: var(--demo-ink); display: flex; align-items: center; justify-content: center; }
-    .np-thumb-spinner { border-color: color-mix(in srgb, var(--white) var(--tint-20), transparent); border-top-color: color-mix(in srgb, var(--white) var(--tint-85), transparent); animation-duration: .8s; }   /* a .spinner on the dark video tile */
+    .np-thumb-spinner { border-color: color-mix(in srgb, var(--white) var(--tint-20), transparent); border-top-color: color-mix(in srgb, var(--white) var(--tint-85), transparent); }   /* a .spinner on the dark video tile */
     .feed-video-tap-overlay { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: var(--size-16); height: var(--size-16); border-radius: var(--radius-round); background: color-mix(in srgb, var(--black) var(--tint-60), transparent); color: var(--white); border: none; font-size: var(--fs-icon); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; z-index: var(--z-raised-2); }
     .img-viewer-overlay video { max-width: 100%; max-height: var(--vh-85); object-fit: contain; }
 
@@ -2376,7 +2376,7 @@
       width:var(--size-12); height:var(--size-12); border-radius:var(--radius-round); background:var(--gold); color:var(--on-gold);
       border:none; cursor:pointer; display:none; align-items:center; justify-content:center;
       box-shadow:var(--shadow-3); transition:background var(--dur-fast), box-shadow var(--dur-fast), transform var(--dur-fast); }
-    .feed-post-fab.show { display:flex; animation:fadeIn .18s ease-out; }
+    .feed-post-fab.show { display:flex; animation:fadeIn var(--dur-base) ease-out; }
     .feed-post-fab:hover { background:var(--gold-deep); box-shadow:var(--shadow-3); transform:translateY(-1px); }
     /* On wide screens the feed is a 470px centred column — hug its right edge
        rather than the far side of the viewport. */
@@ -3127,7 +3127,7 @@
       <button class="active" aria-current="page" data-page="feed" aria-label="Feed"        onclick="nav(this)"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 21V9l8-6 8 6v12h-6v-6h-4v6z"/></svg></span><span class="nav-label">Feed</span></button>
       <button               data-page="track" aria-label="Track"       onclick="nav(this)"><span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 3.5"/></svg></span><span class="nav-label">Track</span></button>
       <button               data-page="collection" aria-label="Collection"  onclick="nav(this)"><span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span><span class="nav-label">Collection</span></button>
-      <button id="nav-measure-btn" data-page="measure" aria-label="Measure" onclick="nav(this)" style="display:none;"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></span><span class="nav-label">Measure</span></button>
+      <button id="nav-measure-btn" data-page="measure" aria-label="Measure" onclick="nav(this)" style="display:none;"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></span><span class="nav-label">Measure</span></button>
       <button               data-page="explore" aria-label="Watches"    onclick="nav(this)"><span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><polyline points="12 9 12 12 13.5 13.5"/><path d="M16.5 4.5 17 2h-10l.5 2.5"/><path d="M16.5 19.5 17 22h-10l.5-2.5"/></svg></span><span class="nav-label">Watches</span></button>
       <button               data-page="stats" aria-label="Stats"     onclick="nav(this)"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="4" y="13" width="4" height="7" rx="1"/><rect x="10" y="8" width="4" height="12" rx="1"/><rect x="16" y="4" width="4" height="16" rx="1"/></svg></span><span class="nav-label">Stats</span></button>
     </nav>
@@ -3160,7 +3160,7 @@
 <div id="offline-banner" class="offline-banner hidden" role="status" aria-live="polite">Offline — changes will sync when back online</div>
 
 <!-- Floating Post button: fixed top-right over the feed, shown on scroll. -->
-<button id="feed-post-fab" class="feed-post-fab" onclick="openNewPost()" title="New Post" aria-label="New Post"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+<button id="feed-post-fab" class="feed-post-fab" onclick="openNewPost()" title="New Post" aria-label="New Post"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
 
 <main id="main-content" tabindex="-1">
 
@@ -3283,7 +3283,7 @@
       <!-- Clubs is parked (2026-10-03): nobody used it. The button is hidden, the
            feature is intact (open_clubs deep links still work) — drop the `hidden`
            class to bring it back. -->
-      <button class="btn btn-ghost btn-sm hidden" onclick="showClubsPage()" title="Clubs"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Clubs</button>
+      <button class="btn btn-ghost btn-sm hidden" onclick="showClubsPage()" title="Clubs"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Clubs</button>
     </div>
     <div id="onboarding-checklist" class="ob-wrap"></div>
     <div id="follow-suggest-slot"></div>
@@ -4568,7 +4568,7 @@
     </div>
     <!-- No-watches callout (shown when collection is empty) -->
     <div id="measure-no-watches" class="u-ta-center u-pt-8 u-pr-4 u-pb-8 u-pl-4" style="display:none;">
-      <svg aria-hidden="true" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" class="u-mb-4 u-op-dim"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 3.5"/></svg>
+      <svg aria-hidden="true" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" class="u-mb-4 u-op-dim"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 3.5"/></svg>
       <div class="u-fs-body u-fw-semibold u-mb-2">Add a watch first</div>
       <div class="text-body u-mb-5">To measure accuracy, you need at least one watch in your collection. Add your first watch to get started.</div>
       <button class="btn btn-primary btn-lg" onclick="nav(document.querySelector('[data-page=collection]'));openAddWatch()">+ Add Your First Watch</button>
@@ -8481,7 +8481,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '04.21.33';
+const APP_VERSION = '04.21.38';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -12824,7 +12824,7 @@ function feedStaleHtml(partial) {
 }
 
 function feedCaughtUpHtml() {
-  return `<div class="feed-caught-up" role="separator" aria-label="You're all caught up"><span class="feed-caught-up-label"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>You&#39;re all caught up</span></div>`;
+  return `<div class="feed-caught-up" role="separator" aria-label="You're all caught up"><span class="feed-caught-up-label"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>You&#39;re all caught up</span></div>`;
 }
 
 // How long one loadFeed() may legitimately run: the sum of its per-phase timeouts —
@@ -27073,7 +27073,7 @@ async function openUpdatePrices() {
       vis: document.visibilityState === 'hidden' ? 0 : 1, on: navigator.onLine ? 1 : 0, ...extra,
     });
   };
-  status.innerHTML = `<span class="row-inline"><span class="spinner u-w-3-5 u-h-3-5 u-anim-spin-p6s-linear-infinite"></span> Searching ${eligible.length} watches — this may take a moment...</span>`;
+  status.innerHTML = `<span class="row-inline"><span class="spinner u-w-3-5 u-h-3-5"></span> Searching ${eligible.length} watches — this may take a moment...</span>`;
 
   // Dispatch a few at a time, not the whole collection at once. A bare forEach
   // fired one request per watch in the same millisecond, which is fine at ten
@@ -27132,7 +27132,7 @@ async function openUpdatePrices() {
         return;
       }
       status.innerHTML = done < eligible.length
-        ? `<span class="row-inline"><span class="spinner u-w-3-5 u-h-3-5 u-anim-spin-p6s-linear-infinite"></span> Found ${done} of ${eligible.length}...</span>`
+        ? `<span class="row-inline"><span class="spinner u-w-3-5 u-h-3-5"></span> Found ${done} of ${eligible.length}...</span>`
         : `Done — checking results...`;
       const ev = data.estimated_value_usd || {};
       const mid = ev.mid;
@@ -27166,7 +27166,7 @@ async function openUpdatePrices() {
       if (!(err && (err._uprNoted || err.message === 'Query timed out'))) _uprNote(w, 0, err);
       done++;
       status.innerHTML = done < eligible.length
-        ? `<span class="row-inline"><span class="spinner u-w-3-5 u-h-3-5 u-anim-spin-p6s-linear-infinite"></span> Found ${done} of ${eligible.length}...</span>`
+        ? `<span class="row-inline"><span class="spinner u-w-3-5 u-h-3-5"></span> Found ${done} of ${eligible.length}...</span>`
         : `Done — checking results...`;
       const valCell = document.getElementById('upr-val-' + w.id);
       if (valCell) valCell.innerHTML = '<span class="text-danger">Error</span>';
@@ -29152,7 +29152,7 @@ async function checkSingleWatchValue() {
   const btn = document.getElementById('check-value-btn');
   if (btn) { btn.disabled = true; btn.textContent = tx('Searching…'); }
 
-  const valSpinner = '<span class="spinner u-w-3 u-h-3 u-anim-spin-p6s-linear-infinite"></span>';
+  const valSpinner = '<span class="spinner u-w-3 u-h-3"></span>';
   if (status) status.innerHTML = `<span class="row-inline">${valSpinner} Looking up market value…</span>`;
   const valMsgs = ['Searching current listings…', 'Checking retail pricing…', 'Comparing market prices…', 'Finalizing estimate…'];
   let valMsgIdx = 0;
@@ -34264,7 +34264,7 @@ function previewWatch(w) {
           style="display:inline-flex;align-items:center;outline:none;
                  padding:var(--space-1-5);border-radius:var(--radius-btn);background:var(--surface2);
                  border:var(--bw-1) solid var(--border);color:var(--text);text-decoration:none;">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
           <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
         </svg>

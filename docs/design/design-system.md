@@ -386,7 +386,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--icon-48` | `48px` | 0 |  |
 | `--icon-stroke-thin` | `1.3` | 0 |  |
 | `--icon-stroke-light` | `1.5` | 0 |  |
-| `--icon-stroke` | `1.8` | 0 |  |
+| `--icon-stroke` | `1.8` | 1 |  |
 | `--icon-stroke-medium` | `2` | 0 |  |
 | `--icon-stroke-bold` | `2.5` | 0 |  |
 
@@ -468,10 +468,10 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--dur-fast` | `.15s` | 90 | Motion |
-| `--dur-base` | `.2s` | 19 | Motion |
-| `--dur-slow` | `.3s` | 8 | Motion |
+| `--dur-base` | `.2s` | 21 | Motion |
+| `--dur-slow` | `.3s` | 9 | Motion |
 | `--dur-xslow` | `.5s` | 1 | Motion |
-| `--dur-spin` | `.7s` | 1 | Loops, each named for what it is (2026-12-04): one turn of the spinner, one sweep of the loading shimmer, one breath of the gold pulse. --dur-none is "no motion" for people who ask for less of it:… |
+| `--dur-spin` | `.7s` | 3 | Loops, each named for what it is (2026-12-04): one turn of the spinner, one sweep of the loading shimmer, one breath of the gold pulse. --dur-none is "no motion" for people who ask for less of it:… |
 | `--dur-shimmer` | `1.5s` | 1 | Loops, each named for what it is (2026-12-04): one turn of the spinner, one sweep of the loading shimmer, one breath of the gold pulse. --dur-none is "no motion" for people who ask for less of it:… |
 | `--dur-pulse` | `2.4s` | 1 | Loops, each named for what it is (2026-12-04): one turn of the spinner, one sweep of the loading shimmer, one breath of the gold pulse. --dur-none is "no motion" for people who ask for less of it:… |
 | `--dur-none` | `.01ms` | 2 | Loops, each named for what it is (2026-12-04): one turn of the spinner, one sweep of the loading shimmer, one breath of the gold pulse. --dur-none is "no motion" for people who ask for less of it:… |
@@ -597,7 +597,7 @@ They are generated, named after the token they read, and not something a redesig
 | `.card-label` | margin-bottom: var(--space-4); |
 | `.form-group` | margin-bottom: var(--space-3-5); |
 | `.form-row` | display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3-5); |
-| `.field-error-msg` | color: var(--danger-text); font-size: var(--fs-sm); margin-top: var(--space-1); animation: fieldErrorIn .25s ease; |
+| `.field-error-msg` | color: var(--danger-text); font-size: var(--fs-sm); margin-top: var(--space-1); animation: fieldErrorIn var(--dur-base) ease; |
 | `.btn` | padding: var(--space-2-5) var(--space-4); border-radius: var(--radius-btn); border: none; font-size: var(--fs-base); font-weight: … |
 | `.btn-lg` | padding: var(--space-2-5) var(--space-4); font-size: var(--fs-base); |
 | `.btn-primary` | background: var(--gold); color: var(--on-gold); |
@@ -657,7 +657,7 @@ They are generated, named after the token they read, and not something a redesig
 | `.dm-card` | padding: var(--space-2); |
 | `.dm-composer` | position: sticky; bottom: 0; z-index: var(--z-raised); background: var(--bg); padding: var(--space-2) 0; |
 | `.field-error input, .field-error select, .field-error textarea` | border-color: var(--danger) !important; |
-| `.field-shake` | animation: fieldShake .35s ease; |
+| `.field-shake` | animation: fieldShake var(--dur-slow) ease; |
 | `.toggle-row` | display:flex; align-items:center; justify-content:space-between; padding:var(--space-2) 0; |
 | `.toggle-label` | font-size:var(--fs-base); color:var(--text); |
 | `.toggle-switch` | position:relative; display:inline-block; width:var(--size-10); height:var(--size-6); flex-shrink:0; |
