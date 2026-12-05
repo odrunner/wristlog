@@ -352,16 +352,13 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--vh-50` | `50vh` | 2 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and two widths. The whole screen is written 100vh / 100vw, like 100%. |
-| `--vh-52` | `52vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and two widths. The whole screen is written 100vh / 100vw, like 100%. |
-| `--vh-55` | `55vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and two widths. The whole screen is written 100vh / 100vw, like 100%. |
-| `--vh-60` | `60vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and two widths. The whole screen is written 100vh / 100vw, like 100%. |
-| `--vh-65` | `65vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and two widths. The whole screen is written 100vh / 100vw, like 100%. |
-| `--vh-70` | `70vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and two widths. The whole screen is written 100vh / 100vw, like 100%. |
-| `--vh-80` | `80vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and two widths. The whole screen is written 100vh / 100vw, like 100%. |
-| `--vh-85` | `85vh` | 3 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and two widths. The whole screen is written 100vh / 100vw, like 100%. |
-| `--vh-88` | `88vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and two widths. The whole screen is written 100vh / 100vw, like 100%. |
-| `--vh-92` | `92vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and two widths. The whole screen is written 100vh / 100vw, like 100%. |
+| `--vh-50` | `50vh` | 3 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow (five steps: 50, 60, 70, 85, and 88 for a dialog), and two widths. The whole screen is written… |
+| `--vh-60` | `60vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow (five steps: 50, 60, 70, 85, and 88 for a dialog), and two widths. The whole screen is written… |
+| `--vh-70` | `70vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow (five steps: 50, 60, 70, 85, and 88 for a dialog), and two widths. The whole screen is written… |
+| `--vh-85` | `85vh` | 3 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow (five steps: 50, 60, 70, 85, and 88 for a dialog), and two widths. The whole screen is written… |
+| `--vh-88` | `88vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow (five steps: 50, 60, 70, 85, and 88 for a dialog), and two widths. The whole screen is written… |
+| `--vh-65` | `65vh` | 1 | Two that are not on the five-step scale, one use each, kept because the next step would push content off the screen: the price-update list (its Save row sits under it) and the suspended-account… |
+| `--vh-80` | `80vh` | 1 | Two that are not on the five-step scale, one use each, kept because the next step would push content off the screen: the price-update list (its Save row sits under it) and the suspended-account… |
 | `--vw-50` | `50vw` | 1 |  |
 | `--vw-92` | `92vw` | 1 |  |
 

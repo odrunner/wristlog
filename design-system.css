@@ -108,9 +108,12 @@
      how many columns fit on a phone. */
   --size-22: 88px; --size-27-5: 110px; --size-37-5: 150px; --size-68: 272px;
   --size-max: 9999px;
-  /* Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow, and
-     two widths. The whole screen is written 100vh / 100vw, like 100%. */
-  --vh-50: 50vh; --vh-52: 52vh; --vh-55: 55vh; --vh-60: 60vh; --vh-65: 65vh; --vh-70: 70vh; --vh-80: 80vh; --vh-85: 85vh; --vh-88: 88vh; --vh-92: 92vh;
+  /* Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow (five
+     steps: 50, 60, 70, 85, and 88 for a dialog), and two widths. The whole screen is written 100vh / 100vw, like 100%. */
+  --vh-50: 50vh; --vh-60: 60vh; --vh-70: 70vh; --vh-85: 85vh; --vh-88: 88vh;
+  /* Two that are not on the five-step scale, one use each, kept because the next step would push content off the
+     screen: the price-update list (its Save row sits under it) and the suspended-account screen (a minimum). */
+  --vh-65: 65vh; --vh-80: 80vh;
   --vw-50: 50vw; --vw-92: 92vw;
   /* Blur behind a floating label or bar (backdrop-filter). */
   --blur-sm: 4px; --blur-md: 6px; --blur-lg: 12px;
@@ -541,7 +544,7 @@ textarea { resize: vertical; min-height: var(--size-16); }
   padding: var(--space-7);
   width: 100%;
   max-width: var(--size-115);
-  max-height: var(--vh-92);
+  max-height: var(--vh-88);
   overflow-y: auto;
   overflow-x: hidden;
 }
@@ -570,7 +573,7 @@ textarea { resize: vertical; min-height: var(--size-16); }
 .spinner-lg { width: var(--size-9); height: var(--size-9); border-width: var(--bw-3); }
 
 @media (max-width: 640px) {
-  .modal { border-radius: var(--radius-lg); max-height: var(--vh-88); max-width: var(--size-105); padding: var(--space-6) var(--space-4) var(--space-5); }
+  .modal { border-radius: var(--radius-lg); max-width: var(--size-105); padding: var(--space-6) var(--space-4) var(--space-5); }
   /* above the tab bar */
   .toast { left: var(--size-3); right: var(--size-3); bottom: var(--size-20); text-align: center; }
 }
@@ -904,7 +907,6 @@ textarea { resize: vertical; min-height: var(--size-16); }
 .u-maxh-30.u-maxh-30.u-maxh-30.u-maxh-30.u-maxh-30 { max-height: var(--size-30); }
 .u-maxh-45.u-maxh-45.u-maxh-45.u-maxh-45.u-maxh-45 { max-height: var(--size-45); }
 .u-maxh-50vh.u-maxh-50vh.u-maxh-50vh.u-maxh-50vh.u-maxh-50vh { max-height: var(--vh-50); }
-.u-maxh-55vh.u-maxh-55vh.u-maxh-55vh.u-maxh-55vh.u-maxh-55vh { max-height: var(--vh-55); }
 .u-maxh-60vh.u-maxh-60vh.u-maxh-60vh.u-maxh-60vh.u-maxh-60vh { max-height: var(--vh-60); }
 .u-maxh-65.u-maxh-65.u-maxh-65.u-maxh-65.u-maxh-65 { max-height: var(--size-65); }
 .u-maxh-65vh.u-maxh-65vh.u-maxh-65vh.u-maxh-65vh.u-maxh-65vh { max-height: var(--vh-65); }
