@@ -79,7 +79,7 @@
        is in the filename, so upgrading it means renaming here, in SITE_FILES,
        in sw.js PRECACHE and in tests/page-weight.test.js -->
   <script src="/supabase-js-2.98.0.min.js"></script>
-  <script src="/model-page.js?v=e2ab81ba"></script>
+  <script src="/model-page.js?v=2e7c2abb"></script>
   <script src="dev-config.js" onerror="/* expected in production */"></script>
   <!-- Safe storage accessor. Reading localStorage THROWS rather than returning null
        in several real configurations: Safari with "Block all cookies", some corporate
@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=3e12ece7">
+  <link rel="stylesheet" href="/design-system.css?v=1e65e1b5">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -885,7 +885,7 @@
     .help-section { margin-bottom: var(--space-9); }
     .help-section-title { margin-bottom: var(--space-3-5); }
     .help-card { border-left: var(--bw-3) solid var(--gold); margin-bottom: var(--space-2-5); }
-    .help-step { padding: var(--space-2) 0; border-bottom: var(--bw-1) solid var(--border); }
+    .help-step { border-bottom: var(--bw-1) solid var(--border); }
     .help-step:last-child { border-bottom: none; padding-bottom: 0; }
     .help-step-num { font-size: var(--fs-sm); font-weight: var(--fw-heavy); color: var(--gold-text); background: var(--gold-dim); border-radius: var(--radius-round); width: var(--size-5); height: var(--size-5); display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: var(--space-0-5); }
     .help-step-body { flex: 1; }
@@ -901,7 +901,7 @@
     /* ── FEEDBACK ── */
 
     /* ── STRAP TRACKER (Edit Watch modal) ── */
-    .strap-row             { padding: var(--space-1) 0; border-bottom: var(--bw-1) solid var(--border); }
+    .strap-row             { border-bottom: var(--bw-1) solid var(--border); }
     .strap-row:last-child  { border-bottom: none; }
     .strap-name            { font-size: var(--fs-base); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .strap-mat             { flex-shrink: 0; }
@@ -2327,7 +2327,7 @@
     .notif-panel { position:absolute; top:calc(100% + var(--space-0-5)); right:var(--space-3);
       width:var(--size-80); max-height:var(--size-105); overflow-y:auto; box-shadow:var(--shadow-4); z-index:var(--z-modal); }
     .notif-panel-header { padding: var(--space-2-5) var(--space-4); border-bottom: var(--bw-1) solid var(--border); }
-    .notif-item { display:flex; gap:var(--space-3); padding:var(--space-3) var(--space-4);
+    .notif-item { align-items:normal; padding-left:var(--space-4); padding-right:var(--space-4);
       border-bottom:var(--bw-1) solid var(--border); cursor:pointer; transition:background var(--dur-fast); }
     .notif-item:hover { background:var(--surface2); }
     .notif-item:last-child { border-bottom:none; }
@@ -2353,7 +2353,7 @@
     .follow-sugg-reason { font-size: var(--fs-xs); color: var(--muted); line-height: var(--lh-compact); min-height: 1.75em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .follow-sugg-tile .follow-btn { margin-top: var(--space-0-5); }
     .user-card-reason { font-size: var(--fs-xs); color: var(--gold-text); }
-    .user-card { padding: var(--space-3) 0; border-bottom: var(--bw-1) solid var(--border); }
+    .user-card { border-bottom: var(--bw-1) solid var(--border); }
     .user-card:last-child { border-bottom: none; }
     /* One line each: with Close Friends + Remove beside it, a name wrapped onto two lines at 390px. */
     .user-card-name     { font-weight: var(--fw-bold); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2374,7 +2374,7 @@
     .ob-bar { height: var(--size-1); background: var(--border); border-radius: var(--radius-hair); margin: var(--space-2) 0; overflow: hidden; }
     .ob-bar-fill { height: 100%; background: var(--gold); border-radius: var(--radius-hair); transition: width var(--dur-slow) ease; }
     .ob-rows { display: flex; flex-direction: column; gap: var(--space-0-5); }
-    .ob-row { font-size: var(--fs-base); padding: var(--space-1-5) var(--space-0-5); }
+    .ob-row { font-size: var(--fs-base); padding-left: var(--space-0-5); padding-right: var(--space-0-5); }
     .ob-todo { cursor: pointer; color: var(--text); }
     .ob-done { color: var(--muted); text-decoration: line-through; }
     .ob-check { color: var(--gold-text); font-weight: var(--fw-bold); }
@@ -8404,7 +8404,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.09.54';
+const APP_VERSION = '05.10.10';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -10216,7 +10216,7 @@ function renderBlockedUsersList() {
     if (error) { el.innerHTML = '<div class="note">Could not load blocked users.</div>'; console.error('[WristLog] renderBlockedUsersList:', error.message); return; }
     if (!data || !data.length) { el.innerHTML = '<div class="note">No blocked users.</div>'; return; }
     el.innerHTML = data.map(p => `
-      <div class="row-between row-pad u-bdb-1px-solid-border">
+      <div class="list-row-compact row-between u-bdb-1px-solid-border">
         <span class="u-fs-base">${escUser(p.display_name || p.username) || 'User'}</span>
         <button class="btn btn-ghost btn-xs" onclick="unblockUser('${p.id}')">Unblock</button>
       </div>`).join('');
@@ -11033,7 +11033,7 @@ async function searchInviteUsers(query, clubId) {
       onclick="rescindClubInvite(this.dataset.uid,this.dataset.name,this.dataset.cid,this)">Rescind</button>`;
     else btn = `<button class="btn btn-primary btn-xs" ${dataAttrs}
       onclick="sendClubInvite(this.dataset.uid,this.dataset.name,this.dataset.cid,this)">Invite</button>`;
-    return `<div class="row row-pad">
+    return `<div class="list-row-compact">
       ${avatarHtml}
       <span class="u-flex-1 u-fs-base">${name}</span>
       ${btn}
@@ -11093,7 +11093,7 @@ async function renderPendingInvites(clubId) {
       const avatarHtml = p.avatar_url
         ? `<img ${thumbSrcAttrs(p.avatar_url)} alt="${escAttr(p.display_name || p.username || '')}" style="width:var(--size-7);height:var(--size-7);border-radius:var(--radius-round);object-fit:cover;">`
         : `<div class="row-center u-w-7 u-h-7 u-r-round u-bg-gold u-c-black u-fs-xs u-fw-bold u-shrink-0">${escHtml(initStr)}</div>`;
-      return `<div class="row row-pad">
+      return `<div class="list-row-compact">
         ${avatarHtml}
         <span class="u-flex-1 u-fs-base">${name}</span>
         <button class="btn btn-ghost btn-xs btn-ghost-danger" data-uid="${escAttr(p.id)}" data-name="${escAttr(rawName)}" data-cid="${escAttr(clubId)}"
@@ -20758,7 +20758,7 @@ function renderDevFlags() {
   }
   el.innerHTML = Object.entries(FEATURE_FLAGS).map(([key, cfg]) => {
     const on = featureFlag(key);
-    return `<div class="row-between u-pt-3 u-pr-0 u-pb-3 u-pl-0 u-bdb-1px-solid-border">
+    return `<div class="list-row row-between u-bdb-1px-solid-border">
       <div>
         <div class="u-fs-base u-fw-medium">${escHtml(cfg.label)}</div>
         <div class="text-meta u-ff-font-mono">${escHtml(key)}</div>
@@ -20798,7 +20798,7 @@ function renderDevExperiments() {
     <span class="text-meta u-ml-1-5">clears the once-per-watch and once-per-day gates for my account</span></div>` + keys.map(k => {
     const forced = safeLS.get('exp_force_' + k) || '';
     const opt = (v, label) => `<option value="${v}" ${forced === v ? 'selected' : ''}>${label}</option>`;
-    return `<div class="row-between u-pt-2-5 u-pr-0 u-pb-2-5 u-pl-0 u-bdb-1px-solid-border">
+    return `<div class="list-row row-between u-bdb-1px-solid-border">
       <div><div class="u-fs-base u-ff-font-mono">${escHtml(k)}</div>
            <div class="caption">assigned: ${escHtml(EXPERIMENTS[k])}</div></div>
       <select data-key="${escAttr(k)}" onchange="setExperimentOverride(this.dataset.key, this.value)">${opt('', 'as assigned')}${opt('control', 'force control')}${opt('treatment', 'force treatment')}</select>
@@ -21143,7 +21143,7 @@ async function loadAdminFeatured() {
     const badge = r.status === 'active'
       ? `<span class="text-gold-strong">★ Active</span>${r.expires_at ? ` <span class="text-muted">· expires ${escHtml(new Date(r.expires_at).toLocaleString())}</span>` : ''}`
       : `<span class="text-muted">Queued</span>`;
-    return `<div class="row-between u-gap-2-5 u-pt-2-5 u-pr-0 u-pb-2-5 u-pl-0 u-bdb-1px-solid-border">
+    return `<div class="list-row row-between u-bdb-1px-solid-border">
       <div class="u-minw-0">
         <div class="u-fs-base">${badge}</div>
         <div class="text-secondary u-to-ellipsis u-ws-nowrap" style="overflow:hidden;">${escUser(who)}: ${escUser(txt)}</div>
@@ -28165,7 +28165,7 @@ function renderStrapList() {
   el.innerHTML = wEditStraps.map((s, i) => {
     if (i === wEditingStrapIdx) {
       return `
-        <div class="strap-row add-strap-row u-mt-0 u-bdb-1px-solid-border u-pt-1 u-pr-0 u-pb-1 u-pl-0">
+        <div class="strap-row add-strap-row u-mt-0 u-bdb-1px-solid-border">
           <input type="text" id="strap-edit-name" aria-label="Strap name" value="${escHtml(s.name)}" placeholder="Name" class="u-flex-1 u-minw-20" maxlength="60">
           <input type="text" id="strap-edit-mat" aria-label="Strap material"  value="${escHtml(s.material||'')}" placeholder="Material" style="flex:1;min-width:var(--size-20);" maxlength="40">
           <button type="button" class="btn btn-primary btn-sm" onclick="saveStrapEdit(${i})">Save</button>
@@ -30012,7 +30012,7 @@ function renderWearLeaderboard(fl) {
     const dim = r.wears === 0 ? 'opacity:var(--opacity-dim);' : '';
     // Name on its own line, stats beneath: the single-line layout truncated 4 of
     // 6 names at 390px ("Audemars Piguet R…"), which defeats the card's purpose.
-    return `<div class="wlb-row u-items-center u-gap-2-5 u-pt-2 u-pr-0 u-pb-2 u-pl-0 u-bdb-1px-solid-border u-cur-pointer u-d-flex" data-wid="${escAttr(w.id)}" role="button" tabindex="0"
+    return `<div class="wlb-row list-row u-bdb-1px-solid-border u-cur-pointer" data-wid="${escAttr(w.id)}" role="button" tabindex="0"
                  data-wid="${escAttr(w.id)}"
                  onclick="openEditWatch(this.dataset.wid)"
                  onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openEditWatch(this.dataset.wid)}" style="${dim};">

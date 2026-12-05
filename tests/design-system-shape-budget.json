@@ -34,5 +34,7 @@
   "row-between": 0,
   "row-baseline": 0,
   "row-start": 1,
-  "row-start-lg": 0
+  "row-start-lg": 0,
+  "list-row": 0,
+  "list-row-compact": 0
 }

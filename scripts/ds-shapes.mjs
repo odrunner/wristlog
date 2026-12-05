@@ -44,6 +44,8 @@ export const ROLES = {
   // rows: things side by side on one line (a list row is avatar or icon + text + action). The gap is the name.
   'row': x5('row'), 'row-tight': x5('row-tight'), 'row-md': x5('row-md'), 'row-lg': x5('row-lg'), 'row-xl': x5('row-xl'),
   'row-between': x5('row-between'), 'row-baseline': x5('row-baseline'), 'row-start': x5('row-start'), 'row-start-lg': x5('row-start-lg'),
+  // list rows: a row of a list, in two heights (the gap and the padding above and below it)
+  'list-row': x5('list-row'), 'list-row-compact': x5('list-row-compact'),
 };
 // Older names of a role. They sit in the role's selector list, so markup that uses them keeps working.
 export const ALIASES = { 'caption': 'text-meta', 'caption-xs': 'text-caption', 'note': 'text-secondary', 'body-muted': 'text-body' };

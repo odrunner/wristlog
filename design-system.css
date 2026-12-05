@@ -681,8 +681,13 @@ textarea { resize: vertical; min-height: var(--size-16); }
   .club-card { padding: var(--space-3-5) var(--space-4); }
 .panel-pad-4x5.panel-pad-4x5.panel-pad-4x5.panel-pad-4x5.panel-pad-4x5, .profile-page-card, .help-card, .stat-card,
   .section-card { padding: var(--space-4) var(--space-5); }
-.row.row.row.row.row, .mp-stores, .url-row, .ptr-indicator, .fb-footer, .help-section-title, .strap-row, .wear-strip,
-  .wl-actions, .rec-card-top, .mention-ac-item, .ob-head, .ob-row { display: flex; align-items: center; gap: var(--space-2); }
+/* List rows: one line of a list (avatar or icon, text, action), in two heights. The sides, the line under the
+   row, hover and top alignment stay with each list. They sit before the row rules so that .row-between and
+   .row-start-lg, worn together with one of these, keep their own alignment. */
+.list-row.list-row.list-row.list-row.list-row, .user-card, .notif-item, .mp-owner, .help-step { display: flex; align-items: center; gap: var(--space-3); padding-top: var(--space-3); padding-bottom: var(--space-3); }
+.list-row-compact.list-row-compact.list-row-compact.list-row-compact.list-row-compact, .strap-row, .ob-row { display: flex; align-items: center; gap: var(--space-2); padding-top: var(--space-1-5); padding-bottom: var(--space-1-5); }
+.row.row.row.row.row, .mp-stores, .url-row, .ptr-indicator, .fb-footer, .help-section-title, .wear-strip,
+  .wl-actions, .rec-card-top, .mention-ac-item, .ob-head { display: flex; align-items: center; gap: var(--space-2); }
 .row-between.row-between.row-between.row-between.row-between, .msr-slider-label, .fb-footer, .yir-header,
   .streak-cal-nav, .notif-panel-header, .follow-sugg-head { display: flex; align-items: center; justify-content: space-between; }
 .row-center.row-center.row-center.row-center.row-center { display: flex; align-items: center; justify-content: center; }
@@ -694,9 +699,9 @@ textarea { resize: vertical; min-height: var(--size-16); }
   .feed-chip-row, .feed-badge-ribbon, .club-member-chip { display: flex; align-items: center; gap: var(--space-1-5); }
 .row-md.row-md.row-md.row-md.row-md, .topbar-actions, .post-header, .enhance-nudge-card, .fb-card-header,
   .stats-filters, .yir-year-nav, .snap-btn, .watch-suggestion, .promo-tag-strip, .promo-recap-vote, .feed-stale { display: flex; align-items: center; gap: var(--space-2-5); }
-.row-lg.row-lg.row-lg.row-lg.row-lg, .mp-owner, .watch-option, .shots-head, .game-result-item, .receipt-item,
-  .wl-folder-header, .pi-card, .af2-row, .snap-match-card, .feed-card-header, .promo-card-header, .feed-caught-up,
-  .user-card { display: flex; align-items: center; gap: var(--space-3); }
+.row-lg.row-lg.row-lg.row-lg.row-lg, .watch-option, .shots-head, .game-result-item, .receipt-item,
+  .wl-folder-header, .pi-card, .af2-row, .snap-match-card, .feed-card-header, .promo-card-header,
+  .feed-caught-up { display: flex; align-items: center; gap: var(--space-3); }
 .row-xl.row-xl.row-xl.row-xl.row-xl, .tl-hero, .watch-card-top, .promo-band--nudge, .club-card { display: flex; align-items: center; gap: var(--space-3-5); }
 .row-baseline.row-baseline.row-baseline.row-baseline.row-baseline, .mp-sec-hrow, .mp-yours-top, .mp-ref-top,
   .acc-ov-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }

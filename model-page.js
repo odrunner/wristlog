@@ -625,7 +625,7 @@ function renderBrandPage(el, ctx, h) {
     .mp-shot { display: block; aspect-ratio: 1; padding: 0; border: 0; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface2); cursor: pointer; }
     /* owners */
     .mp-list { overflow: hidden; }
-    .mp-owner { padding: var(--space-2-5) var(--space-3); border-bottom: var(--bw-1) solid var(--border); cursor: pointer; }
+    .mp-owner { padding-left: var(--space-3); padding-right: var(--space-3); border-bottom: var(--bw-1) solid var(--border); cursor: pointer; }
     .mp-owner:last-child { border-bottom: 0; }
     .mp-owner:hover { background: var(--surface2); }
     .mp-owner-av { flex: none; overflow: hidden; background: var(--surface2); color: var(--muted); font-weight: var(--fw-bold); }
