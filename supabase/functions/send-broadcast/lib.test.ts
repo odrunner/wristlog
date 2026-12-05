@@ -1036,3 +1036,13 @@ Deno.test("AI-translation note — every non-English footer carries it, English 
     assertEquals(out.indexOf(AI_NOTE[lang]) < out.indexOf("https://u"), true, `${lang}: note should sit above the links`);
   }
 });
+
+// ---- the stats id on every broadcast email ----
+import { BROADCAST_MSG_KEY, BROADCAST_TEST_MSG_KEY } from "./lib.ts";
+import { msgTag } from "../_shared/ses-lib.ts";
+Deno.test("broadcast message ids — fixed, distinct, and tags SES accepts", () => {
+  assertEquals(BROADCAST_MSG_KEY, "broadcast");
+  assertEquals(BROADCAST_TEST_MSG_KEY, "broadcast_test");
+  assertEquals(msgTag(BROADCAST_MSG_KEY), [{ Name: "wr_msg", Value: "broadcast" }]);
+  assertEquals(msgTag(BROADCAST_TEST_MSG_KEY), [{ Name: "wr_msg", Value: "broadcast_test" }]);
+});

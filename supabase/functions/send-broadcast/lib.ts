@@ -490,6 +490,14 @@ export function utcDayStart(nowMs: number): string {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())).toISOString();
 }
 
+// What a broadcast email is, for the SES tag wr_msg (email_events.msg_key). One id for every
+// broadcast: a queued one is counted under its queue label whatever its tag (the stats join
+// broadcast_queue on recipient + subject), and the "_NofM" dedup and the daily quota read the
+// subject and the 'sent' rows, never the tag. A test send has its own id so it never counts
+// as a broadcast. Both are named in CAMPAIGN_MSG_KEYS (index.html).
+export const BROADCAST_MSG_KEY = "broadcast";
+export const BROADCAST_TEST_MSG_KEY = "broadcast_test";
+
 // Which languages a queued broadcast must be translated into: every language
 // its recipients chose in the app, except English.
 export function langsToTranslate(recipients: { lang?: string | null }[]): string[] {

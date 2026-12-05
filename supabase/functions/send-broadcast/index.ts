@@ -15,6 +15,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.117.2";
 import { excludeBounced, fetchBouncedEmails } from "../_shared/bounced.ts";
 import {
   batchSegment,
+  BROADCAST_MSG_KEY,
+  BROADCAST_TEST_MSG_KEY,
   capRecipients,
   COHORTS,
   DAILY_EMAIL_LIMIT,
@@ -592,6 +594,7 @@ async function handle(req: Request): Promise<Response> {
           to: [r.email],
           subject: personalizeSubject(subject, null, v),
           html: withUnsubFooter(personalizeBody(safeHtml, null, v), url),
+          msgKey: BROADCAST_MSG_KEY,
           headers: {
             "List-Unsubscribe": `<${url}>`,
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
@@ -757,6 +760,7 @@ async function drainQueue(supabase: ReturnType<typeof createClient>, supabaseUrl
         to: [r.email],
         subject: r.subject,
         html: withUnsubFooter(r.html, url, pickLang(r.lang)),
+        msgKey: BROADCAST_MSG_KEY,
         headers: {
           "List-Unsubscribe": `<${url}>`,
           "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
@@ -879,7 +883,7 @@ async function drainQueue(supabase: ReturnType<typeof createClient>, supabaseUrl
 }
 
 async function sendEmail(to: string, subject: string, html: string, headers?: Record<string, string>) {
-  const result = await sendProviderEmail({ from: FROM_EMAIL, to: [to], subject, html, headers });
+  const result = await sendProviderEmail({ from: FROM_EMAIL, to: [to], subject, html, headers, msgKey: BROADCAST_TEST_MSG_KEY });
   if (!result.ok) {
     throw new Error(`Email send error (${currentProvider}): ${result.error}`);
   }

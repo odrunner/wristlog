@@ -137,6 +137,13 @@ export function buildStreakRow(
   };
 }
 
+// What an email of this campaign is, for the stats (the SES tag wr_msg, email_events.msg_key):
+// a drip by the day it is sent on, which the admin page maps onto that day's row
+// (CAMPAIGN_DRIP_DAYS in index.html); anything else in the table is a one-off cohort email.
+export function campaignMsgKey(campaign: { campaign_type?: string | null; delay_days?: number | null }): string {
+  return campaign.campaign_type === "drip" ? `drip_d${campaign.delay_days}` : "cohort_blast";
+}
+
 // Build the unsubscribe URL for a recipient.
 export function unsubUrl(supabaseUrl: string, uid: string, sig: string, cat = "updates"): string {
   return `${supabaseUrl}/functions/v1/email-unsubscribe?uid=${uid}&cat=${cat}&sig=${sig}`;

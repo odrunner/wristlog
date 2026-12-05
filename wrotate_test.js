@@ -111,6 +111,9 @@ const CAMPAIGN_MSG_KEYS = {
   wear_reminder: "What's on your wrist today?",
   remeasure_d7: 'Did it hold its rate?', remeasure_d3: 'Did it hold its rate?', remeasure_d14: 'Did it hold its rate?',
   share_comment: 'Comments on shared pages',
+  // A broadcast with a queue row is counted under its label in the Broadcast rows, whatever its tag;
+  // this row holds only one sent without the queue. Test sends and one-off cohort emails have their own.
+  broadcast: 'Broadcasts sent directly', broadcast_test: 'Broadcast tests', cohort_blast: 'Cohort emails',
 };
 export function campaignSubject(subj) {
   if (typeof subj === 'string' && subj.startsWith('msg:')) {

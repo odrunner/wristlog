@@ -39,6 +39,49 @@ describe('campaignSubject — emails tagged with a message id', () => {
     expect(campaignGroupOf(campaignSubject('msg:drip_d7'), new Set()).group).toBe(0);
     expect(campaignSubject('msg:drip_d2')).toBe('msg:drip_d2');
   });
+  it('files an English drip under the same row as its subject (drips are tagged in every language)', () => {
+    // run-campaign tags every drip drip_d<day> since 2026-12-05; before that only a translated one.
+    // The untagged history of each drip is keyed by its English subject and must meet the tagged rows.
+    const days = [1, 3, 4, 5, 6, 7, 9, 12, 14, 21];
+    const subjects = [
+      '3 things you can do with WRotate', 'Add your first watch', 'A fun fact about your Seiko SKX007',
+      'What are your watches worth today?', 'Look up any watch', 'How accurate is your watch?',
+      'See how every watch you own is running', 'Look up your own watch',
+      'Let us fill in the details of your watches', 'Add a watch with one photo',
+    ];
+    days.forEach((d, i) => expect(campaignSubject(`msg:drip_d${d}`)).toBe(campaignSubject(subjects[i])));
+  });
+  it('names the broadcast, test and cohort ids', () => {
+    expect(campaignSubject('msg:broadcast')).toBe('Broadcasts sent directly');
+    expect(campaignSubject('msg:broadcast_test')).toBe('Broadcast tests');
+    expect(campaignSubject('msg:cohort_blast')).toBe('Cohort emails');
+    // none of them may land in Onboarding, Notifications or Recurring
+    for (const k of ['broadcast', 'broadcast_test', 'cohort_blast']) expect(campaignGroupOf(campaignSubject('msg:' + k), new Set()).group).toBe(4);
+  });
+  it('keeps the two copies of the id table identical, and every id a sender uses is in it', () => {
+    const table = src => { const at = src.indexOf('const CAMPAIGN_MSG_KEYS = {'); return src.slice(at, src.indexOf('\n};', at)); };
+    const mirror = readFileSync(join(__dirname, '..', 'wrotate_test.js'), 'utf8');
+    expect(table(mirror)).toBe(table(html));
+    const fn = f => readFileSync(join(__dirname, '..', 'supabase', 'functions', f), 'utf8');
+    const ids = [
+      ...fn('send-broadcast/lib.ts').matchAll(/_MSG_KEY = "([a-z_0-9]+)"/g),
+      ...fn('run-campaign/lib.ts').matchAll(/: "(cohort_blast)"/g),
+    ].map(m => m[1]);
+    expect(ids.sort()).toEqual(['broadcast', 'broadcast_test', 'cohort_blast']);
+    for (const id of ids) expect(table(html)).toMatch(new RegExp(`\\b${id}: '`));
+  });
+  it('every send in the campaign and broadcast functions carries an id', () => {
+    const fn = f => readFileSync(join(__dirname, '..', 'supabase', 'functions', f), 'utf8');
+    const sb = fn('send-broadcast/index.ts');
+    // three send sites: the drain, the direct send, the test send
+    expect((sb.match(/msgKey: BROADCAST_MSG_KEY,/g) || []).length).toBe(2);
+    expect((sb.match(/msgKey: BROADCAST_TEST_MSG_KEY/g) || []).length).toBe(1);
+    expect((sb.match(/\bsendBatch\(|\bsendProviderEmail\(/g) || []).length).toBe(3);
+    const rc = fn('run-campaign/index.ts');
+    expect((rc.match(/\bsendBatch\(/g) || []).length).toBe(1);
+    expect(rc).toMatch(/msgKey: campaignMsgKey\(campaign\),/);
+    expect(rc).not.toMatch(/loc \? \{ msgKey/);
+  });
   it('shows an unknown id as itself rather than guessing', () => {
     expect(campaignSubject('msg:brand_new')).toBe('msg:brand_new');
   });

@@ -38,6 +38,7 @@ import {
   unsubUrl,
   watchLabel,
   watchPhrase,
+  campaignMsgKey,
 } from "./lib.ts";
 // Same grounded-search prompt + JSON extractor the in-app fun-fact path uses, so
 // a fact minted for the email is indistinguishable from one minted on a wear log.
@@ -401,8 +402,9 @@ async function deliver(
         to: [r.email],
         subject,
         html,
-        // A translated drip is counted by what it is, not by its subject line.
-        ...(loc ? { msgKey: `drip_d${campaign.delay_days}` } : {}),
+        // Counted by what it is, not by its subject line, in every language
+        // (English too since 2026-12-05).
+        msgKey: campaignMsgKey(campaign),
         headers: {
           "List-Unsubscribe": `<${url}>`,
           "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",

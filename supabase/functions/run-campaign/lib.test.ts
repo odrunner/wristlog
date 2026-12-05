@@ -2,6 +2,7 @@ import { assertEquals } from "jsr:@std/assert";
 import {
   buildHtmlEmail,
   buildStreakRow,
+  campaignMsgKey,
   STREAK_BROADCAST_LABEL,
   countByUser,
   dropDone,
@@ -661,4 +662,14 @@ Deno.test("buildStreakRow — a translation missing one field falls back to the 
   const row = buildStreakRow(STREAK, OWNER, HIT, "de", { body_html: STREAK_DE.body_html });
   assertEquals(row.subject, "A fun fact about deine Seiko SKX007");
   assertEquals(row.lang, "de");
+});
+
+// ---- campaignMsgKey: the stats id every campaign email is tagged with ----
+Deno.test("campaignMsgKey — a drip by its day (English and translated alike), anything else a cohort email", () => {
+  assertEquals(campaignMsgKey({ campaign_type: "drip", delay_days: 4 }), "drip_d4");
+  assertEquals(campaignMsgKey({ campaign_type: "drip", delay_days: 21 }), "drip_d21");
+  assertEquals(campaignMsgKey({ campaign_type: "cohort_blast", delay_days: 2 }), "cohort_blast");
+  assertEquals(campaignMsgKey({}), "cohort_blast");
+  // every one is a tag SES accepts (_shared/ses-lib.ts msgTag): a rejected tag is dropped, not sent
+  for (const k of [campaignMsgKey({ campaign_type: "drip", delay_days: 14 }), campaignMsgKey({})]) assertEquals(/^[A-Za-z0-9_-]{1,64}$/.test(k), true);
 });
