@@ -26,7 +26,10 @@ function i18nMine(s) {
 function i18nIsMine(k) { return !!(i18nMine.set && i18nMine.set.has(k)); }
 function i18nWalk(root, lookup) {
   var SKIP = '#auth-screen,#page-admin,#admin-user-modal,#adm-exp-info-modal,[data-i18n-skip]';
-  var SKIP_TAG = /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA|svg|CANVAS)$/;
+  var SKIP_TAG = /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|CANVAS)$/;
+  // A text box and an icon: their placeholder and labels are ours, their content is not
+  // (what a member types; drawing code).
+  var ATTR_ONLY = /^(TEXTAREA|svg)$/;
   var INLINE = /^(B|STRONG|EM|I|U|BR|CODE|KBD)$/;
   var ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
   function norm(v) { return v.replace(/\s+/g, ' ').trim(); }
@@ -53,6 +56,7 @@ function i18nWalk(root, lookup) {
         if (ra) { var rec = done.get(el) || {}; rec[ATTRS[i]] = ra; done.set(el, rec); el.setAttribute(ATTRS[i], ra); }
       }
     }
+    if (ATTR_ONLY.test(el.tagName)) return;
     // A sentence with bare inline tags is tried whole first; if there is no entry for it,
     // its pieces are still translated one by one below.
     if (isPhrase(el)) { var rp = lookup(norm(el.innerHTML)); if (rp) { el.innerHTML = rp; return; } if (lookup.wholeOnly) return; }
@@ -170,7 +174,7 @@ function i18nPatterns(d) {
       }
     }
   }).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'aria-label', 'title', 'alt'] });
-  var all = function () { if (document.body) i18nWalk(document.body, i18nLookup); };
+  var all = function () { var t = document.querySelector('title'); if (t) i18nWalk(t, i18nLookup); if (document.body) i18nWalk(document.body, i18nLookup); };
   all();
   document.addEventListener('DOMContentLoaded', all);
 })();

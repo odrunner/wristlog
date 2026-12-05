@@ -161,7 +161,7 @@ function renderModelPage(el, ctx, h) {
       <span role="button" tabindex="0" class="u-cur-pointer" data-mp="share">Share</span>
     </div>
     <div style="position:absolute;left:var(--size-4);bottom:var(--size-3-5);right:var(--size-4);pointer-events:none;">
-      <div class="u-fs-2xs u-fw-semibold u-ls-wide u-tt-uppercase u-c-gold-lt">${escHtml(m.brand)}${ref ? ` · ref. ${escHtml(ref)}` : ''}</div>
+      <div class="u-fs-2xs u-fw-semibold u-ls-wide u-tt-uppercase u-c-gold-lt">${escHtml(m.brand)}${ref ? ' · ' + tx('Ref. {ref}', { ref: escHtml(ref) }) : ''}</div>
       <h1 class="mp-title">${escHtml(m.name)}</h1>
       <div class="u-fs-xs u-c-mix-white-70">${escHtml(captionBits.join(' · '))}</div>
     </div>

@@ -71,7 +71,7 @@ test('row shows count + era, tap opens the one-scroll model page', async ({ page
   const mp = page.locator('#page-model');
   await expect(mp).toHaveClass(/active/);
   // hero
-  await expect(mp).toContainText('Rolex · ref. 124060');
+  await expect(mp).toContainText('Rolex · Ref. 124060');   // shown upper-case by CSS; the label is the shared 'Ref. {ref}' key
   await expect(mp.locator('h1.mp-title')).toHaveText('Submariner');
   // your watch vs members: one dot per member, a marker for you
   const yours = mp.locator('#mp-yours');

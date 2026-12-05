@@ -81,6 +81,46 @@ describe('i18n: a weekday inside a sentence', () => {
     expect(lookup('de', { 'Friday': 'Freitag', 'Often on {0}s': 'Oft am {0}' })('Often on Fridays')).toBe('Oft am Freitag'));
 });
 
+// The page's own walker over a minimal stand-in for the DOM (no DOM library in the unit suite).
+describe('i18n: the walker translates labels on text boxes and icons, never their content', () => {
+  const walk = new Function('window', runtimeSource(html) + '; return i18nWalk;')({ WR_I18N: { dict: {} } });
+  const node = (tagName, attrs = {}, ...kids) => {
+    const n = {
+      nodeType: 1, tagName, attrs: { ...attrs }, attributes: Object.keys(attrs),
+      getAttribute: (a) => (a in n.attrs ? n.attrs[a] : null),
+      setAttribute: (a, v) => { n.attrs[a] = v; },
+      hasAttribute: (a) => a in n.attrs,
+      matches: () => false,
+    };
+    const all = kids.map((k) => (typeof k === 'string' ? { nodeType: 3, nodeValue: k } : k));
+    all.forEach((k, i) => { k.nextSibling = all[i + 1] || null; });
+    n.firstChild = all[0] || null;
+    return n;
+  };
+  const dict = { 'Message…': 'Nachricht…', 'Post text': 'Beitragstext', 'Accuracy over time': 'Genauigkeit im Verlauf', 'Hello': 'Hallo' };
+  const lookup = (k) => dict[k];
+  it('a textarea gets its placeholder and aria-label, and what was typed stays as it is', () => {
+    const typed = 'Hello';
+    const ta = node('TEXTAREA', { placeholder: 'Message…', 'aria-label': 'Post text' }, typed);
+    walk(node('DIV', {}, ta), lookup);
+    expect(ta.attrs).toEqual({ placeholder: 'Nachricht…', 'aria-label': 'Beitragstext' });
+    expect(ta.firstChild.nodeValue).toBe('Hello');
+  });
+  it('an svg gets its aria-label; its drawing is not walked', () => {
+    const text = node('text', { title: 'Hello' }, 'Hello');
+    const svg = node('svg', { 'aria-label': 'Accuracy over time' }, text);
+    walk(node('DIV', {}, svg), lookup);
+    expect(svg.attrs['aria-label']).toBe('Genauigkeit im Verlauf');
+    expect(text.attrs.title).toBe('Hello');
+    expect(text.firstChild.nodeValue).toBe('Hello');
+  });
+  it('scripts and canvases stay out entirely', () => {
+    const cv = node('CANVAS', { 'aria-label': 'Hello' });
+    walk(node('DIV', {}, cv), lookup);
+    expect(cv.attrs['aria-label']).toBe('Hello');
+  });
+});
+
 describe('i18n: fun facts in the reader\'s language', () => {
   const src = /const FACT_COLS = [\s\S]*?\n}\n(?=\/\/ For the paths)/.exec(html)[0];
   const make = (WR_I18N) => new Function('window', 'i18nLang', src + '; return { factTr, FACT_COLS };')(

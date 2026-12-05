@@ -144,7 +144,8 @@ export function pageRuntimeSource(html) {
     + runtimeSource(html)
     + '(function () {\n  if (!window.WR_I18N) return;\n  i18nWalk.done = i18nWalk.done || new WeakMap();\n'
     + observerSource(html)
-    + '  var all = function () { if (document.body) i18nWalk(document.body, i18nLookup); };\n'
+    // The <title> is parsed before this file loads, so the observer never sees it arrive.
+    + "  var all = function () { var t = document.querySelector('title'); if (t) i18nWalk(t, i18nLookup); if (document.body) i18nWalk(document.body, i18nLookup); };\n"
     + "  all();\n  document.addEventListener('DOMContentLoaded', all);\n})();\n";
 }
 // The scripts written into a page (not the ones it loads by src).

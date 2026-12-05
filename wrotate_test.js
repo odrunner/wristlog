@@ -1790,8 +1790,8 @@ export function notificationBody(type, actorName, opts = {}) {
     case 'friend_accepted':      return `You and ${nm} are now close friends`;
     case 'badge_earned':
       return opts.badgeName
-        ? `You earned the ${opts.badgeName} badge 🏅`
-        : 'You earned a new badge 🏅';
+        ? `You earned the ${opts.badgeName} badge`
+        : 'You earned a new badge';
     case 'share_comment':
       return `${nm} commented on your shared ${opts.shareKind === 'collection' ? 'collection' : 'wishlist'} link`;
     default:                     return '';

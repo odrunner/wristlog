@@ -566,12 +566,12 @@ describe('comment draft save/restore pattern', () => {
 describe('badge_earned notifications', () => {
   it('renders the badge name in the body', () => {
     expect(notificationBody('badge_earned', null, { badgeName: 'First Watch' }))
-      .toBe('You earned the First Watch badge 🏅');
+      .toBe('You earned the First Watch badge');
   });
 
   it('falls back when the badge name is unknown', () => {
     expect(notificationBody('badge_earned', null, {}))
-      .toBe('You earned a new badge 🏅');
+      .toBe('You earned a new badge');
   });
 
   it('builds one self-addressed, actor-less row per badge', () => {

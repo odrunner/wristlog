@@ -79,7 +79,7 @@
        is in the filename, so upgrading it means renaming here, in SITE_FILES,
        in sw.js PRECACHE and in tests/page-weight.test.js -->
   <script src="/supabase-js-2.98.0.min.js"></script>
-  <script src="/model-page.js?v=c845bd4a"></script>
+  <script src="/model-page.js?v=1c4f7773"></script>
   <script src="dev-config.js" onerror="/* expected in production */"></script>
   <!-- Safe storage accessor. Reading localStorage THROWS rather than returning null
        in several real configurations: Safari with "Block all cookies", some corporate
@@ -166,7 +166,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=1cd4b2f9', it: 'i18n/it.js?v=51024d4d', fr: 'i18n/fr.js?v=e046694b', tr: 'i18n/tr.js?v=f1eb7893', de: 'i18n/de.js?v=11f0c394', pt: 'i18n/pt.js?v=0ee06efd' };
+      var FILES = { es: 'i18n/es.js?v=758e6837', it: 'i18n/it.js?v=9bbadcd9', fr: 'i18n/fr.js?v=9746d33c', tr: 'i18n/tr.js?v=930a1c8c', de: 'i18n/de.js?v=7885dbd6', pt: 'i18n/pt.js?v=bce675e9' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -6509,7 +6509,10 @@ function i18nMine(s) {
 function i18nIsMine(k) { return !!(i18nMine.set && i18nMine.set.has(k)); }
 function i18nWalk(root, lookup) {
   var SKIP = '#auth-screen,#page-admin,#admin-user-modal,#adm-exp-info-modal,[data-i18n-skip]';
-  var SKIP_TAG = /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA|svg|CANVAS)$/;
+  var SKIP_TAG = /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|CANVAS)$/;
+  // A text box and an icon: their placeholder and labels are ours, their content is not
+  // (what a member types; drawing code).
+  var ATTR_ONLY = /^(TEXTAREA|svg)$/;
   var INLINE = /^(B|STRONG|EM|I|U|BR|CODE|KBD)$/;
   var ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
   function norm(v) { return v.replace(/\s+/g, ' ').trim(); }
@@ -6536,6 +6539,7 @@ function i18nWalk(root, lookup) {
         if (ra) { var rec = done.get(el) || {}; rec[ATTRS[i]] = ra; done.set(el, rec); el.setAttribute(ATTRS[i], ra); }
       }
     }
+    if (ATTR_ONLY.test(el.tagName)) return;
     // A sentence with bare inline tags is tried whole first; if there is no entry for it,
     // its pieces are still translated one by one below.
     if (isPhrase(el)) { var rp = lookup(norm(el.innerHTML)); if (rp) { el.innerHTML = rp; return; } if (lookup.wholeOnly) return; }
@@ -7398,7 +7402,7 @@ function openBadgeRevealModal() {
   const modal = document.getElementById('badge-reveal-modal');
   if (!modal) { openBadgeWall(); return true; }   // fallback: straight to the wall
   const countEl = document.getElementById('badge-reveal-count');
-  if (countEl) countEl.textContent = badges.length === 1 ? '1 badge unlocked' : `${badges.length} badges unlocked`;
+  if (countEl) countEl.textContent = badges.length === 1 ? tx('1 badge unlocked') : tx('{0} badges unlocked', { 0: badges.length });
   const medEl = document.getElementById('badge-reveal-medallions');
   if (medEl) medEl.innerHTML = badges.slice(0, BADGE_REVEAL_SHOWN).map(b => badgeMedallionSvg(b, 52, true)).join('');
   const namesEl = document.getElementById('badge-reveal-names');
@@ -7455,7 +7459,7 @@ function openBadgeDetail(ref) {
       <div class="u-mt-1-5">${catChip}</div>
       ${earned ? `<div class="u-fs-base u-c-badge-text u-op-hover u-mt-2-5 u-fst-italic">${escHtml(b.flavor)}</div>` : ''}
       <div class="u-fs-sm u-c-badge-text u-op-soft u-mt-2">${b.isHidden && !earned ? 'This badge is hidden. Keep exploring.' : escHtml(b.unlock)}</div>
-      ${earned ? `<div class="u-fs-sm u-c-badge-text u-op-dim u-mt-1">Earned ${dateStr}</div>` : ''}
+      ${earned ? `<div class="u-fs-sm u-c-badge-text u-op-dim u-mt-1">${escHtml(tx('Earned {date}', { date: dateStr }))}</div>` : ''}
     </div>`;
   document.getElementById('badge-detail-modal').classList.remove('hidden');
 }
@@ -7676,7 +7680,8 @@ function renderStreakCalendar() {
         const isRest = !c.logged && !isFrozen && restSet.has(c.date);
         const isNoWatch = c.logged && noWatchSet.has(c.date);
         const cls = 'streak-cal-cell' + (c.logged ? (isNoWatch ? ' nowatch' : ' logged') : (isFrozen ? ' frozen' : (isRest ? ' rest' : ''))) + (c.isToday ? ' today' : '') + (c.isFuture ? ' future' : '');
-        return `<div class="${cls}"${isNoWatch ? ' title="No watch worn — logged on purpose"' : (isFrozen ? ' title="A streak freeze covered this day"' : (isRest ? ' title="Rest day — earned by logging the full week"' : ''))}>${c.day}</div>`;
+        const tip = isNoWatch ? tx('No watch worn — logged on purpose') : isFrozen ? tx('A streak freeze covered this day') : isRest ? tx('Rest day — earned by logging the full week') : '';
+        return `<div class="${cls}"${tip ? ` title="${escAttr(tip)}"` : ''}>${c.day}</div>`;
       }).join('') +
     `</div>`;
 }
@@ -8767,7 +8772,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '03.20.50';
+const APP_VERSION = '04.18.17';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -10557,7 +10562,7 @@ async function blockUser(userId, displayName) {
   // DMs: their open thread and inbox rows must not outlive the block.
   dmHandleBlock(userId);
 
-  toast(`${displayName || 'User'} blocked`);
+  toast(displayName ? tx('{name} blocked', { name: displayName }) : tx('User blocked'));
   if (profilePageUserId === userId) goBackFromProfile();
 }
 
@@ -10835,30 +10840,22 @@ function renderFriendPopoverContent(userId, req) {
 
   if (!req) {
     return `
-      <div class="text-body u-mb-3">
-        Ask to be close friends. Both users must follow each other first.
-      </div>
+      <div class="text-body u-mb-3">Ask to be close friends. Both users must follow each other first.</div>
       <button class="btn btn-primary btn-block u-fs-base"
-        onclick="initiateFriendRequest('${userId}')">
-        Ask to Be Close Friends
-      </button>`;
+        onclick="initiateFriendRequest('${userId}')">Ask to Be Close Friends</button>`;
   }
 
   const isSender = req.initiator_id === currentUser.id;
   if (req.status === 'pending' && isSender) {
     return `
-      <div class="text-body u-mb-3">
-        Close friend request sent — waiting for them to accept.
-      </div>
+      <div class="text-body u-mb-3">Close friend request sent — waiting for them to accept.</div>
       <button class="btn btn-ghost btn-block u-fs-base"
         onclick="closeFriendPopover();removeFriend('${userId}')">Cancel Request</button>`;
   }
 
   if (req.status === 'pending' && !isSender) {
     return `
-      <div class="text-body u-mb-3">
-        They sent you a close friend request.
-      </div>
+      <div class="text-body u-mb-3">They sent you a close friend request.</div>
       <div class="u-gap-2 u-d-flex">
         <button class="btn btn-primary btn-grow u-fs-base"
           onclick="acceptFriendRequestFromPopover('${userId}')">Accept</button>
@@ -11243,7 +11240,7 @@ function showMemberMenu(userId, clubId, displayName, triggerBtn) {
   menu.style.cssText = 'position:fixed;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:var(--space-3);z-index:var(--z-menu);min-width:var(--size-45);box-shadow:var(--shadow-4)';
   menu.innerHTML = `
     <div class="text-secondary u-mb-2-5 u-pb-2 u-bdb-1px-solid-border">${escUser(displayName)}</div>
-    <button data-uid="${escAttr(userId)}" data-cid="${escAttr(clubId)}" onclick="promoteToOwner(this.dataset.uid,this.dataset.cid);document.getElementById('member-menu-popup').remove()" class="text-default btn-plain u-w-100pct u-ta-left u-pt-1-5 u-pr-1 u-pb-1-5 u-pl-1 u-d-block">\u{1F451} Promote to owner</button>
+    <button data-uid="${escAttr(userId)}" data-cid="${escAttr(clubId)}" onclick="promoteToOwner(this.dataset.uid,this.dataset.cid);document.getElementById('member-menu-popup').remove()" class="text-default btn-plain u-w-100pct u-ta-left u-pt-1-5 u-pr-1 u-pb-1-5 u-pl-1 u-d-block">Promote to owner</button>
     <button data-uid="${escAttr(userId)}" data-cid="${escAttr(clubId)}" onclick="removeMember(this.dataset.uid,this.dataset.cid);document.getElementById('member-menu-popup').remove()" class="text-alert btn-plain u-w-100pct u-ta-left u-pt-1-5 u-pr-1 u-pb-1-5 u-pl-1 u-d-block">Remove member</button>
     <button onclick="document.getElementById('member-menu-popup').remove()" class="btn-plain u-w-100pct u-ta-left u-pt-1-5 u-pr-1 u-pb-1-5 u-pl-1 u-fs-base u-d-block">Cancel</button>`;
   document.body.appendChild(menu);
@@ -11534,7 +11531,7 @@ async function renderClubsPage() {
           <div class="club-card-avatar">${c.image_url ? `<img ${thumbSrcAttrs(c.image_url)} alt="${escAttr(c.name || '')}" data-init="${escAttr(initStr)}" onerror="this.replaceWith(document.createTextNode(this.dataset.init))">` : escHtml(initStr)}</div>
           <div>
             <div class="club-card-name">${escUser(c.name)}</div>
-            <div class="club-card-meta">${c.privacy === 'private' ? '\u{1F512} Private' : '\u{1F310} Public'}${c.role === 'owner' ? ' · owner' : ''} · ${count} member${count !== 1 ? 's' : ''}</div>
+            <div class="club-card-meta">${escHtml([c.privacy === 'private' ? tx('Private') : tx('Public'), c.role === 'owner' ? tx('owner') : '', count === 1 ? tx('1 member') : tx('{n} members', { n: count })].filter(Boolean).join(' · '))}</div>
           </div>
         </div>`;
       }).join('')
@@ -12253,7 +12250,7 @@ function renderNotificationPanel() {
                : n.type === 'friend_request'       ? (n._accepted || friendships.has(n.actor_id) || friendRequests.some(r => r.initiator_id === n.actor_id && r.status === 'accepted') ? `You and ${nm} are now close friends` : n._declined || !friendRequests.some(r => r.initiator_id === n.actor_id && r.status === 'pending') ? `Close friend request from ${nm} declined` : `${nm} wants to be close friends`)
                : n.type === 'friend_accepted'      ? `You and ${nm} are now close friends`
                : n.type === 'system'               ? (n.ref_id ? `Your requested brand "${escHtml(n.ref_id)}" has been added to WRotate!` : 'System notification')
-               : n.type === 'badge_earned'         ? (BADGE_BY_REF[Number(n.ref_id)]?.name ? `You earned the ${BADGE_BY_REF[Number(n.ref_id)].name} badge 🏅` : 'You earned a new badge 🏅') : '';
+               : n.type === 'badge_earned'         ? (BADGE_BY_REF[Number(n.ref_id)]?.name ? `You earned the ${BADGE_BY_REF[Number(n.ref_id)].name} badge` : 'You earned a new badge') : '';
     const actionsHtml = (n.type === 'follow_request' && !n._declined && !frAccepted) ? `
       <div class="notif-follow-actions">
         <button class="btn btn-primary"
@@ -12270,7 +12267,7 @@ function renderNotificationPanel() {
       // (Request for restricted profiles). 239 of 289 such pairs were unfollowed on 2026-08-16.
       : ENGAGE_NOTIF_TYPES.includes(n.type) && n.actor && n.actor_id !== currentUser?.id && !following.has(n.actor_id) && !n._followedBack && !pendingRequests.has(n.actor_id) && !n._requested ? `
       <div class="notif-follow-actions">
-        <button class="follow-btn follow notif-follow-inline" title="${followNeedsRequest(n.actor.profile_privacy) ? 'Send a follow request' : 'Follow'} ${escAttr(n.actor.display_name || n.actor.username || '')}"
+        <button class="follow-btn follow notif-follow-inline" title="${escAttr(followNeedsRequest(n.actor.profile_privacy) ? tx('Send a follow request to {name}', { name: n.actor.display_name || n.actor.username || '' }) : tx('Follow {name}', { name: n.actor.display_name || n.actor.username || '' }))}"
           onclick="event.stopPropagation();followFromNotif('${n.actor_id}','${n.id}')">${followNeedsRequest(n.actor.profile_privacy) ? 'Request to follow' : '+ Follow'}</button>
       </div>`
       : n.type === 'club_join_request' ? `
@@ -13114,8 +13111,8 @@ function takeEarlyFeed() {
 }
 
 function feedStaleHtml(partial) {
-  const msg = partial ? 'Couldn&#39;t load everyone&#39;s posts &mdash; showing yours' : 'Couldn&#39;t refresh &mdash; showing earlier posts';
-  return `<div class="feed-stale" role="status" aria-live="polite"><span>${msg}</span><button type="button" onclick="loadFeed()">&#8635; Retry</button></div>`;
+  const msg = partial ? tx("Couldn't load everyone's posts — showing yours") : tx("Couldn't refresh — showing earlier posts");
+  return `<div class="feed-stale" role="status" aria-live="polite"><span>${escHtml(msg)}</span><button type="button" onclick="loadFeed()">&#8635; ${escHtml(tx('Retry'))}</button></div>`;
 }
 
 function feedCaughtUpHtml() {
@@ -13946,8 +13943,10 @@ function updateScopeChip() {
   const lbl = chip.querySelector('.feed-scope-label');
   // scopeChipLabel() is mirrored in the tests and stays plain English; the two labels
   // that carry a name are short ("{name} posts"), so they are translated here.
-  if (lbl) lbl.textContent = feedUserFilter ? tx('{name}’s posts', { name: feedFilterLabel(feedUserFilter.uname, feedUserFilter.dname) })
-    : feedModelFilter ? tx('{name} posts', { name: modelFeedLabel(feedModelFilter.brand, feedModelFilter.name) })
+  // With no name to show, a whole sentence of its own (never an English fallback word in a hole).
+  const _uf = feedUserFilter, _mf = feedModelFilter;
+  if (lbl) lbl.textContent = _uf ? ((_uf.uname || _uf.dname) ? tx('{name}’s posts', { name: feedFilterLabel(_uf.uname, _uf.dname) }) : tx('This member’s posts'))
+    : _mf ? (([_mf.brand, _mf.name].filter(Boolean).join(' ').trim()) ? tx('{name} posts', { name: modelFeedLabel(_mf.brand, _mf.name) }) : tx('This watch’s posts'))
     : scopeChipLabel(feedScope, feedUserFilter, feedModelFilter);
 }
 
@@ -15200,7 +15199,15 @@ function renderRecapCard(slot, idAttrs, hasCta, ctaText) {
   const DOW = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
   const monthName = new Date(recap.year, recap.month, 1)
     .toLocaleDateString(I18N_LOCALE, { month: 'long' });
-  const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
+  // A count as one whole label per number form (a glued-on "s" cannot be translated).
+  const COUNTS = {
+    wear: (n) => n === 1 ? tx('1 wear') : tx('{n} wears', { n }),
+    watch: (n) => n === 1 ? tx('1 watch') : tx('{n} watches', { n }),
+    day: (n) => n === 1 ? tx('1 day') : tx('{n} days', { n }),
+    reading: (n) => n === 1 ? tx('1 reading') : tx('{n} readings', { n }),
+    like: (n) => n === 1 ? tx('1 like') : tx('{n} likes', { n }),
+  };
+  const plural = (n, one) => COUNTS[one](n);
   const wOf = (id) => (watches || []).find((w) => w && w.id === id) || null;
   const top = recap.top.map((t) => ({ ...t, w: wOf(t.watchId) }));
   const hero = top[0];
@@ -15247,15 +15254,16 @@ function renderRecapCard(slot, idAttrs, hasCta, ctaText) {
     const dv = recap.uniqueCount - recap.prev.uniqueCount;
     const prevName = new Date(recap.prev.period + '-15T12:00:00')
       .toLocaleDateString(I18N_LOCALE, { month: 'long' });
-    const trend = (n, one, many) => n === 0
+    const trend = (n, one) => n === 0
       ? `<span class="promo-recap-flat">Level with ${escHtml(prevName)}</span>`
-      : `<span class="promo-recap-delta ${n > 0 ? 'is-up' : 'is-down'}">${n > 0 ? '▲' : '▼'} ${Math.abs(n)} ${Math.abs(n) === 1 ? one : many}</span>`;
+      : `<span class="promo-recap-delta ${n > 0 ? 'is-up' : 'is-down'}">${n > 0 ? '▲' : '▼'} ${escHtml(plural(Math.abs(n), one))}</span>`;
     slides.push(`<div class="promo-recap-slide">
       <div class="promo-recap-slide-lbl">vs. ${escHtml(prevName)}</div>
-      <div class="promo-recap-trend">${trend(dw, 'wear', 'wears')}</div>
+      <div class="promo-recap-trend">${trend(dw, 'wear')}</div>
       <div class="promo-recap-trend-sub">${dv === 0
-        ? `across the same ${plural(recap.uniqueCount, 'watch', 'watches')}`
-        : `across ${Math.abs(dv)} ${dv > 0 ? 'more' : 'fewer'} ${Math.abs(dv) === 1 ? 'watch' : 'watches'}`}</div>
+        ? (recap.uniqueCount === 1 ? tx('across the same 1 watch') : tx('across the same {n} watches', { n: recap.uniqueCount }))
+        : Math.abs(dv) === 1 ? (dv > 0 ? tx('across 1 more watch') : tx('across 1 fewer watch'))
+        : dv > 0 ? tx('across {n} more watches', { n: dv }) : tx('across {n} fewer watches', { n: -dv })}</div>
     </div>`);
   }
 
@@ -15375,7 +15383,9 @@ function renderRecapCard(slot, idAttrs, hasCta, ctaText) {
       if (pw) {
         const lbl = p.kind === 'dow' ? `Your ${DOW[p.dow]} watch`
           : p.kind === 'comeback' ? 'The comeback' : 'Back to back';
-        const sub = p.kind === 'dow' ? `worn ${p.hit} of ${p.of} ${DOW[p.dow]}s`
+        // The weekday in the reader's language (Jan 1 2023 was a Sunday); English reads as before.
+        const dayName = new Date(Date.UTC(2023, 0, 1 + p.dow)).toLocaleDateString(I18N_LOCALE, { weekday: 'long', timeZone: 'UTC' });
+        const sub = p.kind === 'dow' ? tx('worn {hit} of {of} {day}s', { hit: p.hit, of: p.of, day: dayName })
           : p.kind === 'comeback' ? `first wear in ${p.gapDays} days`
           : `${p.days} days in a row`;
         slides.push(`<div class="promo-recap-slide">
@@ -19146,7 +19156,7 @@ async function viewUserByUsername(username) {
   if (data?.id) { viewUserProfile(data.id); return; }
   // Audit REL-N4: a dead tap tells the user nothing. PGRST116 = genuinely no
   // such user; anything else is a transient failure.
-  toast(error && error.code !== 'PGRST116' ? 'Could not open profile — try again' : `@${username} not found`, 'error');
+  toast(error && error.code !== 'PGRST116' ? 'Could not open profile — try again' : tx('@{name} not found', { name: username }), 'error');
 }
 
 // Instagram/Strava model: you can delete a comment if you wrote it, or if you
@@ -20237,10 +20247,11 @@ function showNextAnniversary() {
   } else {
     imgEl.innerHTML = '';
   }
-  const plural = years !== 1 ? 's' : '';
-  document.getElementById('anniversary-modal-title').textContent = `${years} Year${plural} Together`;
+  document.getElementById('anniversary-modal-title').textContent = years === 1 ? tx('1 Year Together') : tx('{n} Years Together', { n: years });
   const textEl = document.getElementById('anniversary-text');
-  textEl.innerHTML = `Your <strong class="u-c-text">${escUser(w.brand)} ${escUser(w.name)}</strong> joined your collection ${years} year${plural} ago today.`;
+  const watch = `<strong class="u-c-text">${escUser(w.brand)} ${escUser(w.name)}</strong>`;
+  textEl.innerHTML = years === 1 ? tx('Your {watch} joined your collection 1 year ago today.', { watch })
+    : tx('Your {watch} joined your collection {n} years ago today.', { watch, n: years });
   document.getElementById('anniversary-modal').classList.remove('hidden');
   notePromoModalShown();
 }
@@ -22726,10 +22737,13 @@ function dmWho(p) {
   return (p && (p.display_name || p.username)) || 'Member';
 }
 
-function dmPreview(last, myId) {
+// HTML: our label is translated, the member's message goes through escUser() untouched.
+function dmPreviewHtml(last, myId) {
   if (!last) return '';
-  const text = last.body ? last.body : (last.shared_log_id ? 'Shared a post' : '');
-  return (last.sender_id === myId ? 'You: ' : '') + text;
+  const mine = last.sender_id === myId;
+  if (last.body) return mine ? tx('You: {message}', { message: escUser(last.body) }) : escUser(last.body);
+  if (!last.shared_log_id) return '';
+  return escHtml(mine ? tx('You shared a post') : tx('Shared a post'));
 }
 
 function renderDmInbox(state) {
@@ -22777,7 +22791,7 @@ function renderDmInbox(state) {
           <span class="u-fw-bold">${escUser(dmWho(c.profile))}</span>
           <span class="text-meta">${unread ? '<span class="text-gold">&#9679;</span> ' : ''}${escHtml(_shortAgo(Date.parse(c.last_message_at)))}</span>
         </div>
-        <div class="text-meta">${escUser(dmPreview(c.last, myId))}</div>
+        <div class="text-meta">${dmPreviewHtml(c.last, myId)}</div>
       </div>
     </div>`;
   }).join('');
@@ -23347,7 +23361,7 @@ function renderDmNewList() {
   // The picker only lists conversations + people you follow — but anyone can
   // be messaged from their profile. Both empty states must say so, or the
   // picker reads as "following is the only way in".
-  list.innerHTML = html || `<div class="empty">${q ? 'No one you follow matches. To message anyone else, open their profile and tap Message.' : 'You&#8217;re not following anyone yet. You can message any member from their profile.'}</div>`;
+  list.innerHTML = html || `<div class="empty">${escHtml(q ? tx('No one you follow matches. To message anyone else, open their profile and tap Message.') : tx('You’re not following anyone yet. You can message any member from their profile.'))}</div>`;
 }
 
 function dmNewMessagePick(userId) {
@@ -26725,10 +26739,10 @@ function showSnapMatchPicker(matches, file) {
       ${thumb}
       <div class="grow-clip">
         <div class="u-fw-semibold u-fs-md">${escUser(w.brand)} ${escUser(w.name)}</div>
-        ${w.ref ? `<div class="caption">Ref. ${escHtml(i18nMine(w.ref))}</div>` : ''}
+        ${w.ref ? `<div class="caption">${tx('Ref. {ref}', { ref: escHtml(i18nMine(w.ref)) })}</div>` : ''}
         <div class="text-caption u-mt-0-5">${matchLabel}</div>
       </div>
-      <span class="pi-card-conf ${m.confidence}">${m.confidence}</span>
+      <span class="pi-card-conf ${m.confidence}">${escHtml(({ high: tx('high'), medium: tx('medium'), low: tx('low') })[m.confidence] || m.confidence)}</span>
     </div>`;
   }).join('');
   document.getElementById('snap-match-modal').classList.remove('hidden');
@@ -26970,8 +26984,8 @@ function startGame(mode) {
   const overlay = document.getElementById('game-overlay');
   overlay.style.display = 'flex';
   document.getElementById('game-intro-copy').textContent = gameMode === 'wishlist'
-    ? 'Head-to-head match-ups between the watches on your wishlist. Tap the one you want more \u2014 you have 3 seconds per round. Elo scores accumulate over sessions so your ranking gets more accurate over time.'
-    : 'Head-to-head match-ups between your watches. Tap the one you prefer \u2014 you have 3 seconds per round. Elo scores accumulate over sessions so your ranking gets more accurate over time.';
+    ? tx('Head-to-head match-ups between the watches on your wishlist. Tap the one you want more \u2014 you have 3 seconds per round. Elo scores accumulate over sessions so your ranking gets more accurate over time.')
+    : tx('Head-to-head match-ups between your watches. Tap the one you prefer \u2014 you have 3 seconds per round. Elo scores accumulate over sessions so your ranking gets more accurate over time.');
   document.getElementById('game-result-screen').style.display = 'none';
   if (safeLS.get('rankingGameSkipIntro') === '1') {
     document.getElementById('game-intro-screen').style.display = 'none';
@@ -27307,7 +27321,7 @@ async function openUpdatePrices() {
     </tr></thead>
     <tbody id="update-prices-rows">${eligible.map(w => `
       <tr id="upr-${w.id}" class="u-bdb-1px-solid-border">
-        <td class="u-pt-2 u-pr-1 u-pb-2 u-pl-1 u-va-top" style="overflow:hidden;"><div class="u-fw-semibold u-fs-sm u-to-ellipsis u-ws-nowrap" style="overflow:hidden;">${escUser(w.brand)}</div><div class="text-meta u-to-ellipsis u-ws-nowrap" style="overflow:hidden;">${escUser(w.name)}${w.ref ? ' · ' + escHtml(w.ref) : ''}</div>${w.marketPriceDate ? `<div class="text-caption-xs u-op-dim">Saved ${_fmtPriceDate(w.marketPriceDate)}</div>` : ''}</td>
+        <td class="u-pt-2 u-pr-1 u-pb-2 u-pl-1 u-va-top" style="overflow:hidden;"><div class="u-fw-semibold u-fs-sm u-to-ellipsis u-ws-nowrap" style="overflow:hidden;">${escUser(w.brand)}</div><div class="text-meta u-to-ellipsis u-ws-nowrap" style="overflow:hidden;">${escUser(w.name)}${w.ref ? ' · ' + escHtml(w.ref) : ''}</div>${w.marketPriceDate ? `<div class="text-caption-xs u-op-dim">${escHtml(tx('Saved {0}', { 0: _fmtPriceDate(w.marketPriceDate) }))}</div>` : ''}</td>
         <td class="u-pt-2 u-pr-1 u-pb-2 u-pl-1 u-ta-right u-va-top u-ws-nowrap">${w.marketPrice ? fmtMoney(w.marketPrice) : '—'}</td>
         <td id="upr-val-${w.id}" class="u-pt-2 u-pr-1 u-pb-2 u-pl-1 u-ta-right u-va-top u-c-muted u-ws-nowrap">...</td>
         <td id="upr-chk-${w.id}" class="u-pt-2 u-pr-1 u-pb-2 u-pl-1 u-ta-center u-va-top"></td>
@@ -27512,7 +27526,9 @@ async function saveUpdatedPrices() {
   }
   db.from('valuation_events').insert({ user_id: currentUser.id, action: 'save', watches_total: watches.length, watches_priced: Object.keys(_priceUpdateResults).length, watches_saved: saved }).then(() => {});
   if (failed.length) {
-    toast(`Updated ${saved} price${saved !== 1 ? 's' : ''}, ${failed.length} failed: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '...' : ''}`, 'error');
+    const names = failed.slice(0, 3).join(', ') + (failed.length > 3 ? '...' : '');
+    toast(saved === 1 ? tx('Updated 1 price, {failed} failed: {names}', { failed: failed.length, names })
+      : tx('Updated {saved} prices, {failed} failed: {names}', { saved, failed: failed.length, names }), 'error');
   } else {
     toast(`Updated ${saved} watch price${saved !== 1 ? 's' : ''}.`);
   }
@@ -27650,7 +27666,7 @@ function renderCollection(force) {
         : `<div class="wl-tile-avatar" style="background:${escHtml(_wc)};color:${initialsTextColor(_wc)}">${initials(w.brand,w.name)}</div>`;
       const tileClick = selecting ? `toggleCollSelect('${w.id}')` : `openEditWatch('${w.id}')`;
       const tileBox = selecting
-        ? `<input type="checkbox" class="wl-select-box coll-select-box" ${_collSelect.has(w.id) ? 'checked' : ''} onclick="event.stopPropagation();toggleCollSelect('${w.id}')" aria-label="Select ${escAttr((w.brand||'') + ' ' + (w.name||''))}">`
+        ? `<input type="checkbox" class="wl-select-box coll-select-box" ${_collSelect.has(w.id) ? 'checked' : ''} onclick="event.stopPropagation();toggleCollSelect('${w.id}')" aria-label="${escAttr(tx('Select {name}', { name: (w.brand||'') + ' ' + (w.name||'') }))}">`
         : '';
       const fullName = (w.brand||'') + ' ' + (w.name||'');
       if (compact) return `<div class="wl-tile tile-compact" data-id="${w.id}" title="${escAttr(fullName)}">
@@ -27709,7 +27725,7 @@ function renderCollection(force) {
       // editor would make picking watches impossible.
       const cardTap = selecting ? `toggleCollSelect('${w.id}')` : `openEditWatch('${w.id}')`;
       const selectBox = selecting
-        ? `<input type="checkbox" class="wl-select-box coll-select-box" ${_collSelect.has(w.id) ? 'checked' : ''} onclick="event.stopPropagation();toggleCollSelect('${w.id}')" aria-label="Select ${escAttr((w.brand||'') + ' ' + (w.name||''))}">`
+        ? `<input type="checkbox" class="wl-select-box coll-select-box" ${_collSelect.has(w.id) ? 'checked' : ''} onclick="event.stopPropagation();toggleCollSelect('${w.id}')" aria-label="${escAttr(tx('Select {name}', { name: (w.brand||'') + ' ' + (w.name||'') }))}">`
         : '';
       return `<div class="watch-card" data-id="${w.id}"
         ${isRanking ? `draggable="true"
@@ -28024,7 +28040,7 @@ function renderCollectionSim() {
   el.innerHTML = `<div class="panel sim-totals">
       <div class="sim-stat"><div class="sim-stat-lbl">Watches</div><div class="sim-stat-val">${list.length}${dCount !== 0 ? ` <span class="sim-stat-delta${deltaCls(dCount)}">${fmtDelta(dCount)}</span>` : ''}</div></div>
       <div class="sim-stat" title="Market value where saved, otherwise what you paid"><div class="sim-stat-lbl">Est. value</div><div class="sim-stat-val">${fmtMoney(sim.total)}</div>${unval}</div>
-      <div class="sim-stat"><div class="sim-stat-lbl">Change</div><div class="sim-stat-val${changeCls}">${dVal === 0 ? '—' : fmtDelta(dVal, true)}</div></div>
+      <div class="sim-stat"><div class="sim-stat-lbl">${tx('Change', null, 'value')}</div><div class="sim-stat-val${changeCls}">${dVal === 0 ? '—' : fmtDelta(dVal, true)}</div></div>
     </div>
     ${recRailHTML('sim')}
     <div class="sim-helper">Tap a watch to mark it for sale</div>
@@ -28180,8 +28196,8 @@ function recRailHTML(surface) {
       ${btn}</div>`;
   }).join('');
   if (!cards) return '';
-  const label = surface === 'sim' ? 'AI picks from your wishlist' : 'AI picks for your collection';
-  const tag = _recResult.gapTag ? `<span class="rec-gap">Fills: ${escHtml(_recResult.gapTag)}</span>` : '';
+  const label = surface === 'sim' ? tx('AI picks from your wishlist') : tx('AI picks for your collection');
+  const tag = _recResult.gapTag ? `<span class="rec-gap">${escHtml(tx('Fills: {tag}', { tag: tx(_recResult.gapTag) }))}</span>` : '';
   return `<div class="rec-rail-wrap"><div class="row-between"><span class="eyebrow">✦ ${label}</span>${tag}</div><div class="rec-rail">${cards}</div></div>`;
 }
 
@@ -28253,8 +28269,8 @@ function updateDocsSummary() {
   const parts = [];
   if (box === 'yes') parts.push('Box');
   else if (box === 'no') parts.push('No box');
-  if (papers === 'yes') parts.push('papers');
-  else if (papers === 'no') parts.push('no papers');
+  if (papers === 'yes') parts.push(tx('papers'));
+  else if (papers === 'no') parts.push(tx('no papers'));
   if (ins === 'insured') parts.push('Covered');
   else if (ins === 'not_insured') parts.push('Not covered');
   if (warranty) {
@@ -28292,7 +28308,9 @@ function updateAccuracySummary() {
   const count = items.length;
   const firstDate = items[0]?.getAttribute('data-tg-date');
   const label = firstDate ? valueFreshnessLabel(firstDate) : '';
-  sum.textContent = `${count} reading${count !== 1 ? 's' : ''}${label ? ' · last ' + label : ''}`;
+  const days = parseInt(label, 10);
+  const last = !label ? '' : label === 'just now' ? tx('last just now') : label === 'yesterday' ? tx('last yesterday') : tx('last {n} days ago', { n: days });
+  sum.textContent = (count === 1 ? tx('1 reading') : tx('{n} readings', { n: count })) + (last ? ' · ' + last : '');
 }
 function updateTypeSummary() {
   const sum = document.getElementById('sum-sec-tags');
@@ -28326,7 +28344,9 @@ function updateEssentialsSummary() {
   const dateVal = document.getElementById('w-date')?.value;
   const parts = [];
   if (caliber) parts.push(caliber);
-  if (price) parts.push(price.startsWith('$') ? price : '$' + price);
+  // Same money format as the cards (the input keeps English grouping while it is typed).
+  const priceN = price ? Number(price.replace(/[^\d.]/g, '')) : 0;
+  if (price) parts.push(priceN ? fmtMoney(priceN) : (price.startsWith('$') ? price : '$' + price));
   if (dateVal) {
     const d = new Date(dateVal + 'T00:00:00');
     if (!isNaN(d)) parts.push(d.toLocaleDateString(I18N_LOCALE, { month: 'short', day: 'numeric', year: 'numeric' }));
@@ -28515,7 +28535,7 @@ function renderStrapList() {
         <span class="strap-name clickable" onclick="editStrap(${i})"><span>${escUser(s.name)}</span></span>
         ${s.material ? `<span class="strap-mat">${escUser(s.material)}</span>` : ''}
         <button type="button" class="strap-edit-btn" onclick="editStrap(${i})" title="Edit" aria-label="Edit strap"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
-        <button type="button" class="strap-on-btn${s.isOn ? ' active' : ''}" onclick="setStrapOn(${i})">${s.isOn ? '● On Wrist' : '○ Set on'}</button>
+        <button type="button" class="strap-on-btn${s.isOn ? ' active' : ''}" onclick="setStrapOn(${i})">${s.isOn ? '● ' + tx('On Wrist') : '○ ' + tx('Set on')}</button>
         <button type="button" class="strap-del-btn" onclick="removeStrap(${i})" title="Remove" aria-label="Remove strap">✕</button>
       </div>`;
   }).join('');
@@ -28732,7 +28752,11 @@ async function loadModelOwnersRow(w) {
       `<span class="feed-user-avatar u-w-6 u-h-6 u-fs-2xs u-items-center u-justify-center u-mr-calc-1-1-5 u-bd-1p5px-solid-surface u-d-inline-flex">${o.avatar_url ? `<img src="${escAttr(o.avatar_url)}" class="img-avatar" alt="">` : profileInitials(o)}</span>`).join('');
     const era = data.era_min && data.era_max && data.era_min !== data.era_max
       ? ` <span class="text-muted">· examples from ${escHtml(data.era_min)} to ${escHtml(data.era_max)}</span>` : '';
-    row.innerHTML = `${stack}<span style="margin-left:${vis.length ? '12px' : '0'};">Also owned by <b>${others}</b> other member${others === 1 ? '' : 's'}${era}</span>`;
+    // A whole sentence per number: "member" + "s" glued after translation read "3 weiteres Mitglieds".
+    const owned = others === 1
+      ? tx('Also owned by <b>1</b> other member')
+      : tx('Also owned by <b>{n}</b> other members', { n: others });
+    row.innerHTML = `${stack}<span${vis.length ? ' class="u-ml-3"' : ''}>${owned}${era}</span>`;
   }
   row.style.display = '';
   row.onclick = () => openModelPage(w.modelId, data);
@@ -29317,7 +29341,7 @@ function renderValueSection() {
       <label>${mpLabel}</label>
       <input type="text" inputmode="decimal" id="w-mp-display" aria-label="Market price" value="${savedPrice ? fmtMoney(savedPrice) : ''}" placeholder="$" autocomplete="off" oninput="fmtPriceInput(this);onManualMarketPriceEdit()">
     </div>
-    <button type="button" id="check-value-btn" onclick="checkSingleWatchValue()" class="u-bg-badge-bg u-bd-none u-c-text u-fs-xs u-ff-inherit u-pt-1-5 u-pr-2-5 u-pb-1-5 u-pl-2-5 u-r-sm u-cur-pointer u-ws-nowrap u-mb-px">${hasPending ? 'Re-check' : 'Check price'}</button>
+    <button type="button" id="check-value-btn" onclick="checkSingleWatchValue()" class="u-bg-badge-bg u-bd-none u-c-text u-fs-xs u-ff-inherit u-pt-1-5 u-pr-2-5 u-pb-1-5 u-pl-2-5 u-r-sm u-cur-pointer u-ws-nowrap u-mb-px">${hasPending ? tx('Re-check') : tx('Check price')}</button>
   </div>`;
 
   // Pending price card (State B or B2)
@@ -29337,7 +29361,7 @@ function renderValueSection() {
           <span class="caption">unchanged</span>
         </div>
         <div class="u-gap-2 u-mt-2-5 u-d-flex">
-          <button type="button" disabled class="text-meta u-flex-1 u-bg-surface2 u-bd-0p5px-solid-border u-fw-medium u-ff-inherit u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-r-sm u-cur-not-allowed">Apply ${fmtMoney(pending)}</button>
+          <button type="button" disabled class="text-meta u-flex-1 u-bg-surface2 u-bd-0p5px-solid-border u-fw-medium u-ff-inherit u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-r-sm u-cur-not-allowed">${escHtml(tx('Apply {price}', { price: fmtMoney(pending) }))}</button>
           <button type="button" onclick="dismissPendingPrice()" class="text-meta u-bg-transparent u-bd-0p5px-solid-border u-ff-inherit u-pt-2 u-pr-3-5 u-pb-2 u-pl-3-5 u-r-sm u-cur-pointer">Dismiss</button>
         </div>
       </div>`;
@@ -29351,10 +29375,10 @@ function renderValueSection() {
         </div>
         <div class="u-items-baseline u-gap-2 u-mt-1 u-d-flex">
           <span class="u-fs-2xl u-fw-medium u-c-badge-text">${fmtMoney(pending)}</span>
-          ${savedPrice ? `<span class="u-fs-sm" style="color:${deltaColor};">${deltaSign}${fmtMoney(Math.abs(delta))} vs saved</span>` : ''}
+          ${savedPrice ? `<span class="u-fs-sm" style="color:${deltaColor};">${escHtml(tx('{delta} vs saved', { delta: deltaSign + fmtMoney(Math.abs(delta)) }))}</span>` : ''}
         </div>
         <div class="u-gap-2 u-mt-2-5 u-d-flex">
-          <button type="button" onclick="applyPendingPrice()" class="u-flex-1 u-bg-gold-deep u-c-white u-bd-none u-fs-sm u-fw-medium u-ff-inherit u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-r-sm u-cur-pointer">Apply ${fmtMoney(pending)}</button>
+          <button type="button" onclick="applyPendingPrice()" class="u-flex-1 u-bg-gold-deep u-c-white u-bd-none u-fs-sm u-fw-medium u-ff-inherit u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-r-sm u-cur-pointer">${escHtml(tx('Apply {price}', { price: fmtMoney(pending) }))}</button>
           <button type="button" onclick="dismissPendingPrice()" class="u-bg-transparent u-c-gold-deep u-bd-0p5px-solid-badge-border u-fs-sm u-ff-inherit u-pt-2 u-pr-3-5 u-pb-2 u-pl-3-5 u-r-sm u-cur-pointer">Dismiss</button>
         </div>
       </div>`;
@@ -30212,7 +30236,7 @@ function recCardHTML(rec) {
     if (useCaseReason) explain += ` ${useCaseReason}.`;
   }
   const wornToday = logsForWatch(w.id).some(l => l.date === todayStr());
-  const recLabel = anniversaryScore ? `🎂 Anniversary Pick` : `Today's Pick`;
+  const recLabel = anniversaryScore ? tx('Anniversary Pick') : tx("Today's Pick");
   return `<div class="rec-card">
     <div class="rec-label row-between">${recLabel}<button aria-label="Pick settings" onclick="openRecSettings()" class="btn-plain u-pt-0-5 u-pr-0-5 u-pb-0-5 u-pl-0-5 u-lh-none" title="Pick settings"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div>
     <div class="rec-body">
@@ -30249,7 +30273,7 @@ function renderNeglectedStrip() {
       class="row-tight u-flex-0-0-auto u-maxw-55 u-pt-1-5 u-pr-2-5 u-pb-1-5 u-pl-1-5 u-bd-1px-solid-border u-bg-surface u-r-pill u-cur-pointer u-ff-inherit u-c-text u-minh-9">
       <span class="u-w-6 u-h-6 u-r-round u-shrink-0 u-d-inline-block" style="background:${escAttr(DEFAULT_WATCH_COLOR)};overflow:hidden;">${w.image ? `<img ${thumbSrcAttrs(w.image)} alt="" class="img-cover">` : ''}</span>
       <span class="u-fs-sm u-ws-nowrap u-to-ellipsis" style="overflow:hidden;">${escUser([w.brand, w.name].filter(Boolean).join(' '))}</span>
-      <span class="text-caption u-ws-nowrap">${neverWorn ? 'never' : days + 'd'}</span>
+      <span class="text-caption u-ws-nowrap">${neverWorn ? tx('never') : days + 'd'}</span>
     </button>`).join('');
   wrap.style.display = '';
 }
@@ -30307,7 +30331,7 @@ async function renderStats(force) {
   try { await loadChartJs(); }
   catch (_) {
     _lastRenderedGen.stats = null;   // charts not drawn — the next visit retries
-    toast('Charts couldn&#8217;t load. Check your connection.', 'error');
+    toast('Charts couldn’t load. Check your connection.', 'error');
     return;
   }
   renderChUsecase(fl);
@@ -30380,8 +30404,8 @@ function renderWearLeaderboard(fl) {
 
 // Human label for the active period filter, for the leaderboard heading.
 function periodLabel(p) {
-  return ({ all: 'all time', '30': 'last 30 days', '90': 'last 90 days',
-            ytd: 'year to date', '365': 'last 12 months' })[p] || '';
+  return ({ all: tx('all time'), '30': tx('last 30 days'), '90': tx('last 90 days'),
+            ytd: tx('year to date'), '365': tx('last 12 months') })[p] || '';
 }
 
 let _lbShowAll = false;
@@ -30420,7 +30444,7 @@ function renderStatsRow(fl) {
   let valFresh = '';
   if (cvs.pricedCount) {
     const bits = [];
-    bits.push(cvs.daysSinceChecked == null ? 'never checked' : cvs.daysSinceChecked === 0 ? 'checked today' : cvs.daysSinceChecked === 1 ? 'checked yesterday' : `checked ${cvs.daysSinceChecked}d ago`);
+    bits.push(cvs.daysSinceChecked == null ? tx('never checked') : cvs.daysSinceChecked === 0 ? tx('checked today') : cvs.daysSinceChecked === 1 ? tx('checked yesterday') : `checked ${cvs.daysSinceChecked}d ago`);
     if (cvs.staleCount) bits.push(`${cvs.staleCount} outdated`);
     if (cvs.unpricedCount) bits.push(`${cvs.unpricedCount} missing`);
     valFresh = `<div class="text-caption u-mt-1-5">${bits.join(' · ')}${valTap ? ' · <span class="text-gold-strong">Update</span>' : ''}</div>`;
@@ -30457,6 +30481,8 @@ function toggleChart(canvasId, emptyId, hasData) {
   document.getElementById(emptyId).style.display  = hasData ? 'none' : 'flex';
 }
 
+// An occasion key ('work', 'unspecified') as its translated label ('Work', 'Unspecified').
+function ucLabel(k) { const s = String(k || ''); return tx(s.charAt(0).toUpperCase() + s.slice(1)); }
 function renderChUsecase(fl) {
   if (chUsecase) { chUsecase.destroy(); chUsecase = null; }
   const um = {};
@@ -30476,14 +30502,14 @@ function renderChUsecase(fl) {
   chUsecase = new Chart(document.getElementById('ch-usecase'), {
     type: 'doughnut',
     data: {
-      labels: keys.map(k => k[0].toUpperCase() + k.slice(1)),
+      labels: keys.map(ucLabel),   // drawn on canvas: translated here, the page translator cannot reach it
       datasets: [{ data: keys.map(k => um[k]), backgroundColor: keys.map(k => UC_COL[k] || dsToken('--uc-unspecified')),
                    borderWidth: 2, borderColor: dsToken('--surface') }]   // slices separated by the card's own colour
     },
     options: {
       responsive: true, maintainAspectRatio: false, cutout: '62%',
       plugins: { legend: { display: false },
-        tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.parsed} wear${ctx.parsed!==1?'s':''}` } } }
+        tooltip: { callbacks: { label: ctx => ' ' + (ctx.parsed === 1 ? tx('{label}: {n} wear', { label: ctx.label, n: ctx.parsed }) : tx('{label}: {n} wears', { label: ctx.label, n: ctx.parsed })) } } }
     }
   });
 
@@ -30497,7 +30523,7 @@ function renderChUsecase(fl) {
       const pct   = Math.round(cnt / total * 100);
       const barW  = Math.round(cnt / maxCnt * 100);
       const color = UC_COL[k] || dsToken('--uc-unspecified');
-      const label = k[0].toUpperCase() + k.slice(1);
+      const label = ucLabel(k);
       return `<div class="u-items-center u-gap-3 u-d-flex">
         <div class="u-w-2-5 u-h-2-5 u-r-round u-shrink-0" style="background:${color};"></div>
         <div class="grow-clip">
@@ -30582,7 +30608,7 @@ function renderChCollectionValue() {
   const tickC = dsToken('--uc-unspecified');
 
   const datasets = [{
-    label: 'Cost',
+    label: tx('Cost'),   // legend and tooltip are canvas text
     data: costPts,
     borderColor: gold,
     backgroundColor: goldFill,
@@ -30596,7 +30622,7 @@ function renderChCollectionValue() {
   }];
   if (hasMV) {
     datasets.push({
-      label: 'Market Value',
+      label: tx('Market Value'),
       data: mvPts,
       borderColor: dsToken('--chart-series-2'),
       borderWidth: 2,
@@ -30782,7 +30808,7 @@ function renderCollectionReport(fl) {
         ${th('paid',   'Paid')}
         ${th('market', 'Market')}
         ${th('delta',  'Gain/Loss')}
-        ${th('pct',    'Change')}
+        ${th('pct',    tx('Change', null, 'value'))}
       </tr></thead>
       <tbody>${tableRows}${totalsRow}</tbody>
     </table>`;
@@ -31880,9 +31906,7 @@ function filterBrands(query) {
   // "Request brand" row when no exact match
   const exactMatch = brands.some(b => b.toLowerCase() === q);
   const requestRow = q && !exactMatch
-    ? `<div class="brand-ac-request" data-brand="${escAttr(query.trim())}" onmousedown="requestBrand(this.dataset.brand)">
-         "${escHtml(i18nMine(query.trim()))}" not listed — request it
-       </div>`
+    ? `<div class="brand-ac-request" data-brand="${escAttr(query.trim())}" onmousedown="requestBrand(this.dataset.brand)">${tx('"{brand}" not listed — request it', { brand: escHtml(i18nMine(query.trim())) })}</div>`
     : '';
 
   list.innerHTML = items + requestRow;
@@ -31989,7 +32013,7 @@ function af2RenderRow(watch, idx) {
   let contentHtml = '';
   const modelName = escHtml(watch.model || 'Unknown');
   const brand = escHtml(watch.brand || 'Unknown');
-  const ref = watch.reference ? `<div class="af2-ref">Ref. ${escHtml(i18nMine(watch.reference))}</div>` : '';
+  const ref = watch.reference ? `<div class="af2-ref">${tx('Ref. {ref}', { ref: escHtml(i18nMine(watch.reference)) })}</div>` : '';
   const specParts = [watch.caseDiameter, watch.caseMaterial, watch.movementType].filter(Boolean);
   const specLine = specParts.length ? `<div class="af2-specs">${escHtml(specParts.join(' · '))}</div>` : '';
   const yearLine = watch.yearRange ? `<div class="af2-specs">${escHtml(tx('Years: {range}', { range: watch.yearRange }))}</div>` : '';
@@ -32799,7 +32823,8 @@ function af2UpdatePill() {
     pill.innerHTML = `<span class="text-success">✓ ${total} watch${total !== 1 ? 'es' : ''} enriched</span>`;
     setTimeout(() => pill.remove(), 3000);
   } else {
-    pill.innerHTML = `<span class="af2-spinner-gold"></span> Enriching ${total} watch${total !== 1 ? 'es' : ''} · ${done} of ${total} done`;
+    pill.innerHTML = `<span class="af2-spinner-gold"></span> ` + escHtml(total === 1 ? tx('Enriching 1 watch · {done} of 1 done', { done })
+      : tx('Enriching {total} watches · {done} of {total} done', { total, done }));
     setTimeout(() => af2UpdatePill(), 2000);
   }
 }
@@ -32941,7 +32966,7 @@ function showEnhancePreview(pending) {
     renderStorySection();
     openSection('sec-story');
     panel.remove();
-    toast(`Enhanced: ${pending.length} detail${pending.length !== 1 ? 's' : ''} added`, 'success');
+    toast(pending.length === 1 ? tx('Enhanced: 1 detail added') : tx('Enhanced: {n} details added', { n: pending.length }), 'success');
     setTimeout(() => {
       const storyEl = document.getElementById('sec-story');
       if (storyEl) storyEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -33270,7 +33295,7 @@ async function enhanceAllWatches(scopedIds) {
         if (addedCount > 0) {
           totalWithUpdates++;
           const specs = [updates.caseDiameter, updates.caseMaterial, updates.movementType].filter(Boolean).join(' · ');
-          if (statusEl) { statusEl.innerHTML = `Found ${addedCount} detail${addedCount !== 1 ? 's' : ''} including${specs ? '<br><span class="text-muted">' + escHtml(specs) + '</span>' : ''}`; statusEl.style.color = 'var(--gold)'; }
+          if (statusEl) { statusEl.innerHTML = `${escHtml(addedCount === 1 ? tx('Found 1 detail including') : tx('Found {n} details including', { n: addedCount }))}${specs ? '<br><span class="text-muted">' + escHtml(specs) + '</span>' : ''}`; statusEl.style.color = 'var(--gold)'; }
           if (actionsEl) actionsEl.innerHTML = `<button class="btn btn-md btn-primary" onclick="saveEnhanceResult(${i})">Save</button>`;
         } else {
           if (statusEl) { statusEl.textContent = tx('Already complete'); statusEl.style.color = 'var(--muted)'; }
@@ -33526,7 +33551,7 @@ function openWishlistShareSheet() {
   compose.style.display = '';
   compose.innerHTML = `
     <div class="u-fs-md u-mb-3">Sharing <strong>${n} watch${n !== 1 ? 'es' : ''}</strong>. The page shows the photo, brand, model, reference and any link you saved — never your price, notes or tags.</div>
-    ${priv ? `<div id="wl-share-private-note" class="text-meta u-mb-3">${priv} private item${priv !== 1 ? 's' : ''} included.</div>` : ''}
+    ${priv ? `<div id="wl-share-private-note" class="text-meta u-mb-3">${escHtml(priv === 1 ? tx('1 private item included.') : tx('{n} private items included.', { n: priv }))}</div>` : ''}
     <label class="text-meta u-mb-1 u-d-block">Add a note (optional)</label>
     <textarea id="wl-share-label" aria-label="Share message" maxlength="280" rows="3" placeholder="Anything you want to say — who it's for, sizes, budget, questions." class="u-w-100pct u-rs-vertical"></textarea>
     <button class="btn btn-primary btn-block u-mt-3" id="wl-share-create" onclick="mintWishlistShare()">Create link</button>`;
@@ -33570,7 +33595,7 @@ function renderWishlistShareLinks() {
       <div class="row u-pt-1-5 u-pr-0 u-pb-1-5 u-pl-0">
         <div class="grow-clip">
           <div class="u-fs-base u-fw-semibold u-ws-nowrap u-to-ellipsis" style="overflow:hidden;">${escHtml(wishShareLinkLabel(s))}</div>
-          <div class="text-caption row-tight u-fw--wrap">${(s.item_ids || []).length} watch${(s.item_ids || []).length !== 1 ? 'es' : ''} · ${s.views || 0} view${(s.views || 0) !== 1 ? 's' : ''} ${shareCommentChipHtml('wishlist', s.token)}</div>
+          <div class="text-caption row-tight u-fw--wrap">${escHtml(shareLinkCounts((s.item_ids || []).length, s.views || 0))} ${shareCommentChipHtml('wishlist', s.token)}</div>
         </div>
         <button class="btn btn-ghost btn-sm" data-token="${escAttr(s.token)}" onclick="copyWishlistShareUrl(this.dataset.token)">Copy</button>
         <button class="btn btn-ghost btn-sm" data-revoke="${escAttr(s.token)}" onclick="revokeWishlistShare(this.dataset.revoke)">Revoke</button>
@@ -33767,7 +33792,12 @@ async function loadShareComments(kind) {
 function shareCommentChipHtml(kind, token) {
   const th = groupCommentsByToken(_shareComments[kind]).get(token) || [];
   if (!th.length) return '';
-  return `<button class="btn btn-xs btn-ghost" data-thread="${escAttr(token)}" onclick="toggleShareThread('${kind}',this.dataset.thread)">${th.length} comment${th.length !== 1 ? 's' : ''}${_shareThreadOpen === token ? ' ▴' : ' ▾'}</button>`;
+  return `<button class="btn btn-xs btn-ghost" data-thread="${escAttr(token)}" onclick="toggleShareThread('${kind}',this.dataset.thread)">${escHtml(th.length === 1 ? tx('1 comment') : tx('{n} comments', { n: th.length }))}${_shareThreadOpen === token ? ' ▴' : ' ▾'}</button>`;
+}
+// "3 watches · 12 views" under a shared link.
+function shareLinkCounts(items, views) {
+  return (items === 1 ? tx('1 watch') : tx('{n} watches', { n: items })) + ' · '
+    + (views === 1 ? tx('1 view') : tx('{n} views', { n: views }));
 }
 
 // The expanded thread under a link row (only when _shareThreadOpen === token).
@@ -33831,7 +33861,7 @@ function openCollectionShareSheet() {
   compose.style.display = '';
   compose.innerHTML = `
     <div class="u-fs-md u-mb-3">Sharing <strong>${n} watch${n !== 1 ? 'es' : ''}</strong>. The page shows the photo, brand, model, reference and any link you saved — never what you paid, market value, wears, notes or tags.</div>
-    ${priv ? `<div id="coll-share-private-note" class="text-meta u-mb-3">${priv} private item${priv !== 1 ? 's' : ''} included.</div>` : ''}
+    ${priv ? `<div id="coll-share-private-note" class="text-meta u-mb-3">${escHtml(priv === 1 ? tx('1 private item included.') : tx('{n} private items included.', { n: priv }))}</div>` : ''}
     <label class="text-meta u-mb-1 u-d-block">Add a note (optional)</label>
     <textarea id="coll-share-label" aria-label="Share message" maxlength="280" rows="3" placeholder="Anything you want to say — who it's for, what you're asking, questions." class="u-w-100pct u-rs-vertical"></textarea>
     <button class="btn btn-primary btn-block u-mt-3" id="coll-share-create" onclick="mintCollectionShare()">Create link</button>`;
@@ -33875,7 +33905,7 @@ function renderCollectionShareLinks() {
       <div class="row u-pt-1-5 u-pr-0 u-pb-1-5 u-pl-0">
         <div class="grow-clip">
           <div class="u-fs-base u-fw-semibold u-ws-nowrap u-to-ellipsis" style="overflow:hidden;">${escHtml(wishShareLinkLabel(s))}</div>
-          <div class="text-caption row-tight u-fw--wrap">${(s.item_ids || []).length} watch${(s.item_ids || []).length !== 1 ? 'es' : ''} · ${s.views || 0} view${(s.views || 0) !== 1 ? 's' : ''} ${shareCommentChipHtml('collection', s.token)}</div>
+          <div class="text-caption row-tight u-fw--wrap">${escHtml(shareLinkCounts((s.item_ids || []).length, s.views || 0))} ${shareCommentChipHtml('collection', s.token)}</div>
         </div>
         <button class="btn btn-ghost btn-sm" data-token="${escAttr(s.token)}" onclick="copyCollectionShareUrl(this.dataset.token)">Copy</button>
         <button class="btn btn-ghost btn-sm" data-revoke="${escAttr(s.token)}" onclick="revokeCollectionShare(this.dataset.revoke)">Revoke</button>
@@ -34029,7 +34059,7 @@ function wlCardHtml(w, draggable) {
     ondragend="wlDragEnd(event)"` : '';
   const handle = (draggable && !selecting) ? `<span class="drag-handle" title="Drag to reorder" ontouchstart="wlTouchStart(event,'${w.id}')">⠿</span>` : '';
   const box = selecting
-    ? `<input type="checkbox" class="wl-select-box" ${checked ? 'checked' : ''} onclick="event.stopPropagation();toggleWlSelect('${w.id}')" aria-label="Select ${escAttr(w.brand + ' ' + w.name)}">`
+    ? `<input type="checkbox" class="wl-select-box" ${checked ? 'checked' : ''} onclick="event.stopPropagation();toggleWlSelect('${w.id}')" aria-label="${escAttr(tx('Select {name}', { name: w.brand + ' ' + w.name }))}">`
     : '';
   // In selection mode the whole card is a toggle: a tap that opened the editor
   // would make picking watches impossible.
@@ -34158,7 +34188,7 @@ function _renderWishlistBody(force) {
       const selecting = !!_wlSelect;
       const tileClick = selecting ? `toggleWlSelect('${w.id}')` : `openEditWishlist('${w.id}')`;
       const box = selecting
-        ? `<input type="checkbox" class="wl-select-box" ${_wlSelect.has(w.id) ? 'checked' : ''} onclick="event.stopPropagation();toggleWlSelect('${w.id}')" aria-label="Select ${escAttr((w.brand||'') + ' ' + (w.name||''))}">`
+        ? `<input type="checkbox" class="wl-select-box" ${_wlSelect.has(w.id) ? 'checked' : ''} onclick="event.stopPropagation();toggleWlSelect('${w.id}')" aria-label="${escAttr(tx('Select {name}', { name: (w.brand||'') + ' ' + (w.name||'') }))}">`
         : '';
       const fullName = (w.brand||'') + ' ' + (w.name||'');
       return `<div class="wl-tile tile-compact" data-id="${w.id}" data-priv="${escHtml(w.wishPrivacy||'')}" title="${escAttr(fullName)}">
@@ -34183,7 +34213,7 @@ function _renderWishlistBody(force) {
       const checked = selecting && _wlSelect.has(w.id);
       const tileClick = selecting ? `toggleWlSelect('${w.id}')` : `openEditWishlist('${w.id}')`;
       const box = selecting
-        ? `<input type="checkbox" class="wl-select-box" ${checked ? 'checked' : ''} onclick="event.stopPropagation();toggleWlSelect('${w.id}')" aria-label="Select ${escAttr((w.brand||'') + ' ' + (w.name||''))}">`
+        ? `<input type="checkbox" class="wl-select-box" ${checked ? 'checked' : ''} onclick="event.stopPropagation();toggleWlSelect('${w.id}')" aria-label="${escAttr(tx('Select {name}', { name: (w.brand||'') + ' ' + (w.name||'') }))}">`
         : '';
       const imgLink = `<div class="wl-tile-imglink" onclick="${tileClick}">${imgInner}</div>`;
       const urlLine = w.url
@@ -34223,7 +34253,7 @@ function _renderWishlistBody(force) {
              enough for a plain attribute and not enough here — so the key travels in
              a data-* attribute and the handler reads it off the element. -->
         <div class="wl-folder-header" data-folder-key="${escAttr(f.key)}" onclick="toggleWishlistFolder(this.dataset.folderKey)" role="button" tabindex="0" aria-expanded="${open}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
-          ${_wlSelect ? `<input type="checkbox" class="wl-select-box wl-folder-select${folderSelectionState(_wlSelect, f.items) === 'some' ? ' partial' : ''}" ${folderSelectionState(_wlSelect, f.items) === 'all' ? 'checked' : ''} data-folder-key="${escAttr(f.key)}" onclick="event.stopPropagation();toggleWlFolderSelect(this.dataset.folderKey)" aria-label="Select all ${escAttr(f.brand)}">` : ''}
+          ${_wlSelect ? `<input type="checkbox" class="wl-select-box wl-folder-select${folderSelectionState(_wlSelect, f.items) === 'some' ? ' partial' : ''}" ${folderSelectionState(_wlSelect, f.items) === 'all' ? 'checked' : ''} data-folder-key="${escAttr(f.key)}" onclick="event.stopPropagation();toggleWlFolderSelect(this.dataset.folderKey)" aria-label="${escAttr(tx('Select all {brand}', { brand: f.brand }))}">` : ''}
           <span class="wl-folder-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
           <span class="wl-folder-name">${escUser(f.brand)}</span>
           <span class="wl-folder-count">${f.items.length}</span>
@@ -34690,8 +34720,8 @@ async function wlPhotoIdentify(file) {
     if (identified.brand) buildWlBrandSelect(identified.brand);
     if (identified.model) document.getElementById('wl-name').value = identified.model;
     if (identified.reference) document.getElementById('wl-ref').value = identified.reference;
-    const got = [identified.brand && 'brand', identified.model && 'model', identified.reference && 'ref'].filter(Boolean);
-    toast(got.length ? `Identified: ${got.join(', ')} — review and save` : 'Photo added — fill in the details');
+    const got = [identified.brand && tx('brand'), identified.model && tx('model'), identified.reference && tx('ref')].filter(Boolean);
+    toast(got.length ? tx('Identified: {fields} — review and save', { fields: got.join(', ') }) : 'Photo added — fill in the details');
   } else {
     toast("Couldn't identify it — add the details manually.", 'error');
   }
@@ -34930,9 +34960,7 @@ function filterWlBrands(query) {
   ).join('');
   const exactMatch = brands.some(b => b.toLowerCase() === q);
   const requestRow = q && !exactMatch
-    ? `<div class="brand-ac-request" data-brand="${escAttr(query.trim())}" onmousedown="requestBrand(this.dataset.brand)">
-         "${escHtml(i18nMine(query.trim()))}" not listed — request it
-       </div>`
+    ? `<div class="brand-ac-request" data-brand="${escAttr(query.trim())}" onmousedown="requestBrand(this.dataset.brand)">${tx('"{brand}" not listed — request it', { brand: escHtml(i18nMine(query.trim())) })}</div>`
     : '';
   list.innerHTML = items + requestRow;
   list.classList.toggle('hidden', !items && !requestRow);
@@ -35781,9 +35809,7 @@ function initApp() {
           <div class="u-ta-center u-maxw-90">
             <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--danger)" stroke-width="1.8" class="u-mb-3"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
             <div class="u-fs-xl u-fw-bold u-mb-2 u-c-danger-text">Account Suspended</div>
-            <div class="text-body-lg u-mb-4">
-              Your account has been suspended for violating our Terms of Use. If you believe this is a mistake, contact <a href="mailto:support@wrotate.com" class="text-gold">support@wrotate.com</a>.
-            </div>
+            <div class="text-body-lg u-mb-4">Your account has been suspended for violating our Terms of Use. If you believe this is a mistake, contact <a href="mailto:support@wrotate.com" class="text-gold">support@wrotate.com</a>.</div>
             <button class="btn btn-ghost" onclick="signOut()">Sign Out</button>
           </div>
         </div>`;
@@ -36421,7 +36447,7 @@ window._tgNativeCallback = function(data) {
       } else {
         _beShown = _msrStableBeatError(data);
       }
-      if (beEl) beEl.textContent = _beShown != null ? 'BE ' + _beShown.toFixed(2) + ' ms' : (_isProV2 ? '' : '—');
+      if (beEl) beEl.textContent = _beShown != null ? tx('BE {n} ms', { n: _beShown.toFixed(2) }) : (_isProV2 ? '' : '—');
       if (isMsr) {
         _msrLastRate = data.rate;
         if (_beShown != null) _msrLastBe = _beShown;
@@ -36826,7 +36852,7 @@ window._tgNativeCallback = function(data) {
           } else if (_msrLastRate != null && _msrLastConf >= 0.45) {
             const r = _msrLastRate;
             const sign = r >= 0 ? '+' : '';
-            statusText.innerHTML = sign + r.toFixed(1) + ' s/day <span class="u-c-mix-status-warn-60 u-fs-2xs u-fw-normal">· lower confidence · retry for better accuracy</span>';
+            statusText.innerHTML = escHtml(tx('{0} s/day', { 0: sign + r.toFixed(1) })) + ' <span class="u-c-mix-status-warn-60 u-fs-2xs u-fw-normal">· lower confidence · retry for better accuracy</span>';
             statusText.style.color = 'color-mix(in srgb, var(--status-warn) 80%, transparent)';
             statusText.style.fontSize = 'var(--fs-sm)';
             statusText.style.fontWeight = 'var(--fw-semibold)';
@@ -36938,7 +36964,7 @@ async function loadTgHistory() {
     const d = new Date(r.created_at);
     const dateStr = d.toLocaleDateString(I18N_DATE_LOCALE, { month: 'short', day: 'numeric' });
     const rateStr = r.rate !== null ? (r.rate > 0 ? '+' : '') + Number(r.rate).toFixed(1) + ' s/d' : '—';
-    const beStr = r.beat_error !== null ? 'BE: ' + Number(r.beat_error).toFixed(2) + 'ms' : '';
+    const beStr = r.beat_error !== null ? tx('BE: {n}ms', { n: Number(r.beat_error).toFixed(2) }) : '';
     const ampStr = r.amplitude ? tx('Amp: {n}°', { n: r.amplitude }) : '';
     const noteStr = r.notes ? `<div class="text-caption u-mt-0-5 u-fst-italic">${escUser(r.notes)}</div>` : '';
     const rateColor = r.rate !== null ? (Math.abs(r.rate) <= 5 ? 'var(--status-good)' : Math.abs(r.rate) <= 15 ? 'var(--status-warn)' : 'var(--danger)') : 'var(--muted)';
@@ -37275,7 +37301,10 @@ async function refreshMsrHistoryHint() {
   const last = rows[0];
   const l = unsavedReadingLabel(last);
   const line = document.getElementById('msr-history-hint-line');
-  if (line) line.innerHTML = `<strong>${_fmtRateSigned(last.rate)}</strong> <span class="text-muted">· ${l.dateStr} · ${rows.length} reading${rows.length === 1 ? '' : 's'} on ${days.length} day${days.length === 1 ? '' : 's'}</span>`;
+  const readOn = rows.length === 1 ? tx('1 reading on 1 day')
+    : days.length === 1 ? tx('{n} readings on 1 day', { n: rows.length })
+    : tx('{n} readings on {d} days', { n: rows.length, d: days.length });
+  if (line) line.innerHTML = `<strong>${_fmtRateSigned(last.rate)}</strong> <span class="text-muted">· ${l.dateStr} · ${escHtml(readOn)}</span>`;
   const chart = document.getElementById('msr-history-hint-chart');
   if (chart) chart.innerHTML = days.length >= 2 ? accuracyTrendSvg(filterDaysByRange(days, '3M'), { width: chart.clientWidth || 320, height: 64, pad: 8 }) : `<div class="caption">Measure again on another day to see the trend.</div>`;
   card.style.display = '';
@@ -37413,7 +37442,11 @@ function renderMsrHistoryView() {
   const avg = medians.reduce((a, b) => a + b, 0) / medians.length;
   const nRead = days.reduce((a, d) => a + d.n, 0);
   // Headline = the newest single reading (rows are newest-first), the number the overview row shows.
-  if (sum) sum.innerHTML = `<strong>${_fmtRateSigned(latest.rows[0].rate)}</strong> <span class="text-muted">latest (${_fmtDayLabel(latest.date)}) · avg ${_fmtRateSigned(avg)} over ${days.length} day${days.length === 1 ? '' : 's'}, ${nRead} reading${nRead === 1 ? '' : 's'}</span>`;
+  const av = { date: _fmtDayLabel(latest.date), avg: _fmtRateSigned(avg), d: days.length, n: nRead };
+  const avgLine = nRead === 1 ? tx('latest ({date}) · avg {avg} over 1 day, 1 reading', av)
+    : days.length === 1 ? tx('latest ({date}) · avg {avg} over 1 day, {n} readings', av)
+    : tx('latest ({date}) · avg {avg} over {d} days, {n} readings', av);
+  if (sum) sum.innerHTML = `<strong>${_fmtRateSigned(latest.rows[0].rate)}</strong> <span class="text-muted">${escHtml(avgLine)}</span>`;
   if (chart) {
     chart.innerHTML = accuracyTrendSvg(days, { width: chart.clientWidth || 320, height: 180, pad: 12, labels: true });
     chart.querySelectorAll('.acc-dot').forEach(c => { c.addEventListener('click', (e) => { e.stopPropagation(); msrHistorySelectDay(c.dataset.day); }); if (c.dataset.day === _msrHistSelectedDay) c.classList.add('selected'); });
@@ -37427,7 +37460,7 @@ function renderMsrHistoryView() {
       const spread = d.n > 1 ? `<span class="u-c-muted u-ml-1-5">${_fmtRateSigned(d.min)} … ${_fmtRateSigned(d.max)}</span>` : '';
       const rowsHtml = open ? d.rows.map(r => {
         const t = new Date(r.created_at).toLocaleTimeString(I18N_DATE_LOCALE, { hour: 'numeric', minute: '2-digit' });
-        const extra = [r.amplitude ? tx('Amp {n}°', { n: r.amplitude }) : '', r.beat_error != null ? 'BE ' + Number(r.beat_error).toFixed(2) + 'ms' : ''].filter(Boolean).join(' · ');
+        const extra = [r.amplitude ? tx('Amp {n}°', { n: r.amplitude }) : '', r.beat_error != null ? tx('BE {n}ms', { n: Number(r.beat_error).toFixed(2) }) : ''].filter(Boolean).join(' · ');
         return `<div class="row-between u-pt-1 u-pr-0 u-pb-1 u-pl-4 u-fs-sm u-bdt-1px-dashed-border">
           <div><span class="u-fw-semibold">${_fmtRateSigned(r.rate)}</span>${extra ? `<span class="u-c-muted u-ml-1-5">${extra}</span>` : ''}<span class="text-caption u-ml-1-5">${t}</span></div>
           <button data-rid="${escAttr(r.id)}" onclick="event.stopPropagation(); discardHistoryReading(this.dataset.rid)" aria-label="Discard reading" class="text-alert u-bg-none u-bd-none u-cur-pointer u-minh-8 u-minw-8">✕</button>
@@ -37582,13 +37615,15 @@ function showTroubleshootTips(stopReason) {
   }
 
   if (isManualBph) {
-    tips.push('Try <b>Auto</b> BPH — your watch may use a different frequency than ' + bphVal.toLocaleString());
+    tips.push(tx('Try <b>Auto</b> BPH — your watch may use a different frequency than {bph}', { bph: bphVal.toLocaleString(I18N_DATE_LOCALE) }));
   }
   if (noisy) {
-    const level = avgNoise > 0.15 ? 'very high' : 'high';
-    tips.push('Background noise is <b>' + level + '</b> — move somewhere quieter');
+    const veryNoisy = avgNoise > 0.15;
+    tips.push(veryNoisy
+      ? tx('Background noise is <b>very high</b> — move somewhere quieter')
+      : tx('Background noise is <b>high</b> — move somewhere quieter'));
   } else {
-    tips.push('Place the watch <b>directly on the microphone</b>, with its back against it. Remove any phone case');
+    tips.push(tx('Place the watch <b>directly on the microphone</b>, with its back against it. Remove any phone case'));
   }
 
   el.innerHTML = tips.map(t => '• ' + t).join('<br>');
@@ -37936,7 +37971,7 @@ function drawBeatScopeCore(ctx, o) {
   const px = (i) => x0 + i / (n - 1) * w;   // sample index -> canvas x
   // Pulse markers + labels at the actual pulse positions
   ctx.font = (8.5 * s) + 'px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-  for (const [mk, label] of [[Math.round(n / 4), 'TICK'], [tock, 'TOCK']]) {
+  for (const [mk, label] of [[Math.round(n / 4), tx('TICK')], [tock, tx('TOCK')]]) {
     const x = px(mk);
     ctx.strokeStyle = dsColor('--tg-ink', .2); ctx.lineWidth = 1 * s;
     ctx.beginPath(); ctx.moveTo(x, y0 + top); ctx.lineTo(x, y0 + top + wh); ctx.stroke();
@@ -38239,7 +38274,7 @@ function renderMsrShareCard({ data, watchName, rate, beatError, bph, wave, ampli
   ctx.font = '600 44px -apple-system, system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText((watchName || 'My watch').slice(0, 38), panelX + 4, nameY);
+  ctx.fillText((watchName || tx('My watch')).slice(0, 38), panelX + 4, nameY);
 
   // Instrument panel (rounded, clipped) — the graph fills it edge-to-edge like
   // the live Measure box. Translate so the core can draw in panel-local coords.
@@ -38287,7 +38322,8 @@ function renderMsrShareCard({ data, watchName, rate, beatError, bph, wave, ampli
       ctx.textBaseline = 'alphabetic';
       ctx.fillStyle = amp.color;
       ctx.font = '600 40px -apple-system, system-ui, sans-serif';
-      ctx.fillText(amp.text, panelX + 4, ampY);
+      // Canvas text never passes the page translator: the label goes through tx() here.
+      ctx.fillText(tx('Amplitude {deg}°', { deg: Math.round(Number(amplitude)) }), panelX + 4, ampY);
     }
   }
 
@@ -39161,11 +39197,12 @@ function showMsrSharePopup(watchId, rate) {
   const popup = document.getElementById('msr-share-popup');
   if (!popup) return;
   const w = watches.find(x => x.id === watchId);
-  const name = w ? `${w.brand} ${w.name}` : 'your watch';
   const r = Number(rate);
   const rateStr = (r > 0 ? '+' : '') + r.toFixed(1);
   const msg = document.getElementById('msr-share-popup-msg');
-  if (msg) msg.innerHTML = tx('Your <strong>{name}</strong> measured <strong>{rate} s/d</strong>. Share it to the feed?', { name: escHtml(name), rate: rateStr });
+  if (msg) msg.innerHTML = w
+    ? tx('Your <strong>{name}</strong> measured <strong>{rate} s/d</strong>. Share it to the feed?', { name: escHtml(`${w.brand} ${w.name}`), rate: rateStr })
+    : tx('Your watch measured <strong>{rate} s/d</strong>. Share it to the feed?', { rate: rateStr });
   _msrSharePopupCtx = { watchId, rate: r };
   const confirmBtn = document.getElementById('msr-share-popup-confirm');
   if (confirmBtn) confirmBtn.onclick = () => confirmMsrSharePopup();
@@ -39195,7 +39232,6 @@ async function confirmMsrSharePopup() {
 function shareMsrToFeed(watchId, rate, opts) {
   _logPostCtaEvent('clicked', (opts && opts.direct) ? 'measurement_auto' : 'measurement');
   const w = watches.find(x => x.id === watchId);
-  const name = w ? `${w.brand} ${w.name}` : 'my watch';
   const r = Number(rate);
   const rateStr = (r > 0 ? '+' : '') + r.toFixed(1);
   const cta = document.getElementById('msr-share-cta');
@@ -39222,7 +39258,10 @@ function shareMsrToFeed(watchId, rate, opts) {
     } catch (e) { cardCanvas = null; }
   }
 
-  const prefillBody = `Measured my ${name}: ${rateStr} s/d.`;
+  // Posted under the member's name, so it is written in their language.
+  const prefillBody = w
+    ? tx('Measured my {watch}: {rate} s/d.', { watch: `${w.brand} ${w.name}`, rate: rateStr })
+    : tx('Measured my watch: {rate} s/d.', { rate: rateStr });
   const open = (files) => {
     closeMeasureModal();
     if (opts && opts.direct) {
