@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=8313bead">
+  <link rel="stylesheet" href="/design-system.css?v=3da44952">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -1077,7 +1077,7 @@
 
     /* ── WISHLIST HORIZONTAL LIST ── */
     .wishlist-list { display: flex; flex-direction: column; gap: var(--space-3); }
-    .wl-card { display: flex; align-items: center; gap: var(--space-4); transition: border-color var(--dur-fast); cursor: default; }
+    .wl-card { transition: border-color var(--dur-fast); cursor: default; }
     .wl-card:hover { border-color: color-mix(in srgb, var(--gold) var(--tint-35), transparent); }
     .wl-card.drag-over { border-color: var(--gold); background: var(--gold-dim); }
     .wl-card.dragging  { opacity: var(--opacity-dim); }
@@ -1464,7 +1464,7 @@
       .wear-strip { bottom: calc(var(--size-20) + var(--size-16)); }
 
       /* Wishlist cards: wrap actions onto their own row */
-      .wl-card { flex-wrap: wrap; padding: var(--space-3) var(--space-3-5); gap: var(--space-2) var(--space-3); }
+      .wl-card { flex-wrap: wrap; row-gap: var(--space-2); }
       .wl-card-img, .wl-card-avatar { width: var(--size-12); height: var(--size-12); font-size: var(--fs-body); }
       .drag-handle { touch-action: none; } /* keep visible; touch drag handled in JS */
     }
@@ -8402,7 +8402,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.10.20';
+const APP_VERSION = '05.10.27';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments

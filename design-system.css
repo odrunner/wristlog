@@ -675,10 +675,11 @@ textarea { resize: vertical; min-height: var(--size-16); }
 .menu-item.menu-item.menu-item.menu-item.menu-item.danger, .photo-menu-item.danger { color: var(--danger-text); }
 .panel-pad-2-5x3.panel-pad-2-5x3.panel-pad-2-5x3.panel-pad-2-5x3.panel-pad-2-5x3, .enhance-nudge-card, .mp-spec { padding: var(--space-2-5) var(--space-3); }
 .panel-pad-3.panel-pad-3.panel-pad-3.panel-pad-3.panel-pad-3, .admin-card, .brand-card, .mp-rel-card { padding: var(--space-3); }
-.panel-pad-3x3-5.panel-pad-3x3-5.panel-pad-3x3-5.panel-pad-3x3-5.panel-pad-3x3-5, .pi-card, .af2-row, .ob-card { padding: var(--space-3) var(--space-3-5); }
-.panel-pad-3x4.panel-pad-3x4.panel-pad-3x4.panel-pad-3x4.panel-pad-3x4, .wl-folder-header, .snap-match-card { padding: var(--space-3) var(--space-4); }
-.panel-pad-3-5x4.panel-pad-3-5x4.panel-pad-3-5x4.panel-pad-3-5x4.panel-pad-3-5x4, .help-mini-card, .wl-card,
-  .club-card { padding: var(--space-3-5) var(--space-4); }
+.panel-pad-3x3-5.panel-pad-3x3-5.panel-pad-3x3-5.panel-pad-3x3-5.panel-pad-3x3-5, .ob-card { padding: var(--space-3) var(--space-3-5); }
+/* 3x4 is the panel row: a card that holds one row (photo match, add-flow watch, club, wishlist item). */
+.panel-pad-3x4.panel-pad-3x4.panel-pad-3x4.panel-pad-3x4.panel-pad-3x4, .wl-folder-header, .snap-match-card, .pi-card,
+  .af2-row, .club-card, .wl-card { padding: var(--space-3) var(--space-4); }
+.panel-pad-3-5x4.panel-pad-3-5x4.panel-pad-3-5x4.panel-pad-3-5x4.panel-pad-3-5x4, .help-mini-card { padding: var(--space-3-5) var(--space-4); }
 .panel-pad-4x5.panel-pad-4x5.panel-pad-4x5.panel-pad-4x5.panel-pad-4x5, .profile-page-card, .help-card, .stat-card,
   .section-card { padding: var(--space-4) var(--space-5); }
 /* Boxed row: a row that is its own small box (a watch to pick, a result, a receipt). The market price line on a
@@ -704,8 +705,8 @@ textarea { resize: vertical; min-height: var(--size-16); }
 .row-md.row-md.row-md.row-md.row-md, .topbar-actions, .post-header, .enhance-nudge-card, .fb-card-header,
   .stats-filters, .yir-year-nav, .snap-btn, .watch-suggestion, .promo-tag-strip, .promo-recap-vote, .feed-stale { display: flex; align-items: center; gap: var(--space-2-5); }
 .row-lg.row-lg.row-lg.row-lg.row-lg, .shots-head, .wl-folder-header, .pi-card, .af2-row, .snap-match-card, .feed-card-header, .promo-card-header,
-  .feed-caught-up { display: flex; align-items: center; gap: var(--space-3); }
-.row-xl.row-xl.row-xl.row-xl.row-xl, .tl-hero, .watch-card-top, .promo-band--nudge, .club-card { display: flex; align-items: center; gap: var(--space-3-5); }
+  .feed-caught-up, .club-card, .wl-card { display: flex; align-items: center; gap: var(--space-3); }
+.row-xl.row-xl.row-xl.row-xl.row-xl, .tl-hero, .watch-card-top, .promo-band--nudge { display: flex; align-items: center; gap: var(--space-3-5); }
 .row-baseline.row-baseline.row-baseline.row-baseline.row-baseline, .mp-sec-hrow, .mp-yours-top, .mp-ref-top,
   .acc-ov-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
 .row-pad.row-pad.row-pad.row-pad.row-pad { padding: var(--space-1-5) 0; }
