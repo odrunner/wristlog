@@ -166,7 +166,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=935aacc9', it: 'i18n/it.js?v=03fd5c5f', fr: 'i18n/fr.js?v=f592e875', tr: 'i18n/tr.js?v=6f5a0246', de: 'i18n/de.js?v=9371fc58', pt: 'i18n/pt.js?v=ff5451d3' };
+      var FILES = { es: 'i18n/es.js?v=3127bf3e', it: 'i18n/it.js?v=a5265bfd', fr: 'i18n/fr.js?v=91be7149', tr: 'i18n/tr.js?v=142e9e36', de: 'i18n/de.js?v=7b1b25c9', pt: 'i18n/pt.js?v=836e1b37' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -647,7 +647,7 @@
 
     /* ── CHIPS ── */
     
-    #track-date-pick-chip { position: relative; }
+    #track-date-pick-chip, .date-pick-chip { position: relative; }
     .track-date-overlay { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: transparent; opacity: 0; cursor: pointer; -webkit-appearance: none; appearance: none; }
     .np-details-toggle { margin-top: var(--space-2); background: none; border: none; padding: 0; color: var(--gold-text); font-size: var(--fs-base); font-weight: var(--fw-semibold); cursor: pointer; font-family: inherit; }
     .np-details-toggle:hover { text-decoration: underline; }
@@ -2507,6 +2507,10 @@
         <span class="eyebrow eyebrow-muted">December 2026</span>
       </div>
       <div class="stack-3">
+        <div class="item-title">Post for an Earlier Day</div>
+        <div class="body-muted">Forgot to post yesterday&#8217;s watch? In a new post, tap <strong>Today &#183; Change day</strong> and choose <strong>Yesterday</strong> or <strong>Pick date</strong>. You can also move a post you already made: open it with the pencil, tap <strong>Edit post</strong>, and change the day there. A post for an earlier day sits among that day&#8217;s posts in the feed.</div>
+      </div>
+      <div class="stack-3">
         <div class="item-title">Log a Wear From Your Collection</div>
         <div class="body-muted">You no longer need the Track tab to log what&#8217;s on your wrist. In <strong>Collection</strong>, tap <strong>Wear today</strong> on a watch &#8212; or the check on its picture in gallery view &#8212; and today&#8217;s wear is saved in one tap. <strong>Undo</strong> takes it back, and <strong>Add details</strong> lets you add notes, a strap or an occasion, or change the day.</div>
       </div>
@@ -3901,7 +3905,7 @@
             <div class="help-step-num">1</div>
             <div class="help-step-body">
               <div class="help-step-title">Go to the Track tab</div>
-              <div class="help-step-desc">The date defaults to today. Tap <strong>Yesterday</strong> or <strong>Pick date</strong> to log retroactively. The <strong>Today's Pick</strong> card suggests a watch based on your rotation — tap <strong>Log This Wear</strong> to log it directly. Didn't wear anything? Tap <strong>Didn't wear a watch today</strong> under the watch list — the day is recorded as deliberately watch-free, keeps your streak going, and never touches your wear stats.</div>
+              <div class="help-step-desc">The date defaults to today. Tap <strong>Yesterday</strong> or <strong>Pick date</strong> to log retroactively. The same choice is in a new post, behind <strong>Today &#183; Change day</strong>. The <strong>Today's Pick</strong> card suggests a watch based on your rotation — tap <strong>Log This Wear</strong> to log it directly. Didn't wear anything? Tap <strong>Didn't wear a watch today</strong> under the watch list — the day is recorded as deliberately watch-free, keeps your streak going, and never touches your wear stats.</div>
             </div>
           </div>
           <div class="help-step">
@@ -5632,6 +5636,22 @@
           </div>
         </div>
       </div>
+      <!-- The day the post is for. Collapsed: almost every post is for today. -->
+      <div id="np-date-row">
+        <button type="button" id="np-date-toggle" class="btn-plain np-details-toggle" onclick="togglePostDate('np')">Today · Change day</button>
+        <div id="np-date-body" class="u-mt-2 hidden">
+          <div class="chips" id="np-date-chips">
+            <div class="chip" data-dval="today"     onclick="pickDateChip('np-date','today')">Today</div>
+            <div class="chip" data-dval="yesterday" onclick="pickDateChip('np-date','yesterday')">Yesterday</div>
+            <div class="chip date-pick-chip" data-dval="pick">
+              <span id="np-date-pick-label">Pick date</span>
+              <input type="date" id="np-date" class="track-date-overlay"
+                onclick="if(this.showPicker){try{this.showPicker()}catch(_){}}"
+                onchange="dateChipChanged('np-date')" aria-label="Pick a date">
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
     <div class="form-group">
       <textarea id="np-body" aria-label="Post text" rows="3" placeholder="What's on your mind? (@ to mention)" class="u-rs-none" maxlength="1000"
@@ -5705,6 +5725,22 @@
           <div id="ep-strap-card" class="u-mt-2-5" style="display:none;">
             <div class="tl-label">Strap / Bracelet</div>
             <div class="chips" id="ep-strap-chips"></div>
+          </div>
+        </div>
+      </div>
+      <!-- The day the post is for. Collapsed: almost every post is for today. -->
+      <div id="ep-date-row">
+        <button type="button" id="ep-date-toggle" class="btn-plain np-details-toggle" onclick="togglePostDate('ep')">Today · Change day</button>
+        <div id="ep-date-body" class="u-mt-2 hidden">
+          <div class="chips" id="ep-date-chips">
+            <div class="chip" data-dval="today"     onclick="pickDateChip('ep-date','today')">Today</div>
+            <div class="chip" data-dval="yesterday" onclick="pickDateChip('ep-date','yesterday')">Yesterday</div>
+            <div class="chip date-pick-chip" data-dval="pick">
+              <span id="ep-date-pick-label">Pick date</span>
+              <input type="date" id="ep-date" class="track-date-overlay"
+                onclick="if(this.showPicker){try{this.showPicker()}catch(_){}}"
+                onchange="dateChipChanged('ep-date')" aria-label="Pick a date">
+            </div>
           </div>
         </div>
       </div>
@@ -5999,7 +6035,17 @@
     <div class="modal-title row" id="edit-log-modal-title"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg> <span id="edit-log-modal-title-text">Edit Log Entry</span></div>
     <div class="form-group">
       <label for="edit-log-date">Date</label>
-      <input type="date" id="edit-log-date">
+      <!-- Same Today / Yesterday / Pick date row as Track (see syncDateChips). -->
+      <div class="chips" id="edit-log-date-chips">
+        <div class="chip" data-dval="today"     onclick="pickDateChip('edit-log-date','today')">Today</div>
+        <div class="chip" data-dval="yesterday" onclick="pickDateChip('edit-log-date','yesterday')">Yesterday</div>
+        <div class="chip date-pick-chip" data-dval="pick">
+          <span id="edit-log-date-pick-label">Pick date</span>
+          <input type="date" id="edit-log-date" class="track-date-overlay"
+            onclick="if(this.showPicker){try{this.showPicker()}catch(_){}}"
+            onchange="dateChipChanged('edit-log-date')" aria-label="Pick a date">
+        </div>
+      </div>
     </div>
     <div class="form-group" id="edit-log-usecase-group">
       <label>Use Case</label>
@@ -8409,7 +8455,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.12.37';
+const APP_VERSION = '05.12.43';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -17229,6 +17275,7 @@ function openEditPost(logId) {
   document.getElementById('ep-body').value = fi.notes || '';
   document.getElementById('ep-vis-chips').innerHTML = visChipsHtml('ep-vis-chips', fi.visibility || 'public');
   setPostLocationField('ep', fi.location);
+  setPostDate('ep', epLog?.date || fi.date);
   // Club field — only show when user is a member/owner of at least one club
   const epClubField = document.getElementById('ep-club-field');
   if (epClubField) epClubField.style.display = myClubs.length ? '' : 'none';
@@ -17536,6 +17583,15 @@ async function saveEditPost() {
   const newNotes = (document.getElementById('ep-body').value || '').trim();
   const vis = getVisChip('ep-vis-chips');
   const newLocation = getPostLocationValue('ep');
+  // The day the post is for. Only a day that has happened; a post already
+  // dated ahead (made in a time zone ahead of this one) may keep its day.
+  const oldDate = log?.date || fi?.date || todayStr();
+  const newDate = epWasMeasurement ? oldDate : (document.getElementById('ep-date')?.value || oldDate);
+  if (newDate !== oldDate && newDate > todayStr()) {
+    toast("Can't post for a day that hasn't happened", 'error');
+    if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = tx('Save'); }
+    return;
+  }
   if (newLocation) {
     const { clean } = checkContent(newLocation);
     if (!clean) {
@@ -17607,11 +17663,11 @@ async function saveEditPost() {
   const finalStrapId = finalWatchId ? epStrapId : null;
   const oldNotes = fi?.notes || '';   // capture before mutation
   // Capture old values for rollback
-  const oldFi = fi ? { notes: fi.notes, photo_url: fi.photo_url, visibility: fi.visibility, club_id: fi.club_id, watch_id: fi.watch_id, watch: fi.watch, location: fi.location, use_case: fi.use_case } : null;
-  const oldLog = log ? { notes: log.notes, photoUrl: log.photoUrl, visibility: log.visibility, clubId: log.clubId, watchId: log.watchId, location: log.location, useCase: log.useCase, strapId: log.strapId } : null;
+  const oldFi = fi ? { notes: fi.notes, photo_url: fi.photo_url, visibility: fi.visibility, club_id: fi.club_id, watch_id: fi.watch_id, watch: fi.watch, location: fi.location, use_case: fi.use_case, date: fi.date } : null;
+  const oldLog = log ? { notes: log.notes, photoUrl: log.photoUrl, visibility: log.visibility, clubId: log.clubId, watchId: log.watchId, location: log.location, useCase: log.useCase, strapId: log.strapId, date: log.date } : null;
   // Update local state
-  if (fi)  { fi.notes = newNotes || null; fi.photo_url = finalPhotoUrl; fi.visibility = vis; fi.club_id = clubId; fi.watch_id = finalWatchId; fi.watch = finalWatchId ? (watches.find(w => w.id === finalWatchId) || null) : null; fi.location = newLocation; fi.use_case = finalUseCase; }
-  if (log) { log.notes = newNotes || null; log.photoUrl = finalPhotoUrl; log.visibility = vis; log.clubId = clubId; log.watchId = finalWatchId; log.location = newLocation; log.useCase = finalUseCase; log.strapId = finalStrapId; save(); }
+  if (fi)  { fi.date = newDate; fi.notes = newNotes || null; fi.photo_url = finalPhotoUrl; fi.visibility = vis; fi.club_id = clubId; fi.watch_id = finalWatchId; fi.watch = finalWatchId ? (watches.find(w => w.id === finalWatchId) || null) : null; fi.location = newLocation; fi.use_case = finalUseCase; }
+  if (log) { log.date = newDate; log.notes = newNotes || null; log.photoUrl = finalPhotoUrl; log.visibility = vis; log.clubId = clubId; log.watchId = finalWatchId; log.location = newLocation; log.useCase = finalUseCase; log.strapId = finalStrapId; save(); }
   // Occasion/strap/watch can change wear attribution — rebuild the wear index.
   _dataGen++; rebuildLogsByWatch();
   // Mirror Track: if a strap was chosen, mark it as the watch's "on wrist" strap.
@@ -17625,7 +17681,7 @@ async function saveEditPost() {
   // Persist to Supabase
   if (currentUser) {
     const { error } = await db.from('logs')
-      .update({ notes: newNotes || null, photo_url: finalPhotoUrl, visibility: vis, club_id: clubId, watch_id: finalWatchId, location: newLocation, use_case: finalUseCase, strap_id: finalStrapId })
+      .update({ date: newDate, notes: newNotes || null, photo_url: finalPhotoUrl, visibility: vis, club_id: clubId, watch_id: finalWatchId, location: newLocation, use_case: finalUseCase, strap_id: finalStrapId })
       .eq('id', editPostLogId).eq('user_id', currentUser.id);
     if (error) {
       // Rollback local state
@@ -17683,6 +17739,12 @@ async function saveEditPost() {
       toast(factText);
     });
   }
+  if (newDate !== oldDate) {
+    // A wear moved onto a day noted "no watch" supersedes the note.
+    if (log && isWearEntry(log)) clearNoWatchFor(newDate);
+    feedLoadedAt = 0;   // the feed is ordered by the day worn
+    updateStreakChip();
+  }
   closeEditPost();
   toast('Post updated!');
   } finally { if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = tx('Save'); } }
@@ -17738,6 +17800,7 @@ function openNewPost(opts) {
   document.getElementById('np-body').value = o.prefillBody || '';
   document.getElementById('np-vis-chips').innerHTML = visChipsHtml('np-vis-chips', getDefaultVis());
   setPostLocationField('np', null);
+  setPostDate('np', todayStr());
   // Pre-select a watch if caller passed context (e.g. after measurement)
   if (o.watchId && watches.some(w => w.id === o.watchId)) {
     npIdentifiedWatchId = o.watchId;
@@ -18236,6 +18299,9 @@ async function saveNewPost() {
   if (body) { const { clean } = checkContent(body); if (!clean) { toast('Your post contains inappropriate content. Please revise.', 'error'); return; } }
   const location = getPostLocationValue('np');
   if (location) { const { clean } = checkContent(location); if (!clean) { toast('Your location contains inappropriate content. Please revise.', 'error'); return; } }
+  // The day the post is for. A measurement share is always today's.
+  const postDate = _npSource === 'measurement' ? todayStr() : (document.getElementById('np-date')?.value || todayStr());
+  if (postDate > todayStr()) { toast("Can't post for a day that hasn't happened", 'error'); return; }
   const _npBtn = document.querySelector('#new-post-modal .btn-primary');
   if (_npBtn?.disabled) return;
   if (_npBtn) { _npBtn.disabled = true; _npBtn.textContent = tx('Posting...'); }
@@ -18259,7 +18325,7 @@ async function saveNewPost() {
   const useCase = _npSource === 'measurement' ? 'measurement' : (trackWatchId ? npUseCase : 'unspecified');
   const strapId = trackWatchId ? npStrapId : null;
   entry = {
-    id: uid(), watchId: trackWatchId, date: todayStr(),
+    id: uid(), watchId: trackWatchId, date: postDate,
     useCase, notes: body || null,
     strapId,
     photoUrl: null,
@@ -18379,7 +18445,7 @@ async function saveNewPost() {
   // A measurement share tags a watch for attribution but is NOT a wear — don't
   // dismiss the wear reminder or claim a wear was logged for it.
   const isWear = !!postedWatch && isWearEntry({ watchId: postedWatch.id, useCase });
-  if (isWear) dismissReminder(); // wear was logged, dismiss the reminder
+  if (isWear && entry.date === todayStr()) dismissReminder(); // today's wear was logged, dismiss the reminder
   if (isWear) clearNoWatchFor(entry.date); // a real wear supersedes a no-watch note
   // Fire-and-forget fun fact for ANY watch-tagged post (wears AND measurement shares —
   // the fact is about the watch) — never blocks. Same-day gate keeps it consistent with
@@ -19821,6 +19887,15 @@ function toast(msg, type='success') {
   el._t = setTimeout(() => el.className = `toast ${type}`, type === 'error' ? 5000 : 2600);
 }
 
+// Drop a field's error without waiting for the member to type (a chip tap sets
+// the value from script, which fires no input event).
+function clearFieldError(fieldId) {
+  const field = document.getElementById(fieldId);
+  const group = field && (field.closest('.form-group') || field.parentElement);
+  if (!group) return;
+  group.classList.remove('field-error');
+  group.querySelector('.field-error-msg')?.remove();
+}
 function showFieldError(fieldId, msg) {
   const field = document.getElementById(fieldId);
   if (!field) { toast(msg, 'error'); return; }
@@ -25022,38 +25097,78 @@ function onDateChange() {
 // has the native <input type=date> overlaid transparently on it, so tapping it
 // opens the OS picker right away. The input is the single source of truth that
 // saveLog / renderWornNotice read.
-function selectTrackDateChip(which) {
-  const input = document.getElementById('track-date');
-  if (!input) return;
-  input.value = which === 'today' ? todayStr() : addDaysStr(todayStr(), -1);
-  syncTrackDateChips();
-  onDateChange();
-}
+function selectTrackDateChip(which) { pickDateChip('track-date', which); }
 
 // Called when the user picks a date from the native control.
-function onTrackDatePicked() {
-  syncTrackDateChips();
-  onDateChange();
+function onTrackDatePicked() { dateChipChanged('track-date'); }
+function syncTrackDateChips() { syncDateChips('track-date'); }
+
+// ── The shared date chip row (Track, Edit Log Entry, New Post, Edit Post) ────
+// `id` is the native date input; its chips are #<id>-chips and the Pick chip's
+// label is #<id>-pick-label. The input stays the single source of truth.
+function pickDateChip(id, which) {
+  const input = document.getElementById(id);
+  if (!input) return;
+  input.value = which === 'today' ? todayStr() : addDaysStr(todayStr(), -1);
+  dateChipChanged(id);
 }
 
-// Reflect the current track-date value in the chip row. An "other" date marks the
-// Pick chip selected and relabels it (e.g. "Jun 12").
-function syncTrackDateChips() {
-  const input = document.getElementById('track-date');
+function dateChipChanged(id) {
+  syncDateChips(id);
+  clearFieldError(id);
+  if (id === 'track-date') onDateChange();
+  else if (id === 'np-date' || id === 'ep-date') { _postDateOpen[id.slice(0, 2)] = false; renderPostDate(id.slice(0, 2)); }
+}
+
+function dateChipWhich(val, today) {
+  return (!val || val === today) ? 'today' : (val === addDaysStr(today, -1)) ? 'yesterday' : 'pick';
+}
+
+// Reflect the input's value in its chip row. An "other" date marks the Pick chip
+// selected and relabels it (e.g. "Jun 12").
+function syncDateChips(id) {
+  const input = document.getElementById(id);
   if (!input) return;
   const val   = input.value;
-  const today = todayStr();
-  const which = (!val || val === today) ? 'today'
-              : (val === addDaysStr(today, -1)) ? 'yesterday'
-              : 'pick';
-  document.querySelectorAll('#track-date-chips [data-dval]').forEach(c =>
+  const which = dateChipWhich(val, todayStr());
+  document.querySelectorAll('#' + id + '-chips [data-dval]').forEach(c =>
     c.classList.toggle('selected', c.dataset.dval === which));
-  const label = document.getElementById('track-date-pick-label');
+  const label = document.getElementById(id + '-pick-label');
   if (label) {
     label.textContent = (which === 'pick' && val)
       ? new Date(val + 'T12:00:00').toLocaleDateString(I18N_LOCALE, { month: 'short', day: 'numeric' })
-      : 'Pick date';
+      : tx('Pick date');
   }
+}
+
+// ── The day a post is for (New Post 'np', Edit Post 'ep') ────────────────────
+// One line, "Today · Change day", that opens the chip row. A measurement share
+// is not a wear and keeps the day it was taken, so it gets no row.
+const _postDateOpen = { np: false, ep: false };
+function setPostDate(prefix, val) {
+  const input = document.getElementById(prefix + '-date');
+  if (!input) return;
+  input.max = todayStr();
+  input.value = val || todayStr();
+  _postDateOpen[prefix] = false;
+  renderPostDate(prefix);
+}
+function togglePostDate(prefix) {
+  _postDateOpen[prefix] = !_postDateOpen[prefix];
+  renderPostDate(prefix);
+}
+function renderPostDate(prefix) {
+  const row = document.getElementById(prefix + '-date-row');
+  if (!row) return;
+  const fixed = prefix === 'np' ? _npSource === 'measurement' : epWasMeasurement;
+  row.classList.toggle('hidden', !!fixed);
+  const val   = document.getElementById(prefix + '-date').value || todayStr();
+  const which = dateChipWhich(val, todayStr());
+  const day   = which === 'today' ? tx('Today') : which === 'yesterday' ? tx('Yesterday')
+    : new Date(val + 'T12:00:00').toLocaleDateString(I18N_LOCALE, { month: 'short', day: 'numeric', year: 'numeric' });
+  document.getElementById(prefix + '-date-toggle').textContent = tx('{date} · Change day', { date: day });
+  document.getElementById(prefix + '-date-body').classList.toggle('hidden', !_postDateOpen[prefix]);
+  syncDateChips(prefix + '-date');
 }
 
 function renderTrack(force) {
@@ -26471,7 +26586,9 @@ function openEditLog(id) {
   document.getElementById('edit-log-modal-title-text').textContent = tx('Edit Log Entry');
   const dateInput = document.getElementById('edit-log-date');
   dateInput.value = log.date;
-  dateInput.removeAttribute('max');
+  dateInput.max = todayStr();
+  syncDateChips('edit-log-date');
+  clearFieldError('edit-log-date');
   document.getElementById('edit-log-usecase-group').style.display = '';
   document.getElementById('edit-log-notes-group').style.display   = '';
   document.getElementById('edit-log-notes').value = log.notes || '';
@@ -26526,6 +26643,8 @@ function _openDateOnlyLogModal(title, dateVal) {
   const dateInput = document.getElementById('edit-log-date');
   dateInput.value = dateVal;
   dateInput.max = todayStr();
+  syncDateChips('edit-log-date');
+  clearFieldError('edit-log-date');
   document.getElementById('edit-log-usecase-group').style.display = 'none';
   document.getElementById('edit-log-notes-group').style.display   = 'none';
   document.getElementById('edit-log-notes').value = '';
@@ -26584,12 +26703,24 @@ function saveEditLog() {
     toast('Date updated!');
     return;
   }
+  // Moving a wear is allowed onto any day that has happened; an entry already
+  // dated ahead (logged in a time zone ahead of this one) may keep its day.
+  const dateMoved = date !== logs[idx].date;
+  if (dateMoved && date > todayStr()) { showFieldError('edit-log-date', "Can't log a day that hasn't happened"); return; }
   const clubId = getSelectedClubId('edit-log-club-chips');
   logs[idx] = { ...logs[idx], date, useCase: editLogUseCase, notes, clubId: clubId || null };
   if (editLogStrapId) logs[idx].strapId = editLogStrapId;
+  const movedWear = dateMoved && isWearEntry(logs[idx]);
   markDirty('logs', editingLogId);
   save();
   closeEditLog();
+  if (dateMoved) {
+    if (movedWear) clearNoWatchFor(date);   // a real wear supersedes a no-watch note
+    const fi = feedItems.find(i => i.id === logs[idx].id);
+    if (fi) fi.date = date;
+    feedLoadedAt = 0;                        // the feed is ordered by the day worn
+    updateStreakChip();
+  }
   renderTrack();
   refreshWearSurfaces();   // the editor also opens from a Collection wear mark ("Add details")
   toast('Log updated!');

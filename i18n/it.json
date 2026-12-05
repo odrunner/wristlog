@@ -3030,5 +3030,12 @@
  "manual-wind": "carica manuale",
  "quartz": "quarzo",
  "digital": "digitale",
- "solar": "solare"
+ "solar": "solare",
+ "The date defaults to today. Tap <strong>Yesterday</strong> or <strong>Pick date</strong> to log retroactively. The same choice is in a new post, behind <strong>Today · Change day</strong>. The <strong>Today's Pick</strong> card suggests a watch based on your rotation — tap <strong>Log This Wear</strong> to log it directly. Didn't wear anything? Tap <strong>Didn't wear a watch today</strong> under the watch list — the day is recorded as deliberately watch-free, keeps your streak going, and never touches your wear stats.": "La data predefinita è oggi. Tocca <strong>Ieri</strong> o <strong>Scegli data</strong> per registrare a posteriori. La stessa scelta è in un nuovo post, dietro <strong>Oggi · Cambia giorno</strong>. La scheda <strong>Scelta di oggi</strong> suggerisce un orologio in base alla tua rotazione — tocca <strong>Registra questo utilizzo</strong> per registrarlo subito. Non hai indossato nulla? Tocca <strong>Oggi niente orologio</strong> sotto l'elenco degli orologi — il giorno viene registrato come volutamente senza orologio, la serie continua e le statistiche di utilizzo non cambiano.",
+ "Today · Change day": "Oggi · Cambia giorno",
+ "{date} · Change day": "{date} · Cambia giorno",
+ "Post for an Earlier Day": "Pubblica per un giorno precedente",
+ "Can't log a day that hasn't happened": "Non puoi registrare un giorno che deve ancora arrivare",
+ "Can't post for a day that hasn't happened": "Non puoi pubblicare per un giorno che deve ancora arrivare",
+ "Forgot to post yesterday’s watch? In a new post, tap <strong>Today · Change day</strong> and choose <strong>Yesterday</strong> or <strong>Pick date</strong>. You can also move a post you already made: open it with the pencil, tap <strong>Edit post</strong>, and change the day there. A post for an earlier day sits among that day’s posts in the feed.": "Hai dimenticato di pubblicare l’orologio di ieri? In un nuovo post, tocca <strong>Oggi · Cambia giorno</strong> e scegli <strong>Ieri</strong> o <strong>Scegli data</strong>. Puoi anche spostare un post già pubblicato: aprilo con la matita, tocca <strong>Modifica post</strong> e cambia il giorno lì. Un post per un giorno precedente compare tra i post di quel giorno nel feed."
 }

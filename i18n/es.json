@@ -3031,5 +3031,12 @@
  "manual-wind": "cuerda manual",
  "quartz": "cuarzo",
  "digital": "digital",
- "solar": "solar"
+ "solar": "solar",
+ "The date defaults to today. Tap <strong>Yesterday</strong> or <strong>Pick date</strong> to log retroactively. The same choice is in a new post, behind <strong>Today · Change day</strong>. The <strong>Today's Pick</strong> card suggests a watch based on your rotation — tap <strong>Log This Wear</strong> to log it directly. Didn't wear anything? Tap <strong>Didn't wear a watch today</strong> under the watch list — the day is recorded as deliberately watch-free, keeps your streak going, and never touches your wear stats.": "La fecha es hoy de forma predeterminada. Toca <strong>Ayer</strong> o <strong>Elegir fecha</strong> para registrar un día pasado. La misma opción está en una nueva publicación, detrás de <strong>Hoy · Cambiar día</strong>. La tarjeta <strong>Elección de hoy</strong> te sugiere un reloj según tu rotación: toca <strong>Registrar este uso</strong> para registrarlo directamente. ¿No llevaste ninguno? Toca <strong>Hoy no llevé reloj</strong> debajo de la lista de relojes: el día queda registrado como un día sin reloj a propósito, mantiene tu racha y no afecta a tus estadísticas de uso.",
+ "Today · Change day": "Hoy · Cambiar día",
+ "{date} · Change day": "{date} · Cambiar día",
+ "Post for an Earlier Day": "Publica para un día anterior",
+ "Can't log a day that hasn't happened": "No puedes registrar un día que aún no ha llegado",
+ "Can't post for a day that hasn't happened": "No puedes publicar para un día que aún no ha llegado",
+ "Forgot to post yesterday’s watch? In a new post, tap <strong>Today · Change day</strong> and choose <strong>Yesterday</strong> or <strong>Pick date</strong>. You can also move a post you already made: open it with the pencil, tap <strong>Edit post</strong>, and change the day there. A post for an earlier day sits among that day’s posts in the feed.": "¿Se te olvidó publicar el reloj de ayer? En una nueva publicación, toca <strong>Hoy · Cambiar día</strong> y elige <strong>Ayer</strong> o <strong>Elegir fecha</strong>. También puedes mover una publicación que ya hiciste: ábrela con el lápiz, toca <strong>Editar publicación</strong> y cambia el día ahí. Una publicación para un día anterior aparece entre las publicaciones de ese día en el feed."
 }

@@ -3030,5 +3030,12 @@
  "manual-wind": "remontage manuel",
  "quartz": "quartz",
  "digital": "numérique",
- "solar": "solaire"
+ "solar": "solaire",
+ "The date defaults to today. Tap <strong>Yesterday</strong> or <strong>Pick date</strong> to log retroactively. The same choice is in a new post, behind <strong>Today · Change day</strong>. The <strong>Today's Pick</strong> card suggests a watch based on your rotation — tap <strong>Log This Wear</strong> to log it directly. Didn't wear anything? Tap <strong>Didn't wear a watch today</strong> under the watch list — the day is recorded as deliberately watch-free, keeps your streak going, and never touches your wear stats.": "La date est celle d’aujourd’hui par défaut. Touchez <strong>Hier</strong> ou <strong>Choisir une date</strong> pour enregistrer après coup. Le même choix se trouve dans une nouvelle publication, derrière <strong>Aujourd’hui · Changer de jour</strong>. La carte <strong>Choix du jour</strong> suggère une montre selon votre rotation — touchez <strong>Enregistrer ce port</strong> pour l’enregistrer directement. Rien porté ? Touchez <strong>Pas de montre aujourd’hui</strong> sous la liste des montres — la journée est notée comme volontairement sans montre, votre série continue, et vos statistiques de port ne sont pas touchées.",
+ "Today · Change day": "Aujourd’hui · Changer de jour",
+ "{date} · Change day": "{date} · Changer de jour",
+ "Post for an Earlier Day": "Publier pour un jour passé",
+ "Can't log a day that hasn't happened": "Impossible d’enregistrer un jour qui n’a pas encore eu lieu",
+ "Can't post for a day that hasn't happened": "Impossible de publier pour un jour qui n’a pas encore eu lieu",
+ "Forgot to post yesterday’s watch? In a new post, tap <strong>Today · Change day</strong> and choose <strong>Yesterday</strong> or <strong>Pick date</strong>. You can also move a post you already made: open it with the pencil, tap <strong>Edit post</strong>, and change the day there. A post for an earlier day sits among that day’s posts in the feed.": "Vous avez oublié de publier la montre d’hier ? Dans une nouvelle publication, touchez <strong>Aujourd’hui · Changer de jour</strong> et choisissez <strong>Hier</strong> ou <strong>Choisir la date</strong>. Vous pouvez aussi déplacer une publication déjà faite : ouvrez-la avec le crayon, touchez <strong>Modifier la publication</strong> et changez le jour. Une publication pour un jour passé se place parmi les publications de ce jour-là dans le fil."
 }

@@ -126,3 +126,29 @@ describe('Private notes — removed from Track', () => {
     expect(html).not.toContain('privateNotes');
   });
 });
+
+// 2026-12-05: the same chip row everywhere a day is chosen, and a day at all in
+// the two post screens (New Post always stamped today; Edit Post had no date).
+describe('Shared date chips — index.html wiring', () => {
+  it('Edit Log Entry, New Post and Edit Post each carry the chip row', () => {
+    for (const id of ['edit-log-date', 'np-date', 'ep-date']) {
+      expect(html).toContain(`id="${id}-chips"`);
+      expect(html).toContain(`id="${id}-pick-label"`);
+      expect(html).toMatch(new RegExp(`<input type="date" id="${id}" class="track-date-overlay"`));
+    }
+  });
+
+  it('no date box is left at full size in Edit Log Entry', () => {
+    expect(html).not.toContain('<input type="date" id="edit-log-date">');
+  });
+
+  it('a new post is stamped with the chosen day, and an edit saves it', () => {
+    expect(html).toContain('id: uid(), watchId: trackWatchId, date: postDate,');
+    expect(html).toMatch(/\.update\(\{ date: newDate, notes: newNotes/);
+  });
+
+  it('a failed edit puts the old day back', () => {
+    expect(html).toMatch(/const oldFi = [^\n]*date: fi\.date \}/);
+    expect(html).toMatch(/const oldLog = [^\n]*date: log\.date \}/);
+  });
+});

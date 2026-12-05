@@ -3029,5 +3029,12 @@
  "manual-wind": "Handaufzug",
  "quartz": "Quarz",
  "digital": "Digital",
- "solar": "Solar"
+ "solar": "Solar",
+ "The date defaults to today. Tap <strong>Yesterday</strong> or <strong>Pick date</strong> to log retroactively. The same choice is in a new post, behind <strong>Today · Change day</strong>. The <strong>Today's Pick</strong> card suggests a watch based on your rotation — tap <strong>Log This Wear</strong> to log it directly. Didn't wear anything? Tap <strong>Didn't wear a watch today</strong> under the watch list — the day is recorded as deliberately watch-free, keeps your streak going, and never touches your wear stats.": "Das Datum steht standardmäßig auf heute. Tippe auf <strong>Gestern</strong> oder <strong>Datum wählen</strong>, um nachträglich zu erfassen. Dieselbe Auswahl gibt es in einem neuen Beitrag, hinter <strong>Heute · Tag ändern</strong>. Die Karte <strong>Empfehlung des Tages</strong> schlägt anhand deiner Rotation eine Uhr vor — tippe auf <strong>Dieses Tragen erfassen</strong>, um sie direkt zu erfassen. Nichts getragen? Tippe unter der Uhrenliste auf <strong>Heute keine Uhr getragen</strong> — der Tag wird als bewusst uhrenfrei vermerkt, hält deine Serie am Leben und berührt deine Tragestatistik nie.",
+ "Today · Change day": "Heute · Tag ändern",
+ "{date} · Change day": "{date} · Tag ändern",
+ "Post for an Earlier Day": "Für einen früheren Tag posten",
+ "Can't log a day that hasn't happened": "Ein Tag in der Zukunft lässt sich nicht erfassen",
+ "Can't post for a day that hasn't happened": "Für einen Tag in der Zukunft lässt sich nichts posten",
+ "Forgot to post yesterday’s watch? In a new post, tap <strong>Today · Change day</strong> and choose <strong>Yesterday</strong> or <strong>Pick date</strong>. You can also move a post you already made: open it with the pencil, tap <strong>Edit post</strong>, and change the day there. A post for an earlier day sits among that day’s posts in the feed.": "Die Uhr von gestern nicht gepostet? Tippe in einem neuen Beitrag auf <strong>Heute · Tag ändern</strong> und wähle <strong>Gestern</strong> oder <strong>Datum wählen</strong>. Du kannst auch einen vorhandenen Beitrag verschieben: Öffne ihn mit dem Stift, tippe auf <strong>Beitrag bearbeiten</strong> und ändere dort den Tag. Ein Beitrag für einen früheren Tag steht im Feed bei den Beiträgen dieses Tages."
 }
