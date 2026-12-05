@@ -227,6 +227,11 @@ describe('scales added in step 5', () => {
       'e{outline-offset:calc(-1 * var(--bw-2))} f{border-top:thin solid} g{border:none} h{border-radius:4px} i{outline:2px solid}');
     expect(found).toEqual(['border:1px solid red', 'border-left:3px solid ${x ? 1 : 2', 'border-top:thin solid', 'outline:2px solid']);
   });
+  it('tint: a strength typed in color-mix() counts; a --tint-* token and a computed one do not', () => {
+    expect(scales.typedTints('a{color:color-mix(in srgb, var(--gold) 12%, transparent)} b{color:color-mix(in srgb, var(--gold) var(--tint-12), transparent)} ' +
+      'c{background:linear-gradient(to right, color-mix(in srgb, var(--black) var(--tint-90), transparent) 0%, transparent 55%)} d{color:color-mix(in srgb, var(--tg-ink) ${alpha * 100}%, transparent)}'))
+      .toEqual(['color-mix(in srgb, var(--gold) 12%, transparent)']);
+  });
   it('grid-track: a typed column size counts; a --size-* token and fr do not', () => {
     expect(scales.typedGridTracks('a{grid-template-columns:repeat(auto-fill, minmax(88px,1fr))} b{grid-template-columns:var(--size-8) 1fr} c{grid-auto-rows:2rem} d{grid-template-columns:1fr 1fr}'))
       .toEqual(['grid-template-columns:repeat(auto-fill, minmax(88px,1fr))', 'grid-auto-rows:2rem']);

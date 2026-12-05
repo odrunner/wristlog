@@ -156,6 +156,10 @@ export const typedScreenShares = (text) => text.match(SCREEN_SHARE) || [];
 // filter: an amount typed in filter / backdrop-filter (a blur radius, an invert share). Scale: --blur-*.
 const FILTER = /(?<![-\w])(?:-webkit-)?(?:backdrop-)?filter\s*:\s*([^;"'}<`]+)/g;
 export const typedFilters = (text) => [...text.matchAll(FILTER)].filter(m => /\d/.test(typed(m[1]).replace(/(?<![\w.])0(?![\w.])/g, ''))).map(m => m[0].trim());
+// tint: a strength typed inside color-mix() — how much of a colour shows. Scale: --tint-*. A token whose own
+// definition is a tint (--gold-dim, a shadow) is a declaration and is not read here.
+const COLOR_MIX = /color-mix\((?:[^()]|\([^()]*\))*\)/g;
+export const typedTints = (text) => (text.match(COLOR_MIX) || []).filter(m => /\d\s*%/.test(typed(m)));
 
 // Strips the token declarations themselves (a page may still own a few local
 // ones) so that `--x: #abc` is not counted as a hardcoded use.
@@ -211,6 +215,7 @@ export function countHardcoded(src) {
   out['script-built-style'] = scriptBuilt(text).length;
   // (?<![-\w]): `font-style="italic"` on an SVG glyph is not a style attribute
   out['border-width'] = typedLineWidths(text).length;
+  out['tint'] = typedTints(text).length;
   out['grid-track'] = typedGridTracks(text).length;
   out['screen-share'] = typedScreenShares(text).length;
   out['filter'] = typedFilters(text).length;

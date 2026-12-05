@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=0b3442c6">
+  <link rel="stylesheet" href="/design-system.css?v=a954e3ee">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -328,7 +328,7 @@
     .landing-features { display:flex; flex-direction:column; gap:0; }
     .landing-feature { display:grid; grid-template-columns:var(--size-8) 1fr; gap:var(--space-3); padding:var(--space-3) 0; border-bottom:var(--bw-1) solid var(--border); }
     .landing-feature:last-child { border-bottom:none; }
-    .landing-feat-num { font-size:var(--fs-3xl); font-weight:var(--fw-semibold); color:color-mix(in srgb, var(--gold) 20%, transparent); line-height:var(--lh-none); font-variant-numeric:tabular-nums; }
+    .landing-feat-num { font-size:var(--fs-3xl); font-weight:var(--fw-semibold); color:color-mix(in srgb, var(--gold) var(--tint-20), transparent); line-height:var(--lh-none); font-variant-numeric:tabular-nums; }
     .landing-feat-tag { font-size:var(--fs-2xs); font-weight:var(--fw-semibold); color:var(--gold-text); letter-spacing:var(--ls-eyebrow); text-transform:uppercase; margin-bottom:var(--space-0-5); display:flex; align-items:center; gap:var(--space-1-5); }
     .landing-feat-tag::before { content:''; display:block; width:var(--size-2-5); height:var(--size-px); background:var(--gold); }
     .landing-feat-title { font-size:var(--fs-xl); font-weight:var(--fw-semibold); line-height:var(--lh-tight); margin-bottom:var(--space-0-5); }
@@ -355,7 +355,7 @@
       transition: box-shadow var(--dur-fast), background var(--dur-fast);
     }
     .btn-apple:hover { box-shadow: var(--shadow-btn-hover); background: var(--demo-ink); }
-    .auth-error { background: color-mix(in srgb, var(--danger) 12%, transparent); border: var(--bw-1) solid color-mix(in srgb, var(--danger) 30%, transparent); color: var(--danger-text); font-size: var(--fs-base); padding: var(--space-2-5) var(--space-3-5); border-radius: var(--radius-btn); margin-bottom: var(--space-4); display: none; }
+    .auth-error { background: color-mix(in srgb, var(--danger) var(--tint-12), transparent); border: var(--bw-1) solid color-mix(in srgb, var(--danger) var(--tint-30), transparent); color: var(--danger-text); font-size: var(--fs-base); padding: var(--space-2-5) var(--space-3-5); border-radius: var(--radius-btn); margin-bottom: var(--space-4); display: none; }
 
     .btn-signout { background: transparent; border: var(--bw-1) solid var(--border); font-weight: var(--fw-medium); padding: var(--space-1) var(--space-2-5); border-radius: var(--radius-sm); cursor: pointer; transition: all var(--dur-fast); white-space: nowrap; font-family: inherit; }
     .btn-signout:hover { border-color: var(--danger); color: var(--danger-text); }
@@ -373,7 +373,7 @@
 
     /* ── ADVANCED SETTINGS ── */
     .msr-preset-card { padding:var(--space-2-5);border-radius:var(--radius-btn);border:var(--bw-1) solid var(--border);background:var(--surface);cursor:pointer;text-align:left;transition:all var(--dur-fast); }
-    .msr-preset-card.active { border-color:color-mix(in srgb, var(--tg-ink) 50%, transparent);background:color-mix(in srgb, var(--tg-ink) 8%, transparent); }
+    .msr-preset-card.active { border-color:color-mix(in srgb, var(--tg-ink) var(--tint-50), transparent);background:color-mix(in srgb, var(--tg-ink) var(--tint-8), transparent); }
     .msr-preset-name { font-weight:var(--fw-semibold);margin-bottom:var(--space-0-5); }
     .msr-preset-desc { line-height:var(--lh-snug); }
     .msr-slider-row { display:flex;flex-direction:column;gap:var(--space-0-5); }
@@ -410,7 +410,7 @@
     /* ── PROFILE PAGE ── */
     .profile-hero { display:flex; flex-direction:column; align-items:center; text-align:center; padding:var(--space-7) 0 var(--space-5); gap:var(--space-2); }
     .profile-avatar-lg { position:relative; font-size:var(--fs-3xl); overflow:hidden; }
-    .profile-avatar-cam { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:color-mix(in srgb, var(--black) 45%, transparent); opacity:0; transition:opacity var(--dur-fast); cursor:pointer; border-radius:var(--radius-round); font-size:var(--fs-xl); color:var(--white); }
+    .profile-avatar-cam { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:color-mix(in srgb, var(--black) var(--tint-45), transparent); opacity:0; transition:opacity var(--dur-fast); cursor:pointer; border-radius:var(--radius-round); font-size:var(--fs-xl); color:var(--white); }
     .profile-avatar-lg:hover .profile-avatar-cam { opacity:1; }
     .profile-name-row { display:flex; align-items:center; gap:var(--space-1-5); }
     .profile-edit-icon { background:none; border:none; cursor:pointer; padding:var(--space-0-5) var(--space-1); border-radius:var(--radius-xs); line-height:var(--lh-none); }
@@ -428,10 +428,10 @@
     .profile-posts-chev { color:var(--gold-text); font-size:var(--fs-md); font-weight:var(--fw-bold); line-height:var(--lh-none); }
     .streak-flame { line-height: var(--lh-none); display: inline-flex; align-items: center; }
     .streak-flame-dim { opacity: var(--opacity-dim); }
-    .streak-flame-svg { width: 1em; height: 1em; fill: color-mix(in srgb, var(--gold) 30%, transparent); stroke: var(--gold); transition: fill var(--dur-fast), stroke var(--dur-fast); }
+    .streak-flame-svg { width: 1em; height: 1em; fill: color-mix(in srgb, var(--gold) var(--tint-30), transparent); stroke: var(--gold); transition: fill var(--dur-fast), stroke var(--dur-fast); }
     .streak-chip:hover .streak-flame-svg { fill: color-mix(in srgb, var(--gold) 62%, transparent); stroke: var(--gold-lt); }
-    .streak-chip.streak-chip-atrisk .streak-flame-svg { fill: color-mix(in srgb, var(--watch-gold) 30%, transparent); stroke: var(--watch-gold); }
-    .streak-chip.streak-chip-atrisk:hover .streak-flame-svg { fill: color-mix(in srgb, var(--watch-gold) 60%, transparent); stroke: var(--watch-gold); }
+    .streak-chip.streak-chip-atrisk .streak-flame-svg { fill: color-mix(in srgb, var(--watch-gold) var(--tint-30), transparent); stroke: var(--watch-gold); }
+    .streak-chip.streak-chip-atrisk:hover .streak-flame-svg { fill: color-mix(in srgb, var(--watch-gold) var(--tint-60), transparent); stroke: var(--watch-gold); }
     .freeze-svg { width: 1em; height: 1em; vertical-align: -.12em; }
 
     /* ── PROFILE COLLAPSIBLE SECTIONS (matches modal-section pattern) ── */
@@ -458,12 +458,12 @@
     .profile-posts-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:var(--space-1); }
     .profile-post-cell { position:relative; aspect-ratio:1; overflow:hidden; border-radius:var(--radius-xs); background:var(--surface2); cursor:pointer; }
     .profile-post-cell .pp-fallback { width:100%; height:100%; display:flex; align-items:center; justify-content:center; font-weight:var(--fw-heavy); font-size:var(--fs-xl); color:var(--black); }
-    .profile-post-label { position:absolute; bottom:0; left:0; right:0; padding:var(--space-1) var(--space-1-5); font-size:var(--fs-2xs); color:var(--gold-text); background:linear-gradient(transparent, color-mix(in srgb, var(--black) 70%, transparent)); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .profile-post-vis { position:absolute; top:var(--size-1); right:var(--size-1); font-size:var(--fs-3xs); font-weight:var(--fw-bold); padding:var(--space-0-5) var(--space-1-5); border-radius:var(--radius-sm); letter-spacing:var(--ls-tight); line-height:var(--lh-snug); backdrop-filter:blur(var(--blur-sm)); -webkit-backdrop-filter:blur(var(--blur-sm)); text-shadow:0 1px 2px color-mix(in srgb, var(--black) 50%, transparent); }
-    .profile-post-vis.public { background:color-mix(in srgb, var(--tg-ink) 35%, transparent); color:var(--white); }
-    .profile-post-vis.followers { background:color-mix(in srgb, var(--gold) 40%, transparent); color:var(--white); }
-    .profile-post-vis.friends { background:color-mix(in srgb, var(--vis-friends) 40%, transparent); color:var(--white); }
-    .profile-post-vis.private { background:color-mix(in srgb, var(--danger) 40%, transparent); color:var(--white); }
+    .profile-post-label { position:absolute; bottom:0; left:0; right:0; padding:var(--space-1) var(--space-1-5); font-size:var(--fs-2xs); color:var(--gold-text); background:linear-gradient(transparent, color-mix(in srgb, var(--black) var(--tint-70), transparent)); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .profile-post-vis { position:absolute; top:var(--size-1); right:var(--size-1); font-size:var(--fs-3xs); font-weight:var(--fw-bold); padding:var(--space-0-5) var(--space-1-5); border-radius:var(--radius-sm); letter-spacing:var(--ls-tight); line-height:var(--lh-snug); backdrop-filter:blur(var(--blur-sm)); -webkit-backdrop-filter:blur(var(--blur-sm)); text-shadow:0 1px 2px color-mix(in srgb, var(--black) var(--tint-50), transparent); }
+    .profile-post-vis.public { background:color-mix(in srgb, var(--tg-ink) var(--tint-35), transparent); color:var(--white); }
+    .profile-post-vis.followers { background:color-mix(in srgb, var(--gold) var(--tint-40), transparent); color:var(--white); }
+    .profile-post-vis.friends { background:color-mix(in srgb, var(--vis-friends) var(--tint-40), transparent); color:var(--white); }
+    .profile-post-vis.private { background:color-mix(in srgb, var(--danger) var(--tint-40), transparent); color:var(--white); }
     .showcase-priv-label.pub  { color:var(--success-text); }
     .showcase-priv-label.fri  { color:var(--gold-text); }
     .showcase-priv-label.priv { color:var(--danger-text); }
@@ -488,9 +488,9 @@
     #friend-popover-backdrop { position:fixed; inset:0; z-index:var(--z-popover-backdrop); }
     /* Per-item privacy tints — subtle bg only (wishlist + collection) */
     .wl-wish-card.wl-pub,  .col-watch-card.col-pub  { background-color:color-mix(in srgb, var(--status-good) 7%, transparent); }
-    .wl-wish-card.wl-fri,  .col-watch-card.col-fri  { background-color:color-mix(in srgb, var(--status-warn) 10%, transparent); }
-    .wl-wish-card.wl-frd,  .col-watch-card.col-frd  { background-color:color-mix(in srgb, var(--vis-friends) 12%, transparent); }
-    .wl-wish-card.wl-priv, .col-watch-card.col-priv { background-color:color-mix(in srgb, var(--danger) 8%, transparent); }
+    .wl-wish-card.wl-fri,  .col-watch-card.col-fri  { background-color:color-mix(in srgb, var(--status-warn) var(--tint-10), transparent); }
+    .wl-wish-card.wl-frd,  .col-watch-card.col-frd  { background-color:color-mix(in srgb, var(--vis-friends) var(--tint-12), transparent); }
+    .wl-wish-card.wl-priv, .col-watch-card.col-priv { background-color:color-mix(in srgb, var(--danger) var(--tint-8), transparent); }
 
     /* ── BUTTONS ── */
 
@@ -552,8 +552,8 @@
 
     /* ── REMINDER BANNER ── */
     .reminder-banner {
-      background: color-mix(in srgb, var(--gold) 8%, transparent);
-      border: var(--bw-1) solid color-mix(in srgb, var(--gold) 35%, transparent);
+      background: color-mix(in srgb, var(--gold) var(--tint-8), transparent);
+      border: var(--bw-1) solid color-mix(in srgb, var(--gold) var(--tint-35), transparent);
       border-radius: var(--radius);
       padding: var(--space-3-5) var(--space-4);
       display: flex;
@@ -570,10 +570,10 @@
     .reminder-banner-close { font-size: var(--fs-body); padding: var(--space-1); flex-shrink: 0; }   /* a .btn-close */
     /* Accuracy history chart (Measure hint card + History page) */
     .acc-band-15 { fill: color-mix(in srgb, var(--status-warn) 9%, transparent); }
-    .acc-band-5  { fill: color-mix(in srgb, var(--status-good) 12%, transparent); }
+    .acc-band-5  { fill: color-mix(in srgb, var(--status-good) var(--tint-12), transparent); }
     .acc-zero    { stroke: var(--border); stroke-width: var(--bw-1); }
-    .acc-line    { stroke: color-mix(in srgb, var(--gold) 55%, transparent); stroke-width: var(--bw-1-5); vector-effect: non-scaling-stroke; }
-    .acc-range   { stroke: color-mix(in srgb, var(--gold) 45%, transparent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+    .acc-line    { stroke: color-mix(in srgb, var(--gold) var(--tint-55), transparent); stroke-width: var(--bw-1-5); vector-effect: non-scaling-stroke; }
+    .acc-range   { stroke: color-mix(in srgb, var(--gold) var(--tint-45), transparent); stroke-width: 2; vector-effect: non-scaling-stroke; }
     .acc-dot     { fill: var(--gold); cursor: pointer; }
     .acc-dot-latest { stroke: var(--surface); stroke-width: 2; }
     .acc-dot.selected { fill: var(--text); }
@@ -591,9 +591,9 @@
     .acc-strip-dot.acc-s-good, .acc-strip-arrow.acc-s-good { fill: var(--status-good); }
     .acc-strip-dot.acc-s-warn, .acc-strip-arrow.acc-s-warn { fill: var(--status-warn); }
     .acc-strip-dot.acc-s-bad,  .acc-strip-arrow.acc-s-bad  { fill: var(--danger); }
-    .acc-strip-bar.acc-s-good { stroke: color-mix(in srgb, var(--status-good) 45%, transparent); }
-    .acc-strip-bar.acc-s-warn { stroke: color-mix(in srgb, var(--status-warn) 45%, transparent); }
-    .acc-strip-bar.acc-s-bad  { stroke: color-mix(in srgb, var(--danger) 45%, transparent); }
+    .acc-strip-bar.acc-s-good { stroke: color-mix(in srgb, var(--status-good) var(--tint-45), transparent); }
+    .acc-strip-bar.acc-s-warn { stroke: color-mix(in srgb, var(--status-warn) var(--tint-45), transparent); }
+    .acc-strip-bar.acc-s-bad  { stroke: color-mix(in srgb, var(--danger) var(--tint-45), transparent); }
     .acc-ov-card { padding: var(--space-2) var(--space-3-5); }
     .acc-ov-row { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) 0; border-top: var(--bw-1) solid var(--border); cursor: pointer; }
     .acc-ov-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); font-size: var(--fs-base); }
@@ -601,8 +601,8 @@
     .acc-ov-rate { font-weight: var(--fw-semibold); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .acc-ov-empty .acc-ov-name { color: var(--muted); font-weight: inherit; }
     @keyframes pulse-gold {
-      0%, 100% { border-color: color-mix(in srgb, var(--gold) 35%, transparent); }
-      50%       { border-color: color-mix(in srgb, var(--gold) 80%, transparent);  }
+      0%, 100% { border-color: color-mix(in srgb, var(--gold) var(--tint-35), transparent); }
+      50%       { border-color: color-mix(in srgb, var(--gold) var(--tint-80), transparent);  }
     }
     @keyframes shimmer {
       0%   { background-position: -400px 0; }
@@ -665,7 +665,7 @@
     /* ── Track log modal ── */
     .tl-hero {
       display: flex; align-items: center; gap: var(--space-3-5);
-      background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 8%, transparent) 0%, transparent 60%);
+      background: linear-gradient(135deg, color-mix(in srgb, var(--gold) var(--tint-8), transparent) 0%, transparent 60%);
       border: var(--bw-1) solid color-mix(in srgb, var(--gold) 18%, transparent);
       border-radius: var(--radius); padding: var(--space-3-5) var(--space-4);
       margin-bottom: var(--space-4);
@@ -703,15 +703,15 @@
       background: var(--surface2);
       transition: all var(--dur-fast);
     }
-    .watch-option:hover { border-color: color-mix(in srgb, var(--gold) 40%, transparent); }
+    .watch-option:hover { border-color: color-mix(in srgb, var(--gold) var(--tint-40), transparent); }
     .watch-option.selected { border-color: var(--gold); background: var(--gold-dim); }
-    .watch-option.worn-today { border-color: color-mix(in srgb, var(--success) 35%, transparent); }
+    .watch-option.worn-today { border-color: color-mix(in srgb, var(--success) var(--tint-35), transparent); }
     .watch-option-compact { padding: var(--space-2); }
     .watch-worn-badge {
       font-size: var(--fs-2xs);
-      background: color-mix(in srgb, var(--success) 15%, transparent);
+      background: color-mix(in srgb, var(--success) var(--tint-15), transparent);
       color: var(--success-text);
-      border: var(--bw-1) solid color-mix(in srgb, var(--success) 30%, transparent);
+      border: var(--bw-1) solid color-mix(in srgb, var(--success) var(--tint-30), transparent);
       padding: var(--space-0-5) var(--space-2);
       border-radius: var(--radius);
       white-space: nowrap;
@@ -754,7 +754,7 @@
     .admin-tab-models input[type=text] { padding:var(--space-2) var(--space-2-5); font-size:var(--fs-base); }
     .admin-tab-models .adm-models-bar input[type=text] { width:auto; }
     .watch-card { position: relative; padding: var(--space-5); transition: border-color var(--dur-fast); overflow: hidden; display: flex; flex-direction: column; }
-    .watch-card:hover { border-color: color-mix(in srgb, var(--gold) 40%, transparent); }
+    .watch-card:hover { border-color: color-mix(in srgb, var(--gold) var(--tint-40), transparent); }
     .watch-card-add {
       border: var(--bw-2) dashed var(--border);
       background: transparent;
@@ -787,10 +787,10 @@
     /* the two circles on a card photo are .btn-scrim; shown on hover (always on touch, below) */
     .card-edit-btn { top: var(--size-2); right: var(--size-2); font-size: var(--fs-base); opacity: 0; transition: opacity var(--dur-fast); }
     .watch-card:hover .card-edit-btn { opacity: 1; }
-    .card-edit-btn:hover { background: color-mix(in srgb, var(--black) 75%, transparent); }
+    .card-edit-btn:hover { background: color-mix(in srgb, var(--black) var(--tint-75), transparent); }
     .card-photo-btn { bottom: var(--size-2); right: var(--size-2); font-size: var(--fs-xs); opacity: 0; transition: opacity var(--dur-fast); }
     .watch-card:hover .card-photo-btn { opacity: 1; }
-    .card-photo-btn:hover { background: color-mix(in srgb, var(--black) 75%, transparent); }
+    .card-photo-btn:hover { background: color-mix(in srgb, var(--black) var(--tint-75), transparent); }
     .card-edit-btn-noimg {
       width: var(--size-7); height: var(--size-7); border-radius: var(--radius-round); flex-shrink: 0;
       background: var(--surface2); border: var(--bw-1) solid var(--border); cursor: pointer; display: flex;
@@ -825,8 +825,8 @@
 
     /* ── COMPACT CARD TAGS (replaces old scattered indicators) ── */
     .card-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1-5); }
-    .card-tag-anniv      { color: var(--gold-text); background: color-mix(in srgb, var(--gold) 12%, transparent); border: var(--bw-1) solid color-mix(in srgb, var(--gold) 20%, transparent); }
-    .card-tag-watch-type { color: var(--tag-type); background: color-mix(in srgb, var(--tag-type) 10%, transparent); border: var(--bw-1) solid color-mix(in srgb, var(--tag-type) 15%, transparent); }
+    .card-tag-anniv      { color: var(--gold-text); background: color-mix(in srgb, var(--gold) var(--tint-12), transparent); border: var(--bw-1) solid color-mix(in srgb, var(--gold) var(--tint-20), transparent); }
+    .card-tag-watch-type { color: var(--tag-type); background: color-mix(in srgb, var(--tag-type) var(--tint-10), transparent); border: var(--bw-1) solid color-mix(in srgb, var(--tag-type) var(--tint-15), transparent); }
     .card-tag-strap      { color: var(--tag-strap); font-style: italic; }
     /* A/B: enhance_nudge — muted "add the missing specs" affordance on a grid card */
     .enh-chip { font-family: inherit; border: var(--bw-1) solid var(--border); margin-top: var(--space-1-5); cursor: pointer; line-height: inherit; }
@@ -845,13 +845,13 @@
     .coll-tag-filter-bar  { display: flex; flex-wrap: wrap; gap: var(--space-1-5); padding-bottom: var(--space-2-5); }
     .coll-tag-chip        { white-space: nowrap; }
     .coll-tag-chip:hover  { border-color: var(--tag-type); color: var(--tag-type); }
-    .coll-tag-chip.active { background: color-mix(in srgb, var(--tag-type) 15%, transparent); border-color: var(--tag-type); color: var(--tag-type); font-weight: var(--fw-semibold); }
+    .coll-tag-chip.active { background: color-mix(in srgb, var(--tag-type) var(--tint-15), transparent); border-color: var(--tag-type); color: var(--tag-type); font-weight: var(--fw-semibold); }
 
     /* ── COLLECTION SORT BAR ── */
     .coll-sort-bar        { display: flex; gap: var(--space-1-5); padding-bottom: var(--space-2-5); }
     .coll-sort-chip       { white-space: nowrap; }
     .coll-sort-chip:hover { border-color: var(--gold); color: var(--gold-text); }
-    .coll-sort-chip.active { background: color-mix(in srgb, var(--gold) 15%, transparent); border-color: var(--gold); color: var(--gold-text); font-weight: var(--fw-semibold); }
+    .coll-sort-chip.active { background: color-mix(in srgb, var(--gold) var(--tint-15), transparent); border-color: var(--gold); color: var(--gold-text); font-weight: var(--fw-semibold); }
     .coll-rank-chip       { display: inline-flex; align-items: center; gap: var(--space-1); }
     .coll-rank-chip + .coll-sort-chip { margin-left: var(--space-1-5); }
     /* Post Pics: icon chip since 2026-09-29 (was a labelled switch — the text
@@ -892,9 +892,9 @@
     .fb-card.status-ignored  { opacity:var(--opacity-dim); }
     .fb-card-header { display:flex; align-items:center; gap:var(--space-2-5); margin-bottom:var(--space-1-5); flex-wrap:wrap; }
     .fb-type-badge { font-size:var(--fs-xs); font-weight:var(--fw-bold); text-transform:uppercase; letter-spacing:var(--ls-tight); padding:var(--space-0-5) var(--space-2); border-radius:var(--radius-pill); flex-shrink:0; }
-    .fb-type-badge.bug     { background:color-mix(in srgb, var(--danger) 15%, transparent); color:var(--danger-text); }
-    .fb-type-badge.feature { background:color-mix(in srgb, var(--tag-type) 15%, transparent); color:var(--tag-type); }
-    .fb-type-badge.rating  { background:color-mix(in srgb, var(--status-warn) 15%, transparent); color:var(--status-warn); }
+    .fb-type-badge.bug     { background:color-mix(in srgb, var(--danger) var(--tint-15), transparent); color:var(--danger-text); }
+    .fb-type-badge.feature { background:color-mix(in srgb, var(--tag-type) var(--tint-15), transparent); color:var(--tag-type); }
+    .fb-type-badge.rating  { background:color-mix(in srgb, var(--status-warn) var(--tint-15), transparent); color:var(--status-warn); }
     .fb-title { flex:1; min-width:0; }
     .fb-details { margin-bottom:var(--space-2-5); white-space:pre-wrap; }
     .fb-footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--space-2); }
@@ -1012,8 +1012,8 @@
     .mp-value { font-weight: var(--fw-bold); flex-shrink: 0; border-bottom: var(--bw-1) dotted var(--muted); padding-bottom: var(--space-px); }
     .mp-delta { font-weight: var(--fw-semibold); font-size: var(--fs-xs); padding: var(--space-0-5) var(--space-1-5);
                 border-radius: var(--radius); white-space: nowrap; flex-shrink: 0; }
-    .mp-up    { color: var(--success-text); background: color-mix(in srgb, var(--success) 12%, transparent); }
-    .mp-down  { color: var(--danger-text);  background: color-mix(in srgb, var(--danger) 12%, transparent); }
+    .mp-up    { color: var(--success-text); background: color-mix(in srgb, var(--success) var(--tint-12), transparent); }
+    .mp-down  { color: var(--danger-text);  background: color-mix(in srgb, var(--danger) var(--tint-12), transparent); }
     .mp-src   { margin-left: auto; white-space: nowrap; flex-shrink: 0; }
 
     /* ── PORTFOLIO VS MARKET TABLE ── */
@@ -1125,14 +1125,14 @@
     /* ── WISHLIST HORIZONTAL LIST ── */
     .wishlist-list { display: flex; flex-direction: column; gap: var(--space-3); }
     .wl-card { display: flex; align-items: center; gap: var(--space-4); transition: border-color var(--dur-fast); cursor: default; }
-    .wl-card:hover { border-color: color-mix(in srgb, var(--gold) 35%, transparent); }
+    .wl-card:hover { border-color: color-mix(in srgb, var(--gold) var(--tint-35), transparent); }
     .wl-card.drag-over { border-color: var(--gold); background: var(--gold-dim); }
     .wl-card.dragging  { opacity: var(--opacity-dim); }
     /* Gallery tiles reorder the same way; the ⠿ handle sits over the photo's
        top-left corner (like the Collection ranking handle) for touch drags. */
     .wl-tile.drag-over { border-color: var(--gold) !important; background: var(--gold-dim); }
     .wl-tile.dragging  { opacity: var(--opacity-dim); }
-    .wl-tile-handle { position: absolute; top: var(--size-2); left: var(--size-2); z-index: var(--z-raised-2); padding: var(--space-0-5) var(--space-1); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--surface) 70%, transparent); color: var(--muted); touch-action: none; line-height: var(--lh-none); }
+    .wl-tile-handle { position: absolute; top: var(--size-2); left: var(--size-2); z-index: var(--z-raised-2); padding: var(--space-0-5) var(--space-1); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--surface) var(--tint-70), transparent); color: var(--muted); touch-action: none; line-height: var(--lh-none); }
     .wl-card-img    { width: var(--size-18); height: var(--size-18); border-radius: var(--radius-btn); object-fit: cover; flex-shrink: 0; }
     .wl-card-avatar { font-weight: var(--fw-heavy); color: var(--black); font-size: var(--fs-xl); }
     .drag-handle { color: var(--border); cursor: grab; font-size: var(--fs-xl); padding: 0 var(--space-1); user-select: none; flex-shrink: 0; }
@@ -1144,7 +1144,7 @@
     .wl-select-box { appearance:none; -webkit-appearance:none; width:var(--size-5); height:var(--size-5); flex-shrink:0; border:var(--bw-2) solid var(--border); border-radius:var(--radius-sm); background:var(--surface); cursor:pointer; position:relative; }
     .wl-select-box:checked { background:var(--gold); border-color:var(--gold); }
     .wl-select-box:checked::after { content:''; position:absolute; left:6px; top:2px; width:5px; height:10px; border:solid var(--white); border-width:0 2px 2px 0; transform:rotate(45deg); }
-    .wl-select-box.partial { background:color-mix(in srgb, var(--gold) 30%, transparent); border-color:var(--gold); }
+    .wl-select-box.partial { background:color-mix(in srgb, var(--gold) var(--tint-30), transparent); border-color:var(--gold); }
     .wl-select-box.partial::after { content:''; position:absolute; left:calc((var(--size-4) - var(--size-2-5)) / 2); top:calc((var(--size-4) - var(--size-0-5)) / 2); width:var(--size-2-5); height:var(--size-0-5); background:var(--gold); }
     .wl-tile .wl-select-box { position:absolute; top:var(--size-1-5); left:var(--size-1-5); z-index:var(--z-raised-2); box-shadow:var(--shadow-1); }
     .watch-card .coll-select-box { position:absolute; top:var(--size-2); left:var(--size-2); z-index:var(--z-raised-3); box-shadow:var(--shadow-1); }
@@ -1161,7 +1161,7 @@
 
     /* Wishlist brand folders */
     .wl-folder-header { display: flex; align-items: center; gap: var(--space-3); cursor: pointer; transition: border-color var(--dur-fast); user-select: none; }
-    .wl-folder-header:hover { border-color: color-mix(in srgb, var(--gold) 35%, transparent); }
+    .wl-folder-header:hover { border-color: color-mix(in srgb, var(--gold) var(--tint-35), transparent); }
     .wl-folder-icon { color: var(--gold-text); flex-shrink: 0; display: flex; }
     .wl-folder-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .wl-folder-count { font-weight: var(--fw-bold); background: var(--surface2); border: var(--bw-1) solid var(--border); border-radius: var(--radius-pill); padding: var(--space-0-5) var(--space-2); flex-shrink: 0; }
@@ -1240,14 +1240,14 @@
 
     /* ── QUICK-LOG BUTTON (collection card) ── */
     .btn-quicklog {
-      background: color-mix(in srgb, var(--gold) 10%, transparent); border: var(--bw-1) solid color-mix(in srgb, var(--gold) 30%, transparent);
+      background: color-mix(in srgb, var(--gold) var(--tint-10), transparent); border: var(--bw-1) solid color-mix(in srgb, var(--gold) var(--tint-30), transparent);
       color: var(--gold-text); font-size: var(--fs-sm); font-weight: var(--fw-semibold);
       padding: var(--space-1-5) var(--space-3); border-radius: var(--radius-btn); cursor: pointer;
       font-family: inherit; transition: all var(--dur-fast); white-space: nowrap;
       display: inline-flex; align-items: center; gap: var(--space-1);
     }
-    .btn-quicklog:hover { background: color-mix(in srgb, var(--gold) 20%, transparent); border-color: var(--gold); }
-    .btn-quicklog.logged { background: color-mix(in srgb, var(--success) 10%, transparent); border-color: color-mix(in srgb, var(--success) 30%, transparent); color: var(--success-text); cursor: default; }
+    .btn-quicklog:hover { background: color-mix(in srgb, var(--gold) var(--tint-20), transparent); border-color: var(--gold); }
+    .btn-quicklog.logged { background: color-mix(in srgb, var(--success) var(--tint-10), transparent); border-color: color-mix(in srgb, var(--success) var(--tint-30), transparent); color: var(--success-text); cursor: default; }
     /* ── ONE-TAP WEAR MARK (collection card row, gallery tile corner, watch screen) ── */
     /* A logged mark stays tappable: the tap brings back the Undo / Add details strip. */
     .coll-wear-row, .watch-wear-btn { justify-content: center; min-height: var(--size-10); }
@@ -1321,7 +1321,7 @@
 
     /* ── WATCH RECOMMENDATION ── */
     .rec-card { padding:var(--space-4) var(--space-5); margin-bottom:var(--space-5); position:relative; overflow:hidden; }
-    .rec-card::before { content:''; position:absolute; inset:0; background:linear-gradient(135deg,color-mix(in srgb, var(--gold) 6%, transparent) 0%,transparent 55%); pointer-events:none; }
+    .rec-card::before { content:''; position:absolute; inset:0; background:linear-gradient(135deg,color-mix(in srgb, var(--gold) var(--tint-6), transparent) 0%,transparent 55%); pointer-events:none; }
     .rec-label { font-size:var(--fs-xs); font-weight:var(--fw-bold); text-transform:uppercase; letter-spacing:var(--ls-eyebrow); color:var(--gold-text); margin-bottom:var(--space-3); }
     .rec-body { display:flex; gap:var(--space-4); align-items:flex-start; }
     .rec-thumb { flex-shrink:0; }
@@ -1330,7 +1330,7 @@
     .rec-tags { display:flex; flex-wrap:wrap; gap:var(--space-1); margin-top:var(--space-2); }
     .rec-tag { background:var(--surface2); border-radius:var(--radius-sm); padding:var(--space-0-5) var(--space-2); }
     .rec-tag-weather { color:var(--tag-weather); background:color-mix(in srgb, var(--tag-weather) 7%, transparent); }
-    .rec-tag-weekend { color:var(--gold-text); background:color-mix(in srgb, var(--gold) 8%, transparent); }
+    .rec-tag-weekend { color:var(--gold-text); background:color-mix(in srgb, var(--gold) var(--tint-8), transparent); }
     .rec-explanation { margin-top:var(--space-2); line-height:var(--lh-body); }
 
     /* ── SHARED CARD STYLES (value check, enhance-all) ── */
@@ -1339,9 +1339,9 @@
     .pi-card-info { flex:1; min-width:0; }
     .pi-card-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .pi-card-conf { font-size:var(--fs-xs); font-weight:var(--fw-semibold); padding:var(--space-0-5) var(--space-2); border-radius:var(--radius-sm); text-transform:capitalize; }
-    .pi-card-conf.high { background:color-mix(in srgb, var(--status-good) 12%, transparent); color:var(--success-text); }
-    .pi-card-conf.medium { background:color-mix(in srgb, var(--status-warn) 12%, transparent); color:var(--watch-gold); }
-    .pi-card-conf.low { background:color-mix(in srgb, var(--danger) 12%, transparent); color:var(--danger-text); }
+    .pi-card-conf.high { background:color-mix(in srgb, var(--status-good) var(--tint-12), transparent); color:var(--success-text); }
+    .pi-card-conf.medium { background:color-mix(in srgb, var(--status-warn) var(--tint-12), transparent); color:var(--watch-gold); }
+    .pi-card-conf.low { background:color-mix(in srgb, var(--danger) var(--tint-12), transparent); color:var(--danger-text); }
     .pi-card-actions { display:flex; gap:var(--space-1-5); flex-shrink:0; }
     .funfact-card{display:flex;gap:var(--space-2);align-items:flex-start;background:var(--badge-bg);border:var(--bw-hair) solid var(--badge-border);border-radius:var(--radius-btn);padding:var(--space-2) var(--space-2-5);font-size:var(--fs-base);line-height:var(--lh-snug);color:var(--text);}
     .funfact-bulb{flex:0 0 auto;}
@@ -1364,7 +1364,7 @@
     .af2-avatar { font-size:var(--fs-md); font-weight:var(--fw-medium); color:var(--white); position:relative; }
     .af2-avatar-gray { background:var(--surface2); color:var(--muted); }
     .af2-avatar-gold { background:var(--gold-deep); }
-    .af2-spinner-sm { border-color:color-mix(in srgb, var(--white) 30%, transparent); border-top-color:var(--white); }   /* a .spinner on a photo */
+    .af2-spinner-sm { border-color:color-mix(in srgb, var(--white) var(--tint-30), transparent); border-top-color:var(--white); }   /* a .spinner on a photo */
     /* Built in script and appended to <body>: the club member menu and the "Enriching N watches" pill. */
     #member-menu-popup { position: fixed; background: var(--surface); border: var(--bw-1) solid var(--border); border-radius: var(--radius); padding: var(--space-3); z-index: var(--z-menu); min-width: var(--size-45); box-shadow: var(--shadow-4); }
     #af2-pill { position: fixed; bottom: var(--size-18); left: 50%; transform: translateX(-50%); background: var(--surface); border: var(--bw-hair) solid var(--border); padding: var(--space-2-5) var(--space-4); border-radius: var(--radius-pill); font-size: var(--fs-sm); display: flex; align-items: center; gap: var(--space-2); cursor: pointer; z-index: var(--z-menu); box-shadow: var(--shadow-2); }
@@ -1401,7 +1401,7 @@
     .snap-btn:disabled { opacity:var(--opacity-dim); pointer-events:none; }
     .snap-match-card { margin-bottom:var(--space-2); display:flex; gap:var(--space-3); align-items:center; cursor:pointer; transition:border-color var(--dur-base); }
     .snap-match-card:hover { border-color:var(--gold); }
-    .watch-suggestion { margin-top:var(--space-2-5); padding:var(--space-2-5) var(--space-3); background:color-mix(in srgb, var(--gold) 8%, transparent); border:var(--bw-1) solid color-mix(in srgb, var(--gold) 25%, transparent); border-radius:var(--radius); display:flex; align-items:center; gap:var(--space-2-5); font-size:var(--fs-base); animation:fadeIn .3s; }
+    .watch-suggestion { margin-top:var(--space-2-5); padding:var(--space-2-5) var(--space-3); background:color-mix(in srgb, var(--gold) var(--tint-8), transparent); border:var(--bw-1) solid color-mix(in srgb, var(--gold) var(--tint-25), transparent); border-radius:var(--radius); display:flex; align-items:center; gap:var(--space-2-5); font-size:var(--fs-base); animation:fadeIn .3s; }
     .watch-suggestion button { font-size:var(--fs-sm); font-weight:var(--fw-semibold); padding:var(--space-1) var(--space-2-5); border-radius:var(--radius-sm); border:none; cursor:pointer; }
     .watch-suggestion .sug-no { background:transparent; color:var(--muted); }
     @keyframes fadeIn { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:translateY(0); } }
@@ -1573,7 +1573,7 @@
     .feed-card-thumb img, .feed-card-thumb video { opacity: var(--opacity-soft); transition: opacity var(--dur-base); }
     .feed-card-thumb.active img, .feed-card-thumb.active video { opacity: 1; }
     .feed-card-thumb:hover img, .feed-card-thumb:hover video { opacity: 1; }
-    .feed-card-photo-count { position: absolute; top: var(--size-2); right: var(--size-2); background: color-mix(in srgb, var(--black) 60%, transparent); color: var(--white); font-size: var(--fs-xs); padding: var(--space-0-5) var(--space-1-5); border-radius: var(--radius); pointer-events: none; }
+    .feed-card-photo-count { position: absolute; top: var(--size-2); right: var(--size-2); background: color-mix(in srgb, var(--black) var(--tint-60), transparent); color: var(--white); font-size: var(--fs-xs); padding: var(--space-0-5) var(--space-1-5); border-radius: var(--radius); pointer-events: none; }
     .feed-card-photo { position: relative; }
     .np-thumbstrip { display: flex; gap: var(--space-1-5); padding: var(--space-2) 0; overflow-x: auto; align-items: center; }
     .np-thumb { width: var(--size-16); height: var(--size-16); border-radius: var(--radius-sm); overflow: hidden; position: relative; flex-shrink: 0; border: var(--bw-2) solid transparent; }
@@ -1584,25 +1584,25 @@
     .np-photo-counter { padding: var(--space-0-5) 0; }
     .np-thumb.dragging { opacity: var(--opacity-dim); }
     .np-thumb.drag-over { border-color: var(--gold); }
-    .img-viewer-overlay { position: fixed; inset: 0; background: color-mix(in srgb, var(--black) 95%, transparent); z-index: var(--z-popover); display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; transition: opacity var(--dur-base); }
+    .img-viewer-overlay { position: fixed; inset: 0; background: color-mix(in srgb, var(--black) var(--tint-95), transparent); z-index: var(--z-popover); display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; transition: opacity var(--dur-base); }
     .img-viewer-overlay.visible { opacity: 1; }
     .img-viewer-overlay img { max-width: 100%; max-height: var(--vh-85); object-fit: contain; }
     .img-viewer-close { position: absolute; top: var(--size-3); right: var(--size-4); background: none; border: none; color: var(--white); font-size: var(--fs-3xl); cursor: pointer; z-index: var(--z-raised); padding: var(--space-1) var(--space-2); }
-    .img-viewer-counter { position: absolute; top: var(--size-3-5); left: var(--size-4); color: color-mix(in srgb, var(--white) 70%, transparent); font-size: var(--fs-base); }
-    .img-viewer-arrow { position: absolute; top: 50%; transform: translateY(-50%); background: color-mix(in srgb, var(--white) 15%, transparent); border: none; color: var(--white); width: var(--size-9); height: var(--size-9); border-radius: var(--radius-round); font-size: var(--fs-xl); cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: var(--z-raised); }
-    .img-viewer-arrow:hover { background: color-mix(in srgb, var(--white) 30%, transparent); }
+    .img-viewer-counter { position: absolute; top: var(--size-3-5); left: var(--size-4); color: color-mix(in srgb, var(--white) var(--tint-70), transparent); font-size: var(--fs-base); }
+    .img-viewer-arrow { position: absolute; top: 50%; transform: translateY(-50%); background: color-mix(in srgb, var(--white) var(--tint-15), transparent); border: none; color: var(--white); width: var(--size-9); height: var(--size-9); border-radius: var(--radius-round); font-size: var(--fs-xl); cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: var(--z-raised); }
+    .img-viewer-arrow:hover { background: color-mix(in srgb, var(--white) var(--tint-30), transparent); }
     .img-viewer-prev { left: var(--size-2-5); }
     .img-viewer-next { right: var(--size-2-5); }
     .img-viewer-dots { position: absolute; bottom: var(--size-4); display: flex; gap: var(--space-1-5); }
-    .img-viewer-dot { width: var(--size-2); height: var(--size-2); border-radius: var(--radius-round); background: color-mix(in srgb, var(--white) 40%, transparent); border: none; padding: 0; cursor: pointer; }
+    .img-viewer-dot { width: var(--size-2); height: var(--size-2); border-radius: var(--radius-round); background: color-mix(in srgb, var(--white) var(--tint-40), transparent); border: none; padding: 0; cursor: pointer; }
     .img-viewer-dot.active { background: var(--white); }
     /* Video badges and controls */
-    .np-thumb-video-badge { position: absolute; bottom: var(--size-1); left: var(--size-1); width: var(--size-4); height: var(--size-4); background: color-mix(in srgb, var(--black) 70%, transparent); border-radius: var(--radius-round); display: flex; align-items: center; justify-content: center; color: var(--white); font-size: var(--fs-3xs); pointer-events: none; }
-    .feed-card-thumb-video-badge { position: absolute; bottom: var(--size-1); right: var(--size-1); width: var(--size-3-5); height: var(--size-3-5); background: color-mix(in srgb, var(--black) 60%, transparent); border-radius: var(--radius-round); display: flex; align-items: center; justify-content: center; color: var(--white); font-size: var(--fs-3xs); pointer-events: none; }
+    .np-thumb-video-badge { position: absolute; bottom: var(--size-1); left: var(--size-1); width: var(--size-4); height: var(--size-4); background: color-mix(in srgb, var(--black) var(--tint-70), transparent); border-radius: var(--radius-round); display: flex; align-items: center; justify-content: center; color: var(--white); font-size: var(--fs-3xs); pointer-events: none; }
+    .feed-card-thumb-video-badge { position: absolute; bottom: var(--size-1); right: var(--size-1); width: var(--size-3-5); height: var(--size-3-5); background: color-mix(in srgb, var(--black) var(--tint-60), transparent); border-radius: var(--radius-round); display: flex; align-items: center; justify-content: center; color: var(--white); font-size: var(--fs-3xs); pointer-events: none; }
     .feed-vid-mute { bottom: var(--size-2-5); right: var(--size-2-5); width: var(--size-8); height: var(--size-8); font-size: var(--fs-body); padding: 0; z-index: var(--z-raised-3); }   /* a .btn-scrim */
     .np-thumb-video-placeholder { width: 100%; height: 100%; background: var(--demo-ink); display: flex; align-items: center; justify-content: center; }
-    .np-thumb-spinner { border-color: color-mix(in srgb, var(--white) 20%, transparent); border-top-color: color-mix(in srgb, var(--white) 85%, transparent); animation-duration: .8s; }   /* a .spinner on the dark video tile */
-    .feed-video-tap-overlay { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: var(--size-16); height: var(--size-16); border-radius: var(--radius-round); background: color-mix(in srgb, var(--black) 60%, transparent); color: var(--white); border: none; font-size: var(--fs-icon); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; z-index: var(--z-raised-2); }
+    .np-thumb-spinner { border-color: color-mix(in srgb, var(--white) var(--tint-20), transparent); border-top-color: color-mix(in srgb, var(--white) var(--tint-85), transparent); animation-duration: .8s; }   /* a .spinner on the dark video tile */
+    .feed-video-tap-overlay { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: var(--size-16); height: var(--size-16); border-radius: var(--radius-round); background: color-mix(in srgb, var(--black) var(--tint-60), transparent); color: var(--white); border: none; font-size: var(--fs-icon); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; z-index: var(--z-raised-2); }
     .img-viewer-overlay video { max-width: 100%; max-height: var(--vh-85); object-fit: contain; }
 
     /* Compact "is wearing" header row (no-photo wear logs) */
@@ -2099,7 +2099,7 @@
     }
     .promo-recap-vote-btn:hover {
       color: var(--gold-text); border-color: var(--gold-text);
-      background: color-mix(in srgb, var(--gold-text) 8%, transparent);
+      background: color-mix(in srgb, var(--gold-text) var(--tint-8), transparent);
     }
     .promo-recap-vote--done { font-style: italic; }
     .promo-card-body .promo-recap-vote { margin-top: var(--space-3); }
@@ -2164,9 +2164,9 @@
 
     /* Post visibility badge */
     .vis-badge { margin: 0 var(--space-4) var(--space-2-5); }
-    .vis-badge.followers { background:color-mix(in srgb, var(--gold) 15%, transparent); color:var(--gold-text); }
-    .vis-badge.friends { background:color-mix(in srgb, var(--vis-friends) 15%, transparent); color:var(--vis-friends); }
-    .vis-badge.private { background:color-mix(in srgb, var(--danger) 12%, transparent); color:var(--danger-text); }
+    .vis-badge.followers { background:color-mix(in srgb, var(--gold) var(--tint-15), transparent); color:var(--gold-text); }
+    .vis-badge.friends { background:color-mix(in srgb, var(--vis-friends) var(--tint-15), transparent); color:var(--vis-friends); }
+    .vis-badge.private { background:color-mix(in srgb, var(--danger) var(--tint-12), transparent); color:var(--danger-text); }
     /* Overlay variant — sits top-right inside the post photo so own posts keep
        the same card height as everyone else's */
     .vis-badge--overlay { position:absolute; top:var(--size-2); right:var(--size-2); margin:0; z-index:var(--z-raised-3);
@@ -8481,7 +8481,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '04.21.21';
+const APP_VERSION = '04.21.22';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -35065,7 +35065,7 @@ function scrollToPost(postId) {
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       el.style.transition = 'box-shadow var(--dur-slow)';
-      el.style.boxShadow = '0 0 0 var(--size-0-5) color-mix(in srgb, var(--gold) 60%, transparent)';
+      el.style.boxShadow = '0 0 0 var(--size-0-5) color-mix(in srgb, var(--gold) var(--tint-60), transparent)';
       setTimeout(() => { el.style.boxShadow = ''; }, 2000);
     } else if (attempts > 0) {
       setTimeout(() => tryScroll(attempts - 1), 500);
@@ -36157,10 +36157,10 @@ window._tgNativeCallback = function(data) {
     } else if (pzWeak) {
       // Weak piezo signal: don't show a (garbage) number; tell the user to reseat.
       rateEl.textContent = '—';
-      rateEl.style.color = 'color-mix(in srgb, var(--danger) 75%, transparent)';
+      rateEl.style.color = 'color-mix(in srgb, var(--danger) var(--tint-75), transparent)';
       if (beEl) beEl.textContent = '—';
       const _stW = document.getElementById('msr-status-text');
-      if (_stW && _msrPhase !== 'converged') { _stW.textContent = tx('Signal too weak · reseat the pickup'); _stW.style.color = 'color-mix(in srgb, var(--danger) 70%, transparent)'; }
+      if (_stW && _msrPhase !== 'converged') { _stW.textContent = tx('Signal too weak · reseat the pickup'); _stW.style.color = 'color-mix(in srgb, var(--danger) var(--tint-70), transparent)'; }
     }
 
     // BPH detection display (auto mode)
@@ -36197,7 +36197,7 @@ window._tgNativeCallback = function(data) {
         const statusText = document.getElementById('msr-status-text');
         if (statusText && _msrPhase !== 'converged') {
           statusText.textContent = tx('WEAK SIGNAL \u00b7 move watch closer to mic');
-          statusText.style.color = 'color-mix(in srgb, var(--status-warn) 70%, transparent)';
+          statusText.style.color = 'color-mix(in srgb, var(--status-warn) var(--tint-70), transparent)';
         }
       }
       // Early warning: no ticks yet, nudge user to reposition.
@@ -36214,13 +36214,13 @@ window._tgNativeCallback = function(data) {
         if (hasSignal) {
           if (statusText && _msrPhase !== 'converged') {
             statusText.textContent = tx('Adjusting signal \u00b7 hold steady');
-            statusText.style.color = 'color-mix(in srgb, var(--status-warn) 70%, transparent)';
+            statusText.style.color = 'color-mix(in srgb, var(--status-warn) var(--tint-70), transparent)';
           }
         } else {
           _msrShown.weak = true;
           if (statusText && _msrPhase !== 'converged') {
             statusText.textContent = tx('No ticks yet \u00b7 try moving watch closer to mic');
-            statusText.style.color = 'color-mix(in srgb, var(--status-warn) 70%, transparent)';
+            statusText.style.color = 'color-mix(in srgb, var(--status-warn) var(--tint-70), transparent)';
           }
         }
       }
@@ -36236,7 +36236,7 @@ window._tgNativeCallback = function(data) {
           const statusText = document.getElementById('msr-status-text');
           if (statusText && _msrPhase !== 'converged' && _msrPhase !== 'measuring') {
             statusText.textContent = tx('Noisy environment \u00b7 results may be less accurate');
-            statusText.style.color = 'color-mix(in srgb, var(--status-warn) 70%, transparent)';
+            statusText.style.color = 'color-mix(in srgb, var(--status-warn) var(--tint-70), transparent)';
           }
         }
       }
@@ -36253,7 +36253,7 @@ window._tgNativeCallback = function(data) {
           statusText.textContent = recalExhausted
             ? tx('Could not lock ticks \u00b7 try repositioning or check BPH')
             : tx('No signal detected \u00b7 try placing watch on mic');
-          statusText.style.color = 'color-mix(in srgb, var(--danger) 70%, transparent)';
+          statusText.style.color = 'color-mix(in srgb, var(--danger) var(--tint-70), transparent)';
           statusText.style.fontSize = 'var(--fs-xs)';
           statusText.style.fontWeight = 'var(--fw-semibold)';
         }
@@ -36280,7 +36280,7 @@ window._tgNativeCallback = function(data) {
         const statusText = document.getElementById('msr-status-text');
         if (statusText) {
           statusText.textContent = tx('Signal too weak · rest the watch on the bottom-edge mic in a quiet spot, then Retry');
-          statusText.style.color = 'color-mix(in srgb, var(--danger) 70%, transparent)';
+          statusText.style.color = 'color-mix(in srgb, var(--danger) var(--tint-70), transparent)';
           statusText.style.fontSize = 'var(--fs-xs)';
           statusText.style.fontWeight = 'var(--fw-semibold)';
         }
@@ -36296,7 +36296,7 @@ window._tgNativeCallback = function(data) {
         const statusText = document.getElementById('msr-status-text');
         if (statusText && _msrPhase !== 'converged') {
           statusText.textContent = tx('WEAK SIGNAL \u00b7 result may be unreliable');
-          statusText.style.color = 'color-mix(in srgb, var(--status-warn) 70%, transparent)';
+          statusText.style.color = 'color-mix(in srgb, var(--status-warn) var(--tint-70), transparent)';
         }
       }
     }
@@ -36490,19 +36490,19 @@ window._tgNativeCallback = function(data) {
           switch (_msrPhase) {
             case 'acquiring':
               statusText.textContent = tx('ACQUIRING') + ' \u00b7 ' + timeStr;
-              statusText.style.color = 'color-mix(in srgb, var(--tg-ink) 35%, transparent)';
+              statusText.style.color = 'color-mix(in srgb, var(--tg-ink) var(--tint-35), transparent)';
               break;
             case 'estimating_bph':
               statusText.textContent = tx('DETECTING BPH') + ' \u00b7 ' + timeStr;
-              statusText.style.color = 'color-mix(in srgb, var(--status-warn) 60%, transparent)';
+              statusText.style.color = 'color-mix(in srgb, var(--status-warn) var(--tint-60), transparent)';
               break;
             case 'calibrating':
               if (data.tickCount > 0 && data.tickCount <= 4) {
                 statusText.textContent = (_msrIsAuto && bphStr ? bphStr + ' \u00b7 ' : '') + tx('HEARING TICKS') + ' \u00b7 ' + timeStr;
-                statusText.style.color = 'color-mix(in srgb, var(--tg-ink) 50%, transparent)';
+                statusText.style.color = 'color-mix(in srgb, var(--tg-ink) var(--tint-50), transparent)';
               } else {
                 statusText.textContent = (_msrIsAuto && bphStr ? bphStr + ' \u00b7 ' : '') + tx('CALIBRATING') + ' \u00b7 ' + timeStr;
-                statusText.style.color = 'color-mix(in srgb, var(--status-warn) 60%, transparent)';
+                statusText.style.color = 'color-mix(in srgb, var(--status-warn) var(--tint-60), transparent)';
               }
               break;
             case 'measuring':
@@ -36511,7 +36511,7 @@ window._tgNativeCallback = function(data) {
               } else {
                 statusText.textContent = tx('MEASURING') + ' \u00b7 ' + timeStr;
               }
-              statusText.style.color = 'color-mix(in srgb, var(--tg-ink) 60%, transparent)';
+              statusText.style.color = 'color-mix(in srgb, var(--tg-ink) var(--tint-60), transparent)';
               _msrShown.weak = false;
               break;
             case 'converged':
@@ -36520,7 +36520,7 @@ window._tgNativeCallback = function(data) {
               break;
             default:
               statusText.textContent = tx('ACQUIRING') + ' \u00b7 ' + timeStr;
-              statusText.style.color = 'color-mix(in srgb, var(--tg-ink) 35%, transparent)';
+              statusText.style.color = 'color-mix(in srgb, var(--tg-ink) var(--tint-35), transparent)';
           }
         }
       }
@@ -36546,7 +36546,7 @@ window._tgNativeCallback = function(data) {
             const r = _msrLastRate;
             const sign = r >= 0 ? '+' : '';
             statusText.innerHTML = escHtml(tx('{0} s/day', { 0: sign + r.toFixed(1) })) + ' <span class="u-c-mix-status-warn-60 u-fs-2xs u-fw-normal">· lower confidence · retry for better accuracy</span>';
-            statusText.style.color = 'color-mix(in srgb, var(--status-warn) 80%, transparent)';
+            statusText.style.color = 'color-mix(in srgb, var(--status-warn) var(--tint-80), transparent)';
             statusText.style.fontSize = 'var(--fs-sm)';
             statusText.style.fontWeight = 'var(--fw-semibold)';
             const idleOv2 = document.getElementById('msr-idle-overlay');
@@ -36557,7 +36557,7 @@ window._tgNativeCallback = function(data) {
             const r = _msrLastRate;
             const sign = r >= 0 ? '+' : '';
             statusText.textContent = tx('{rate} s/day \u00b7 low confidence \u00b7 retry recommended', { rate: sign + r.toFixed(1) });
-            statusText.style.color = 'color-mix(in srgb, var(--status-warn) 70%, transparent)';
+            statusText.style.color = 'color-mix(in srgb, var(--status-warn) var(--tint-70), transparent)';
             statusText.style.fontSize = 'var(--fs-xs)';
             statusText.style.fontWeight = 'var(--fw-semibold)';
             const idleOv2 = document.getElementById('msr-idle-overlay');
@@ -36566,7 +36566,7 @@ window._tgNativeCallback = function(data) {
             if (_retryLabel2) _retryLabel2.textContent = tx('Retry');
           } else {
             statusText.textContent = tx('No ticks detected \u00b7 move closer and retry');
-            statusText.style.color = 'color-mix(in srgb, var(--danger) 70%, transparent)';
+            statusText.style.color = 'color-mix(in srgb, var(--danger) var(--tint-70), transparent)';
             statusText.style.fontSize = 'var(--fs-xs)';
             statusText.style.fontWeight = '';
             const _retryLabel3 = document.getElementById('msr-btn-label');
@@ -36598,7 +36598,7 @@ window._tgNativeCallback = function(data) {
       const _errBtnMic = document.getElementById('msr-btn-mic'); if (_errBtnMic) _errBtnMic.style.display = '';
       const _errBtnStop = document.getElementById('msr-btn-stop'); if (_errBtnStop) _errBtnStop.style.display = 'none';
       const _errBtnLabel = document.getElementById('msr-btn-label'); if (_errBtnLabel) _errBtnLabel.textContent = tx('Measure');
-      const _errListenBtn = document.getElementById('msr-listen-btn'); if (_errListenBtn) { _errListenBtn.style.borderColor = 'color-mix(in srgb, var(--tg-ink) 30%, transparent)'; _errListenBtn.style.color = 'var(--tg-ink)'; _errListenBtn.style.background = 'var(--tg-bg)'; }
+      const _errListenBtn = document.getElementById('msr-listen-btn'); if (_errListenBtn) { _errListenBtn.style.borderColor = 'color-mix(in srgb, var(--tg-ink) var(--tint-30), transparent)'; _errListenBtn.style.color = 'var(--tg-ink)'; _errListenBtn.style.background = 'var(--tg-bg)'; }
     }
     toast(data.message || 'Microphone error', 'error');
   }
@@ -37359,7 +37359,7 @@ function _resetMsrState(bph) {
   const prelimBadge = document.getElementById('msr-preliminary-badge'); if (prelimBadge) prelimBadge.style.display = 'none';
   const statusText = document.getElementById('msr-status-text');
   statusText.textContent = tx('ACQUIRING · 0s');
-  statusText.style.color = 'color-mix(in srgb, var(--tg-ink) 35%, transparent)';
+  statusText.style.color = 'color-mix(in srgb, var(--tg-ink) var(--tint-35), transparent)';
   statusText.style.fontSize = '';
   statusText.style.fontWeight = '';
 }
@@ -37619,11 +37619,11 @@ function updateMsrSignalBars(acceptRate, elapsed, tickCount, barsOverride) {
   } else {
     bars = 4;
   }
-  const dimColor = 'color-mix(in srgb, var(--tg-ink) 15%, transparent)';
+  const dimColor = 'color-mix(in srgb, var(--tg-ink) var(--tint-15), transparent)';
   const colors = [
-    'color-mix(in srgb, var(--danger) 80%, transparent)',    // 1 bar: red
-    'color-mix(in srgb, var(--status-warn) 80%, transparent)',   // 2 bars: yellow
-    'color-mix(in srgb, var(--tg-ink) 70%, transparent)',        // 3 bars: green
+    'color-mix(in srgb, var(--danger) var(--tint-80), transparent)',    // 1 bar: red
+    'color-mix(in srgb, var(--status-warn) var(--tint-80), transparent)',   // 2 bars: yellow
+    'color-mix(in srgb, var(--tg-ink) var(--tint-70), transparent)',        // 3 bars: green
     'var(--tg-ink)'                                              // 4 bars: bright green
   ];
   const barColor = bars > 0 ? colors[bars - 1] : dimColor;
@@ -37632,9 +37632,9 @@ function updateMsrSignalBars(acceptRate, elapsed, tickCount, barsOverride) {
     if (bar) bar.style.background = i <= bars ? barColor : dimColor;
   }
   if (label) {
-    if (bars === 0) { label.textContent = tx('NO SIGNAL'); label.style.color = 'color-mix(in srgb, var(--danger) 60%, transparent)'; }
-    else if (bars === 1) { label.textContent = tx('WEAK'); label.style.color = 'color-mix(in srgb, var(--danger) 60%, transparent)'; }
-    else if (bars === 2) { label.textContent = tx('FAIR'); label.style.color = 'color-mix(in srgb, var(--status-warn) 60%, transparent)'; }
+    if (bars === 0) { label.textContent = tx('NO SIGNAL'); label.style.color = 'color-mix(in srgb, var(--danger) var(--tint-60), transparent)'; }
+    else if (bars === 1) { label.textContent = tx('WEAK'); label.style.color = 'color-mix(in srgb, var(--danger) var(--tint-60), transparent)'; }
+    else if (bars === 2) { label.textContent = tx('FAIR'); label.style.color = 'color-mix(in srgb, var(--status-warn) var(--tint-60), transparent)'; }
     else { label.textContent = ''; }
   }
 }
@@ -38055,7 +38055,7 @@ function openMeasureInline() {
   if (btnMic) btnMic.style.display = '';
   if (btnStop) btnStop.style.display = 'none';
   if (btnLabel) btnLabel.textContent = tx('Measure');
-  listenBtn.style.background = 'var(--tg-bg)'; listenBtn.style.color = 'var(--tg-ink)'; listenBtn.style.borderColor = 'color-mix(in srgb, var(--tg-ink) 30%, transparent)';
+  listenBtn.style.background = 'var(--tg-bg)'; listenBtn.style.color = 'var(--tg-ink)'; listenBtn.style.borderColor = 'color-mix(in srgb, var(--tg-ink) var(--tint-30), transparent)';
   _msrPhase = '';
   document.getElementById('msr-live-status').style.display = 'none';
   document.getElementById('msr-save-section').style.display = 'none';
@@ -38405,7 +38405,7 @@ function toggleMsrListen() {
     if (btnMic) btnMic.style.display = 'none';
     if (btnStop) btnStop.style.display = '';
     if (btnLabel) btnLabel.textContent = tx('Stop');
-    if (listenBtnEl) { listenBtnEl.style.borderColor = 'color-mix(in srgb, var(--danger) 40%, transparent)'; listenBtnEl.style.color = 'var(--danger)'; listenBtnEl.style.background = 'var(--tg-error-bg)'; }
+    if (listenBtnEl) { listenBtnEl.style.borderColor = 'color-mix(in srgb, var(--danger) var(--tint-40), transparent)'; listenBtnEl.style.color = 'var(--danger)'; listenBtnEl.style.background = 'var(--tg-error-bg)'; }
     document.getElementById('msr-live-status').style.display = '';
     document.getElementById('msr-live-rate').textContent = '—';
     const beEl = document.getElementById('msr-live-be'); if (beEl) beEl.textContent = '—';
@@ -38540,7 +38540,7 @@ function stopMsrListen(reason) {
   if (btnMic) btnMic.style.display = '';
   if (btnStop) btnStop.style.display = 'none';
   if (btnLabel) btnLabel.textContent = tx('Measure');
-  if (listenBtnEl) { listenBtnEl.style.borderColor = 'color-mix(in srgb, var(--tg-ink) 30%, transparent)'; listenBtnEl.style.color = 'var(--tg-ink)'; listenBtnEl.style.background = 'var(--tg-bg)'; }
+  if (listenBtnEl) { listenBtnEl.style.borderColor = 'color-mix(in srgb, var(--tg-ink) var(--tint-30), transparent)'; listenBtnEl.style.color = 'var(--tg-ink)'; listenBtnEl.style.background = 'var(--tg-bg)'; }
   _msrPhase = '';
   _msrListenStart = null;
   // Hide signal bars and progress bar
@@ -38636,10 +38636,10 @@ function stopMsrListen(reason) {
         completeMsg.style.color = 'var(--text)';
       } else if (_msrLastConf >= 0.45) {
         completeMsg.textContent = tx('Lower confidence — retry for better accuracy');
-        completeMsg.style.color = 'color-mix(in srgb, var(--status-warn) 80%, transparent)';
+        completeMsg.style.color = 'color-mix(in srgb, var(--status-warn) var(--tint-80), transparent)';
       } else {
         completeMsg.textContent = tx('Low confidence — retry recommended');
-        completeMsg.style.color = 'color-mix(in srgb, var(--status-warn) 70%, transparent)';
+        completeMsg.style.color = 'color-mix(in srgb, var(--status-warn) var(--tint-70), transparent)';
       }
     }
     // Auto-keep (Wi-Fi-scale model): a converged, plausible reading goes straight into the

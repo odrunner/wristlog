@@ -97,7 +97,7 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
-| `--gold` | `#87661a` | `#c9a84c` | 150 |  |
+| `--gold` | `#87661a` | `#c9a84c` | 151 |  |
 | `--gold-text` | `#8b6719` | `var(--gold)` | 98 | Gold as TEXT has its own token from when the surface gold (#9a7628) failed the 4.5:1 WCAG AA floor as text; darkening it would have broken the dark-on-gold buttons, so the two uses got two values… |
 | `--gold-lt` | `#c9a84c` | `#dbbe72` | 17 |  |
 | `--on-gold` | `#fff` | `#000` | 7 | Text and glyphs ON a gold fill (the primary button, Follow, the Post button). It flips with the theme because the gold does: white on the light theme's dark gold (5.3:1; 7.1:1 on the --gold-deep… |
@@ -389,6 +389,32 @@ These are not style preferences; they are the reasons the current values were ch
 | `--bw-2-5` | `2.5px` | 1 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-3` | `3px` | 7 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 
+### Tint strengths (how much of a colour shows)
+
+| Token | Value | Uses | What it is for |
+|---|---|---|---|
+| `--tint-6` | `6%` | 2 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-8` | `8%` | 10 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-10` | `10%` | 9 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-12` | `12%` | 11 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-15` | `15%` | 11 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-20` | `20%` | 8 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-25` | `25%` | 4 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-30` | `30%` | 16 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-35` | `35%` | 12 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-40` | `40%` | 10 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-45` | `45%` | 8 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-50` | `50%` | 5 |  |
+| `--tint-55` | `55%` | 1 |  |
+| `--tint-60` | `60%` | 14 |  |
+| `--tint-65` | `65%` | 1 |  |
+| `--tint-70` | `70%` | 18 |  |
+| `--tint-75` | `75%` | 3 |  |
+| `--tint-80` | `80%` | 7 |  |
+| `--tint-85` | `85%` | 2 |  |
+| `--tint-90` | `90%` | 1 |  |
+| `--tint-95` | `95%` | 1 |  |
+
 ### Blur
 
 | Token | Value | Uses | What it is for |
@@ -549,8 +575,8 @@ They are generated, named after the token they read, and not something a redesig
 | `.btn-primary:disabled` | opacity: var(--opacity-faint); cursor: not-allowed; |
 | `.btn-ghost` | background: var(--surface2); color: var(--text); border: var(--bw-1) solid var(--border); |
 | `.btn-ghost:hover` | border-color: var(--gold); color: var(--gold-text); |
-| `.btn-danger` | background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger-text); border: var(--bw-1) solid color-mix(in srgb, … |
-| `.btn-danger:hover` | background: color-mix(in srgb, var(--danger) 20%, transparent); |
+| `.btn-danger` | background: color-mix(in srgb, var(--danger) var(--tint-10), transparent); color: var(--danger-text); border: var(--bw-1) solid color-mix(in srgb, … |
+| `.btn-danger:hover` | background: color-mix(in srgb, var(--danger) var(--tint-20), transparent); |
 | `.btn-danger-solid` | background: var(--danger-fill); color: var(--white); |
 | `.btn-ai` | background: var(--badge-bg); color: var(--gold-deep); border: var(--bw-1) solid var(--badge-border); font-weight: var(--fw-medium); |
 | `.btn-ai:hover` | border-color: var(--gold-deep); |
@@ -612,13 +638,13 @@ They are generated, named after the token they read, and not something a redesig
 | `.toggle-switch input:checked + .toggle-slider::before` | transform:translateX(18px); background:var(--black); |
 | `.modal` | background: var(--surface); border: var(--bw-1) solid var(--border); border-radius: var(--radius-lg); padding: var(--space-7); width: 100%; … |
 | `.toast` | position: fixed; bottom: var(--size-7); right: var(--size-7); background: var(--surface); border: var(--bw-1) solid var(--border); border-radius: … |
-| `.toast.success` | border-color: color-mix(in srgb, var(--success) 45%, transparent); color: var(--success-text); |
-| `.toast.error` | border-color: color-mix(in srgb, var(--danger) 45%, transparent); color: var(--danger-text); |
+| `.toast.success` | border-color: color-mix(in srgb, var(--success) var(--tint-45), transparent); color: var(--success-text); |
+| `.toast.error` | border-color: color-mix(in srgb, var(--danger) var(--tint-45), transparent); color: var(--danger-text); |
 | `.toast.show` | transform: translateY(0); opacity: 1; |
 | `.spinner` | display: inline-block; width: var(--size-4); height: var(--size-4); border: var(--bw-2) solid var(--border); border-top-color: var(--gold); … |
 | `.spinner-sm` | width: var(--size-3); height: var(--size-3); vertical-align: middle; |
 | `.spinner-md` | width: var(--size-6); height: var(--size-6); |
-| `.spinner-current` | border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; |
+| `.spinner-current` | border-color: color-mix(in srgb, currentColor var(--tint-30), transparent); border-top-color: currentColor; |
 | `.spinner-lg` | width: var(--size-9); height: var(--size-9); border-width: var(--bw-3); |
 | `.item-title` | font-size: var(--fs-base); font-weight: var(--fw-semibold); margin-bottom: var(--space-1); |
 | `.note-md, .username-field .username-prefix, .af2-btn-skip, .feed-action-btn, .promo-recap-trend-sub` | font-size: var(--fs-md); color: var(--muted); |

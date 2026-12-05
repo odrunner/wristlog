@@ -43,7 +43,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=0b3442c6">
+  <link rel="stylesheet" href="/design-system.css?v=a954e3ee">
   <style>
     a:hover { color: var(--gold-lt); }
 
@@ -111,11 +111,11 @@
 
     /* ── CTA banner ── */
     .cta-banner {
-      background: var(--gold-dim); border: var(--bw-1) solid color-mix(in srgb, var(--gold) 25%, transparent);
+      background: var(--gold-dim); border: var(--bw-1) solid color-mix(in srgb, var(--gold) var(--tint-25), transparent);
       border-radius: var(--radius); padding: var(--space-6); text-align: center;
       margin-top: var(--space-6);
     }
-    [data-theme="dark"] .cta-banner { border-color: color-mix(in srgb, var(--gold) 20%, transparent); }
+    [data-theme="dark"] .cta-banner { border-color: color-mix(in srgb, var(--gold) var(--tint-20), transparent); }
     .cta-title { font-size: var(--fs-xl); font-weight: var(--fw-bold); margin-bottom: var(--space-1-5); }
     .cta-sub { margin-bottom: var(--space-4); }
 
