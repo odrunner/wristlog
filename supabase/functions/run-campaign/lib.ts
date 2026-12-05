@@ -62,8 +62,8 @@ export {
 
 // Wrap a campaign body in the branded HTML email shell.
 // Pass an empty unsubUrl to omit the footer row: broadcast_queue rows are
-// stored footer-less because send-broadcast's drain appends its own
-// unsubFooter() (with a freshly signed URL) at send time.
+// stored footer-less because send-broadcast's drain adds the footer row to the
+// card itself (withUnsubFooter, with a freshly signed URL) at send time.
 export function buildHtmlEmail(subject: string, body: string, unsubUrl: string, campaign = "email", lang: Lang = "en", go: string | null = null): string {
   const SH = SHELL_STRINGS[lang];
   // Per-campaign utm tag. Defaulted rather than required so the broadcast
@@ -71,17 +71,14 @@ export function buildHtmlEmail(subject: string, body: string, unsubUrl: string, 
   // `go` (email_campaigns.cta_action) names the screen the button opens; without
   // it the link is byte-identical to what it was before the column existed.
   const ctaHref = campaignLink(campaignSlug(campaign), "campaign", go);
-  // The empty row is the blank line the template always had before the footer (and, when
-  // there is no footer, before the end of the card). Emails are held to their old bytes.
   return emailDocument([
     headerRow(),
     contentRow([bodyBlock(body)]),
     // /open, never the bare root (see ctaRow). The utm_* params are kept: they do not
     // affect Universal Link matching, which is path-based.
-    ctaRow(ctaHref, SH.open, "utm"),
-    "",
+    ctaRow(ctaHref, SH.open),
     ...(unsubUrl ? [footerRow(`${aiNote(lang)}${unsubLinks(unsubUrl, SH)}`)] : []),
-  ]);
+  ], lang);
 }
 
 // Build the unsubscribe URL for a recipient.

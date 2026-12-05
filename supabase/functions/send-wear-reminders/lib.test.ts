@@ -119,7 +119,7 @@ Deno.test("wear reminder email shell — button and footer follow the language",
   assertEquals(buildHtmlEmail("s", "b", "https://u"), buildHtmlEmail("s", "b", "https://u", "en"));
 });
 
-Deno.test("buildHtmlEmail — the language is declared on <html>; English keeps the bare tag", () => {
-  assertEquals(buildHtmlEmail("s", "b", "https://u").startsWith("<!DOCTYPE html>\n<html>\n<head>"), true);
+Deno.test("buildHtmlEmail — the language is declared on <html>, English included", () => {
+  assertEquals(buildHtmlEmail("s", "b", "https://u").startsWith('<!DOCTYPE html>\n<html lang="en">\n<head>'), true);
   assertEquals(buildHtmlEmail("s", "b", "https://u", "de").startsWith('<!DOCTYPE html>\n<html lang="de">\n<head>'), true);
 });

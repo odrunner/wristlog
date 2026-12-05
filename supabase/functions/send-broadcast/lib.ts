@@ -2,7 +2,7 @@
 // index.ts imports these; lib.test.ts tests them. Behavior unchanged.
 import { aiNote, SHELL_STRINGS } from "../_shared/lang.ts";
 import type { Lang } from "../_shared/lang.ts";
-import { standaloneFooter, unsubLinks } from "../_shared/email-shell.ts";
+import { declareLang, standaloneFooter, unsubLinks, withCardFooter } from "../_shared/email-shell.ts";
 import { FALLBACK_FACT, FALLBACK_FACT_TRANSLATIONS } from "../_shared/email-personalize.ts";
 
 // Signup-window cohorts. Each cohort maps to an optional [gte, lt) created_at range.
@@ -243,36 +243,36 @@ export function batchSegment<T>(recipients: T[], segment: string): T[] {
   return recipients;
 }
 
-// Build the per-recipient unsubscribe footer HTML.
-// Standard footer across ALL WRotate emails: "Unsubscribe · Manage preferences".
-// Unsubscribe = one-click signed opt-out; Manage preferences = open the app
-// (Profile → Notifications). Keep in sync with run-campaign + the admin preview.
-// A bare <div> here rendered full-bleed and flush-left, outside the white card,
-// because withUnsubFooter() used to append it AFTER </html> and mail clients
-// hoist stray trailing content straight into the body with no layout around it.
-// (Its old `border-top:1px solid #eee` and `padding:16px 28px` were written to
-// match the card's own padding — it was always meant to be part of that column,
-// and never once rendered that way in a real send.)
+// The per-recipient unsubscribe footer: "Unsubscribe · Manage preferences", the standard
+// pair across ALL WRotate emails. Unsubscribe = one-click signed opt-out; Manage preferences
+// = open the app (Profile → Notifications).
 //
-// So the footer now carries its own layout: the same page background, the same
-// 20px gutter and the same max-width:480px as the card above it, centred. That
-// makes it correct wherever it lands, which matters because the campaign mailer
-// builds its HTML from a different template than the broadcast composer — a fix
-// that depended on either template's exact closing markup would fix only one.
+// A broadcast is stored without a footer (the link is signed per recipient at send time), so
+// the footer is put into the finished document here. Since 2026-12-05 it goes INSIDE the
+// card, as its last row, exactly where every other member email has it and where the
+// composer's preview has always drawn it. That works for both things that end up in the
+// queue: the composer's HTML and run-campaign's footer-less card.
+//
+// unsubFooter() is what is left of the old way (the footer under the card, carrying its own
+// page background, gutter and width): the fallback for a document that has no card.
+const footerLinks = (unsubUrl: string, lang: Lang) => aiNote(lang) + unsubLinks(unsubUrl, SHELL_STRINGS[lang]);
+
 export function unsubFooter(unsubUrl: string, lang: Lang = "en"): string {
-  const SH = SHELL_STRINGS[lang];
-  return standaloneFooter(aiNote(lang) + unsubLinks(unsubUrl, SH));
+  return standaloneFooter(footerLinks(unsubUrl, lang));
 }
 
-// Put the footer INSIDE the document, immediately before </body>, so it sits in
-// the same layout flow as the card instead of trailing after </html> as stray
-// content. Falls back to appending when there is no </body> — a partial
-// template must still carry an unsubscribe link, which is a legal requirement,
-// not a cosmetic one.
+// The document as its recipient gets it: the footer in the card, and <html> declaring the
+// language the row was written in. A document that does not end in the card (hand-written
+// HTML posted to the function) gets the standalone footer before </body>, or appended when
+// there is no </body>: a partial template must still carry an unsubscribe link, which is a
+// legal requirement, not a cosmetic one.
 export function withUnsubFooter(html: string, unsubscribeUrl: string, lang: Lang = "en"): string {
+  const doc = declareLang(html, lang);
+  const inCard = withCardFooter(doc, footerLinks(unsubscribeUrl, lang));
+  if (inCard !== null) return inCard;
   const footer = unsubFooter(unsubscribeUrl, lang);
-  const at = html.lastIndexOf("</body>");
-  return at === -1 ? html + footer : html.slice(0, at) + footer + html.slice(at);
+  const at = doc.lastIndexOf("</body>");
+  return at === -1 ? doc + footer : doc.slice(0, at) + footer + doc.slice(at);
 }
 
 // Build the unsubscribe URL for a recipient.

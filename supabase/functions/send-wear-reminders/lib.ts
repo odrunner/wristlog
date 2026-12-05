@@ -178,15 +178,14 @@ export async function sendPush(
 // Wrap a campaign body in the branded HTML email shell.
 export function buildHtmlEmail(subject: string, body: string, unsubUrl: string, lang: Lang = "en"): string {
   const S = SHELL_STRINGS[lang];
-  // English keeps the bare <html> it always had; any other language is declared on it.
   return emailDocument([
     headerRow(),
     contentRow([bodyBlock(body)]),
     // /open, never the bare root (see ctaRow). The utm_* params are kept: they do not
     // affect Universal Link matching, which is path-based.
-    ctaRow("https://wrotate.com/open?utm_source=email&utm_medium=campaign&utm_campaign=wear-reminder", S.open, "utm"),
+    ctaRow("https://wrotate.com/open?utm_source=email&utm_medium=campaign&utm_campaign=wear-reminder", S.open),
     footerRow(`${aiNote(lang)}${unsubLinks(unsubUrl, S)}`),
-  ], { lang });
+  ], lang);
 }
 
 // Build the unsubscribe URL for a recipient.

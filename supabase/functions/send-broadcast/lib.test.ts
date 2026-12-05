@@ -680,7 +680,7 @@ const DOC = `<!DOCTYPE html><html><head></head><body style="background:#f4f4f4;"
   `<table><tr><td>card</td></tr></table>` +
   `</body></html>`;
 
-Deno.test("withUnsubFooter — lands inside <body>, never after </html>", () => {
+Deno.test("withUnsubFooter — no card: lands inside <body>, never after </html>", () => {
   const out = withUnsubFooter(DOC, "https://u/x");
   assertEquals(out.endsWith("</body></html>"), true);
   assertEquals(out.indexOf("Unsubscribe") < out.indexOf("</body>"), true);
@@ -688,12 +688,12 @@ Deno.test("withUnsubFooter — lands inside <body>, never after </html>", () => 
   assertEquals(out.slice(out.indexOf("</html>") + "</html>".length), "");
 });
 
-Deno.test("withUnsubFooter — the footer follows the card, not precedes it", () => {
+Deno.test("withUnsubFooter — no card: the footer follows the content, not precedes it", () => {
   const out = withUnsubFooter(DOC, "https://u/x");
   assertEquals(out.indexOf("card") < out.indexOf("Unsubscribe"), true);
 });
 
-Deno.test("withUnsubFooter — carries its own centred, card-width layout", () => {
+Deno.test("unsubFooter — the fallback carries its own centred, card-width layout", () => {
   // Whatever template it lands in, it must bring the page background, the
   // gutter and the card's 480px so it lines up instead of going full-bleed.
   const out = unsubFooter("https://u/x");
@@ -702,6 +702,41 @@ Deno.test("withUnsubFooter — carries its own centred, card-width layout", () =
   assertEquals(out.includes('align="center"'), true);
   // The old bare div is what broke the layout; it must not come back.
   assertEquals(out.startsWith("<table"), true);
+});
+
+// Since 2026-12-05 the footer goes INSIDE the card when the document has one (everything the
+// queue holds does); the standalone footer above is the fallback for a document without.
+import { bodyBlock, contentRow, ctaRow, emailDocument, footerRow, headerRow, unsubLinks } from "../_shared/email-shell.ts";
+const CARD_ROWS = [headerRow(), contentRow([bodyBlock("Hello")]), ctaRow("https://wrotate.com/open", "Open WRotate")];
+const CARD_DOC = emailDocument(CARD_ROWS);
+const EN_LINKS = unsubLinks("https://u/x", { unsub: "Unsubscribe", manage: "Manage preferences" });
+
+Deno.test("withUnsubFooter — a card gets the footer as its last row, byte for byte a drip's", () => {
+  assertEquals(withUnsubFooter(CARD_DOC, "https://u/x"), emailDocument([...CARD_ROWS, footerRow(EN_LINKS)]));
+});
+
+Deno.test("withUnsubFooter — in a card: exactly one footer, one unsubscribe link, nothing under the card", () => {
+  const out = withUnsubFooter(CARD_DOC, "https://u/x");
+  assertEquals(out.split('href="https://u/x"').length, 2);
+  assertEquals(out.split("Manage preferences").length, 2);
+  assertEquals(out.includes("padding:0 20px 40px"), false);          // not the standalone footer
+  assertEquals(out.endsWith("      </table>\n    </td></tr>\n  </table>\n</body>\n</html>"), true);
+  assertEquals(out.indexOf("Unsubscribe") > out.indexOf("Open WRotate"), true);
+});
+
+Deno.test("withUnsubFooter — the composer's document (bare <html>, an empty line where the footer goes) is handled the same", () => {
+  // The shape of every row queued before this change, and of every row the composer queues now.
+  const composer = CARD_DOC.replace(`<html lang="en">`, "<html>").replace("\n      </table>\n    </td></tr>", "\n        \n      </table>\n    </td></tr>");
+  const out = withUnsubFooter(composer, "https://u/x", "es");
+  assertEquals(out.includes(`<html lang="es">`), true);
+  assertEquals(out.includes(`</td></tr>\n${footerRow(AI_NOTE.es + "<br>" + unsubLinks("https://u/x", SHELL_STRINGS.es))}\n        \n      </table>`), true);
+  assertEquals(out.split('href="https://u/x"').length, 2);
+});
+
+Deno.test("withUnsubFooter — declares the row's language on <html>, English included", () => {
+  assertEquals(withUnsubFooter("<html><body><p>x</p></body></html>", "https://u/x").startsWith(`<html lang="en"><body>`), true);
+  assertEquals(withUnsubFooter(CARD_DOC, "https://u/x", "tr").includes(`\n<html lang="tr">\n`), true);
+  assertEquals(withUnsubFooter(CARD_DOC, "https://u/x", "tr").includes(`lang="en"`), false);
 });
 
 Deno.test("withUnsubFooter — a template with no </body> still gets a link", () => {
@@ -989,7 +1024,7 @@ Deno.test("corsOrigin — the live site and the local dev server, nothing else",
 });
 
 // ---- the "translated by AI" line ----
-import { AI_NOTE, LANGS } from "../_shared/lang.ts";
+import { AI_NOTE, LANGS, SHELL_STRINGS } from "../_shared/lang.ts";
 
 Deno.test("AI-translation note — every non-English footer carries it, English never does", () => {
   const html = "<html><body><p>x</p></body></html>";

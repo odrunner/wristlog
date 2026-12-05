@@ -1,7 +1,10 @@
 // Every email the edge functions build, for representative inputs in every language.
-// email-golden.test.ts compares these byte for byte against email-golden.json, which was
-// captured BEFORE the senders moved onto _shared/email-shell.ts (2026-12-05). A change to
-// what a member receives shows up there; nothing else may move these bytes.
+// email-golden.test.ts compares these byte for byte against email-golden.json. First captured
+// BEFORE the senders moved onto _shared/email-shell.ts (2026-12-05), then regenerated the same
+// day for the one deliberate change since: the differences between senders were settled
+// (line-height, quote, heading, <html lang>, the broadcast footer in the card, report-notify
+// on the admin card, stray markup dropped). A change to what a member receives shows up
+// there; nothing else may move these bytes.
 //
 // Deliberate change to an email? Regenerate and read the diff before committing:
 //   deno run --allow-read --allow-write supabase/functions/_shared/email-golden-write.ts
@@ -18,6 +21,29 @@ import { buildHtmlBody } from "../report-notify/lib.ts";
 
 const UNSUB = "https://api.wrotate.com/functions/v1/email-unsubscribe?uid=00000000-0000-4000-8000-000000000001&cat=reminders&sig=abc_DEF-123";
 const BODY = `<p style="margin:0 0 12px;">Hi Ada,</p><p style="margin:0;">Your <strong>Omega Speedmaster</strong> &amp; more.</p>`;
+
+// What the Admin composer queues for a broadcast (index.html buildBroadcastEmailHtml with no
+// footer): the card, ending in the button row and the empty line where the preview's footer
+// row goes. tests/email-shell.test.js holds the composer to this ending.
+const COMPOSER_DOC = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f4f4f4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4;padding:40px 20px;">
+    <tr><td align="center">
+      <table width="100%" style="max-width:480px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08);">
+        <tr><td style="padding:24px 28px 16px;">
+          <div style="font-size:14px;color:#555;line-height:1.6;">${BODY}</div>
+        </td></tr>
+        <tr><td style="padding:16px 28px 28px;text-align:center;">
+          <a href="https://wrotate.com/open?utm_source=email&utm_medium=broadcast&utm_campaign=news" style="display:inline-block;background:#87661a;color:#fff;font-size:13px;font-weight:600;padding:10px 24px;border-radius:8px;text-decoration:none;">Open WRotate</a>
+        </td></tr>
+        
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
 
 export function goldenCases(): Record<string, string> {
   const out: Record<string, string> = {};
@@ -69,9 +95,13 @@ export function goldenCases(): Record<string, string> {
     out[`share-comment/wishlist-label/${lang}`] = buildCommentEmail("wishlist", comment, ` Grail <list> `, UNSUB + "&x=<y>", lang).html;
     out[`share-comment/collection-plain/${lang}`] = buildCommentEmail("collection", comment, null, UNSUB, lang).html;
 
-    // send-broadcast: the footer alone, inside a document, and appended to a partial one
+    // send-broadcast: the fallback footer alone, in a document with no card, appended to a partial one
     out[`broadcast/footer/${lang}`] = broadcast.unsubFooter(UNSUB, lang);
     out[`broadcast/in-document/${lang}`] = broadcast.withUnsubFooter(`<html><body><div>${BODY}</div></body></html>`, UNSUB, lang);
+    // … and into the card of the two documents that are actually queued: the composer's,
+    // and run-campaign's footer-less card (the streak broadcast)
+    out[`broadcast/composer-card/${lang}`] = broadcast.withUnsubFooter(COMPOSER_DOC, UNSUB, lang);
+    out[`broadcast/campaign-card/${lang}`] = broadcast.withUnsubFooter(campaign.buildHtmlEmail("", BODY, "", "Streak broadcast"), UNSUB, lang);
     out[`broadcast/no-body-tag/${lang}`] = broadcast.withUnsubFooter(`<div>${BODY}</div>`, UNSUB, lang);
   }
 

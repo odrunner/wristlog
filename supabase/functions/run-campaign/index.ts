@@ -837,7 +837,7 @@ async function enqueueStreakBroadcast(supabase: Db, limit: number) {
       uid: r.user_id,
       email,
       subject: personalizeSubject(campaign.subject, r.display_name, vars),
-      // Footer-less: the drain appends unsubFooter() with a freshly signed URL.
+      // Footer-less: the drain adds the footer row (withUnsubFooter) with a freshly signed URL.
       html: buildHtmlEmail("", personalizeBody(campaign.body_html, r.display_name, vars), "", STREAK_BROADCAST_LABEL),
       label: STREAK_BROADCAST_LABEL,
     });

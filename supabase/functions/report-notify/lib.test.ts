@@ -53,5 +53,17 @@ Deno.test("buildHtmlBody — includes pre-escaped names and escaped record field
 
 Deno.test("buildHtmlBody — missing details renders 'None', missing fields render empty", () => {
   const out = buildHtmlBody({}, "R", "U");
-  assertEquals(out.includes("<td>None</td>"), true); // details fallback
+  assertEquals(out.includes(`<td style="padding:8px 0;">None</td>`), true); // details fallback
+  assertEquals(out.includes(`<td style="padding:8px 0;font-weight:600;color:#888;width:110px;vertical-align:top;">Reason</td><td style="padding:8px 0;"></td>`), true);
+});
+
+Deno.test("buildHtmlBody — the admin card: header, table in admin greys, the two lines, a button to /open", () => {
+  const out = buildHtmlBody({ reason: "spam" }, "R", "U");
+  assertEquals(out.startsWith(`<!DOCTYPE html>\n<html lang="en">`), true);
+  assertEquals(out.includes(`letter-spacing:.03em;">New Content Report</div>`), true);
+  assertEquals(out.includes(`<table style="width:100%;border-collapse:collapse;font-size:14px;color:#333;">`), true);
+  assertEquals(out.includes(`<div style="margin-top:16px;font-size:14px;color:#333;"><strong>Action required within 24 hours.</strong></div>`), true);
+  assertEquals(out.includes(`<div style="margin-top:8px;font-size:14px;color:#333;">Log in to WRotate Admin to review.</div>`), true);
+  assertEquals(out.includes(`<a href="https://wrotate.com/open" style="display:inline-block;background:#87661a;`), true);
+  assertEquals(out.includes("<h2>"), false);
 });

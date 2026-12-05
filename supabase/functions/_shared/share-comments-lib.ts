@@ -230,13 +230,13 @@ export function buildCommentEmail(
   const body = `
     ${paragraph(fill(S.left, { n: esc(comment.name) }))}
     ${linkLine}
-    ${quoteBlock(esc(comment.body), "shareComment")}
+    ${quoteBlock(esc(comment.body), "block")}
     ${paragraph(S.outro, true)}`;
   const html = emailDocument([
     headerRow(),
     contentRow([bodyBlock(body)]),
     ctaRow("https://wrotate.com/open?utm_source=email&utm_medium=transactional&utm_campaign=share-comment", SH.open),
     footerRow(`${aiNote(lang)}${unsubLinks(esc(unsubUrl), SH)}`),
-  ]);
+  ], lang);
   return { subject, html };
 }

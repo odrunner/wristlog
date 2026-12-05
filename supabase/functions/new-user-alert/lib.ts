@@ -45,6 +45,6 @@ export function buildEmailHtml(opts: {
       fieldRow("Total users", `${count ?? "?"}`, "", `font-weight:600;color:${EMAIL_GOLD};`),
     ])),
     // /open, never the bare root (see ctaRow).
-    ctaRow("https://wrotate.com/open", "Open WRotate", "matched"),
-  ], { leadingNewline: true });
+    ctaRow("https://wrotate.com/open", "Open WRotate"),
+  ]);
 }

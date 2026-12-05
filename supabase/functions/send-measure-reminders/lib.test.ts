@@ -72,7 +72,7 @@ Deno.test("buildHtmlEmail — CTA goes to /open (never the bare root), unsubscri
   const html = buildHtmlEmail("Subj <x>", "<p>hi</p>", "https://u/unsub");
   assertStringIncludes(html, 'href="https://wrotate.com/open?utm_source=email&utm_medium=campaign&utm_campaign=remeasure-d7"');
   assertStringIncludes(html, 'href="https://u/unsub"');
-  assertStringIncludes(html, "<title>Subj &lt;x&gt;</title>");
+  assertEquals(html.includes("<title>"), false);   // dropped 2026-12-05: no other email had one
   assertEquals(html.includes('href="https://wrotate.com/"'), false);
 });
 
@@ -150,7 +150,7 @@ Deno.test("remeasure steps — every language names the watch and rate with no h
   assertEquals(buildRemeasureStepPush({ brand: null, name: null, rate: 1, step: 3 }, "tr")!.body.startsWith("Saatin üç gün önce"), true);
 });
 
-Deno.test("buildHtmlEmail — the language is declared on <html>; English keeps the bare tag", () => {
-  assertEquals(buildHtmlEmail("s", "b", "https://u").startsWith("<!DOCTYPE html>\n<html>\n<head>"), true);
+Deno.test("buildHtmlEmail — the language is declared on <html>, English included", () => {
+  assertEquals(buildHtmlEmail("s", "b", "https://u").startsWith('<!DOCTYPE html>\n<html lang="en">\n<head>'), true);
   assertEquals(buildHtmlEmail("s", "b", "https://u", "remeasure-d7", "tr").startsWith('<!DOCTYPE html>\n<html lang="tr">\n<head>'), true);
 });

@@ -120,13 +120,12 @@ export function buildRemeasureStepEmail(t: { step: number; brand: string | null;
 
 export function buildHtmlEmail(subject: string, body: string, unsubUrl: string, campaign = "remeasure-d7", lang: Lang = "en"): string {
   const SH = SHELL_STRINGS[lang];
-  // English keeps the bare <html> it always had; any other language is declared on it.
   return emailDocument([
     headerRow(),
     contentRow([bodyBlock(body)]),
     ctaRow(`https://wrotate.com/open?utm_source=email&utm_medium=campaign&utm_campaign=${campaign}`, MEASURE_STRINGS[lang].d7button),
     footerRow(`${aiNote(lang)}${unsubLinks(unsubUrl, SH)}`),
-  ], { lang, title: escHtml(subject) });
+  ], lang);
 }
 
 export function unsubUrl(supabaseUrl: string, uid: string, sig: string, cat = "updates"): string {

@@ -59,7 +59,7 @@ export function esc(s: string): string {
 // Styled blockquote for comment text in emails
 export function commentQuote(text: string): string {
   const escaped = esc(text.length > 300 ? text.slice(0, 300) + '…' : text);
-  return quoteBlock(escaped, "notification");
+  return quoteBlock(escaped, "inline");
 }
 
 // Notification type → human-readable email subject + body
@@ -170,8 +170,8 @@ export function buildHtmlEmail(subject: string, body: string, unsubUrl?: string,
     : `${aiNote(lang)}${S.why} ${S.whyNoLink}`;
   return emailDocument([
     headerRow(),
-    contentRow([headingBlock(subject), bodyBlock(body, "1.55")]),
+    contentRow([headingBlock(subject), bodyBlock(body)]),
     ctaRow("https://wrotate.com/open", S.open),
     footerRow(unsubLine),
-  ], { lang });
+  ], lang);
 }

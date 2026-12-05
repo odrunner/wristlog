@@ -1,5 +1,6 @@
 // report-notify — pure logic extracted for testability (no Deno/IO/network).
 // index.ts imports these; lib.test.ts tests them. Behavior unchanged.
+import { ADMIN_TEXT, contentRow, ctaRow, emailDocument, fieldRow, fieldTable, headerRow } from "../_shared/email-shell.ts";
 
 // HTML-escape a string for safe interpolation into the notification email.
 export function esc(s: string): string {
@@ -25,22 +26,29 @@ export function buildSubject(record: Record, reportedRawName: string): string {
   return `[WRotate Report] ${record.reason} — ${record.content_type} by ${reportedRawName}`;
 }
 
-// Build the HTML body of the report-notification email. Names are pre-escaped by
-// the caller; record fields are escaped here (matching index.ts behavior).
+// Build the HTML body of the report-notification email: the admin card (the one
+// new-user-alert and feedback-to-github use). Names are pre-escaped by the caller;
+// record fields are escaped here (matching index.ts behavior).
 export function buildHtmlBody(record: Record, reporterName: string, reportedName: string): string {
-  return `
-      <h2>New Content Report</h2>
-      <table style="border-collapse:collapse;">
-        <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Reporter</td><td>${reporterName}</td></tr>
-        <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Reported user</td><td>${reportedName}</td></tr>
-        <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Content type</td><td>${esc(record.content_type || "")}</td></tr>
-        <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Reason</td><td>${esc(record.reason || "")}</td></tr>
-        <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Details</td><td>${esc(record.details || "None")}</td></tr>
-        <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Time</td><td>${esc(record.created_at || "")}</td></tr>
-      </table>
-      <p style="margin-top:16px;"><strong>Action required within 24 hours.</strong></p>
-      <p>Log in to WRotate Admin to review.</p>
-    `;
+  const row = (label: string, value: string) => fieldRow(label, value, "width:110px;vertical-align:top;");
+  const line = (html: string, gap: number) => `<div style="margin-top:${gap}px;font-size:14px;color:${ADMIN_TEXT};">${html}</div>`;
+  return emailDocument([
+    headerRow("New Content Report"),
+    contentRow([
+      ...fieldTable([
+        row("Reporter", reporterName),
+        row("Reported user", reportedName),
+        row("Content type", esc(record.content_type || "")),
+        row("Reason", esc(record.reason || "")),
+        row("Details", esc(record.details || "None")),
+        row("Time", esc(record.created_at || "")),
+      ]),
+      line("<strong>Action required within 24 hours.</strong>", 16),
+      line("Log in to WRotate Admin to review.", 8),
+    ]),
+    // /open, never the bare root (see ctaRow).
+    ctaRow("https://wrotate.com/open", "Open WRotate"),
+  ]);
 }
 
 export type { Record, ReportProfile };

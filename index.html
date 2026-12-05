@@ -8402,7 +8402,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.10.52';
+const APP_VERSION = '05.11.07';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -20280,7 +20280,7 @@ async function drainBroadcastNow() {
 // The fun-fact card, shared by both drafts below. {{watch}} and {{fact}} are
 // filled per recipient by send-broadcast at queue time from their own
 // collection; {{watchPhrase}} is the possessive form for the subject line.
-const FUNFACT_CARD_HTML = '<div style="background:#faf7ee;border:1px solid #e8dcc0;border-left:3px solid #87661a;border-radius:8px;padding:14px 16px;margin:0 0 18px;"><div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#87661a;margin-bottom:7px;">Fun fact &middot; {{watch}}</div><div style="font-size:15px;line-height:1.55;color:#333;">{{fact}}</div></div>';
+const FUNFACT_CARD_HTML = '<div style="background:#faf7ee;border:1px solid #e8dcc0;border-left:3px solid #87661a;border-radius:6px;padding:14px 16px;margin:0 0 18px;"><div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#87661a;margin-bottom:7px;">Fun fact &middot; {{watch}}</div><div style="font-size:15px;line-height:1.55;color:#333;">{{fact}}</div></div>';
 
 // One-off counterpart to the day-3 drip, for members who never logged a wear.
 // Seeded as an editable draft rather than queued directly so the copy is
@@ -24446,10 +24446,13 @@ function inlineImages(bodyHtml, images, link) {
   return bodyHtml;
 }
 
-// Representative footer shown in the broadcast PREVIEW only. The real footer — with
-// the per-recipient signed Unsubscribe link + List-Unsubscribe header — is appended
-// server-side by send-broadcast (unsubFooter). Keep in sync with that footer.
-const BROADCAST_PREVIEW_FOOTER = '<a href="https://wrotate.com/open" style="color:#87661a;text-decoration:underline;">Unsubscribe</a> &middot; <a href="https://wrotate.com/open" style="color:#999;text-decoration:underline;">Manage preferences</a>';
+// The footer as the broadcast PREVIEW shows it: the last row of the card. What is queued has
+// no footer row; send-broadcast (withUnsubFooter) adds the same row in the same place per
+// recipient, with their signed Unsubscribe link (+ the List-Unsubscribe header), so preview,
+// queue and send agree. It finds the place by the end of the card below: the card's </table>
+// must stay the last thing before the page table closes. Keep the two links in sync with
+// unsubLinks() in supabase/functions/_shared/email-shell.ts.
+const BROADCAST_PREVIEW_FOOTER = '<a href="https://wrotate.com/open" style="color:#87661a;text-decoration:underline;">Unsubscribe</a> · <a href="https://wrotate.com/open" style="color:#999;text-decoration:underline;">Manage preferences</a>';
 
 // utm_campaign value for an email. Mirrored in supabase/functions/_shared/
 // campaign-slug.ts so a drip and a broadcast bucket the same way — the admin
@@ -24546,7 +24549,7 @@ function buildBroadcastHtml() {
     bodyHtml = body.replace(/\n\n+/g, '</div><div style="font-size:14px;color:#555;line-height:1.6;margin-top:12px;">').replace(/\n/g, '<br>');
   }
 
-  // Preview shows a representative footer; the real one is appended server-side.
+  // Preview shows a representative footer; the real one is added to the card server-side.
   return buildBroadcastEmailHtml(heading, bodyHtml, images, BROADCAST_PREVIEW_FOOTER, campaignSlug(subject));
 }
 
