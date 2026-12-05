@@ -344,26 +344,22 @@ struct LoadingView: View {
     var body: some View {
         let dark = ShellTheme.isDark(system: colorScheme)
         ZStack {
-            (dark
-                ? Color(red: 0.043, green: 0.043, blue: 0.063) // #0b0b10 dark --bg
-                : Color(red: 0.96, green: 0.96, blue: 0.97))   // #f5f5f8 light bg
+            Palette.bg(dark: dark)
                 .ignoresSafeArea()
 
             VStack(spacing: 20) {
                 // WRotate logo — watch icon
                 Image(systemName: "clock.fill")
                     .font(.system(size: 48))
-                    .foregroundColor(Color(red: 0.79, green: 0.66, blue: 0.30)) // gold #c9a84c
+                    .foregroundColor(Palette.gold(dark: dark))
 
                 Text("WRotate")
                     .font(.title2)
                     .fontWeight(.bold)
-                    .foregroundColor(dark
-                        ? Color(red: 0.90, green: 0.90, blue: 0.94)   // #e6e6f0 dark --text
-                        : Color(red: 0.09, green: 0.09, blue: 0.12))  // #16161e
+                    .foregroundColor(Palette.text(dark: dark))
 
                 ProgressView()
-                    .tint(Color(red: 0.79, green: 0.66, blue: 0.30))
+                    .tint(Palette.gold(dark: dark))
             }
         }
     }
@@ -373,35 +369,37 @@ struct LoadingView: View {
 
 struct OfflineView: View {
     let onRetry: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let dark = ShellTheme.isDark(system: colorScheme)
         ZStack {
-            Color(red: 0.96, green: 0.96, blue: 0.97)
+            Palette.bg(dark: dark)
                 .ignoresSafeArea()
 
             VStack(spacing: 16) {
                 Image(systemName: "wifi.slash")
                     .font(.system(size: 48))
-                    .foregroundColor(Color(red: 0.44, green: 0.44, blue: 0.54)) // muted
+                    .foregroundColor(Palette.muted(dark: dark))
 
                 Text("No Connection")
                     .font(.title3)
                     .fontWeight(.semibold)
-                    .foregroundColor(Color(red: 0.09, green: 0.09, blue: 0.12))
+                    .foregroundColor(Palette.text(dark: dark))
 
                 Text("Check your internet connection and try again.")
                     .font(.subheadline)
-                    .foregroundColor(Color(red: 0.44, green: 0.44, blue: 0.54))
+                    .foregroundColor(Palette.muted(dark: dark))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 40)
 
                 Button(action: onRetry) {
                     Text("Try Again")
                         .fontWeight(.semibold)
-                        .foregroundColor(.black)
+                        .foregroundColor(Palette.onGold(dark: dark))
                         .padding(.horizontal, 32)
                         .padding(.vertical, 12)
-                        .background(Color(red: 0.79, green: 0.66, blue: 0.30))
+                        .background(Palette.gold(dark: dark))
                         .cornerRadius(10)
                 }
                 .padding(.top, 8)

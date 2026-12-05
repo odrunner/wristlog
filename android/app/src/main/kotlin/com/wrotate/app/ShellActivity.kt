@@ -3,6 +3,8 @@ package com.wrotate.app
 import android.Manifest
 import android.app.NotificationManager
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -108,7 +110,13 @@ class ShellActivity : ComponentActivity() {
         // Debug builds only: lets chrome://inspect attach to the WebView for diagnosis.
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
 
+        // The window and the WebView behind the page, in the member's remembered theme, so the
+        // wait for the first paint is the page background rather than white.
+        val shellBg = palette.getColor(R.color.wr_bg)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(shellBg))
+
         webView = WebView(this).apply {
+            setBackgroundColor(shellBg)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
@@ -135,6 +143,7 @@ class ShellActivity : ComponentActivity() {
                 override fun onPageFinished(view: WebView, url: String?) {
                     super.onPageFinished(view, url)
                     pageLoaded = true
+                    captureTheme()
                     pendingInjectJs?.let { view.evaluateJavascript(it, null); pendingInjectJs = null }
                     drainPending()
                 }
@@ -367,6 +376,7 @@ class ShellActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         pausedAtMs = System.currentTimeMillis()
+        captureTheme()
     }
 
     override fun onResume() {
@@ -394,6 +404,28 @@ class ShellActivity : ComponentActivity() {
         }
     }
 
+    // ── Palette ───────────────────────────────────────────────────────────────
+    // Colours come from res/values/palette.xml (light) and res/values-night/palette.xml (dark),
+    // generated from design-system.css. Which of the two is the member's theme on the page as
+    // remembered by [ShellTheme], not the system's night setting, so the lookup goes through a
+    // context with the night bit set to match. Resolved once per launch.
+    private val palette: android.content.Context by lazy {
+        val saved = getSharedPreferences(ShellTheme.PREFS, MODE_PRIVATE).getString(ShellTheme.KEY, null)
+        val config = Configuration(resources.configuration)
+        config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+            (if (ShellTheme.isDark(saved)) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
+        createConfigurationContext(config)
+    }
+
+    /** Copy the theme the page is showing, for the next launch. Our own origin only. */
+    private fun captureTheme() {
+        if (!pageLoaded || !HostPolicy.isAppHost(currentHost)) return
+        webView.evaluateJavascript(ShellTheme.CAPTURE_JS) { raw ->
+            val theme = ShellTheme.parse(raw) ?: return@evaluateJavascript
+            getSharedPreferences(ShellTheme.PREFS, MODE_PRIVATE).edit().putString(ShellTheme.KEY, theme).apply()
+        }
+    }
+
     private lateinit var errorOverlay: android.view.View
 
     /** Full-screen load-error state with retry (iOS OfflineView parity); hidden on page start. */
@@ -402,23 +434,25 @@ class ShellActivity : ComponentActivity() {
         val column = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             gravity = android.view.Gravity.CENTER
-            setBackgroundColor(0xFFFFFFFF.toInt())
+            setBackgroundColor(palette.getColor(R.color.wr_bg))
             isClickable = true // swallow touches so the error page behind is inert
         }
         column.addView(android.widget.TextView(this).apply {
             text = getString(R.string.offline_title)
             textSize = 20f
-            setTextColor(0xFF222222.toInt())
+            setTextColor(palette.getColor(R.color.wr_text))
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
         column.addView(android.widget.TextView(this).apply {
             text = getString(R.string.offline_message)
             textSize = 14f
-            setTextColor(0xFF666666.toInt())
+            setTextColor(palette.getColor(R.color.wr_muted))
             setPadding(0, (8 * dp).toInt(), 0, (24 * dp).toInt())
         })
         column.addView(android.widget.Button(this).apply {
             text = getString(R.string.offline_retry)
+            backgroundTintList = ColorStateList.valueOf(palette.getColor(R.color.wr_gold))
+            setTextColor(palette.getColor(R.color.wr_on_gold))
             setOnClickListener {
                 errorOverlay.visibility = android.view.View.GONE
                 webView.reload()
@@ -484,7 +518,7 @@ class ShellActivity : ComponentActivity() {
         val column = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             gravity = android.view.Gravity.CENTER
-            setBackgroundColor(0xFFFFFFFF.toInt())
+            setBackgroundColor(palette.getColor(R.color.wr_bg))
             setPadding(pad, pad, pad, pad)
             isClickable = true
         }
@@ -492,14 +526,14 @@ class ShellActivity : ComponentActivity() {
             text = getString(R.string.age_block_title)
             textSize = 20f
             gravity = android.view.Gravity.CENTER
-            setTextColor(0xFF222222.toInt())
+            setTextColor(palette.getColor(R.color.wr_text))
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
         column.addView(android.widget.TextView(this).apply {
             text = getString(R.string.age_block_message)
             textSize = 14f
             gravity = android.view.Gravity.CENTER
-            setTextColor(0xFF666666.toInt())
+            setTextColor(palette.getColor(R.color.wr_muted))
             setPadding(0, (8 * dp).toInt(), 0, 0)
         })
         // An adult on a mis-dated account must not be left at a dead end: checkAge() runs on
@@ -508,7 +542,7 @@ class ShellActivity : ComponentActivity() {
             text = getString(R.string.age_block_fix)
             textSize = 14f
             gravity = android.view.Gravity.CENTER
-            setTextColor(0xFF666666.toInt())
+            setTextColor(palette.getColor(R.color.wr_muted))
             setPadding(0, (16 * dp).toInt(), 0, 0)
         })
         column.visibility = android.view.View.GONE

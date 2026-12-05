@@ -74,7 +74,7 @@ describe('Android: the native bridge is for the app\'s own origin only', () => {
     expect(policy).toContain('fun isAppHost(host: String?): Boolean = host == "wrotate.com" || host == "www.wrotate.com"');
     expect(policy).toContain('fun staysInWebView(host: String?): Boolean = isAppHost(host) || host == "api.wrotate.com"');
     expect(shell).not.toContain('isWrotateHost');
-    expect(shell.match(/HostPolicy\.isAppHost\(currentHost\)/g).length).toBe(3);
+    expect(shell.match(/HostPolicy\.isAppHost\(currentHost\)/g).length).toBe(4);   // the three bridge gates + the theme capture
     expect(shell.match(/HostPolicy\.staysInWebView\(u\.host\)/g).length).toBe(1);
   });
 });

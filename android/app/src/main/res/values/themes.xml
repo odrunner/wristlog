@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The shell's window: the page background instead of the platform's white while the
+         page loads. ShellActivity repaints it in the member's remembered theme in onCreate. -->
+    <style name="ShellTheme" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">@color/wr_window_bg</item>
+    </style>
+</resources>

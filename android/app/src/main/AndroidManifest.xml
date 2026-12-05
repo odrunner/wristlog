@@ -26,6 +26,7 @@
              activity (and its capture thread) alive across rotation/ui changes mid-measurement. -->
         <activity
             android:name=".ShellActivity"
+            android:theme="@style/ShellTheme"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
             android:launchMode="singleTask"
             android:exported="true">

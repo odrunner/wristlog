@@ -87,28 +87,31 @@ private struct AgeCheck: View {
 #endif
 
 struct AgeBlockView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
+        let dark = ShellTheme.isDark(system: colorScheme)
         ZStack {
-            Color(red: 0.96, green: 0.96, blue: 0.97)
+            Palette.bg(dark: dark)
                 .ignoresSafeArea()
 
             VStack(spacing: 16) {
                 Text("WRotate is not available")
                     .font(.title3)
                     .fontWeight(.semibold)
-                    .foregroundColor(Color(red: 0.09, green: 0.09, blue: 0.12))
+                    .foregroundColor(Palette.text(dark: dark))
                     .multilineTextAlignment(.center)
 
                 Text("WRotate is not intended for children under 13.")
                     .font(.subheadline)
-                    .foregroundColor(Color(red: 0.44, green: 0.44, blue: 0.54))
+                    .foregroundColor(Palette.muted(dark: dark))
                     .multilineTextAlignment(.center)
 
                 // An adult on a mis-dated account must not be left at a dead end: the check
                 // runs on every launch, so a corrected date of birth lifts the block by itself.
                 Text("If this is not right, correct the date of birth on your Apple Account, then open WRotate again.")
                     .font(.subheadline)
-                    .foregroundColor(Color(red: 0.44, green: 0.44, blue: 0.54))
+                    .foregroundColor(Palette.muted(dark: dark))
                     .multilineTextAlignment(.center)
                     .padding(.top, 8)
             }

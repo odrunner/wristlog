@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GENERATED from design-system.css by scripts/design-system/export_native_palette.mjs. Do not edit.
+     The light colours the shell draws itself, named after the web tokens.
+     tests/native-palette.test.js fails when this file is stale. -->
+<resources>
+    <color name="wr_bg">#e9edf1</color>
+    <color name="wr_text">#141a24</color>
+    <color name="wr_muted">#566070</color>
+    <color name="wr_gold">#87661a</color>
+    <color name="wr_on_gold">#ffffff</color>
+    <!-- The window before any code runs. Light in both system modes on purpose: the page's own
+         default is light, and the shell repaints in the member's theme as soon as it starts. -->
+    <color name="wr_window_bg">#e9edf1</color>
+</resources>

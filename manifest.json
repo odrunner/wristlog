@@ -5,8 +5,8 @@
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0b0b10",
-  "theme_color": "#0b0b10",
+  "background_color": "#e9edf1",
+  "theme_color": "#e9edf1",
   "lang": "en-US",
   "categories": ["lifestyle", "utilities"],
   "icons": [

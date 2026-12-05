@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GENERATED from design-system.css by scripts/design-system/export_native_palette.mjs. Do not edit.
+     The dark colours the shell draws itself, named after the web tokens.
+     tests/native-palette.test.js fails when this file is stale. -->
+<resources>
+    <color name="wr_bg">#0b0b10</color>
+    <color name="wr_text">#e6e6f0</color>
+    <color name="wr_muted">#82829d</color>
+    <color name="wr_gold">#c9a84c</color>
+    <color name="wr_on_gold">#000000</color>
+</resources>
