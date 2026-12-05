@@ -18,10 +18,12 @@
   "avatar": 4,
   "avatar-gold": 1,
   "img-cover": 0,
-  "panel": 1,
+  "panel": 0,
   "tag": 0,
   "tag-pill": 0,
   "pill": 0,
   "chip-selected": 0,
-  "page-header": 0
+  "page-header": 0,
+  "menu": 0,
+  "menu-item": 0
 }

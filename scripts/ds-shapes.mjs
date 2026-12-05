@@ -39,6 +39,8 @@ export const ROLES = {
   // shapes
   'avatar': '.avatar', 'avatar-gold': '.avatar-gold', 'img-cover': x5('img-cover'), 'panel': x5('panel'),
   'tag': '.tag', 'tag-pill': '.tag-pill', 'pill': '.pill', 'chip-selected': '.chip.selected', 'page-header': '.page-header',
+  // menus
+  'menu': x5('menu'), 'menu-item': x5('menu-item'),
 };
 // Older names of a role. They sit in the role's selector list, so markup that uses them keeps working.
 export const ALIASES = { 'caption': 'text-meta', 'caption-xs': 'text-caption', 'note': 'text-secondary', 'body-muted': 'text-body' };
@@ -48,7 +50,6 @@ export const KEPT = {
   // one element or one tag: a library selector would reach every page that loads the file
   'index.html | nav button': 'the tab bar: a tag selector, it would apply on every page',
   'index.html | th': 'table headings: a tag selector, it would apply on every page',
-  'index.html | #member-menu-popup': 'an id is one element; it stays with its page',
   // fenced
   'index.html | .funfact-row': 'fence 4: its font size and line height are coupled to FUNFACT_CLAMP_PX in the script',
   'index.html | .funfact-card': 'fence 4: kept whole beside .funfact-row',

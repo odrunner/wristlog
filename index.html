@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=b7d6648c">
+  <link rel="stylesheet" href="/design-system.css?v=324a9268">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -799,19 +799,12 @@
     .watch-card:hover .card-edit-btn-noimg { opacity: 1; }
     .card-edit-btn-noimg:hover { border-color: var(--gold); color: var(--gold-text); }
     /* ── Photo context menu ── */
-    .photo-menu {
-      position: fixed; z-index: var(--z-popover); background: var(--surface);
-      border: var(--bw-1) solid var(--border); border-radius: var(--radius-btn);
-      padding: var(--space-1-5) 0; min-width: var(--size-40);
-      box-shadow: var(--shadow-3);
-    }
+    .photo-menu { position: fixed; z-index: var(--z-popover); min-width: var(--size-40); }
     .photo-menu-item {
-      display: block; width: 100%; text-align: left; padding: var(--space-2) var(--space-3-5);
+      display: block; width: 100%; text-align: left;
       background: none; border: none;
-      font-family: inherit; cursor: pointer; transition: background var(--dur-fast);
+      font-family: inherit; transition: background var(--dur-fast);
     }
-    .photo-menu-item:hover { background: var(--surface2); }
-    .photo-menu-item.danger { color: var(--danger-text); }
     .watch-card-top { display: flex; align-items: center; gap: var(--space-3-5); margin-bottom: var(--space-4); }
     .watch-card-brand { margin-top: var(--space-0-5); }
     .watch-card-meta  { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-bottom: var(--space-2); }
@@ -1359,7 +1352,7 @@
     .af2-avatar-gold { background:var(--gold-deep); }
     .af2-spinner-sm { border-color:color-mix(in srgb, var(--white) var(--tint-30), transparent); border-top-color:var(--white); }   /* a .spinner on a photo */
     /* Built in script and appended to <body>: the club member menu and the "Enriching N watches" pill. */
-    #member-menu-popup { position: fixed; background: var(--surface); border: var(--bw-1) solid var(--border); border-radius: var(--radius); padding: var(--space-3); z-index: var(--z-menu); min-width: var(--size-45); box-shadow: var(--shadow-4); }
+    #member-menu-popup { position: fixed; padding: var(--space-3); z-index: var(--z-menu); min-width: var(--size-45); }
     #af2-pill { position: fixed; bottom: var(--size-18); left: 50%; transform: translateX(-50%); background: var(--surface); border: var(--bw-hair) solid var(--border); padding: var(--space-2-5) var(--space-4); border-radius: var(--radius-pill); font-size: var(--fs-sm); display: flex; align-items: center; gap: var(--space-2); cursor: pointer; z-index: var(--z-menu); box-shadow: var(--shadow-2); }
     /* The copy of a card that follows the finger while reordering (Wishlist, Collection). It keeps the card's own
        classes (.dragging dims it, hover lifts it), so these must win the way the inline style they replace did. */
@@ -2126,11 +2119,8 @@
     .feed-edit-btn:hover { color: var(--gold-text); background: var(--surface2); }
 
     /* Three-dot feed menu */
-    .feed-menu { position:absolute; right:0; top:100%; min-width:var(--size-30); background:var(--surface);
-      border:var(--bw-1) solid var(--border); border-radius:var(--radius-btn); box-shadow:var(--shadow-3);
-      z-index:var(--z-card-menu); overflow:hidden; }
-    .feed-menu-item { padding:var(--space-2) var(--space-3); font-size:var(--fs-base); cursor:pointer; white-space:nowrap; }
-    .feed-menu-item:hover { background:var(--surface2); }
+    .feed-menu { position:absolute; right:0; top:100%; min-width:var(--size-30); z-index:var(--z-card-menu); overflow:hidden; }
+    .feed-menu-item { font-size:var(--fs-base); white-space:nowrap; }
 
     /* Feed header search pill — a button that opens the search sheet (no real
        input here: typing happens in the sheet, so iOS never stacks keyboards) */
@@ -8473,7 +8463,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.08.42';
+const APP_VERSION = '05.08.51';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -10938,6 +10928,7 @@ function showMemberMenu(userId, clubId, displayName, triggerBtn) {
   if (existing) existing.remove();
   const menu = document.createElement('div');
   menu.id = 'member-menu-popup';
+  menu.className = 'menu';                     /* the library menu box; the id rule keeps its own padding */
   menu.innerHTML = `
     <div class="text-secondary u-mb-2-5 u-pb-2 u-bdb-1px-solid-border">${escUser(displayName)}</div>
     <button data-uid="${escAttr(userId)}" data-cid="${escAttr(clubId)}" onclick="promoteToOwner(this.dataset.uid,this.dataset.cid);document.getElementById('member-menu-popup').remove()" class="text-default btn-plain u-w-100pct u-ta-left u-pt-1-5 u-pr-1 u-pb-1-5 u-pl-1 u-d-block">Promote to owner</button>

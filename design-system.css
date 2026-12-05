@@ -668,6 +668,11 @@ textarea { resize: vertical; min-height: var(--size-16); }
   .enhance-nudge-card, .fb-card, .help-card, .help-mini-card, .stat-card, .wl-card, .wl-folder-header, .yir-card,
   .rec-card, .pi-card, .af2-row, .snap-match-card, .mention-ac, .club-card, .feed-stale, .notif-panel, .ob-card,
   .mp-yours, .mp-list, .mp-spec, .mp-rel-card, .bp-card, .post-card, .stats-bar, .section-card { background: var(--surface); border: var(--bw-1) solid var(--border); border-radius: var(--radius); }
+/* Menu: the box that opens from a "more" button. A menu keeps its own position, layer, width and type size. */
+.menu.menu.menu.menu.menu, .feed-menu, .photo-menu { background: var(--surface); border: var(--bw-1) solid var(--border); border-radius: var(--radius-btn); padding: var(--space-1-5) 0; box-shadow: var(--shadow-3); }
+.menu-item.menu-item.menu-item.menu-item.menu-item, .feed-menu-item, .photo-menu-item { padding: var(--space-2) var(--space-3-5); cursor: pointer; }
+.menu-item.menu-item.menu-item.menu-item.menu-item:hover, .feed-menu-item:hover, .photo-menu-item:hover { background: var(--surface2); }
+.menu-item.menu-item.menu-item.menu-item.menu-item.danger, .photo-menu-item.danger { color: var(--danger-text); }
 .panel-pad-2-5x3.panel-pad-2-5x3.panel-pad-2-5x3.panel-pad-2-5x3.panel-pad-2-5x3, .enhance-nudge-card, .mp-spec { padding: var(--space-2-5) var(--space-3); }
 .panel-pad-3.panel-pad-3.panel-pad-3.panel-pad-3.panel-pad-3, .admin-card, .brand-card, .mp-rel-card { padding: var(--space-3); }
 .panel-pad-3x3-5.panel-pad-3x3-5.panel-pad-3x3-5.panel-pad-3x3-5.panel-pad-3x3-5, .pi-card, .af2-row, .ob-card { padding: var(--space-3) var(--space-3-5); }
