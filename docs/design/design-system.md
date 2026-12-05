@@ -222,7 +222,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--fs-input` | `1rem` | 4 | Text inside inputs. iOS zooms the page when a focused field is under 16px, so this is a floor, not a step: do not lower it. |
 | `--fs-3xs` | `.56rem` | 10 | Below the UI range: badge counts and chart ticks only. |
 | `--fs-2xs` | `.62rem` | 25 |  |
-| `--fs-xs` | `.68rem` | 41 |  |
+| `--fs-xs` | `.68rem` | 40 |  |
 | `--fs-sm` | `.75rem` | 50 |  |
 | `--fs-base` | `.82rem` | 72 |  |
 | `--fs-md` | `.88rem` | 34 |  |
@@ -241,7 +241,7 @@ These are not style preferences; they are the reasons the current values were ch
 |---|---|---|---|
 | `--fw-normal` | `400` | 8 |  |
 | `--fw-medium` | `500` | 15 |  |
-| `--fw-semibold` | `600` | 81 |  |
+| `--fw-semibold` | `600` | 80 |  |
 | `--fw-bold` | `700` | 74 |  |
 | `--fw-heavy` | `800` | 31 |  |
 
@@ -278,7 +278,7 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--space-1` | `.25rem` | 160 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-2` | `.5rem` | 169 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-2` | `.5rem` | 168 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-3` | `.75rem` | 136 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-4` | `1rem` | 124 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-5` | `1.25rem` | 61 |  |
@@ -290,7 +290,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--space-12` | `3rem` | 6 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-16` | `4rem` | 5 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-px` | `1px` | 17 | optical nudges: a border's width, an icon settling onto a baseline |
-| `--space-0-5` | `.125rem` | 98 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-0-5` | `.125rem` | 97 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 | `--space-1-5` | `.375rem` | 136 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 | `--space-2-5` | `.625rem` | 108 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 | `--space-3-5` | `.875rem` | 71 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
@@ -397,7 +397,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--radius` | `10px` | 42 |  |
 | `--radius-hair` | `2px` | 5 | bar tops, tiny chips |
 | `--radius-xs` | `4px` | 9 |  |
-| `--radius-sm` | `6px` | 35 |  |
+| `--radius-sm` | `6px` | 34 |  |
 | `--radius-btn` | `8px` | 45 |  |
 | `--radius-lg` | `16px` | 9 |  |
 | `--radius-pill` | `999px` | 22 |  |
@@ -591,7 +591,7 @@ They are generated, named after the token they read, and not something a redesig
 | `.btn-close:hover, .modal-close:hover` | color: var(--text); |
 | `.modal-close` | position: absolute; top: var(--size-2); right: var(--size-3); font-size: var(--fs-2xl); opacity: var(--opacity-soft); transition: opacity … |
 | `.modal-close:hover` | opacity: 1; |
-| `.pill, .vis-badge` | display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-xs); font-weight: var(--fw-semibold); padding: … |
+| `.pill, .vis-badge, .pi-card-conf` | display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-xs); font-weight: var(--fw-semibold); padding: … |
 | `.card` | background: var(--surface); border: var(--bw-1) solid var(--border); border-radius: var(--radius); padding: var(--space-5); min-width: 0; |
 | `.card-label, .club-section-label, .notif-panel-header` | font-size: var(--fs-sm); font-weight: var(--fw-bold); letter-spacing: var(--ls-eyebrow); text-transform: uppercase; color: var(--muted); |
 | `.card-label` | margin-bottom: var(--space-4); |

@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=a754dd8c">
+  <link rel="stylesheet" href="/design-system.css?v=9a9f7c42">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -1331,7 +1331,7 @@
     .pi-card-avatar { width:var(--size-11); height:var(--size-11); border-radius:var(--radius); font-size:var(--fs-body); font-weight:var(--fw-semibold); color:var(--white); background-size:cover; background-position:center; }
     .pi-card-info { flex:1; min-width:0; }
     .pi-card-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .pi-card-conf { font-size:var(--fs-xs); font-weight:var(--fw-semibold); padding:var(--space-0-5) var(--space-2); border-radius:var(--radius-sm); text-transform:capitalize; }
+    .pi-card-conf { text-transform:capitalize; }   /* the library .pill; its three colours follow */
     .pi-card-conf.high { background:color-mix(in srgb, var(--status-good) var(--tint-12), transparent); color:var(--success-text); }
     .pi-card-conf.medium { background:color-mix(in srgb, var(--status-warn) var(--tint-12), transparent); color:var(--watch-gold); }
     .pi-card-conf.low { background:color-mix(in srgb, var(--danger) var(--tint-12), transparent); color:var(--danger-text); }
@@ -8474,7 +8474,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.07.54';
+const APP_VERSION = '05.08.01';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments

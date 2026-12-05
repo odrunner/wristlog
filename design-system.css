@@ -348,7 +348,7 @@
 .btn-close:hover, .modal-close:hover { color: var(--text); }
 .modal-close { position: absolute; top: var(--size-2); right: var(--size-3); font-size: var(--fs-2xl); opacity: var(--opacity-soft); transition: opacity var(--dur-fast), color var(--dur-fast); }
 .modal-close:hover { opacity: 1; }
-.pill, .vis-badge { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-xs); font-weight: var(--fw-semibold); padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-pill); }
+.pill, .vis-badge, .pi-card-conf { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-xs); font-weight: var(--fw-semibold); padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-pill); }
 .card {
       background: var(--surface);
       border: var(--bw-1) solid var(--border);
