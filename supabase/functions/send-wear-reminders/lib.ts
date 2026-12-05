@@ -178,8 +178,9 @@ export async function sendPush(
 export function buildHtmlEmail(subject: string, body: string, unsubUrl: string, lang: Lang = "en"): string {
   const S = SHELL_STRINGS[lang];
   const unsubLine = `${aiNote(lang)}<a href="${unsubUrl}" style="color:#87661a;text-decoration:underline;">${S.unsub}</a> · <a href="https://wrotate.com/open" style="color:#999;text-decoration:underline;">${S.manage}</a>`;
+  // English keeps the bare <html> it always had; any other language is declared on it.
   return `<!DOCTYPE html>
-<html>
+<html${lang === "en" ? "" : ` lang="${lang}"`}>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;padding:0;background:#f4f4f4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4;padding:40px 20px;">

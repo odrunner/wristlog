@@ -149,3 +149,8 @@ Deno.test("remeasure steps — every language names the watch and rate with no h
   }
   assertEquals(buildRemeasureStepPush({ brand: null, name: null, rate: 1, step: 3 }, "tr")!.body.startsWith("Saatin üç gün önce"), true);
 });
+
+Deno.test("buildHtmlEmail — the language is declared on <html>; English keeps the bare tag", () => {
+  assertEquals(buildHtmlEmail("s", "b", "https://u").startsWith("<!DOCTYPE html>\n<html>\n<head>"), true);
+  assertEquals(buildHtmlEmail("s", "b", "https://u", "remeasure-d7", "tr").startsWith('<!DOCTYPE html>\n<html lang="tr">\n<head>'), true);
+});
