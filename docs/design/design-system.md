@@ -365,6 +365,31 @@ These are not style preferences; they are the reasons the current values were ch
 | `--vw-50` | `50vw` | 1 |  |
 | `--vw-92` | `92vw` | 1 |  |
 
+### Icon sizes and stroke weights
+
+| Token | Value | Uses | What it is for |
+|---|---|---|---|
+| `--icon-10` | `10px` | 0 | Icons (2026-12-04). An <svg>'s width, height and stroke-width are attributes, and an attribute cannot read a variable, so these are the ONLY values an icon may type:… |
+| `--icon-11` | `11px` | 0 | Icons (2026-12-04). An <svg>'s width, height and stroke-width are attributes, and an attribute cannot read a variable, so these are the ONLY values an icon may type:… |
+| `--icon-13` | `13px` | 0 | Icons (2026-12-04). An <svg>'s width, height and stroke-width are attributes, and an attribute cannot read a variable, so these are the ONLY values an icon may type:… |
+| `--icon-14` | `14px` | 0 | Icons (2026-12-04). An <svg>'s width, height and stroke-width are attributes, and an attribute cannot read a variable, so these are the ONLY values an icon may type:… |
+| `--icon-15` | `15px` | 0 | Icons (2026-12-04). An <svg>'s width, height and stroke-width are attributes, and an attribute cannot read a variable, so these are the ONLY values an icon may type:… |
+| `--icon-16` | `16px` | 0 | Icons (2026-12-04). An <svg>'s width, height and stroke-width are attributes, and an attribute cannot read a variable, so these are the ONLY values an icon may type:… |
+| `--icon-17` | `17px` | 0 | Icons (2026-12-04). An <svg>'s width, height and stroke-width are attributes, and an attribute cannot read a variable, so these are the ONLY values an icon may type:… |
+| `--icon-18` | `18px` | 0 | Icons (2026-12-04). An <svg>'s width, height and stroke-width are attributes, and an attribute cannot read a variable, so these are the ONLY values an icon may type:… |
+| `--icon-20` | `20px` | 0 | Icons (2026-12-04). An <svg>'s width, height and stroke-width are attributes, and an attribute cannot read a variable, so these are the ONLY values an icon may type:… |
+| `--icon-28` | `28px` | 0 |  |
+| `--icon-30` | `30px` | 0 |  |
+| `--icon-32` | `32px` | 0 |  |
+| `--icon-36` | `36px` | 0 |  |
+| `--icon-40` | `40px` | 0 |  |
+| `--icon-48` | `48px` | 0 |  |
+| `--icon-stroke-thin` | `1.3` | 0 |  |
+| `--icon-stroke-light` | `1.5` | 0 |  |
+| `--icon-stroke` | `1.8` | 0 |  |
+| `--icon-stroke-medium` | `2` | 0 |  |
+| `--icon-stroke-bold` | `2.5` | 0 |  |
+
 ### Corner radius
 
 | Token | Value | Uses | What it is for |
@@ -385,7 +410,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--bw-hair` | `.5px` | 7 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-1` | `1px` | 126 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-1-5` | `1.5px` | 14 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
-| `--bw-2` | `2px` | 27 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+| `--bw-2` | `2px` | 29 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-2-5` | `2.5px` | 1 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-3` | `3px` | 7 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 
@@ -444,8 +469,12 @@ These are not style preferences; they are the reasons the current values were ch
 |---|---|---|---|
 | `--dur-fast` | `.15s` | 90 | Motion |
 | `--dur-base` | `.2s` | 19 | Motion |
-| `--dur-slow` | `.3s` | 7 | Motion |
+| `--dur-slow` | `.3s` | 8 | Motion |
 | `--dur-xslow` | `.5s` | 1 | Motion |
+| `--dur-spin` | `.7s` | 1 | Loops, each named for what it is (2026-12-04): one turn of the spinner, one sweep of the loading shimmer, one breath of the gold pulse. --dur-none is "no motion" for people who ask for less of it:… |
+| `--dur-shimmer` | `1.5s` | 1 | Loops, each named for what it is (2026-12-04): one turn of the spinner, one sweep of the loading shimmer, one breath of the gold pulse. --dur-none is "no motion" for people who ask for less of it:… |
+| `--dur-pulse` | `2.4s` | 1 | Loops, each named for what it is (2026-12-04): one turn of the spinner, one sweep of the loading shimmer, one breath of the gold pulse. --dur-none is "no motion" for people who ask for less of it:… |
+| `--dur-none` | `.01ms` | 2 | Loops, each named for what it is (2026-12-04): one turn of the spinner, one sweep of the loading shimmer, one breath of the gold pulse. --dur-none is "no motion" for people who ask for less of it:… |
 | `--ease-standard` | `cubic-bezier(.4, 0, .2, 1)` | 1 |  |
 
 ### Opacity

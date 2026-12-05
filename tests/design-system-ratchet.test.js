@@ -232,6 +232,23 @@ describe('scales added in step 5', () => {
       'c{background:linear-gradient(to right, color-mix(in srgb, var(--black) var(--tint-90), transparent) 0%, transparent 55%)} d{color:color-mix(in srgb, var(--tg-ink) ${alpha * 100}%, transparent)}'))
       .toEqual(['color-mix(in srgb, var(--gold) 12%, transparent)']);
   });
+  it('animation: a typed time counts; a --dur-* token, none and 0s do not', () => {
+    expect(scales.typedAnimations('a{animation:spin .6s linear infinite} b{animation:spin var(--dur-spin) linear infinite} c{animation:none} d{animation-duration:0.01ms !important} ' +
+      'e{transition-duration:var(--dur-none) !important} f{animation-delay:0s} g{transition-delay:120ms}'))
+      .toEqual(['animation:spin .6s linear infinite', 'animation-duration:0.01ms !important', 'transition-delay:120ms']);
+  });
+  it('icon-size: an <svg> may only type a size on the --icon-* list; a computed size is not read', () => {
+    const sizes = new Set(['14', '16']);
+    expect(scales.typedIconSizes('<svg width="14" height="14" viewBox="0 0 24 24"><svg width="15" height="15"><svg viewBox="0 0 24 24" stroke-width="2"><svg width="${size}" height="${size}"><svg width=\\"16\\" height=\\"19\\">', sizes))
+      .toEqual(['<svg width="15" height="15">', '<svg width=\\"16\\" height=\\"19\\">']);
+    expect(scales.ICON_SIZES.has('14') && scales.ICON_SIZES.has('48') && !scales.ICON_SIZES.has('1.8')).toBe(true);
+  });
+  it('icon-stroke: an <svg> may only type a weight on the --icon-stroke-* list; a stylesheet must use a token; shapes inside are drawing', () => {
+    const strokes = new Set(['1.8', '2']);
+    expect(scales.typedIconStrokes('<svg width="14" stroke-width="1.8"><path stroke-width="2.2"/></svg><svg stroke-width="1.7"> .a{stroke-width: 1.7} .b{stroke-width: var(--bw-2)}', strokes))
+      .toEqual(['<svg stroke-width="1.7">', 'stroke-width: 1.7']);
+    expect([...scales.ICON_STROKES].sort()).toEqual(['1.3', '1.5', '1.8', '2', '2.5']);
+  });
   it('grid-track: a typed column size counts; a --size-* token and fr do not', () => {
     expect(scales.typedGridTracks('a{grid-template-columns:repeat(auto-fill, minmax(88px,1fr))} b{grid-template-columns:var(--size-8) 1fr} c{grid-auto-rows:2rem} d{grid-template-columns:1fr 1fr}'))
       .toEqual(['grid-template-columns:repeat(auto-fill, minmax(88px,1fr))', 'grid-auto-rows:2rem']);

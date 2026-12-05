@@ -160,6 +160,26 @@ export const typedFilters = (text) => [...text.matchAll(FILTER)].filter(m => /\d
 // definition is a tint (--gold-dim, a shadow) is a declaration and is not read here.
 const COLOR_MIX = /color-mix\((?:[^()]|\([^()]*\))*\)/g;
 export const typedTints = (text) => (text.match(COLOR_MIX) || []).filter(m => /\d\s*%/.test(typed(m)));
+// animation: a time typed in animation / animation-duration / -delay or transition-duration / -delay (the
+// transition shorthand has its own category above). Scale: --dur-*.
+const ANIMATION = /(?<![-\w])(?:animation(?:-duration|-delay)?|transition-(?:duration|delay))\s*:\s*([^;"'}<`]+)/g;
+export const typedAnimations = (text) => [...text.matchAll(ANIMATION)].filter(m => /(?<![\w.#-])(?!0m?s\b)\d*\.?\d+m?s(?![\w-])/.test(typed(m[1]))).map(m => m[0].trim());
+// icon-size / icon-stroke: an <svg>'s width, height and stroke-width are ATTRIBUTES, which cannot read var().
+// Like breakpoints, they are enforced as a named list: the --icon-* tokens in design-system.css. A width or
+// height from `${…}` is computed (a badge, a chart) and is not read; stroke widths on the shapes INSIDE an
+// svg are drawing, like path data, and are not read either. A stroke-width in a stylesheet must be a token.
+const DS_CSS = readFileSync(join(root, 'design-system.css'), 'utf8');
+const scale = (rx) => new Set([...DS_CSS.matchAll(rx)].map(m => String(parseFloat(m[1]))));
+export const ICON_SIZES = scale(/--icon-\d[\w-]*:\s*([\d.]+)px\s*;/g);
+export const ICON_STROKES = scale(/--icon-stroke[\w-]*:\s*([\d.]+)\s*;/g);
+const SVG_TAG = /<svg\b[^>]*>/g;
+const attr = (tag, name) => [...tag.matchAll(new RegExp(`(?<![-\\w])${name}=\\\\?["']?([^"'\\s>\\\\]+)`, 'g'))].map(m => m[1]);
+export const typedIconSizes = (text, sizes = ICON_SIZES) => (text.match(SVG_TAG) || [])
+  .filter(t => [...attr(t, 'width'), ...attr(t, 'height')].some(v => /^[\d.]+(px)?$/.test(v) && !sizes.has(String(parseFloat(v)))));
+export const typedIconStrokes = (text, strokes = ICON_STROKES) => [
+  ...(text.match(SVG_TAG) || []).filter(t => attr(t, 'stroke-width').some(v => /^[\d.]+$/.test(v) && !strokes.has(String(parseFloat(v))))),
+  ...[...text.matchAll(/(?<![-\w])stroke-width\s*:\s*([^;"'}<`]+)/g)].filter(m => /\d/.test(typed(m[1]))).map(m => m[0].trim()),
+];
 
 // Strips the token declarations themselves (a page may still own a few local
 // ones) so that `--x: #abc` is not counted as a hardcoded use.
@@ -216,6 +236,9 @@ export function countHardcoded(src) {
   // (?<![-\w]): `font-style="italic"` on an SVG glyph is not a style attribute
   out['border-width'] = typedLineWidths(text).length;
   out['tint'] = typedTints(text).length;
+  out['animation'] = typedAnimations(text).length;
+  out['icon-size'] = typedIconSizes(text).length;
+  out['icon-stroke'] = typedIconStrokes(text).length;
   out['grid-track'] = typedGridTracks(text).length;
   out['screen-share'] = typedScreenShares(text).length;
   out['filter'] = typedFilters(text).length;
