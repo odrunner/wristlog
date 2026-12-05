@@ -2060,6 +2060,7 @@
 
     /* Three-dot feed menu */
     .feed-menu { position:absolute; right:0; top:100%; min-width:var(--size-30); z-index:var(--z-card-menu); overflow:hidden; }
+    .feed-menu.feed-menu--float { position:fixed; right:auto; }
     .feed-menu-item { font-size:var(--fs-base); white-space:nowrap; }
 
     /* Feed header search pill — a button that opens the search sheet (no real
@@ -8408,7 +8409,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.11.47';
+const APP_VERSION = '05.12.37';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -16856,10 +16857,37 @@ function toggleFeedMenu(logId) {
   document.querySelectorAll('.feed-menu:not(.hidden)').forEach(m => { if (m.id !== el.id) m.classList.add('hidden'); });
   el.classList.toggle('hidden');
   if (!el.classList.contains('hidden')) {
+    const floated = placeFeedMenu(el);
+    const done  = () => { document.removeEventListener('click', close); window.removeEventListener('scroll', shut, true); };
     // Close on outside click
-    const close = e => { if (!el.contains(e.target)) { el.classList.add('hidden'); document.removeEventListener('click', close); } };
-    setTimeout(() => document.addEventListener('click', close), 0);
+    const close = e => { if (!el.contains(e.target)) { el.classList.add('hidden'); done(); } };
+    // A floated menu is pinned to the screen, so it would drift off its button.
+    const shut  = () => { el.classList.add('hidden'); done(); };
+    setTimeout(() => {
+      document.addEventListener('click', close);
+      if (floated) window.addEventListener('scroll', shut, true);
+    }, 0);
   }
+}
+// A feed card clips whatever hangs outside it, and a wear with no photo is
+// shorter than its own menu: "Edit post" sat below the card's edge, unreachable.
+// So a card's menu is laid over the page at its button instead, and opens
+// upward when there is no room below. Returns true when it floated the menu.
+function placeFeedMenu(el) {
+  const card = el.closest('.feed-card');
+  const btn  = el.previousElementSibling;
+  if (!card || !btn) return false;
+  el.classList.add('feed-menu--float');
+  const r = btn.getBoundingClientRect();
+  const c = card.getBoundingClientRect();
+  // On a phone the tab bar covers the bottom of the screen.
+  const nav   = document.querySelector('nav[aria-label="Main navigation"]');
+  const floor = (nav && getComputedStyle(nav).position === 'fixed') ? nav.getBoundingClientRect().top : window.innerHeight;
+  const h = el.offsetHeight, w = el.offsetWidth;
+  const top = (r.bottom + h > floor && r.top - h > 0) ? r.top - h : r.bottom;
+  el.style.top  = top + 'px';
+  el.style.left = Math.max(c.left, Math.min(r.right, c.right) - w) + 'px';
+  return true;
 }
 function closeFeedMenu(logId) {
   const el = document.getElementById('feed-menu-' + logId);
