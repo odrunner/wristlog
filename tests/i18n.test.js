@@ -154,6 +154,31 @@ describe('i18n: an error toast keeps the server message and translates its label
   it('does the same before a colon', () => expect(de('Enhance failed: timeout: 30s')).toBe('Verbessern fehlgeschlagen: timeout: 30s'));
   it('leaves a message alone when the label has no entry', () => expect(de('Odd thing — detail')).toBe('Odd thing — detail'));
   it('is a pass-through in English', () => expect(make(null)('Could not save — x')).toBe('Could not save — x'));
+  it('translates a tail that is itself a label with a tail', () => {
+    const d = make({ 'Could not save': 'Speichern fehlgeschlagen', 'Upload failed': 'Upload fehlgeschlagen', 'Failed to fetch': 'Keine Verbindung zum Server' });
+    expect(d('Could not save — Upload failed: Failed to fetch')).toBe('Speichern fehlgeschlagen — Upload fehlgeschlagen: Keine Verbindung zum Server');
+    expect(d('Could not save — Upload failed: row too big')).toBe('Speichern fehlgeschlagen — Upload fehlgeschlagen: row too big');
+  });
+  it('every language has the browser\'s own no-connection messages', () => {
+    for (const lang of languages()) for (const k of ['Failed to fetch', 'Load failed', 'TypeError: Failed to fetch', 'NetworkError when attempting to fetch resource.', 'JWT expired'])
+      expect(json(`i18n/${lang}.json`)[k], `${lang}: ${k}`).toBeTruthy();
+  });
+});
+
+describe('i18n: the value chart writes its time axis in the chosen language', () => {
+  const src = /function chartTimeTick\(label, ms, unit\) \{[\s\S]*?\n\}\n/.exec(html)[0];
+  const make = (lang) => new Function('window', 'I18N_LOCALE', src + '; return chartTimeTick;')(lang ? { WR_I18N: { lang } } : {}, lang || 'en-US');
+  const march = Date.UTC(2026, 2, 15, 12);
+  it('English keeps the chart library\'s own label', () => expect(make(null)('Mar 2026', march, 'month')).toBe('Mar 2026'));
+  it('German names the month itself', () => {
+    expect(make('de')('Mar 2026', march, 'month')).toBe(new Date(march).toLocaleDateString('de', { month: 'short', year: 'numeric' }));
+    expect(make('de')('Mar 2026', march, 'month')).not.toBe('Mar 2026');
+    expect(make('de')('2026', march, 'year')).toBe('2026');
+  });
+  it('an unknown unit or a missing value keeps the label', () => {
+    expect(make('de')('3PM', march, 'hour')).toBe('3PM');
+    expect(make('de')('x', undefined, 'month')).toBe('x');
+  });
 });
 
 describe('i18n: the model page', () => {

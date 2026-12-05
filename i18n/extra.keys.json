@@ -178,5 +178,18 @@
  "Microphone error",
  "Change@value",
  "WRotate Post",
- "WRotate Profile"
+ "WRotate Profile",
+ "Failed to fetch",
+ "TypeError: Failed to fetch",
+ "Load failed",
+ "TypeError: Load failed",
+ "NetworkError when attempting to fetch resource.",
+ "The Internet connection appears to be offline.",
+ "The network connection was lost.",
+ "The request timed out.",
+ "JWT expired",
+ "File type not allowed",
+ "Video upload failed",
+ "image fetch failed",
+ "image could not be copied"
 ]

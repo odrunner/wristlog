@@ -3007,5 +3007,18 @@
  "Your {watch} joined your collection {n} years ago today.": "Hoy hace {n} años que tu {watch} llegó a tu colección.",
  "Your {watch} joined your collection 1 year ago today.": "Hoy hace 1 año que tu {watch} llegó a tu colección.",
  "Your account has been suspended for violating our Terms of Use. If you believe this is a mistake, contact": "Tu cuenta ha sido suspendida por incumplir nuestras Condiciones de uso. Si crees que es un error, escribe a",
- "Your watch measured <strong>{rate} s/d</strong>. Share it to the feed?": "Tu reloj marcó <strong>{rate} s/d</strong>. ¿Compartirlo en el feed?"
+ "Your watch measured <strong>{rate} s/d</strong>. Share it to the feed?": "Tu reloj marcó <strong>{rate} s/d</strong>. ¿Compartirlo en el feed?",
+ "Failed to fetch": "No hay conexión con el servidor",
+ "TypeError: Failed to fetch": "No hay conexión con el servidor",
+ "Load failed": "No hay conexión con el servidor",
+ "TypeError: Load failed": "No hay conexión con el servidor",
+ "NetworkError when attempting to fetch resource.": "No hay conexión con el servidor",
+ "The Internet connection appears to be offline.": "Sin conexión a Internet",
+ "The network connection was lost.": "Se perdió la conexión",
+ "The request timed out.": "La solicitud tardó demasiado",
+ "JWT expired": "La sesión ha caducado — vuelve a iniciar sesión",
+ "File type not allowed": "Tipo de archivo no permitido",
+ "Video upload failed": "Error al subir el vídeo",
+ "image fetch failed": "No se pudo obtener la imagen",
+ "image could not be copied": "No se pudo copiar la imagen"
 }

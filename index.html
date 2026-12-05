@@ -166,7 +166,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=72d44165', it: 'i18n/it.js?v=5d9da230', fr: 'i18n/fr.js?v=450c0079', tr: 'i18n/tr.js?v=785e7b1a', de: 'i18n/de.js?v=c44b8ffe', pt: 'i18n/pt.js?v=f86a11e6' };
+      var FILES = { es: 'i18n/es.js?v=da7ff951', it: 'i18n/it.js?v=b048a603', fr: 'i18n/fr.js?v=d18cbe83', tr: 'i18n/tr.js?v=cf27ddbd', de: 'i18n/de.js?v=20cbc531', pt: 'i18n/pt.js?v=bf04b659' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -8401,7 +8401,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.09.30';
+const APP_VERSION = '05.09.37';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -10788,7 +10788,7 @@ async function renderClubDetail(clubId) {
     const avatarHtml = m.avatar_url
       ? `<div class="club-member-chip-avatar"><img ${thumbSrcAttrs(m.avatar_url)} alt="${escAttr(m.display_name || m.username || '')}" onerror="this.style.display='none'"></div>`
       : `<div class="club-member-chip-avatar">${initStr}</div>`;
-    const ownerBadge = m.role === 'owner' ? ' \u{1F451}' : '';
+    const ownerBadge = m.role === 'owner' ? ' · ' + escHtml(tx('owner')) : '';
     const ownerMenu = isOwner && m.id !== currentUser.id && m.role !== 'owner' ? `
       <button data-uid="${escAttr(m.id)}" data-cid="${escAttr(clubId)}" data-name="${escAttr(m.display_name || m.username || '')}" onclick="event.stopPropagation();showMemberMenu(this.dataset.uid, this.dataset.cid, this.dataset.name, this)"
         class="btn-plain" style="font-size:var(--fs-base);padding:0 var(--space-1);">\u{22EF}</button>` : '';
@@ -10797,7 +10797,7 @@ async function renderClubDetail(clubId) {
     </div>`;
   }).join('');
 
-  const privacyLabel = club.privacy === 'private' ? '\u{1F512} Private' : '\u{1F310} Public';
+  const privacyLabel = club.privacy === 'private' ? tx('Private') : tx('Public');
   const clubInitials = (club.name || '?').slice(0, 2).toUpperCase();
 
   const ownerEditSection = isOwner ? `
@@ -10843,7 +10843,7 @@ async function renderClubDetail(clubId) {
     <div class="club-detail-header">
       <div class="club-detail-avatar" id="club-detail-avatar-${clubId}">${club.image_url ? `<img ${thumbSrcAttrs(club.image_url)} alt="${escAttr(club.name || '')}" onerror="this.style.display='none'">` : clubInitials}</div>
       <div class="u-fs-2xl u-fw-bold">${escUser(club.name)}</div>
-      <div class="note">${privacyLabel} · ${memberCount} member${memberCount !== 1 ? 's' : ''}</div>
+      <div class="note">${escHtml(privacyLabel + ' · ' + (memberCount === 1 ? tx('1 member') : tx('{n} members', { n: memberCount })))}</div>
       ${club.description ? `<div class="text-secondary u-maxw-85 u-mt-1">${escUser(club.description)}</div>` : ''}
       <div class="u-mt-2">${joinBtnHtml}</div>
       ${isOwner ? `<div class="row u-mt-2">
@@ -19750,6 +19750,14 @@ function showConfirm(message, { title = 'Are you sure?', confirmLabel = 'Confirm
 function _confirmOk()     { document.getElementById('confirm-modal').classList.add('hidden'); if (_confirmResolve) { _confirmResolve(true);  _confirmResolve = null; } }
 function _confirmCancel() { document.getElementById('confirm-modal').classList.add('hidden'); if (_confirmResolve) { _confirmResolve(false); _confirmResolve = null; } }
 
+// A time-axis label in the chosen language. The chart library writes English month names
+// on it; for another language the same tick is written by the browser instead.
+function chartTimeTick(label, ms, unit) {
+  if (!window.WR_I18N || !isFinite(ms)) return label;
+  const fmt = { day: { month: 'short', day: 'numeric' }, week: { month: 'short', day: 'numeric' },
+    month: { month: 'short', year: 'numeric' }, quarter: { month: 'short', year: 'numeric' }, year: { year: 'numeric' } }[unit];
+  return fmt ? new Date(ms).toLocaleDateString(I18N_LOCALE, fmt) : label;
+}
 // "Could not save — <what the server said>": the label in front of the dash or colon
 // is ours and is translated; so is the tail when it is one of the server sentences
 // listed in i18n/extra.keys.json.
@@ -19758,9 +19766,10 @@ function toastText(msg) {
   if (out !== s || !window.WR_I18N) return out;
   const m = /^(.*?\S)(\s[—–]\s|:\s)([\s\S]+)$/.exec(s);
   if (!m) return i18nLookup(s) || s;
-  // The tail is translated too when it is one of the sentences we know the server sends
-  // (a daily limit, a reserved username); anything else is shown as it came.
-  const label = tx(m[1]), tail = i18nLookup(m[3].trim()) || m[3];
+  // The tail is translated too when it is one of the sentences we know the server or the
+  // browser sends (a daily limit, a reserved username, no connection), or is itself a
+  // label with a tail of its own; anything else is shown as it came.
+  const label = tx(m[1]), tail = i18nLookup(m[3].trim()) || toastText(m[3]);
   return label === m[1] && tail === m[3] ? (i18nLookup(s) || s) : label + m[2] + tail;
 }
 function toast(msg, type='success') {
@@ -30285,7 +30294,9 @@ function renderChCollectionValue() {
           min: collValueRangeMin(_collValueRange, firstMs),
           max: nowMs,
           time: { tooltipFormat: 'MMM d, yyyy' },
-          ticks: { color: tickC, maxRotation: 0, autoSkip: true, maxTicksLimit: 7 },
+          // Month names on the axis follow the chosen language; English keeps the chart's own labels.
+          ticks: { color: tickC, maxRotation: 0, autoSkip: true, maxTicksLimit: 7,
+            callback: function (label, i, ticks) { return chartTimeTick(label, ticks[i] && ticks[i].value, this._unit); } },
           grid: { color: gridC },
         },
         y: {

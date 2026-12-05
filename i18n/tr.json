@@ -3006,5 +3006,18 @@
  "Your {watch} joined your collection {n} years ago today.": "{watch} saatin bugün {n} yıl önce koleksiyonuna katıldı.",
  "Your {watch} joined your collection 1 year ago today.": "{watch} saatin bugün 1 yıl önce koleksiyonuna katıldı.",
  "Your account has been suspended for violating our Terms of Use. If you believe this is a mistake, contact": "Hesabın Kullanım Koşullarımızı ihlal ettiği için askıya alındı. Bunun bir hata olduğunu düşünüyorsan şu adrese yaz:",
- "Your watch measured <strong>{rate} s/d</strong>. Share it to the feed?": "Saatin <strong>{rate} s/d</strong> ölçüldü. Akışta paylaşılsın mı?"
+ "Your watch measured <strong>{rate} s/d</strong>. Share it to the feed?": "Saatin <strong>{rate} s/d</strong> ölçüldü. Akışta paylaşılsın mı?",
+ "Failed to fetch": "Sunucuya bağlanılamadı",
+ "TypeError: Failed to fetch": "Sunucuya bağlanılamadı",
+ "Load failed": "Sunucuya bağlanılamadı",
+ "TypeError: Load failed": "Sunucuya bağlanılamadı",
+ "NetworkError when attempting to fetch resource.": "Sunucuya bağlanılamadı",
+ "The Internet connection appears to be offline.": "İnternet bağlantısı yok",
+ "The network connection was lost.": "Bağlantı kesildi",
+ "The request timed out.": "İstek zaman aşımına uğradı",
+ "JWT expired": "Oturumun süresi doldu — lütfen yeniden giriş yap",
+ "File type not allowed": "Bu dosya türüne izin verilmiyor",
+ "Video upload failed": "Video yüklenemedi",
+ "image fetch failed": "Görsel alınamadı",
+ "image could not be copied": "Görsel kopyalanamadı"
 }
