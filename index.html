@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=7ccde1c4">
+  <link rel="stylesheet" href="/design-system.css?v=0f478522">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -390,7 +390,7 @@
       padding: 0 var(--space-1) 0 var(--space-3-5); color: var(--muted); font-size: var(--fs-md);
       pointer-events: none; user-select: none; white-space: nowrap; flex-shrink: 0;
     }
-    .username-field input { flex: 1; border: none !important; background: transparent !important; border-radius: 0 !important; padding-left: 0 !important; outline: none; box-shadow: none; width: auto; }
+    .username-field input { flex: 1; border: none !important; background: transparent !important; border-radius: 0 !important; padding-left: 0 !important; outline: none; box-shadow: none; }
     .username-status {
       font-size: var(--fs-sm); margin-top: var(--space-1); min-height: 1.1em;
       transition: color var(--dur-fast);
@@ -409,39 +409,7 @@
     .page { display: none; }
     .page.active { display: block; }
 
-    /* ── CARDS ── */
-
-    /* ── FORMS ── */
-    label { font-size: var(--fs-sm); color: var(--muted); letter-spacing: var(--ls-tight); text-transform: uppercase; display: block; margin-bottom: var(--space-1-5); }
-    input[type=text], input[type=number], input[type=date], input[type=url], input[type=email], textarea, select {
-      width: 100%;
-      max-width: 100%;
-      min-width: 0; /* prevent input from inflating a flex/grid cell */
-      background: var(--surface2);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-btn);
-      color: var(--text);
-      padding: var(--space-2-5) var(--space-3-5);
-      font-size: var(--fs-md);
-      font-family: inherit;
-      outline: none;
-      transition: border-color var(--dur-fast);
-    }
-    input:focus, textarea:focus, select:focus { border-color: var(--gold); }
-    input[type=date]::-webkit-calendar-picker-indicator { filter: invert(.6); cursor: pointer; }
-    ::placeholder { color: var(--muted); opacity: var(--opacity-dim); }
-    input[type=date].empty-date { color: var(--muted); }
-    textarea { resize: vertical; min-height: var(--size-16); }
-
-    .field-error input, .field-error select, .field-error textarea { border-color: var(--danger) !important; }
-    
-    @keyframes fieldShake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-4px)} 40%{transform:translateX(4px)} 60%{transform:translateX(-3px)} 80%{transform:translateX(2px)} }
-    @keyframes fieldErrorIn { from{opacity:0;transform:translateY(-4px)} to{opacity:1;transform:translateY(0)} }
-    .field-shake { animation: fieldShake .35s ease; }
-
-    /* ── TOGGLE SWITCH ── */
-    .toggle-switch { position:relative; display:inline-block; width:var(--size-10); height:var(--size-6); flex-shrink:0; }
-    .toggle-switch input { opacity:0; width:0; height:0; }
+    /* cards, form fields, the switch, the modal box, the toast and the spinner live in design-system.css */
 
     /* ── PROFILE PAGE ── */
     .profile-hero { display:flex; flex-direction:column; align-items:center; text-align:center; padding:var(--space-7) 0 var(--space-5); gap:var(--space-2); }
@@ -481,16 +449,6 @@
     .prof-section-chevron.open { transform:rotate(90deg); }
     .prof-section-body { padding-top:var(--space-2-5); }
     .prof-section-body.collapsed { display:none; }
-
-    /* ── TOGGLE SWITCH ── */
-    .toggle-row { display:flex; align-items:center; justify-content:space-between; padding:var(--space-2) 0; }
-    .toggle-label { font-size:var(--fs-base); color:var(--text); }
-    .toggle-switch { position:relative; width:var(--size-10); height:var(--size-6); flex-shrink:0; }
-    .toggle-switch input { opacity:0; width:0; height:0; }
-    .toggle-slider { position:absolute; top:0; left:0; right:0; bottom:0; background:var(--surface2); border:1px solid var(--border); border-radius: var(--radius-pill); cursor:pointer; transition:var(--dur-base); }
-    .toggle-slider::before { content:''; position:absolute; height:var(--size-4); width:var(--size-4); left:var(--size-0-5); bottom:var(--size-0-5); background:var(--muted); border-radius:var(--radius-round); transition:var(--dur-base); }
-    .toggle-switch input:checked + .toggle-slider { background:var(--gold); border-color:var(--gold); }
-    .toggle-switch input:checked + .toggle-slider::before { transform:translateX(18px); background:var(--black); }
 
     /* ── COLLECTION SHOWCASE ── */
     .showcase-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(88px,1fr)); gap:var(--space-2-5); }
@@ -688,13 +646,9 @@
     }
     .ptr-indicator.pulling { transition: none; }
     .ptr-indicator.refreshing { height: var(--size-12) !important; }
-    .ptr-spinner {
-      width: var(--size-4); height: var(--size-4); border: 2px solid var(--border);
-      border-top-color: var(--gold); border-radius: var(--radius-round);
-      display: inline-block; transition: transform var(--dur-base) ease;
-    }
+    /* a .spinner that turns with the pull (JS sets its rotation) and only spins on its own while refreshing */
+    .ptr-spinner { animation: none; transition: transform var(--dur-base) ease; }
     .ptr-indicator.refreshing .ptr-spinner { animation: spin .6s linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
     @keyframes msr-blink { 0%,100%{opacity:1} 50%{opacity:var(--opacity-faint)} }
 
     /* ── BRAND SELECT ── */
@@ -730,7 +684,6 @@
     button.chip { font-family: inherit; line-height: inherit; }
 
     /* ── Track log modal ── */
-    .tl-modal { max-width: var(--size-105); padding: var(--space-5) var(--space-5) var(--space-5); }
     .tl-hero {
       display: flex; align-items: center; gap: var(--space-3-5);
       background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 8%, transparent) 0%, transparent 60%);
@@ -1082,17 +1035,6 @@
 
     /* ── MODAL ── */
 
-    .modal {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      padding: var(--space-7);
-      width: 100%;
-      max-width: var(--size-115);
-      max-height: 92vh;
-      overflow-y: auto;
-      overflow-x: hidden;
-    }
 
     .watch-modal > .modal > .modal-actions,
     .wishlist-modal > .modal > .modal-actions { position:sticky; bottom:calc(-1 * var(--size-7)); margin-left:calc(-1 * var(--space-7)); margin-right:calc(-1 * var(--space-7)); margin-bottom:calc(-1 * var(--space-7)); margin-top:var(--space-4); padding:var(--space-4) var(--space-7); background:var(--surface); border-top:1px solid var(--border); z-index:var(--z-raised); }
@@ -1198,19 +1140,6 @@
     .chart-range-btn:hover { color: var(--text); border-color: var(--gold); }
     .chart-range-btn.active { background: var(--gold); color: var(--black); border-color: var(--gold); }
 
-    /* Toast */
-    .toast {
-      position: fixed; bottom: var(--size-7); right: var(--size-7);
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: var(--radius); padding: var(--space-3) var(--space-4);
-      font-size: var(--fs-base); z-index: var(--z-toast);
-      box-shadow: var(--shadow-4);
-      transform: translateY(80px); opacity: 0; transition: all var(--dur-base);
-      pointer-events: none;
-    }
-    .toast.success { border-color: color-mix(in srgb, var(--success) 45%, transparent); color: var(--success-text); }
-    .toast.error   { border-color: color-mix(in srgb, var(--danger) 45%, transparent);  color: var(--danger-text);  }
-    .toast.show    { transform: translateY(0); opacity: 1; }
     /* Confirmation strip for a one-tap wear log: a toast that carries buttons, parked one row above the plain toast so a fun fact landing meanwhile does not cover Undo. */
     .wear-strip { bottom: calc(var(--size-7) + var(--size-16)); display: flex; align-items: center; gap: var(--space-2); }
     .wear-strip.show { pointer-events: auto; }
@@ -1511,7 +1440,6 @@
     .funfact-bulb{flex:0 0 auto;}
     .funfact-text{color:var(--muted);}
 
-    @keyframes spin { to { transform:rotate(360deg); } }
     .spin { animation:spin .8s linear infinite; }
 
     /* ── ENHANCE PREVIEW ── */
@@ -1529,14 +1457,13 @@
     .af2-avatar { width:var(--size-10); height:var(--size-10); border-radius:var(--radius-btn); flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:var(--fs-md); font-weight:var(--fw-medium); color:var(--white); position:relative; }
     .af2-avatar-gray { background:var(--surface2); color:var(--muted); }
     .af2-avatar-gold { background:var(--gold-deep); }
-    .af2-spinner-sm { display:inline-block; width:var(--size-4); height:var(--size-4); border:2px solid color-mix(in srgb, var(--white) 30%, transparent); border-top-color:var(--white); border-radius:var(--radius-round); animation:spin .7s linear infinite; }
+    .af2-spinner-sm { border-color:color-mix(in srgb, var(--white) 30%, transparent); border-top-color:var(--white); }   /* a .spinner on a photo */
     /* Built in script and appended to <body>: the club member menu and the "Enriching N watches" pill. */
     #member-menu-popup { position: fixed; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3); z-index: var(--z-menu); min-width: var(--size-45); box-shadow: var(--shadow-4); }
     #af2-pill { position: fixed; bottom: var(--size-18); left: 50%; transform: translateX(-50%); background: var(--surface); border: 0.5px solid var(--border); padding: var(--space-2-5) var(--space-4); border-radius: var(--radius-pill); font-size: var(--fs-sm); display: flex; align-items: center; gap: var(--space-2); cursor: pointer; z-index: var(--z-menu); box-shadow: var(--shadow-2); }
     /* The copy of a card that follows the finger while reordering (Wishlist, Collection). It keeps the card's own
        classes (.dragging dims it, hover lifts it), so these must win the way the inline style they replace did. */
     .drag-ghost { position: fixed !important; z-index: var(--z-popover) !important; opacity: var(--opacity-lifted) !important; pointer-events: none !important; box-shadow: var(--shadow-4) !important; transform: scale(1.03) !important; transition: none !important; border-radius: var(--radius) !important; }
-    .af2-spinner-gold { display:inline-block; width:var(--size-4); height:var(--size-4); border:2px solid var(--border); border-top-color:var(--gold); border-radius:var(--radius-round); animation:spin .7s linear infinite; }
     .af2-info { flex:1; min-width:0; }
     .af2-model { font-size:var(--fs-md); font-weight:var(--fw-medium); }
     .af2-brand { font-size:var(--fs-sm); color:var(--muted); margin-top:var(--space-px); }
@@ -1574,10 +1501,6 @@
     @keyframes fadeIn { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:translateY(0); } }
 
     /* ── RESPONSIVE ── */
-    @media (max-width: 760px) {
-      .track-grid    { grid-template-columns: 1fr; }
-      .charts-2col   { grid-template-columns: 1fr; }
-    }
     @media (max-width: 640px) {
       .watches-grid  { grid-template-columns: 1fr; }
     }
@@ -1615,7 +1538,6 @@
 
       /* Main: pad bottom for tab bar */
       main { padding: var(--space-4) var(--space-3-5) calc(var(--nav-h) + var(--space-7)); --page-gutter: var(--space-3-5); }
-      .modal { border-radius: var(--radius-lg); max-height: 88vh; max-width: var(--size-105); padding: var(--space-6) var(--space-4) var(--space-5); }
       .watch-preview-modal .modal { max-width: var(--size-90); }
 
       /* Prevent horizontal overflow in modal rows */
@@ -1684,25 +1606,8 @@
       /* Charts: shorter */
       .chart-wrap { height: var(--size-50) !important; }
 
-      /* Toast: above tab bar */
-      .toast { left: var(--size-3); right: var(--size-3); bottom: var(--size-20); text-align: center; }
+      /* The wear strip sits one row above the toast (design-system.css), which clears the tab bar here */
       .wear-strip { bottom: calc(var(--size-20) + var(--size-16)); }
-
-      /* Track form — keep date input from overflowing on narrow screens */
-      .track-form { max-width: 100%; }
-      .track-form input[type=date] { max-width: 100%; padding-left: var(--space-2); padding-right: var(--space-1); }
-
-      /* Save bar: fixed above tab bar so it's always visible */
-      .save-bar {
-        position: fixed;
-        left: 0; right: 0;
-        bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px));
-        z-index: var(--z-modal);
-        padding: var(--space-2) var(--space-3-5);
-        background: linear-gradient(transparent, var(--bg) 30%);
-      }
-      /* Pad bottom of form so last input isn't hidden behind the fixed button */
-      .track-form { padding-bottom: calc(var(--nav-h) + var(--space-4)); }   /* the save bar sits one tab bar up */
 
       /* Wishlist cards: wrap actions onto their own row */
       .wl-card { flex-wrap: wrap; padding: var(--space-3) var(--space-3-5); gap: var(--space-2) var(--space-3); }
@@ -1813,8 +1718,7 @@
     .feed-card-photo video { width: 100%; height: 100%; object-fit: cover; display: block; }
     .feed-vid-mute { position: absolute; bottom: var(--size-2-5); right: var(--size-2-5); width: var(--size-8); height: var(--size-8); border-radius: var(--radius-round); background: var(--scrim); color: var(--white); border: none; font-size: var(--fs-body); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; z-index: var(--z-raised-3); }
     .np-thumb-video-placeholder { width: 100%; height: 100%; background: var(--demo-ink); display: flex; align-items: center; justify-content: center; }
-    .np-thumb-spinner { width: var(--size-4); height: var(--size-4); border: 2px solid color-mix(in srgb, var(--white) 20%, transparent); border-top-color: color-mix(in srgb, var(--white) 85%, transparent); border-radius: var(--radius-round); animation: np-thumb-spin .8s linear infinite; }
-    @keyframes np-thumb-spin { to { transform: rotate(360deg); } }
+    .np-thumb-spinner { border-color: color-mix(in srgb, var(--white) 20%, transparent); border-top-color: color-mix(in srgb, var(--white) 85%, transparent); animation-duration: .8s; }   /* a .spinner on the dark video tile */
     .feed-video-tap-overlay { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: var(--size-16); height: var(--size-16); border-radius: var(--radius-round); background: color-mix(in srgb, var(--black) 60%, transparent); color: var(--white); border: none; font-size: var(--fs-icon); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; z-index: var(--z-raised-2); }
     .img-viewer-overlay video { max-width: 100%; max-height: 85vh; object-fit: contain; }
 
@@ -3592,7 +3496,7 @@
     </div>
     <div id="onboarding-checklist" class="ob-wrap"></div>
     <div id="follow-suggest-slot"></div>
-    <div id="ptr-indicator" class="ptr-indicator"><div class="ptr-spinner"></div><span class="ptr-text">Pull to refresh</span></div>
+    <div id="ptr-indicator" class="ptr-indicator"><div class="spinner ptr-spinner"></div><span class="ptr-text">Pull to refresh</span></div>
     <div id="feed-list"><div class="feed-skeleton-item"><div class="feed-skeleton-bar u-w-40pct u-h-3-5 u-mb-3"></div><div class="feed-skeleton-bar u-w-90pct u-h-3 u-mb-2"></div><div class="feed-skeleton-bar u-w-70pct u-h-3"></div></div><div class="feed-skeleton-item"><div class="feed-skeleton-bar u-w-35pct u-h-3-5 u-mb-3"></div><div class="feed-skeleton-bar u-w-80pct u-h-3 u-mb-2"></div><div class="feed-skeleton-bar u-w-60pct u-h-3"></div></div><div class="feed-skeleton-item"><div class="feed-skeleton-bar u-w-45pct u-h-3-5 u-mb-3"></div><div class="feed-skeleton-bar u-w-85pct u-h-3 u-mb-2"></div><div class="feed-skeleton-bar u-w-65pct u-h-3"></div></div></div>
   </div>
 
@@ -5756,7 +5660,7 @@
 <!-- ════ WISHLIST "ADD FROM PHOTO" LOADING OVERLAY ════ -->
 <div id="wl-photo-loading" class="overlay hidden" role="status" aria-live="polite" style="z-index:var(--z-toast);">
   <div class="modal u-maxw-70 u-ta-center u-pt-6 u-pr-6 u-pb-6 u-pl-6">
-    <span class="spinner u-w-8 u-h-8 u-bd-3px-solid-border u-bdtc-gold u-r-round u-anim-spin-p7s-linear-infinite u-d-inline-block"></span>
+    <span class="spinner u-w-8 u-h-8 u-bd-3px-solid-border u-bdtc-gold"></span>
     <div class="u-mt-3-5 u-fs-md u-fw-semibold">Identifying watch…</div>
     <div class="text-meta u-mt-1">Reading the dial and finding a match</div>
   </div>
@@ -8786,7 +8690,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '04.18.55';
+const APP_VERSION = '04.19.22';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -16682,7 +16586,7 @@ function mountFeedLoadMoreSentinel() {
   const sentinel = document.createElement('div');
   sentinel.id = 'feed-load-sentinel';
   sentinel.style.cssText = 'padding:var(--space-5) var(--space-4) var(--space-8);text-align:center;';
-  sentinel.innerHTML = '<div class="feed-load-spinner u-w-6 u-h-6 u-mt-0 u-mr-auto u-mb-0 u-ml-auto u-bd-2px-solid-border u-bdtc-gold u-r-round u-anim-spin-0p7s-linear-infinite"></div>';
+  sentinel.innerHTML = '<div class="feed-load-spinner spinner spinner-md u-d-block u-mt-0 u-mr-auto u-mb-0 u-ml-auto"></div>';
   el.appendChild(sentinel);
 
   if (!_feedLoadMoreObserver) {
@@ -17624,7 +17528,7 @@ function renderEpThumbstrip() {
     // a real frame if its poster (epPreviews[i]) 404s (poster may not exist).
     const existingVideoSrc = existingIsVideo ? item : '';
     let media;
-    if (isLoading) media = `<div class="np-thumb-video-placeholder"><div class="np-thumb-spinner"></div></div>`;
+    if (isLoading) media = `<div class="np-thumb-video-placeholder"><div class="spinner np-thumb-spinner"></div></div>`;
     else if (isVideo && !hasPreview && existingVideoSrc) media = `<video muted playsinline webkit-playsinline preload="metadata" src="${escAttr(existingVideoSrc.includes('#') ? existingVideoSrc : existingVideoSrc + '#t=0.1')}"></video>`;
     else if (isVideo && !hasPreview) media = `<div class="np-thumb-video-placeholder"></div>`;
     else if (existingVideoSrc) media = `<img src="${escHtml(preview)}" alt="" data-vsrc="${escAttr(existingVideoSrc)}" onerror="swapThumbToVideo(this)">`;
@@ -18258,7 +18162,7 @@ function renderNpThumbstrip() {
     // as a <video> frame (#t=) so it paints instead of showing a black tile.
     const videoBlobPreview = fileIsVideo && hasPreview && !preview.startsWith('data:image');
     let media;
-    if (isLoading) media = `<div class="np-thumb-video-placeholder"><div class="np-thumb-spinner"></div></div>`;
+    if (isLoading) media = `<div class="np-thumb-video-placeholder"><div class="spinner np-thumb-spinner"></div></div>`;
     else if (fileIsVideo && !hasPreview) media = `<div class="np-thumb-video-placeholder"></div>`;
     else if (videoBlobPreview) media = `<video muted playsinline webkit-playsinline preload="metadata" src="${escAttr(preview.includes('#') ? preview : preview + '#t=0.1')}"></video>`;
     else media = `<img src="${escHtml(preview)}" alt="">`;
@@ -27378,7 +27282,7 @@ async function openUpdatePrices() {
       vis: document.visibilityState === 'hidden' ? 0 : 1, on: navigator.onLine ? 1 : 0, ...extra,
     });
   };
-  status.innerHTML = `<span class="row-inline"><span class="spinner u-w-3-5 u-h-3-5 u-bd-2px-solid-border u-bdtc-gold u-r-round u-anim-spin-p6s-linear-infinite u-d-inline-block"></span> Searching ${eligible.length} watches — this may take a moment...</span>`;
+  status.innerHTML = `<span class="row-inline"><span class="spinner u-w-3-5 u-h-3-5 u-anim-spin-p6s-linear-infinite"></span> Searching ${eligible.length} watches — this may take a moment...</span>`;
 
   // Dispatch a few at a time, not the whole collection at once. A bare forEach
   // fired one request per watch in the same millisecond, which is fine at ten
@@ -27437,7 +27341,7 @@ async function openUpdatePrices() {
         return;
       }
       status.innerHTML = done < eligible.length
-        ? `<span class="row-inline"><span class="spinner u-w-3-5 u-h-3-5 u-bd-2px-solid-border u-bdtc-gold u-r-round u-anim-spin-p6s-linear-infinite u-d-inline-block"></span> Found ${done} of ${eligible.length}...</span>`
+        ? `<span class="row-inline"><span class="spinner u-w-3-5 u-h-3-5 u-anim-spin-p6s-linear-infinite"></span> Found ${done} of ${eligible.length}...</span>`
         : `Done — checking results...`;
       const ev = data.estimated_value_usd || {};
       const mid = ev.mid;
@@ -27471,7 +27375,7 @@ async function openUpdatePrices() {
       if (!(err && (err._uprNoted || err.message === 'Query timed out'))) _uprNote(w, 0, err);
       done++;
       status.innerHTML = done < eligible.length
-        ? `<span class="row-inline"><span class="spinner u-w-3-5 u-h-3-5 u-bd-2px-solid-border u-bdtc-gold u-r-round u-anim-spin-p6s-linear-infinite u-d-inline-block"></span> Found ${done} of ${eligible.length}...</span>`
+        ? `<span class="row-inline"><span class="spinner u-w-3-5 u-h-3-5 u-anim-spin-p6s-linear-infinite"></span> Found ${done} of ${eligible.length}...</span>`
         : `Done — checking results...`;
       const valCell = document.getElementById('upr-val-' + w.id);
       if (valCell) valCell.innerHTML = '<span class="text-danger">Error</span>';
@@ -29457,7 +29361,7 @@ async function checkSingleWatchValue() {
   const btn = document.getElementById('check-value-btn');
   if (btn) { btn.disabled = true; btn.textContent = tx('Searching…'); }
 
-  const valSpinner = '<span class="spinner u-w-3 u-h-3 u-bd-2px-solid-border u-bdtc-gold u-r-round u-anim-spin-p6s-linear-infinite u-d-inline-block"></span>';
+  const valSpinner = '<span class="spinner u-w-3 u-h-3 u-anim-spin-p6s-linear-infinite"></span>';
   if (status) status.innerHTML = `<span class="row-inline">${valSpinner} Looking up market value…</span>`;
   const valMsgs = ['Searching current listings…', 'Checking retail pricing…', 'Comparing market prices…', 'Finalizing estimate…'];
   let valMsgIdx = 0;
@@ -32008,13 +31912,13 @@ function af2RenderRow(watch, idx) {
   if (hasCrop && s !== 'failed') {
     avatarCls += (s === 'skipped' || s === 'waiting') ? 'af2-avatar-gray' : '';
     avatarStyle = `background-image:url(${watch._croppedUrl});background-size:cover;background-position:center;`;
-    avatarContent = (s === 'identifying') ? '<span class="af2-spinner-sm"></span>' : '';
+    avatarContent = (s === 'identifying') ? '<span class="spinner af2-spinner-sm"></span>' : '';
   } else if (s === 'waiting' || s === 'failed') {
     avatarCls += 'af2-avatar-gray';
     avatarContent = s === 'failed' ? '??' : ini;
   } else if (s === 'identifying') {
     avatarCls += 'af2-avatar-gray';
-    avatarContent = '<span class="af2-spinner-sm"></span>';
+    avatarContent = '<span class="spinner af2-spinner-sm"></span>';
   } else if (s === 'skipped') {
     avatarCls += 'af2-avatar-gray';
     avatarContent = ini;
@@ -32107,11 +32011,11 @@ function af2RenderRow(watch, idx) {
       actionsHtml = `<button class="af2-btn-skip" onclick="af2Skip(${idx})" title="Skip" aria-label="Skip">×</button>`;
       break;
     case 'identifying':
-      actionsHtml = `<span class="af2-spinner-gold"></span><button class="af2-btn-skip u-ml-1" onclick="af2Skip(${idx})" title="Skip" aria-label="Skip">×</button>`;
+      actionsHtml = `<span class="spinner"></span><button class="af2-btn-skip u-ml-1" onclick="af2Skip(${idx})" title="Skip" aria-label="Skip">×</button>`;
       break;
     case 'enhancing':
     case 'pricing':
-      actionsHtml = '<span class="af2-spinner-gold"></span>';
+      actionsHtml = '<span class="spinner"></span>';
       break;
     case 'identified':
       actionsHtml = `<button class="af2-btn-confirm" onclick="af2Confirm(${idx})">${watch._af2Duplicate ? 'Add anyway' : 'Confirm'}</button>`
@@ -32836,7 +32740,7 @@ function af2UpdatePill() {
     pill.innerHTML = `<span class="text-success">✓ ${total} watch${total !== 1 ? 'es' : ''} enriched</span>`;
     setTimeout(() => pill.remove(), 3000);
   } else {
-    pill.innerHTML = `<span class="af2-spinner-gold"></span> ` + escHtml(total === 1 ? tx('Enriching 1 watch · {done} of 1 done', { done })
+    pill.innerHTML = `<span class="spinner"></span> ` + escHtml(total === 1 ? tx('Enriching 1 watch · {done} of 1 done', { done })
       : tx('Enriching {total} watches · {done} of {total} done', { total, done }));
     setTimeout(() => af2UpdatePill(), 2000);
   }

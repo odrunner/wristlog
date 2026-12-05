@@ -11,7 +11,8 @@ import { execSync } from 'child_process';
 import { createHash } from 'crypto';
 import { join } from 'path';
 const REPO = process.cwd(); const S = process.argv[2]; const OLD_REF = process.argv[3] || 'HEAD';
-const FILES = ['index.html', 'sw.js', 'design-system.css', 'model-page.js', 'manifest.json', 'icon.svg', 'p/index.html', 'profile/index.html'];
+// Everything sw.js PRECACHEs must be here: one 404 fails cache.addAll, the worker never installs, and the run times out.
+const FILES = ['index.html', 'sw.js', 'design-system.css', 'model-page.js', 'supabase-js-2.98.0.min.js', 'manifest.json', 'icon.svg', 'p/index.html', 'profile/index.html', 'w/index.html'];
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', svg: 'image/svg+xml' };
 const site = join(S, 'site');
 function deploy(kind, versioned) {
@@ -21,7 +22,7 @@ function deploy(kind, versioned) {
   if (kind === 'new') {
     const cssP = join(site, 'design-system.css'); writeFileSync(cssP, readFileSync(cssP, 'utf8') + '\n:root { --ds-probe: new; }\n');
     const h = createHash('sha256').update(readFileSync(cssP)).digest('hex').slice(0, 8);
-    for (const f of ['index.html', 'p/index.html', 'profile/index.html', 'sw.js']) { const p = join(site, f); let s = readFileSync(p, 'utf8');
+    for (const f of ['index.html', 'p/index.html', 'profile/index.html', 'w/index.html', 'sw.js']) { const p = join(site, f); let s = readFileSync(p, 'utf8');
       s = versioned ? s.replace(/\/design-system\.css\?v=[0-9a-f]+/g, '/design-system.css?v=' + h) : s.replace(/\/design-system\.css\?v=[0-9a-f]+/g, '/design-system.css');
       writeFileSync(p, s); }
   }
@@ -41,7 +42,7 @@ for (const versioned of refVersioned ? [true] : [false, true]) {
   await p.route(u => !u.href.startsWith(base), r => r.abort());
   deploy('old'); await p.goto(base + '/', { waitUntil: 'load' });
   await p.waitForFunction(async () => (await navigator.serviceWorker.ready) && !!navigator.serviceWorker.controller, null, { timeout: 20000 });
-  await p.waitForFunction(async () => { for (const k of await caches.keys()) if (await (await caches.open(k)).match('/design-system.css')) return true; return false; }, null, { timeout: 20000 });
+  await p.waitForFunction(async () => { for (const k of await caches.keys()) if (await (await caches.open(k)).match('/design-system.css', { ignoreSearch: true })) return true; return false; }, null, { timeout: 20000 });
   const oldCache = await p.evaluate(() => caches.keys());
   deploy('new', versioned); log.length = 0;
   await p.goto(base + '/', { waitUntil: 'load' });

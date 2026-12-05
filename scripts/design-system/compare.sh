@@ -8,7 +8,7 @@
 #   compare.sh live [ref]                       EVERY element of every tab, JS on, mocked data, 390 + 1280 wide
 #   compare.sh shadows [ref]
 #   compare.sh pages [ref]                      p/, profile/, w/, privacy, terms on mocked data: diff + before/after PNGs
-#   compare.sh model [ref]                      the model page in the app AND at w/, every tab, both themes, before/after PNGs
+#   compare.sh model [ref]                      the model + brand pages in the app AND at w/, b/, both themes, before/after PNGs
 #   compare.sh skew [ref]                       returning visitor: old service worker + cached stylesheet, then this deploy
 # Needs the dev server on :3000. Output (PNGs) goes to $OUT (default: a temp dir, printed at the end).
 set -e

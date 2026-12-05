@@ -43,7 +43,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=7ccde1c4">
+  <link rel="stylesheet" href="/design-system.css?v=0f478522">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -174,15 +174,8 @@
 
     /* ── States ── */
     .state-wrap { text-align: center; padding: var(--space-16) var(--space-4); }
-    .state-icon { font-size: var(--fs-4xl); margin-bottom: var(--space-3); }
     .state-title { font-size: var(--fs-xl); font-weight: var(--fw-bold); margin-bottom: var(--space-1-5); }
     .state-sub { font-size: var(--fs-md); color: var(--muted); max-width: var(--size-80); margin: 0 auto; line-height: var(--lh-body); }
-    .spinner {
-      width: var(--size-9); height: var(--size-9); border: 3px solid var(--border);
-      border-top-color: var(--gold); border-radius: var(--radius-round);
-      animation: spin .7s linear infinite; margin: 0 auto var(--space-4);
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
 
     /* ── Private notice ── */
     .private-wrap { text-align: center; padding: var(--space-12) var(--space-4); }
@@ -203,7 +196,7 @@
 
   <main class="page-wrap" id="main-content">
     <div class="state-wrap">
-      <div class="spinner"></div>
+      <div class="spinner spinner-lg u-d-block u-mr-auto u-ml-auto u-mb-4"></div>
       <div class="state-sub">Loading profile…</div>
     </div>
   </main>

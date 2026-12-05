@@ -85,10 +85,10 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
-| `--bg` | `#e9edf1` | `#0b0b10` | 18 |  |
+| `--bg` | `#e9edf1` | `#0b0b10` | 17 |  |
 | `--surface` | `#ffffff` | `#141419` | 72 |  |
 | `--surface2` | `#f1f4f7` | `#1c1c25` | 78 |  |
-| `--border` | `#d3d9e1` | `#272734` | 167 |  |
+| `--border` | `#d3d9e1` | `#272734` | 162 |  |
 | `--text` | `#141a24` | `#e6e6f0` | 84 |  |
 | `--muted` | `#566070` | `#82829d` | 268 | #566070 (2a Mineral) measures 6.36 on --surface, 5.40 on --bg and 5.76 on --surface2 — clear of the 4.5:1 WCAG AA floor that the pre-Mineral values (#70708a, then #6a6a84) only just met. Audit U5. |
 | `--overlay-bg` | `rgba(233,237,241,.96)` | `rgba(11,11,16,.94)` | 1 |  |
@@ -97,10 +97,10 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
-| `--gold` | `#87661a` | `#c9a84c` | 167 |  |
+| `--gold` | `#87661a` | `#c9a84c` | 160 |  |
 | `--gold-text` | `#8b6719` | `var(--gold)` | 102 | Gold as TEXT has its own token from when the surface gold (#9a7628) failed the 4.5:1 WCAG AA floor as text; darkening it would have broken the dark-on-gold buttons, so the two uses got two values… |
 | `--gold-lt` | `#c9a84c` | `#dbbe72` | 21 |  |
-| `--gold-dim` | `rgba(135,102,26,.12)` | `color-mix(in srgb, var(--gold) 12%, transparent)` | 26 |  |
+| `--gold-dim` | `rgba(135,102,26,.12)` | `color-mix(in srgb, var(--gold) 12%, transparent)` | 25 |  |
 | `--ring` | `0 0 0 1px var(--gold)` | same | 10 | Hover / chosen outline on round header buttons and swatches. An alias of --gold, repeated in the dark block on purpose: a var() inside a custom property resolves where it is DECLARED, so an alias… |
 
 ### Feedback
@@ -126,9 +126,9 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
 | `--scrim` | `rgba(0,0,0,.55)` | same | 6 | Dimmed backdrop behind sheets, viewers and popovers. |
-| `--white` | `#fff` | same | 59 | Fixed ink: white text on a photo or a dark scrim, black on a gold disc. The same in both themes on purpose — these sit on surfaces that do not follow the theme. |
-| `--black` | `#000` | same | 54 |  |
-| `--paper` | `#f5f5f8` | same | 3 | fixed off-white and sand: demo, promo, badges, admin previews |
+| `--white` | `#fff` | same | 58 | Fixed ink: white text on a photo or a dark scrim, black on a gold disc. The same in both themes on purpose — these sit on surfaces that do not follow the theme. |
+| `--black` | `#000` | same | 53 |  |
+| `--paper` | `#f5f5f8` | same | 2 | fixed off-white and sand: demo, promo, badges, admin previews |
 | `--sand` | `#F0E2B4` | same | 5 | fixed off-white and sand: demo, promo, badges, admin previews |
 
 ### Tags, ranks, visibility
@@ -167,7 +167,7 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
-| `--tg-ink` | `#4ade80` | same | 52 | Timegrapher instrument ── a fixed green-on-black readout in BOTH themes, like the screen of a bench timegrapher, so not overridden in dark. |
+| `--tg-ink` | `#4ade80` | same | 51 | Timegrapher instrument ── a fixed green-on-black readout in BOTH themes, like the screen of a bench timegrapher, so not overridden in dark. |
 | `--tg-bg` | `#0a1a12` | same | 9 |  |
 | `--tg-card-ink` | `#e8efd9` | same | 2 | the measurement share-card image |
 | `--tg-error-bg` | `rgba(127,29,29,.3)` | same | 1 | the Listen button after a failed start |
@@ -198,16 +198,16 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
-| `--demo-gold` | `var(--watch-gold)` | same | 1 |  |
-| `--demo-gold-deep` | `#a6842e` | same | 2 |  |
-| `--demo-ink` | `#16161e` | same | 9 |  |
+| `--demo-gold` | `var(--watch-gold)` | same | 0 |  |
+| `--demo-gold-deep` | `#a6842e` | same | 1 |  |
+| `--demo-ink` | `#16161e` | same | 5 |  |
 
 ### Sign-in buttons (brand rules)
 
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
-| `--google-ink` | `#3c4043` | same | 2 | Sign-in buttons: the providers' own colours (Google and Apple brand rules), the same in both themes. |
-| `--google-line` | `#dadce0` | same | 2 | Sign-in buttons: the providers' own colours (Google and Apple brand rules), the same in both themes. |
+| `--google-ink` | `#3c4043` | same | 1 | Sign-in buttons: the providers' own colours (Google and Apple brand rules), the same in both themes. |
+| `--google-line` | `#dadce0` | same | 1 | Sign-in buttons: the providers' own colours (Google and Apple brand rules), the same in both themes. |
 
 
 ## Scales
@@ -228,8 +228,8 @@ These are not style preferences; they are the reasons the current values were ch
 | `--fs-xl` | `1.1rem` | 29 |  |
 | `--fs-2xl` | `1.3rem` | 13 |  |
 | `--fs-3xl` | `1.6rem` | 12 |  |
-| `--fs-4xl` | `2.5rem` | 7 |  |
-| `--fs-display` | `2rem` | 4 |  |
+| `--fs-4xl` | `2.5rem` | 4 |  |
+| `--fs-display` | `2rem` | 3 |  |
 | `--fs-icon` | `1.75rem` | 1 |  |
 | `--fs-aside` | `.85em` | 1 |  |
 | `--fs-aside-sm` | `.75em` | 1 |  |
@@ -249,7 +249,7 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--lh-none` | `1` | 28 | lh-none is for icons, numerals and single-line badges, never running text. |
-| `--lh-tight` | `1.2` | 15 | lh-none is for icons, numerals and single-line badges, never running text. |
+| `--lh-tight` | `1.2` | 14 | lh-none is for icons, numerals and single-line badges, never running text. |
 | `--lh-compact` | `1.3` | 2 | lh-none is for icons, numerals and single-line badges, never running text. |
 | `--lh-snug` | `1.4` | 19 | lh-none is for icons, numerals and single-line badges, never running text. |
 | `--lh-body` | `1.55` | 31 | lh-none is for icons, numerals and single-line badges, never running text. |
@@ -261,7 +261,7 @@ These are not style preferences; they are the reasons the current values were ch
 |---|---|---|---|
 | `--ls-snug` | `.02em` | 7 |  |
 | `--ls-wide` | `.16em` | 6 |  |
-| `--ls-display` | `-.02em` | 12 |  |
+| `--ls-display` | `-.02em` | 11 |  |
 | `--ls-tight` | `.04em` | 36 |  |
 | `--ls-eyebrow` | `.08em` | 18 |  |
 
@@ -276,11 +276,11 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--space-1` | `.25rem` | 165 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-2` | `.5rem` | 173 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-3` | `.75rem` | 148 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-4` | `1rem` | 136 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-5` | `1.25rem` | 69 |  |
+| `--space-1` | `.25rem` | 164 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-2` | `.5rem` | 169 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-3` | `.75rem` | 144 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-4` | `1rem` | 133 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-5` | `1.25rem` | 65 |  |
 | `--space-6` | `1.5rem` | 28 |  |
 | `--space-7` | `1.75rem` | 11 |  |
 | `--space-8` | `2rem` | 9 |  |
@@ -288,11 +288,11 @@ These are not style preferences; they are the reasons the current values were ch
 | `--space-10` | `2.5rem` | 4 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-12` | `3rem` | 5 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-16` | `4rem` | 5 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
-| `--space-px` | `1px` | 18 | optical nudges: a border's width, an icon settling onto a baseline |
-| `--space-0-5` | `.125rem` | 104 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-1-5` | `.375rem` | 140 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-px` | `1px` | 17 | optical nudges: a border's width, an icon settling onto a baseline |
+| `--space-0-5` | `.125rem` | 102 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-1-5` | `.375rem` | 139 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 | `--space-2-5` | `.625rem` | 113 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-3-5` | `.875rem` | 76 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-3-5` | `.875rem` | 75 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 
 ### Sizes (px, boxes and positions)
 
@@ -306,18 +306,18 @@ These are not style preferences; they are the reasons the current values were ch
 | `--size-2-5` | `10px` | 12 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
 | `--size-3` | `12px` | 18 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
 | `--size-3-5` | `14px` | 22 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
-| `--size-4` | `16px` | 49 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
+| `--size-4` | `16px` | 43 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
 | `--size-5` | `20px` | 8 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
-| `--size-6` | `24px` | 23 |  |
+| `--size-6` | `24px` | 24 |  |
 | `--size-7` | `28px` | 28 |  |
 | `--size-8` | `32px` | 36 |  |
-| `--size-9` | `36px` | 17 |  |
-| `--size-10` | `40px` | 14 |  |
+| `--size-9` | `36px` | 15 |  |
+| `--size-10` | `40px` | 13 |  |
 | `--size-11` | `44px` | 16 |  |
 | `--size-12` | `48px` | 19 |  |
 | `--size-14` | `56px` | 7 |  |
 | `--size-16` | `64px` | 17 |  |
-| `--size-18` | `72px` | 12 |  |
+| `--size-18` | `72px` | 11 |  |
 | `--size-20` | `80px` | 10 |  |
 | `--size-24` | `96px` | 6 |  |
 | `--size-30` | `120px` | 5 |  |
@@ -334,7 +334,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--size-90` | `360px` | 5 |  |
 | `--size-95` | `380px` | 2 |  |
 | `--size-100` | `400px` | 4 |  |
-| `--size-105` | `420px` | 6 |  |
+| `--size-105` | `420px` | 4 |  |
 | `--size-115` | `460px` | 1 |  |
 | `--size-120` | `480px` | 9 |  |
 | `--size-130` | `520px` | 4 |  |
@@ -354,7 +354,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--radius-btn` | `8px` | 50 |  |
 | `--radius-lg` | `16px` | 9 |  |
 | `--radius-pill` | `999px` | 29 |  |
-| `--radius-round` | `50%` | 62 | A circle. Not the pill: 50% on a non-square box is an ellipse. |
+| `--radius-round` | `50%` | 57 | A circle. Not the pill: 50% on a non-square box is an ellipse. |
 
 ### Shadows and glow
 
@@ -412,7 +412,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--z-dropdown` | `10` | 1 | stacking inside one component: a badge over a photo, a menu over its card |
 | `--z-card-menu` | `20` | 1 | stacking inside one component: a badge over a photo, a menu over its card |
 | `--z-header` | `100` | 3 |  |
-| `--z-modal` | `200` | 4 |  |
+| `--z-modal` | `200` | 3 |  |
 | `--z-modal-top` | `210` | 1 |  |
 | `--z-nav` | `300` | 1 |  |
 | `--z-modal-high` | `300` | 2 |  |
@@ -524,6 +524,24 @@ They are generated, named after the token they read, and not something a redesig
 | `.dm-msg-own .dm-bubble` | background: var(--gold-dim); border-color: var(--gold); |
 | `.dm-card` | padding: var(--space-2); |
 | `.dm-composer` | position: sticky; bottom: 0; z-index: var(--z-raised); background: var(--bg); padding: var(--space-2) 0; |
+| `.field-error input, .field-error select, .field-error textarea` | border-color: var(--danger) !important; |
+| `.field-shake` | animation: fieldShake .35s ease; |
+| `.toggle-row` | display:flex; align-items:center; justify-content:space-between; padding:var(--space-2) 0; |
+| `.toggle-label` | font-size:var(--fs-base); color:var(--text); |
+| `.toggle-switch` | position:relative; display:inline-block; width:var(--size-10); height:var(--size-6); flex-shrink:0; |
+| `.toggle-switch input` | opacity:0; width:0; height:0; |
+| `.toggle-slider` | position:absolute; top:0; left:0; right:0; bottom:0; background:var(--surface2); border:1px solid var(--border); border-radius: … |
+| `.toggle-slider::before` | content:''; position:absolute; height:var(--size-4); width:var(--size-4); left:var(--size-0-5); bottom:var(--size-0-5); background:var(--muted); … |
+| `.toggle-switch input:checked + .toggle-slider` | background:var(--gold); border-color:var(--gold); |
+| `.toggle-switch input:checked + .toggle-slider::before` | transform:translateX(18px); background:var(--black); |
+| `.modal` | background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-7); width: 100%; max-width: … |
+| `.toast` | position: fixed; bottom: var(--size-7); right: var(--size-7); background: var(--surface); border: 1px solid var(--border); border-radius: … |
+| `.toast.success` | border-color: color-mix(in srgb, var(--success) 45%, transparent); color: var(--success-text); |
+| `.toast.error` | border-color: color-mix(in srgb, var(--danger) 45%, transparent); color: var(--danger-text); |
+| `.toast.show` | transform: translateY(0); opacity: 1; |
+| `.spinner` | display: inline-block; width: var(--size-4); height: var(--size-4); border: 2px solid var(--border); border-top-color: var(--gold); border-radius: … |
+| `.spinner-md` | width: var(--size-6); height: var(--size-6); |
+| `.spinner-lg` | width: var(--size-9); height: var(--size-9); border-width: 3px; |
 | `.item-title` | font-size: var(--fs-base); font-weight: var(--fw-semibold); margin-bottom: var(--space-1); |
 | `.body-muted` | font-size: var(--fs-base); color: var(--muted); line-height: var(--lh-body); |
 | `.note` | font-size: var(--fs-base); color: var(--muted); |
@@ -543,9 +561,6 @@ They are generated, named after the token they read, and not something a redesig
 | `.stack-3` | margin-bottom: var(--space-3); |
 | `.stack-4` | margin-bottom: var(--space-4); |
 | `.stack-5` | margin-bottom: var(--space-5); |
-| `.row` | display: flex; align-items: center; gap: var(--space-2); |
-| `.row-tight` | display: flex; align-items: center; gap: var(--space-1-5); |
-| `.row-between` | display: flex; align-items: center; justify-content: space-between; |
 | `.grow` | flex: 1; |
 | `.grow-clip` | flex: 1; min-width: 0; |
 | `.btn-block` | width: 100%; |

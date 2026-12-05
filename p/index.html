@@ -41,7 +41,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=7ccde1c4">
+  <link rel="stylesheet" href="/design-system.css?v=0f478522">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body { background: var(--bg); color: var(--text); font-family: var(--font-sans); min-height: 100vh; font-size: var(--fs-body); }
@@ -67,13 +67,10 @@
     .post-watch img { width: var(--size-6); height: var(--size-6); border-radius: var(--radius-round); object-fit: cover; }
     .cta-wrap { text-align: center; margin-top: var(--space-6); }
     .state-wrap { text-align: center; padding: var(--space-12) var(--space-4); }
-    .state-icon { font-size: var(--fs-4xl); margin-bottom: var(--space-2); }
     .state-title { font-size: var(--fs-xl); font-weight: var(--fw-bold); margin-bottom: var(--space-1); }
     .state-sub { font-size: var(--fs-md); color: var(--muted); line-height: var(--lh-body); max-width: var(--size-80); margin: 0 auto; }
     .btn-cta { display: inline-block; background: var(--gold); color: var(--white); font-weight: var(--fw-semibold); font-size: var(--fs-md); border: none; border-radius: var(--radius-btn); padding: var(--space-2-5) var(--space-6); cursor: pointer; font-family: inherit; text-decoration: none; }
     .btn-cta:hover { background: var(--gold-lt); }
-    .spinner { width: var(--size-9); height: var(--size-9); border: 3px solid var(--border); border-top-color: var(--gold); border-radius: var(--radius-round); animation: spin .7s linear infinite; margin: 0 auto var(--space-4); }
-    @keyframes spin { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
@@ -84,7 +81,7 @@
 
   <main class="page-wrap" id="main-content">
     <div class="state-wrap">
-      <div class="spinner"></div>
+      <div class="spinner spinner-lg u-d-block u-mr-auto u-ml-auto u-mb-4"></div>
       <div class="state-sub">Loading post…</div>
     </div>
   </main>
