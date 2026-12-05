@@ -61,7 +61,6 @@ export const KEPT = {
   // shares the type by coincidence: it is not that role
   'index.html | .help-btn': 'a button, not a title',
   'index.html | .feed-scope-chip': 'a chip, not a title',
-  'p/index.html | .btn-cta': 'a button, not a title',
   'index.html | .club-card-avatar': 'an avatar: its initials, not a title',
   'p/index.html | .post-avatar': 'an avatar: its initials, not meta text',
   // round and centred, but not an avatar

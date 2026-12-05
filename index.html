@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=1ff2c037">
+  <link rel="stylesheet" href="/design-system.css?v=b9a9bb94">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -1065,7 +1065,7 @@
       transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
     }
     .chart-range-btn:hover { color: var(--text); border-color: var(--gold); }
-    .chart-range-btn.active { background: var(--gold); color: var(--black); border-color: var(--gold); }
+    .chart-range-btn.active { background: var(--gold); color: var(--on-gold); border-color: var(--gold); }
 
     /* Confirmation strip for a one-tap wear log: a toast that carries buttons, parked one row above the plain toast so a fun fact landing meanwhile does not cover Undo. */
     .wear-strip { bottom: calc(var(--size-7) + var(--size-16)); display: flex; align-items: center; gap: var(--space-2); }
@@ -2262,7 +2262,7 @@
     }
     .comment-input:focus { outline: none; border-color: var(--gold); }
     .comment-send-btn {
-      background: var(--gold); border: none; color: var(--black);
+      background: var(--gold); border: none; color: var(--on-gold);
       border-radius: var(--radius-round); width: var(--size-8); height: var(--size-8); font-size: var(--fs-md);
       cursor: pointer; display: flex; align-items: center;
       justify-content: center; flex-shrink: 0;
@@ -2298,7 +2298,7 @@
       font-size: var(--fs-sm); font-weight: var(--fw-semibold); font-family: inherit;
       cursor: pointer; transition: all var(--dur-fast); white-space: nowrap;
     }
-    .follow-btn.follow    { background: var(--gold); color: var(--black); border: none; }
+    .follow-btn.follow    { background: var(--gold); color: var(--on-gold); border: none; }
     .follow-btn.following {
       background: none; color: var(--muted);
       border: 1px solid var(--border);
@@ -2373,11 +2373,11 @@
        never two Post buttons on screen. --header-h is measured in JS so it
        clears the sticky header at every breakpoint (and the iOS safe area). */
     .feed-post-fab { position:fixed; top:calc(var(--header-h) + var(--size-2-5)); right:var(--size-4); z-index:var(--z-fab);
-      width:var(--size-12); height:var(--size-12); border-radius:var(--radius-round); background:var(--gold); color:var(--black);
+      width:var(--size-12); height:var(--size-12); border-radius:var(--radius-round); background:var(--gold); color:var(--on-gold);
       border:none; cursor:pointer; display:none; align-items:center; justify-content:center;
       box-shadow:var(--shadow-3); transition:background var(--dur-fast), box-shadow var(--dur-fast), transform var(--dur-fast); }
     .feed-post-fab.show { display:flex; animation:fadeIn .18s ease-out; }
-    .feed-post-fab:hover { background:var(--gold-lt); box-shadow:var(--shadow-3); transform:translateY(-1px); }
+    .feed-post-fab:hover { background:var(--gold-deep); box-shadow:var(--shadow-3); transform:translateY(-1px); }
     /* On wide screens the feed is a 470px centred column — hug its right edge
        rather than the far side of the viewport. */
     @media (min-width: 641px) {
@@ -8481,7 +8481,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '04.20.54';
+const APP_VERSION = '04.21.09';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -39527,7 +39527,7 @@ function _viewerKeydown(e) {
     <div class="u-fw-bold u-fs-body u-mb-1 u-c-text">Shared photo</div>
     <div class="text-secondary u-mb-3">What would you like to do with it?</div>
     <img id="shared-img-preview" alt="Shared photo" class="u-w-100pct u-maxh-45 u-of-cover u-r- u-mb-3-5 u-bd-1px-solid-border">
-    <button onclick="sharedImgChoose('post')" class="u-w-100pct u-pt-2-5 u-pr-2-5 u-pb-2-5 u-pl-2-5 u-mb-2 u-r- u-bd-1px-solid-border u-bg-gold u-c-white u-fs-md u-fw-semibold u-cur-pointer">Post this watch</button>
+    <button onclick="sharedImgChoose('post')" class="u-w-100pct u-pt-2-5 u-pr-2-5 u-pb-2-5 u-pl-2-5 u-mb-2 u-r- u-bd-1px-solid-border u-bg-gold u-c-on-gold u-fs-md u-fw-semibold u-cur-pointer">Post this watch</button>
     <button onclick="sharedImgChoose('collection')" class="u-w-100pct u-pt-2-5 u-pr-2-5 u-pb-2-5 u-pl-2-5 u-mb-2 u-r- u-bd-1px-solid-border u-bg-bg u-c-text u-fs-md u-fw-semibold u-cur-pointer">Add to collection</button>
     <button onclick="sharedImgChoose('wishlist')" class="u-w-100pct u-pt-2-5 u-pr-2-5 u-pb-2-5 u-pl-2-5 u-mb-2 u-r- u-bd-1px-solid-border u-bg-bg u-c-text u-fs-md u-fw-semibold u-cur-pointer">Add to wishlist</button>
     <button onclick="sharedImgChoose(null)" class="btn-plain u-w-100pct u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-r- u-fs-base">Cancel</button>

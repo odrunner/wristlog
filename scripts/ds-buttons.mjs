@@ -34,7 +34,7 @@ export const SIZED_BY_COMPONENT = {
   'promo-slot-del': 'admin promo slot: icon-sized delete',
 };
 // Library buttons that are not .btn + variant.
-export const LIBRARY_OTHER = ['btn-plain', 'btn-icon', 'btn-round', 'btn-scrim', 'btn-close', 'modal-close', 'chip', 'tag-pill', 'modal-section-hdr'];
+export const LIBRARY_OTHER = ['btn-plain', 'btn-icon', 'btn-round', 'btn-scrim', 'btn-close', 'btn-cta', 'modal-close', 'chip', 'tag-pill', 'modal-section-hdr'];
 
 // Page-local button components: their own thing, not a .btn. Each has the reason it stays.
 export const COMPONENTS = {
@@ -100,8 +100,6 @@ export const COMPONENTS = {
   'mp-shot': 'wrist-shot thumbnail',
   'mp-rel-card': 'related model card',
   'mp-pill': 'reference pill',
-  // public share page
-  'btn-cta': 'the open-in-app call to action on p/ (white on gold)',
   // admin (one viewer)
   'adm-exp-name': 'experiment name: a text button',
 };

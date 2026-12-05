@@ -24,6 +24,10 @@
   /* The deep gold: gold ink on the badge / promo cream (clears AA where --gold fails) and the
      pressed state of a gold button. Took over --badge-accent/-close/-deep and --promo-gold-deep 2026-09-23. */
   --gold-deep: #6E5514;
+  /* Text and glyphs ON a gold fill (the primary button, Follow, the Post button). It flips with the theme
+     because the gold does: white on the light theme's dark gold (5.3:1; 7.1:1 on the --gold-deep hover),
+     black on the dark theme's pale gold (9.2:1). Not for fixed-ink spots (initials on a gold disc: --black). */
+  --on-gold: #fff;
   --gold-dim: rgba(135,102,26,.12);
   --text: #141a24;
   /* #566070 (2a Mineral) measures 6.36 on --surface, 5.40 on --bg and 5.76 on
@@ -233,6 +237,7 @@
   --gold-lt: #dbbe72;
   /* Dark has no deeper gold that reads: the deep role takes the light gold. */
   --gold-deep: var(--gold-lt);
+  --on-gold: #000;
   --gold-dim: color-mix(in srgb, var(--gold) 12%, transparent);
   --text: #e6e6f0;
   /* #7a7a95 measured 4.41:1 on --surface and 4.06:1 on --surface2, under the
@@ -351,8 +356,10 @@ kbd { font-family: var(--font-mono); }
 /* Sizes: .btn-xs, .btn-sm, .btn-md, .btn-lg. .btn-lg is the name of the default (the padding .btn itself carries),
    so every button can say its size. It must stay directly after .btn and repeat its two values exactly. */
 .btn-lg { padding: var(--space-2-5) var(--space-4); font-size: var(--fs-base); }
-.btn-primary { background: var(--gold); color: var(--black); }
-.btn-primary:hover { background: var(--gold-lt); }
+.btn-primary { background: var(--gold); color: var(--on-gold); }
+/* hover goes to --gold-deep, not --gold-lt: in light the lighter gold would leave white text at 2.3:1;
+   in dark --gold-deep IS the lighter gold, so dark hovers exactly as before */
+.btn-primary:hover, .btn-cta:hover { background: var(--gold-deep); }
 .btn-primary:disabled { opacity: var(--opacity-faint); cursor: not-allowed; }
 .btn-ghost { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
 .btn-ghost:hover { border-color: var(--gold); color: var(--gold-text); }
@@ -365,6 +372,8 @@ kbd { font-family: var(--font-mono); }
 .btn-ai { background: var(--badge-bg); color: var(--gold-deep); border: 1px solid var(--badge-border); font-weight: var(--fw-medium); }
 .btn-ai:hover { border-color: var(--gold-deep); }
 .btn-ai:disabled { opacity: var(--opacity-soft); cursor: not-allowed; }
+/* the one big call to action on a public page (shared post, public profile): a primary button with wider sides */
+.btn-cta { display: inline-block; background: var(--gold); color: var(--on-gold); font-weight: var(--fw-semibold); font-size: var(--fs-md); border: none; border-radius: var(--radius-btn); padding: var(--space-2-5) var(--space-6); cursor: pointer; font-family: inherit; text-decoration: none; transition: background var(--dur-fast); }
 /* round icon button in the header (theme, help, bell): 32px circle, a gold ring on hover */
 .btn-round { width: var(--size-8); height: var(--size-8); border-radius: var(--radius-round); background: none; border: none; color: var(--muted); cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: box-shadow var(--dur-fast), color var(--dur-fast); }
 .btn-round:hover { box-shadow: var(--ring); color: var(--text); }
@@ -759,6 +768,7 @@ textarea { resize: vertical; min-height: var(--size-16); }
 .u-c-verified.u-c-verified.u-c-verified.u-c-verified.u-c-verified { color: var(--verified); }
 .u-c-vis-friends.u-c-vis-friends.u-c-vis-friends.u-c-vis-friends.u-c-vis-friends { color: var(--vis-friends); }
 .u-c-white.u-c-white.u-c-white.u-c-white.u-c-white { color: var(--white); }
+.u-c-on-gold.u-c-on-gold.u-c-on-gold.u-c-on-gold.u-c-on-gold { color: var(--on-gold); }
 .u-col-1-1.u-col-1-1.u-col-1-1.u-col-1-1.u-col-1-1 { grid-column: 1/-1; }
 .u-col-1-3.u-col-1-3.u-col-1-3.u-col-1-3.u-col-1-3 { grid-column: 1/3; }
 .u-col-span-3.u-col-span-3.u-col-span-3.u-col-span-3.u-col-span-3 { grid-column: span 3; }

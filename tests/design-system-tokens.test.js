@@ -169,6 +169,7 @@ export const SHARED_LIGHT = {
   '--vis-friends': '#a78bfa',
   '--badge-text': '#3D2A14',
   '--gold-deep': '#6E5514',
+  '--on-gold': '#fff',   // text on a gold fill: white on the light gold, black on the dark one
   '--badge-bg': '#FAEEDA',
   '--badge-border': '#BA7517',
   '--badge-ink': '#3D2A14',
@@ -229,6 +230,7 @@ export const SHARED_DARK = {
   // medallion disc is cream in both themes, so its glyph ink stays dark.
   '--badge-text': '#e7d9bd',
   '--gold-deep': 'var(--gold-lt)',
+  '--on-gold': '#000',
   '--badge-bg': '#221a0e',
   '--badge-border': 'rgba(219,190,114,.35)',
   // An alias of --gold: a var() inside a custom property resolves where it is DECLARED,

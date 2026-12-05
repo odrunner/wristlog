@@ -113,7 +113,7 @@ test.describe('German visitor: labels are translated, the member\'s own words ar
     await expect(page.locator('.stat-lbl')).toHaveText([de['Watches'], de['Total Wears'], de['Most Worn']]);
     expect(asked.sort()).toEqual(['/i18n/de.js', '/i18n/page.js']);
     expect(await page.evaluate(() => document.documentElement.lang)).toBe('de');
-    await expect(page.locator('.topbar .btn-open-app')).toHaveText(de['Open App']);
+    await expect(page.locator('.topbar .btn-primary')).toHaveText(de['Open App']);
     await expect(page.locator('.official-badge')).toHaveText(de['Official']);
     await expect(page.locator('.section-title')).toHaveText(de['Collection ({0})'].replace('{0}', '2'));
     await expect(page.locator('.watch-card-wears')).toHaveText([de['{0} wears'].replace('{0}', '3'), de['{0} wear'].replace('{0}', '1')]);

@@ -43,21 +43,13 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=1ff2c037">
+  <link rel="stylesheet" href="/design-system.css?v=b9a9bb94">
   <style>
     a:hover { color: var(--gold-lt); }
 
     /* ── Top bar ── */
     .topbar { justify-content: space-between; }
     .topbar-actions { display: flex; gap: var(--space-2-5); align-items: center; }
-    .btn-open-app {
-      background: var(--gold); color: var(--white); border: none;
-      border-radius: var(--radius-btn); padding: var(--space-1-5) var(--space-4);
-      font-size: var(--fs-base); font-weight: var(--fw-semibold); cursor: pointer;
-      font-family: inherit; text-decoration: none; display: inline-block;
-      transition: opacity var(--dur-fast);
-    }
-    .btn-open-app:hover { opacity: var(--opacity-hover); color: var(--white); }
 
     /* ── Layout ── */
     .page-wrap { max-width: var(--size-170); margin: 0 auto; padding: var(--space-6) var(--space-4) var(--space-16); }
@@ -126,13 +118,6 @@
     [data-theme="dark"] .cta-banner { border-color: color-mix(in srgb, var(--gold) 20%, transparent); }
     .cta-title { font-size: var(--fs-xl); font-weight: var(--fw-bold); margin-bottom: var(--space-1-5); }
     .cta-sub { margin-bottom: var(--space-4); }
-    .btn-cta {
-      display: inline-block; background: var(--gold); color: var(--white); border: none;
-      border-radius: var(--radius-btn); padding: var(--space-2-5) var(--space-6);
-      font-size: var(--fs-md); font-weight: var(--fw-bold); cursor: pointer;
-      font-family: inherit; text-decoration: none; transition: opacity var(--dur-fast);
-    }
-    .btn-cta:hover { opacity: var(--opacity-hover); color: var(--white); }
 
     /* ── States ── */
     .state-wrap { text-align: center; padding: var(--space-16) var(--space-4); }
@@ -151,7 +136,7 @@
   <header class="topbar">
     <a href="https://wrotate.com/" class="topbar-logo">WRotate</a>
     <div class="topbar-actions">
-      <a href="https://wrotate.com/" class="btn-open-app">Open App</a>
+      <a href="https://wrotate.com/" class="btn btn-primary btn-sm">Open App</a>
     </div>
   </header>
 

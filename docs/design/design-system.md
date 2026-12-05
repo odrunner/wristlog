@@ -97,9 +97,10 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
-| `--gold` | `#87661a` | `#c9a84c` | 152 |  |
+| `--gold` | `#87661a` | `#c9a84c` | 150 |  |
 | `--gold-text` | `#8b6719` | `var(--gold)` | 98 | Gold as TEXT has its own token from when the surface gold (#9a7628) failed the 4.5:1 WCAG AA floor as text; darkening it would have broken the dark-on-gold buttons, so the two uses got two values… |
-| `--gold-lt` | `#c9a84c` | `#dbbe72` | 20 |  |
+| `--gold-lt` | `#c9a84c` | `#dbbe72` | 17 |  |
+| `--on-gold` | `#fff` | `#000` | 7 | Text and glyphs ON a gold fill (the primary button, Follow, the Post button). It flips with the theme because the gold does: white on the light theme's dark gold (5.3:1; 7.1:1 on the --gold-deep… |
 | `--gold-dim` | `rgba(135,102,26,.12)` | `color-mix(in srgb, var(--gold) 12%, transparent)` | 24 |  |
 | `--ring` | `0 0 0 1px var(--gold)` | same | 7 | Hover / chosen outline on round header buttons and swatches. An alias of --gold, repeated in the dark block on purpose: a var() inside a custom property resolves where it is DECLARED, so an alias… |
 
@@ -126,8 +127,8 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
 | `--scrim` | `rgba(0,0,0,.55)` | same | 4 | Dimmed backdrop behind sheets, viewers and popovers. |
-| `--white` | `#fff` | same | 53 | Fixed ink: white text on a photo or a dark scrim, black on a gold disc. The same in both themes on purpose — these sit on surfaces that do not follow the theme. |
-| `--black` | `#000` | same | 43 |  |
+| `--white` | `#fff` | same | 48 | Fixed ink: white text on a photo or a dark scrim, black on a gold disc. The same in both themes on purpose — these sit on surfaces that do not follow the theme. |
+| `--black` | `#000` | same | 38 |  |
 | `--paper` | `#f5f5f8` | same | 2 | fixed off-white and sand: demo, promo, badges, admin previews |
 | `--sand` | `#F0E2B4` | same | 5 | fixed off-white and sand: demo, promo, badges, admin previews |
 
@@ -223,8 +224,8 @@ These are not style preferences; they are the reasons the current values were ch
 | `--fs-2xs` | `.62rem` | 26 |  |
 | `--fs-xs` | `.68rem` | 41 |  |
 | `--fs-sm` | `.75rem` | 50 |  |
-| `--fs-base` | `.82rem` | 73 |  |
-| `--fs-md` | `.88rem` | 35 |  |
+| `--fs-base` | `.82rem` | 72 |  |
+| `--fs-md` | `.88rem` | 34 |  |
 | `--fs-xl` | `1.1rem` | 27 |  |
 | `--fs-2xl` | `1.3rem` | 13 |  |
 | `--fs-3xl` | `1.6rem` | 13 |  |
@@ -240,8 +241,8 @@ These are not style preferences; they are the reasons the current values were ch
 |---|---|---|---|
 | `--fw-normal` | `400` | 8 |  |
 | `--fw-medium` | `500` | 16 |  |
-| `--fw-semibold` | `600` | 83 |  |
-| `--fw-bold` | `700` | 75 |  |
+| `--fw-semibold` | `600` | 82 |  |
+| `--fw-bold` | `700` | 74 |  |
 | `--fw-heavy` | `800` | 31 |  |
 
 ### Line heights
@@ -279,9 +280,9 @@ These are not style preferences; they are the reasons the current values were ch
 | `--space-1` | `.25rem` | 162 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-2` | `.5rem` | 170 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-3` | `.75rem` | 137 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-4` | `1rem` | 125 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-4` | `1rem` | 124 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-5` | `1.25rem` | 61 |  |
-| `--space-6` | `1.5rem` | 30 |  |
+| `--space-6` | `1.5rem` | 29 |  |
 | `--space-7` | `1.75rem` | 11 |  |
 | `--space-8` | `2rem` | 11 |  |
 | `--space-9` | `2.25rem` | 1 |  |
@@ -290,8 +291,8 @@ These are not style preferences; they are the reasons the current values were ch
 | `--space-16` | `4rem` | 5 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-px` | `1px` | 17 | optical nudges: a border's width, an icon settling onto a baseline |
 | `--space-0-5` | `.125rem` | 100 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-1-5` | `.375rem` | 139 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-2-5` | `.625rem` | 111 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-1-5` | `.375rem` | 138 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-2-5` | `.625rem` | 110 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 | `--space-3-5` | `.875rem` | 71 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 
 ### Sizes (px, boxes and positions)
@@ -351,7 +352,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--radius-hair` | `2px` | 5 | bar tops, tiny chips |
 | `--radius-xs` | `4px` | 10 |  |
 | `--radius-sm` | `6px` | 36 |  |
-| `--radius-btn` | `8px` | 47 |  |
+| `--radius-btn` | `8px` | 45 |  |
 | `--radius-lg` | `16px` | 9 |  |
 | `--radius-pill` | `999px` | 25 |  |
 | `--radius-round` | `50%` | 40 | A circle. Not the pill: 50% on a non-square box is an ellipse. |
@@ -374,7 +375,7 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--dur-fast` | `.15s` | 91 | Motion |
+| `--dur-fast` | `.15s` | 90 | Motion |
 | `--dur-base` | `.2s` | 19 | Motion |
 | `--dur-slow` | `.3s` | 7 | Motion |
 | `--dur-xslow` | `.5s` | 1 | Motion |
@@ -388,7 +389,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--opacity-faint` | `.3` | 7 | disabled, not yet, empty |
 | `--opacity-dim` | `.5` | 21 | set aside: dragging, skipped, inactive rows |
 | `--opacity-soft` | `.7` | 15 | secondary: quieter text and icons, locked |
-| `--opacity-hover` | `.85` | 5 | pressed / hovered |
+| `--opacity-hover` | `.85` | 3 | pressed / hovered |
 | `--opacity-lifted` | `.9` | 1 | picked up: the card that follows the finger while reordering |
 
 ### Breakpoints
@@ -429,7 +430,7 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--gold-deep` | `#6E5514` | 36 | The deep gold: gold ink on the badge / promo cream (clears AA where --gold fails) and the pressed state of a gold button. Took over --badge-accent/-close/-deep and --promo-gold-deep 2026-09-23. |
+| `--gold-deep` | `#6E5514` | 38 | The deep gold: gold ink on the badge / promo cream (clears AA where --gold fails) and the pressed state of a gold button. Took over --badge-accent/-close/-deep and --promo-gold-deep 2026-09-23. |
 
 
 ## Roles
@@ -502,8 +503,8 @@ They are generated, named after the token they read, and not something a redesig
 | `.field-error-msg` | color: var(--danger-text); font-size: var(--fs-sm); margin-top: var(--space-1); animation: fieldErrorIn .25s ease; |
 | `.btn` | padding: var(--space-2-5) var(--space-4); border-radius: var(--radius-btn); border: none; font-size: var(--fs-base); font-weight: … |
 | `.btn-lg` | padding: var(--space-2-5) var(--space-4); font-size: var(--fs-base); |
-| `.btn-primary` | background: var(--gold); color: var(--black); |
-| `.btn-primary:hover` | background: var(--gold-lt); |
+| `.btn-primary` | background: var(--gold); color: var(--on-gold); |
+| `.btn-primary:hover, .btn-cta:hover` | background: var(--gold-deep); |
 | `.btn-primary:disabled` | opacity: var(--opacity-faint); cursor: not-allowed; |
 | `.btn-ghost` | background: var(--surface2); color: var(--text); border: 1px solid var(--border); |
 | `.btn-ghost:hover` | border-color: var(--gold); color: var(--gold-text); |
@@ -513,6 +514,7 @@ They are generated, named after the token they read, and not something a redesig
 | `.btn-ai` | background: var(--badge-bg); color: var(--gold-deep); border: 1px solid var(--badge-border); font-weight: var(--fw-medium); |
 | `.btn-ai:hover` | border-color: var(--gold-deep); |
 | `.btn-ai:disabled` | opacity: var(--opacity-soft); cursor: not-allowed; |
+| `.btn-cta` | display: inline-block; background: var(--gold); color: var(--on-gold); font-weight: var(--fw-semibold); font-size: var(--fs-md); border: none; … |
 | `.btn-round` | width: var(--size-8); height: var(--size-8); border-radius: var(--radius-round); background: none; border: none; color: var(--muted); cursor: … |
 | `.btn-round:hover` | box-shadow: var(--ring); color: var(--text); |
 | `.btn-scrim` | position: absolute; width: var(--size-7); height: var(--size-7); border-radius: var(--radius-round); background: var(--scrim); color: … |
