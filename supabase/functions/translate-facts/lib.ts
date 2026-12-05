@@ -116,14 +116,24 @@ export function modelSource(row: ModelRow): string {
 /** Every number in the English must still be in the translation ("40mm" may
  *  become "40 mm" and "18,000" "18.000", but not "38"). English ordinals
  *  ("20th century") are left out: other languages write them as words or in
- *  Roman numerals. */
+ *  Roman numerals. A decade ("1990s") may come back whole ("années 1990",
+ *  "1990er") or as its last two digits, which is how Spanish, Italian and
+ *  Portuguese write it ("años 90", "anni '90", "anos 90"): until 2026-12-05 the
+ *  short form was refused, and every model with a decade in a reference note
+ *  stayed English in those three languages. */
 export function numbersKept(src: string, out: string): boolean {
-  const runs = (s: string): string[] => s.match(/\d+/g) ?? [];
-  const left = runs(out);
-  for (const n of runs(src.replace(/\d+(?:st|nd|rd|th)\b/gi, " "))) {
+  const left: string[] = out.match(/\d+/g) ?? [];
+  const take = (n: string): boolean => {
     const i = left.indexOf(n);
     if (i === -1) return false;
     left.splice(i, 1);
+    return true;
+  };
+  for (const m of src.replace(/\d+(?:st|nd|rd|th)\b/gi, " ").matchAll(/(\d+)(s\b)?/g)) {
+    const n = m[1];
+    if (take(n)) continue;
+    if (m[2] && n.length === 4 && take(n.slice(2))) continue;
+    return false;
   }
   return true;
 }
@@ -141,6 +151,20 @@ export function modelMissing(row: ModelRow, lang: OtherLang): { story: boolean; 
  *  field the English has is there, so a part is never half one language. */
 export function modelMissingLangs(row: ModelRow): OtherLang[] {
   return OTHER_LANGS.filter((l) => { const m = modelMissing(row, l); return m.story || m.extras; });
+}
+
+/** The work-list filter for PostgREST's or=(…): a row waits while any language has
+ *  no entry, lacks the current extras marker, or lacks a story field the English has.
+ *  The last part was missing until 2026-12-05: a language whose story call failed
+ *  while its (empty) extras were stored got an entry with a marker and no story,
+ *  and was never selected again (six brand pages stayed English in Portuguese). */
+export function modelWorkFilter(): string {
+  return OTHER_LANGS.flatMap((l) => [
+    `translations->>${l}.is.null`,
+    `translations->${l}->>extras.is.null`,
+    `translations->${l}->>extras.neq.${EXTRAS_V}`,
+    ...MODEL_FIELDS.map((f) => `and(${f}.not.is.null,translations->${l}->>${f}.is.null)`),
+  ]).join(",");
 }
 
 /** One request body per language, keyed m0_description, m0_history, m0_s_type,

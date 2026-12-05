@@ -23,7 +23,7 @@ import { dataSecretOk } from "../_shared/trigger-auth.ts";
 import { OTHER_LANGS } from "../_shared/translate-lib.ts";
 import type { Fields, OtherLang } from "../_shared/translate-lib.ts";
 import { translateFields, translateMany } from "../_shared/translate.ts";
-import { batchFields, chunk, halves, mergeAnswers, mergeModelAnswers, mergePromoAnswers, modelBatchFields, modelMissingLangs, modelSource, promoFields, promoMissingLangs } from "./lib.ts";
+import { batchFields, chunk, halves, mergeAnswers, mergeModelAnswers, mergePromoAnswers, modelBatchFields, modelMissingLangs, modelSource, modelWorkFilter, promoFields, promoMissingLangs } from "./lib.ts";
 import type { FactRow, ModelRow, PromoRow } from "./lib.ts";
 
 const BATCH = 12;      // facts per model call
@@ -178,9 +178,9 @@ serve(async (req) => {
     // PostgREST has no "has all keys" operator, so the work list comes from a
     // filter on each language key being absent, OR-ed together.
     const missingAny = OTHER_LANGS.map((l) => `translations->>${l}.is.null`).join(",");
-    // A model also waits while any language lacks the marker the job writes once
-    // its spec values and reference notes are done (lib.ts EXTRAS_V).
-    const modelMissingAny = `${missingAny},${OTHER_LANGS.map((l) => `translations->${l}->>extras.is.null`).join(",")}`;
+    // A model or brand page also waits while any language lacks the marker the job
+    // writes once its spec values and reference notes are done, or a story field.
+    const modelMissingAny = modelWorkFilter();
     if (body?.dry_run) {
       const { count } = await supabase.from("watch_facts")
         .select("id", { count: "exact", head: true }).or(missingAny).lt("translate_attempts", 3);

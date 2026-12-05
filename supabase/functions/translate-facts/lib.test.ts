@@ -1,7 +1,7 @@
 import { assertEquals } from "jsr:@std/assert";
 import {
   batchFields, chunk, EXTRAS_V, extraFields, hasWords, mergeAnswers, mergeModelAnswers, missingLangs, modelBatchFields,
-  modelMissing, modelMissingLangs, modelSource, numbersKept,
+  modelMissing, modelMissingLangs, modelSource, modelWorkFilter, numbersKept,
 } from "./lib.ts";
 import type { FactRow, ModelRow } from "./lib.ts";
 import { OTHER_LANGS } from "../_shared/translate-lib.ts";
@@ -115,6 +115,13 @@ Deno.test("numbersKept — every number of the English is still there", () => {
   assertEquals(numbersKept("A 38mm model.", "Un modelo de 39 mm."), false);
   assertEquals(numbersKept("A 20th century design from 1957.", "Un diseño del siglo XX de 1957."), true);  // ordinals are words elsewhere
   assertEquals(numbersKept("The first of its kind.", "Die 1. ihrer Art."), true);                          // extra numbers are fine
+  // A decade may come back short: that is how Spanish, Italian and Portuguese write it.
+  assertEquals(numbersKept("Likely produced in the 1990s.", "Probabilmente prodotto negli anni '90."), true);
+  assertEquals(numbersKept("Inspired by the 1950s and 60s.", "Inspirado en los años 50 y 60."), true);
+  assertEquals(numbersKept("Likely produced in the 1990s.", "Vermutlich in den 1990ern gebaut."), true);
+  assertEquals(numbersKept("Likely produced in the 1990s.", "Produzido provavelmente nos anos 80."), false);
+  assertEquals(numbersKept("Made in 1990.", "Fabricado en el 90."), false);                               // a year is not a decade
+  assertEquals(numbersKept("The 1970s model, 38mm.", "Il modello degli anni '70."), false);               // the other number still counts
 });
 
 Deno.test("modelMissing — a model translated before the extras existed waits for the extras only", () => {
@@ -219,4 +226,18 @@ Deno.test("promo card — asks for the fields that have text, in every language 
   const edited = { ...done, heading: "Every watch on one screen" };
   assertEquals(promoMissingLangs(edited), OTHER_LANGS);
   assertEquals(mergePromoAnswers(edited, new Map()), {});
+});
+
+Deno.test("modelWorkFilter — a language with a marker but no story is still on the work list", () => {
+  const f = modelWorkFilter();
+  for (const l of OTHER_LANGS) {
+    assertEquals(f.includes(`translations->>${l}.is.null`), true);
+    assertEquals(f.includes(`translations->${l}->>extras.is.null`), true);
+    assertEquals(f.includes(`and(history.not.is.null,translations->${l}->>history.is.null)`), true);
+    assertEquals(f.includes(`and(description.not.is.null,translations->${l}->>description.is.null)`), true);
+  }
+  // The six brand pages of 2026-12-05: pt = { extras: 1, specs: {}, ref_notes: [] } and no story.
+  const stuck: ModelRow = { id: "b", description: "D", history: "H", translate_attempts: 1,
+    translations: { ...Object.fromEntries(OTHER_LANGS.map((l) => [l, { description: "d", history: "h", extras: 1 }])), pt: { extras: 1, specs: {}, ref_notes: [] } } };
+  assertEquals(modelMissingLangs(stuck), ["pt"]);
 });
