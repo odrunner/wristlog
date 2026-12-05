@@ -60,6 +60,9 @@ async function view(side, where, theme) {
     const old = f => readFileSync(OLD + '/' + f);
     await page.route(/localhost:3000\/(\?.*)?$/, r => r.fulfill({ body: old('index.html'), contentType: 'text/html' }));
     await page.route(/localhost:3000\/w\/(\?.*)?$/, r => r.fulfill({ body: old('w/index.html'), contentType: 'text/html' }));
+    // The generated brand page inlines the renderer's CSS, so the old side needs the old snapshot too: the new one
+    // with the old stylesheet reads tokens that stylesheet does not have (borders drew 0px wide, 2026-12-04).
+    await page.route(/localhost:3000\/b\/rolex\/(\?.*)?$/, r => r.fulfill({ body: old('b/rolex/index.html'), contentType: 'text/html' }));
     await page.route('**/design-system.css*', r => r.fulfill({ body: old('design-system.css'), contentType: 'text/css' }));
     await page.route('**/model-page.js*', r => r.fulfill({ body: old('model-page.js'), contentType: 'text/javascript' }));
   }

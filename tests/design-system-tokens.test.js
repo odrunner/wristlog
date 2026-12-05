@@ -142,6 +142,7 @@ export const SHARED_LIGHT = {
   '--shadow-btn-hover': '0 1px 6px color-mix(in srgb, var(--black) 20%, transparent)',
   '--shadow-toast': '0 8px 32px color-mix(in srgb, var(--black) 15%, transparent), 0 0 12px color-mix(in srgb, var(--gold-lt) 6%, transparent)',
   '--scrim': 'rgba(0,0,0,.55)',
+  '--scrim-modal': 'color-mix(in srgb, var(--black) 72%, transparent)',
   '--z-fab': '90',
   '--z-raised': '1', '--z-raised-2': '2', '--z-raised-3': '3', '--z-dropdown': '10', '--z-card-menu': '20',
   '--z-header': '100',

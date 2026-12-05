@@ -168,6 +168,9 @@
   --tint-50: 50%; --tint-55: 55%; --tint-60: 60%; --tint-65: 65%; --tint-70: 70%; --tint-75: 75%; --tint-80: 80%; --tint-85: 85%; --tint-90: 90%; --tint-95: 95%;
   /* Dimmed backdrop behind sheets, viewers and popovers. */
   --scrim: rgba(0,0,0,.55);
+  /* The blurred backdrop behind a dialog (.overlay): the largest tinted surface in the app, so it keeps its own
+     strength rather than moving to a step of the scale. */
+  --scrim-modal: color-mix(in srgb, var(--black) 72%, transparent);
 
   /* ── Layers ── one name per stacking layer, lowest first. A new fixed or
      absolute surface picks one of these; it does not invent a number. */
@@ -446,7 +449,7 @@ kbd { font-family: var(--font-mono); }
 .modal-section-body.collapsed, .prof-section-body.collapsed { display: none; }
 .overlay {
       position: fixed; inset: 0;
-      background: color-mix(in srgb, var(--black) 72%, transparent);
+      background: var(--scrim-modal);
       backdrop-filter: blur(var(--blur-sm));
       display: flex; align-items: center; justify-content: center;
       z-index: var(--z-modal); padding: var(--space-4);
@@ -759,7 +762,7 @@ textarea { resize: vertical; min-height: var(--size-16); }
 .u-bg-gold-text.u-bg-gold-text.u-bg-gold-text.u-bg-gold-text.u-bg-gold-text { background: var(--gold-text); }
 .u-bg-linear-gradient-to-right-color-mix-in-srgb-black-90pct-transparent-0pct-color-mix-in-srgb-black-35pct-transparent-55pct-color-mix-in-srgb-black-10pct-transparent-100pct.u-bg-linear-gradient-to-right-color-mix-in-srgb-black-90pct-transparent-0pct-color-mix-in-srgb-black-35pct-transparent-55pct-color-mix-in-srgb-black-10pct-transparent-100pct.u-bg-linear-gradient-to-right-color-mix-in-srgb-black-90pct-transparent-0pct-color-mix-in-srgb-black-35pct-transparent-55pct-color-mix-in-srgb-black-10pct-transparent-100pct.u-bg-linear-gradient-to-right-color-mix-in-srgb-black-90pct-transparent-0pct-color-mix-in-srgb-black-35pct-transparent-55pct-color-mix-in-srgb-black-10pct-transparent-100pct.u-bg-linear-gradient-to-right-color-mix-in-srgb-black-90pct-transparent-0pct-color-mix-in-srgb-black-35pct-transparent-55pct-color-mix-in-srgb-black-10pct-transparent-100pct { background: linear-gradient(to right, color-mix(in srgb, var(--black) var(--tint-90), transparent) 0%, color-mix(in srgb, var(--black) var(--tint-35), transparent) 55%, color-mix(in srgb, var(--black) var(--tint-10), transparent) 100%); }
 .u-bg-mix-black-65.u-bg-mix-black-65.u-bg-mix-black-65.u-bg-mix-black-65.u-bg-mix-black-65 { background: color-mix(in srgb, var(--black) var(--tint-65), transparent); }
-.u-bg-mix-gold-lt-14.u-bg-mix-gold-lt-14.u-bg-mix-gold-lt-14.u-bg-mix-gold-lt-14.u-bg-mix-gold-lt-14 { background: color-mix(in srgb, var(--gold-lt) 14%, transparent); }
+.u-bg-mix-gold-lt-15.u-bg-mix-gold-lt-15.u-bg-mix-gold-lt-15.u-bg-mix-gold-lt-15.u-bg-mix-gold-lt-15 { background: color-mix(in srgb, var(--gold-lt) var(--tint-15), transparent); }
 .u-bg-mix-status-warn-8.u-bg-mix-status-warn-8.u-bg-mix-status-warn-8.u-bg-mix-status-warn-8.u-bg-mix-status-warn-8 { background: color-mix(in srgb, var(--status-warn) var(--tint-8), transparent); }
 .u-bg-mix-success-6.u-bg-mix-success-6.u-bg-mix-success-6.u-bg-mix-success-6.u-bg-mix-success-6 { background: color-mix(in srgb, var(--success) var(--tint-6), transparent); }
 .u-bg-mix-success-8.u-bg-mix-success-8.u-bg-mix-success-8.u-bg-mix-success-8.u-bg-mix-success-8 { background: color-mix(in srgb, var(--success) var(--tint-8), transparent); }

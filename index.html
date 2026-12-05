@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=47fdface">
+  <link rel="stylesheet" href="/design-system.css?v=566d69d6">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -429,7 +429,7 @@
     .streak-flame { line-height: var(--lh-none); display: inline-flex; align-items: center; }
     .streak-flame-dim { opacity: var(--opacity-dim); }
     .streak-flame-svg { width: 1em; height: 1em; fill: color-mix(in srgb, var(--gold) var(--tint-30), transparent); stroke: var(--gold); transition: fill var(--dur-fast), stroke var(--dur-fast); }
-    .streak-chip:hover .streak-flame-svg { fill: color-mix(in srgb, var(--gold) 62%, transparent); stroke: var(--gold-lt); }
+    .streak-chip:hover .streak-flame-svg { fill: color-mix(in srgb, var(--gold) var(--tint-60), transparent); stroke: var(--gold-lt); }
     .streak-chip.streak-chip-atrisk .streak-flame-svg { fill: color-mix(in srgb, var(--watch-gold) var(--tint-30), transparent); stroke: var(--watch-gold); }
     .streak-chip.streak-chip-atrisk:hover .streak-flame-svg { fill: color-mix(in srgb, var(--watch-gold) var(--tint-60), transparent); stroke: var(--watch-gold); }
     .freeze-svg { width: 1em; height: 1em; vertical-align: -.12em; }
@@ -487,7 +487,7 @@
     }
     #friend-popover-backdrop { position:fixed; inset:0; z-index:var(--z-popover-backdrop); }
     /* Per-item privacy tints — subtle bg only (wishlist + collection) */
-    .wl-wish-card.wl-pub,  .col-watch-card.col-pub  { background-color:color-mix(in srgb, var(--status-good) 7%, transparent); }
+    .wl-wish-card.wl-pub,  .col-watch-card.col-pub  { background-color:color-mix(in srgb, var(--status-good) var(--tint-8), transparent); }
     .wl-wish-card.wl-fri,  .col-watch-card.col-fri  { background-color:color-mix(in srgb, var(--status-warn) var(--tint-10), transparent); }
     .wl-wish-card.wl-frd,  .col-watch-card.col-frd  { background-color:color-mix(in srgb, var(--vis-friends) var(--tint-12), transparent); }
     .wl-wish-card.wl-priv, .col-watch-card.col-priv { background-color:color-mix(in srgb, var(--danger) var(--tint-8), transparent); }
@@ -569,7 +569,7 @@
     .reminder-banner-sub   { margin-top: var(--space-1); }
     .reminder-banner-close { font-size: var(--fs-body); padding: var(--space-1); flex-shrink: 0; }   /* a .btn-close */
     /* Accuracy history chart (Measure hint card + History page) */
-    .acc-band-15 { fill: color-mix(in srgb, var(--status-warn) 9%, transparent); }
+    .acc-band-15 { fill: color-mix(in srgb, var(--status-warn) var(--tint-10), transparent); }
     .acc-band-5  { fill: color-mix(in srgb, var(--status-good) var(--tint-12), transparent); }
     .acc-zero    { stroke: var(--border); stroke-width: var(--bw-1); }
     .acc-line    { stroke: color-mix(in srgb, var(--gold) var(--tint-55), transparent); stroke-width: var(--bw-1-5); vector-effect: non-scaling-stroke; }
@@ -666,7 +666,7 @@
     .tl-hero {
       display: flex; align-items: center; gap: var(--space-3-5);
       background: linear-gradient(135deg, color-mix(in srgb, var(--gold) var(--tint-8), transparent) 0%, transparent 60%);
-      border: var(--bw-1) solid color-mix(in srgb, var(--gold) 18%, transparent);
+      border: var(--bw-1) solid color-mix(in srgb, var(--gold) var(--tint-20), transparent);
       border-radius: var(--radius); padding: var(--space-3-5) var(--space-4);
       margin-bottom: var(--space-4);
     }
@@ -920,7 +920,7 @@
     .help-step-num { font-size: var(--fs-sm); font-weight: var(--fw-heavy); color: var(--gold-text); background: var(--gold-dim); border-radius: var(--radius-round); width: var(--size-5); height: var(--size-5); display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: var(--space-0-5); }
     .help-step-body { flex: 1; }
     .help-step-title { margin-bottom: var(--space-0-5); }
-    .help-tip { background: color-mix(in srgb, var(--gold) 7%, transparent); border: var(--bw-1) solid color-mix(in srgb, var(--gold) 22%, transparent); border-radius: var(--radius-btn); padding: var(--space-3) var(--space-4); font-size: var(--fs-base); color: var(--gold-lt); line-height: var(--lh-body); margin-top: var(--space-2); }
+    .help-tip { background: color-mix(in srgb, var(--gold) var(--tint-8), transparent); border: var(--bw-1) solid color-mix(in srgb, var(--gold) var(--tint-20), transparent); border-radius: var(--radius-btn); padding: var(--space-3) var(--space-4); font-size: var(--fs-base); color: var(--gold-lt); line-height: var(--lh-body); margin-top: var(--space-2); }
     .help-tip strong { color: var(--gold-text); }
     .help-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2-5); }
     @media (max-width: 640px) { .help-grid2 { grid-template-columns: 1fr; } }
@@ -1209,7 +1209,7 @@
     .sim-pill { position: absolute; z-index: var(--z-raised-2); }
     .sim-pill-new { top: var(--space-1); left: var(--space-1); }
     .sim-pill-sell { bottom: var(--space-1); left: 50%; transform: translateX(-50%); }
-    .sim-tile.sim-selling::after { content: ''; position: absolute; inset: 0; z-index: var(--z-raised); background: color-mix(in srgb, var(--bg) 72%, transparent); border-radius: inherit; }
+    .sim-tile.sim-selling::after { content: ''; position: absolute; inset: 0; z-index: var(--z-raised); background: color-mix(in srgb, var(--bg) var(--tint-70), transparent); border-radius: inherit; }
     .sim-tile.sim-added { border-color: var(--gold); box-shadow: var(--ring); }
     .sim-section-title { font-weight: var(--fw-bold); text-transform: uppercase; letter-spacing: var(--ls-tight); margin: var(--space-4) 0 var(--space-2); }
     .sim-fab { position: sticky; bottom: var(--space-4); z-index: var(--z-fab); display: flex; gap: var(--space-2-5); margin-top: var(--space-4); padding: var(--space-2-5); border-radius: var(--radius-lg); box-shadow: var(--shadow-3); }
@@ -1329,7 +1329,7 @@
     .rec-watch-brand { margin-top:var(--space-px); }
     .rec-tags { display:flex; flex-wrap:wrap; gap:var(--space-1); margin-top:var(--space-2); }
     .rec-tag { background:var(--surface2); border-radius:var(--radius-sm); padding:var(--space-0-5) var(--space-2); }
-    .rec-tag-weather { color:var(--tag-weather); background:color-mix(in srgb, var(--tag-weather) 7%, transparent); }
+    .rec-tag-weather { color:var(--tag-weather); background:color-mix(in srgb, var(--tag-weather) var(--tint-8), transparent); }
     .rec-tag-weekend { color:var(--gold-text); background:color-mix(in srgb, var(--gold) var(--tint-8), transparent); }
     .rec-explanation { margin-top:var(--space-2); line-height:var(--lh-body); }
 
@@ -1877,7 +1877,7 @@
     }
     .promo-band-rule {
       position: absolute; top: 0; left: 0; right: 0; height: var(--size-2);
-      background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--white) 28%, transparent) 0 1.5px, transparent 1.5px 16px);
+      background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--white) var(--tint-30), transparent) 0 1.5px, transparent 1.5px 16px);
     }
     .promo-band-mark {
       position: absolute; right: calc(-1 * var(--size-3-5)); bottom: calc(-1 * var(--size-8));
@@ -6007,7 +6007,7 @@
     </div>
 
     <!-- Onboarding nudge: shown only when the compose was auto-opened for a first-ever wear-log -->
-    <div id="tl-onboarding-line" class="text-default u-mt-0-5 u-mr-0 u-mb-2-5 u-ml-0 u-pt-2 u-pr-3 u-pb-2 u-pl-3 u-bg-mix-gold-lt-14 u-bd-1px-solid-color-mix-in-srgb-gold-lt-35pct-transparent u-r- u-ta-center" style="display:none;">Last step — log your wear and post it</div>
+    <div id="tl-onboarding-line" class="text-default u-mt-0-5 u-mr-0 u-mb-2-5 u-ml-0 u-pt-2 u-pr-3 u-pb-2 u-pl-3 u-bg-mix-gold-lt-15 u-bd-1px-solid-color-mix-in-srgb-gold-lt-35pct-transparent u-r- u-ta-center" style="display:none;">Last step — log your wear and post it</div>
 
     <!-- Date + worn notice -->
     <div class="tl-field">
@@ -8481,7 +8481,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '04.21.24';
+const APP_VERSION = '04.21.33';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments

@@ -419,21 +419,21 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--tint-6` | `6%` | 2 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
-| `--tint-8` | `8%` | 10 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
-| `--tint-10` | `10%` | 9 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-8` | `8%` | 13 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-10` | `10%` | 10 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-12` | `12%` | 11 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
-| `--tint-15` | `15%` | 11 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
-| `--tint-20` | `20%` | 8 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-15` | `15%` | 12 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-20` | `20%` | 10 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-25` | `25%` | 4 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
-| `--tint-30` | `30%` | 16 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-30` | `30%` | 17 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-35` | `35%` | 12 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-40` | `40%` | 10 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-45` | `45%` | 8 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-50` | `50%` | 5 |  |
 | `--tint-55` | `55%` | 1 |  |
-| `--tint-60` | `60%` | 14 |  |
+| `--tint-60` | `60%` | 15 |  |
 | `--tint-65` | `65%` | 1 |  |
-| `--tint-70` | `70%` | 18 |  |
+| `--tint-70` | `70%` | 19 |  |
 | `--tint-75` | `75%` | 3 |  |
 | `--tint-80` | `80%` | 7 |  |
 | `--tint-85` | `85%` | 2 |  |
@@ -527,6 +527,7 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--gold-deep` | `#6E5514` | 38 | The deep gold: gold ink on the badge / promo cream (clears AA where --gold fails) and the pressed state of a gold button. Took over --badge-accent/-close/-deep and --promo-gold-deep 2026-09-23. |
+| `--scrim-modal` | `color-mix(in srgb, var(--black) 72%, transparent)` | 1 | The blurred backdrop behind a dialog (.overlay): the largest tinted surface in the app, so it keeps its own strength rather than moving to a step of the scale. |
 
 
 ## Roles
@@ -636,7 +637,7 @@ They are generated, named after the token they read, and not something a redesig
 | `.modal-section-chevron.open, .prof-section-chevron.open` | transform: rotate(90deg); |
 | `.modal-section-body` | padding-bottom: var(--space-1); |
 | `.modal-section-body.collapsed, .prof-section-body.collapsed` | display: none; |
-| `.overlay` | position: fixed; inset: 0; background: color-mix(in srgb, var(--black) 72%, transparent); backdrop-filter: blur(var(--blur-sm)); display: flex; … |
+| `.overlay` | position: fixed; inset: 0; background: var(--scrim-modal); backdrop-filter: blur(var(--blur-sm)); display: flex; align-items: center; … |
 | `.overlay.hidden` | display: none; |
 | `.modal-title` | font-size: var(--fs-xl); font-weight: var(--fw-bold); margin-bottom: var(--space-6); |
 | `.modal-actions` | display: flex; gap: var(--space-2-5); margin-top: var(--space-6); |

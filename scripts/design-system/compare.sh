@@ -19,6 +19,7 @@ R="${0:A:h}/../.."; D="${0:A:h}"; MODE="$1"; shift
 OUT="${OUT:-$(mktemp -d)}"; C="$OUT/cmp"; export PATH=/opt/homebrew/bin:$PATH; cd "$R"
 case "$MODE" in static|landing|shadows|live|skew|pages|model|states) REF="${1:-HEAD}";; screen) REF="${3:-HEAD}";; *) REF="${2:-HEAD}";; esac
 mkdir -p "$C/old/p" "$C/old/profile" "$C/old/w" "$C/new/p" "$C/new/profile" "$C/new/w"
+mkdir -p "$C/old/b/rolex"; git show "$REF:b/rolex/index.html" > "$C/old/b/rolex/index.html"   # for the model scope's old side
 for p in index.html p/index.html profile/index.html w/index.html model-page.js privacy.html terms.html icon.svg design-system.css; do git show "$REF:$p" > "$C/old/$p"; cp "$p" "$C/new/$p"; done
 run() { cp "$D/$1" "$2"; shift; local f="$1"; shift; node "$f" "$@"; local rc=$?; rm -f "$f"; return $rc; }
 case "$MODE" in
