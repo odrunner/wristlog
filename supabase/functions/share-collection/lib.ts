@@ -122,7 +122,7 @@ export function htmlPage(title: string, description: string, imageUrl: string, c
     .state-icon { font-size: var(--fs-4xl); margin-bottom: var(--space-2); }
     .state-title { font-size: var(--fs-xl); font-weight: var(--fw-bold); margin-bottom: var(--space-1); }
     .state-sub { font-size: var(--fs-md); color: var(--muted); line-height: var(--lh-body); }
-    .btn-cta { display: inline-block; background: var(--gold); color: var(--white); border: none; border-radius: var(--radius-btn); padding: var(--space-2-5) var(--space-6); font-size: var(--fs-body); font-weight: var(--fw-semibold); text-decoration: none; font-family: inherit; margin-top: var(--space-4); }
+    .btn-cta { display: inline-block; background: var(--gold); color: var(--on-gold); border: none; border-radius: var(--radius-btn); padding: var(--space-2-5) var(--space-6); font-size: var(--fs-body); font-weight: var(--fw-semibold); text-decoration: none; font-family: inherit; margin-top: var(--space-4); }
   </style>
 </head>
 <body>

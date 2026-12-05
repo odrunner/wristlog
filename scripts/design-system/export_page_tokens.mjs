@@ -16,9 +16,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const css = readFileSync(join(root, 'design-system.css'), 'utf8');
 
 // Colours change with the theme; everything else is declared once.
-export const COLOURS = ['--bg', '--surface', '--surface2', '--border', '--gold', '--gold-lt', '--text', '--muted', '--danger-text'];
+export const COLOURS = ['--bg', '--surface', '--surface2', '--border', '--gold', '--gold-lt', '--text', '--muted', '--danger-text', '--on-gold'];
 export const SCALE = [
-  '--white',
   '--radius', '--radius-sm', '--radius-btn', '--radius-pill', '--radius-round',
   '--space-px', '--space-0-5', '--space-1', '--space-1-5', '--space-2', '--space-2-5', '--space-3', '--space-3-5',
   '--space-4', '--space-5', '--space-6', '--space-8', '--space-10', '--space-12', '--space-16',

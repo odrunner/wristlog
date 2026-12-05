@@ -270,7 +270,7 @@ export function htmlPage(title: string, description: string, imageUrl: string, c
     .state-title { font-size: var(--fs-xl); font-weight: var(--fw-bold); margin-bottom: var(--space-1); }
     .state-sub { font-size: var(--fs-md); color: var(--muted); line-height: var(--lh-body); }
     .cta-wrap { text-align: center; margin-top: var(--space-8); }
-    .btn-cta { display: inline-block; background: var(--gold); color: var(--white); border-radius: var(--radius-btn); padding: var(--space-3) var(--space-6); font-size: var(--fs-body); font-weight: var(--fw-bold); }
+    .btn-cta { display: inline-block; background: var(--gold); color: var(--on-gold); border-radius: var(--radius-btn); padding: var(--space-3) var(--space-6); font-size: var(--fs-body); font-weight: var(--fw-bold); }
   </style>
 </head>
 <body>

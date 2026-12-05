@@ -53,7 +53,7 @@ export function htmlPage(title: string, description: string, imageUrl: string, c
     .post-watch { display: inline-flex; align-items: center; gap: var(--space-1-5); background: var(--surface2); border-radius: var(--radius-pill); padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1-5); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text); }
     .post-watch img { width: var(--size-6); height: var(--size-6); border-radius: var(--radius-round); object-fit: cover; }
     .cta-wrap { text-align: center; margin-top: var(--space-6); }
-    .btn-cta { display: inline-block; background: var(--gold); color: var(--white); border: none; border-radius: var(--radius-btn); padding: var(--space-2-5) var(--space-6); font-size: var(--fs-body); font-weight: var(--fw-semibold); text-decoration: none; font-family: inherit; }
+    .btn-cta { display: inline-block; background: var(--gold); color: var(--on-gold); border: none; border-radius: var(--radius-btn); padding: var(--space-2-5) var(--space-6); font-size: var(--fs-body); font-weight: var(--fw-semibold); text-decoration: none; font-family: inherit; }
     .state-wrap { text-align: center; padding: var(--space-12) var(--space-4); }
     .state-icon { font-size: var(--fs-4xl); margin-bottom: var(--space-2); }
     .state-title { font-size: var(--fs-xl); font-weight: var(--fw-bold); margin-bottom: var(--space-1); }

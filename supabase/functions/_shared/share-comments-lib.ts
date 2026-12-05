@@ -165,7 +165,7 @@ export function commentsSectionHtml(kind: ShareKind, token: string, comments: Pu
       .sc-form textarea { min-height: var(--size-20); resize: vertical; }
       .sc-hp { position: absolute; left: calc(-1 * var(--size-max)); width: var(--size-px); height: var(--size-px); overflow: hidden; }
       .sc-note { font-size: var(--fs-sm); color: var(--muted); margin-top: var(--space-1-5); }
-      .sc-btn { display: inline-block; margin-top: var(--space-2-5); background: var(--gold); color: var(--white); border: none; border-radius: var(--radius-btn); padding: var(--space-2) var(--space-5); font: inherit; font-size: var(--fs-md); font-weight: var(--fw-semibold); cursor: pointer; }
+      .sc-btn { display: inline-block; margin-top: var(--space-2-5); background: var(--gold); color: var(--on-gold); border: none; border-radius: var(--radius-btn); padding: var(--space-2) var(--space-5); font: inherit; font-size: var(--fs-md); font-weight: var(--fw-semibold); cursor: pointer; }
       .sc-btn[disabled] { opacity: var(--opacity-dim); cursor: default; }
       .sc-err { font-size: var(--fs-base); color: var(--danger-text); margin-top: var(--space-1-5); min-height: 1em; }
     </style>

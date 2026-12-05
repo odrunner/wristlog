@@ -140,7 +140,7 @@ export function renderPage(title: string, body: string, lang: Lang = "en"): stri
   .brand { font-size:var(--fs-xl); font-weight:var(--fw-bold); color:var(--gold); letter-spacing:var(--ls-snug); margin-bottom:var(--space-5); }
   h1 { font-size:var(--fs-xl); color:var(--text); margin:0 0 var(--space-3); }
   p { font-size:var(--fs-md); color:var(--muted); line-height:var(--lh-body); margin:0 0 var(--space-4); }
-  a.btn { display:inline-block; background:var(--gold); color:var(--white); font-size:var(--fs-base); font-weight:var(--fw-semibold); padding:var(--space-2-5) var(--space-6); border-radius:var(--radius-btn); text-decoration:none; }
+  a.btn { display:inline-block; background:var(--gold); color:var(--on-gold); font-size:var(--fs-base); font-weight:var(--fw-semibold); padding:var(--space-2-5) var(--space-6); border-radius:var(--radius-btn); text-decoration:none; }
   .muted { font-size:var(--fs-sm); color:var(--muted); margin-top:var(--space-5); }
 </style></head><body>
 <div class="card">
