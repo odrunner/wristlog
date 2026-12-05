@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=b945476a">
+  <link rel="stylesheet" href="/design-system.css?v=8cdb4f51">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -986,18 +986,6 @@
     .wear-strip.show { pointer-events: auto; }
     .wear-strip-msg { flex: 1 1 0; min-width: 0; text-align: left; font-weight: var(--fw-semibold); }
     .wear-strip .btn { flex-shrink: 0; white-space: nowrap; }
-
-    /* Badge toast */
-    .badge-toast {
-      position: fixed; bottom: var(--size-7); left: 50%; transform: translate(-50%, 80px);
-      background: var(--badge-bg); border:var(--bw-1) solid var(--badge-border);
-      border-radius: var(--radius-lg); padding: var(--space-3) var(--space-5);
-      font-size: var(--fs-base); z-index: var(--z-toast-top);
-      box-shadow: var(--shadow-toast);
-      opacity: 0; transition: all var(--dur-slow) var(--ease-standard);
-      pointer-events: none; max-width: var(--vw-92);
-    }
-    .badge-toast.show { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; cursor: pointer; }
 
     /* Badge wall */
     .badge-wall-grid {
@@ -6064,7 +6052,7 @@
 
 <div id="toast" class="toast" aria-live="polite" role="status"></div>
 <div id="wear-strip" class="toast success wear-strip" aria-live="polite" role="status" inert><span id="wear-strip-msg" class="wear-strip-msg"></span><button class="btn btn-ghost btn-sm" id="wear-strip-undo" onclick="undoWearLog()">Undo</button><button class="btn btn-primary btn-sm" onclick="wearStripDetails()">Add details</button></div>
-<div id="badge-toast" class="badge-toast" aria-live="polite"></div>
+<div id="badge-toast" class="toast toast-tap" aria-live="polite"></div>
 <div id="badge-wall-modal" class="overlay hidden"><div class="modal u-bdc-badge-border u-maxw-130 u-bg-badge-bg" style="position:relative;"><button onclick="closeBadgeWall()" class="btn-close modal-close" aria-label="Close">&times;</button><div id="badge-wall-content"></div></div></div>
 <div id="badge-detail-modal" class="overlay hidden" style="z-index:var(--z-modal-top);"><div class="modal u-bdc-badge-border u-maxw-90 u-bg-badge-bg" style="position:relative;"><button onclick="closeBadgeDetail()" class="btn-close modal-close" aria-label="Close">&times;</button><div id="badge-detail-content"></div></div></div>
 <div id="badge-reveal-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="badge-reveal-title">
@@ -6930,19 +6918,20 @@ function _drainBadgeToast() {
   if (!el) { _badgeToastActive = false; return; }
   if (batch.length === 1) {
     const b = batch[0];
-    const cc = BADGE_COLORS[b.category] || BADGE_COLORS.hidden;
-    el.innerHTML = `<div class="u-items-center u-gap-3 u-cur-pointer u-d-flex" onclick="openBadgeWall()">
+    el.innerHTML = `<div class="u-items-center u-justify-center u-gap-3 u-cur-pointer u-d-flex u-ta-left" onclick="openBadgeWall()">
       ${badgeMedallionSvg(b, 56, true)}
-      <div><div class="u-fs-base u-fw-semibold u-c-badge-text">${escHtml(b.name)}</div>
-      <div class="u-fs-sm u-mt-0-5" style="color:${cc.stroke};">${escHtml(b.flavor)}</div></div>
+      <div><div class="u-fs-base u-fw-semibold">${escHtml(b.name)}</div>
+      <div class="u-fs-sm u-mt-0-5 u-c-muted">${escHtml(b.flavor)}</div></div>
     </div>`;
   } else {
     const medallions = batch.map(b => badgeMedallionSvg(b, 44, true)).join('');
-    el.innerHTML = `<div class="u-items-center u-gap-3 u-cur-pointer u-d-flex" onclick="openBadgeWall()">
+    el.innerHTML = `<div class="u-items-center u-justify-center u-gap-3 u-cur-pointer u-d-flex" onclick="openBadgeWall()">
       <div class="u-gap-1 u-d-flex">${medallions}</div>
-      <div class="u-fs-base u-fw-semibold u-c-badge-text">${batch.length} badges unlocked</div>
+      <div class="u-fs-base u-fw-semibold">${batch.length} badges unlocked</div>
     </div>`;
   }
+  // same spot as the ordinary toast: the badge takes its place
+  document.getElementById('toast')?.classList.remove('show');
   el.classList.add('show');
   haptic('success');
   clearTimeout(el._t);
@@ -8416,7 +8405,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.13.29';
+const APP_VERSION = '05.14.49';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments

@@ -606,6 +606,9 @@ textarea { resize: vertical; min-height: var(--size-16); }
 .toast.success { border-color: color-mix(in srgb, var(--success) var(--tint-45), transparent); color: var(--success-text); }
 .toast.error   { border-color: color-mix(in srgb, var(--danger) var(--tint-45), transparent);  color: var(--danger-text);  }
 .toast.show    { transform: translateY(0); opacity: 1; }
+/* a toast that can be tapped (badge unlock opens the badge wall); it sits over an ordinary toast */
+.toast-tap      { z-index: var(--z-toast-top); }
+.toast-tap.show { pointer-events: auto; cursor: pointer; }
 
 /* spinner: .spinner is the small one (16px); add .spinner-md (24px) or .spinner-lg (36px, the page loader).
    It is inline; a centred block one adds u-d-block + auto side margins. The only @keyframes spin is here. */

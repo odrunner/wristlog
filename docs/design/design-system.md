@@ -178,8 +178,8 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
 | `--badge-text` | `var(--badge-ink)` | `#e7d9bd` | 3 | Badges / achievements ── warm theme; dark variants below. |
-| `--badge-bg` | `#FAEEDA` | `#221a0e` | 8 |  |
-| `--badge-border` | `#BA7517` | `color-mix(in srgb, var(--gold-lt) 35%, transparent)` | 8 |  |
+| `--badge-bg` | `#FAEEDA` | `#221a0e` | 7 |  |
+| `--badge-border` | `#BA7517` | `color-mix(in srgb, var(--gold-lt) 35%, transparent)` | 7 |  |
 | `--badge-ink` | `#3D2A14` | same | 59 | badge medallion glyph ink — fixed dark (disc is always --white, both themes), so NOT overridden in dark like --badge-text is. |
 | `--badge-onboarding` | `#7A8B5C` | same | 2 | badge categories (BADGE_COLORS): a bezel and its ink (stroke + chip text), fixed hues, the same in both themes. Every category chip but Collection (sand) shares one neutral background,… |
 | `--badge-onboarding-ink` | `color-mix(in srgb, var(--badge-onboarding) 58%, var(--black))` | same | 2 | badge categories (BADGE_COLORS): a bezel and its ink (stroke + chip text), fixed hues, the same in both themes. Every category chip but Collection (sand) shares one neutral background,… |
@@ -224,7 +224,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--fs-2xs` | `.62rem` | 25 |  |
 | `--fs-xs` | `.68rem` | 41 |  |
 | `--fs-sm` | `.75rem` | 51 |  |
-| `--fs-base` | `.82rem` | 72 |  |
+| `--fs-base` | `.82rem` | 71 |  |
 | `--fs-md` | `.88rem` | 32 |  |
 | `--fs-xl` | `1.1rem` | 26 |  |
 | `--fs-2xl` | `1.3rem` | 13 |  |
@@ -279,9 +279,9 @@ These are not style preferences; they are the reasons the current values were ch
 |---|---|---|---|
 | `--space-1` | `.25rem` | 156 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-2` | `.5rem` | 149 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-3` | `.75rem` | 120 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-3` | `.75rem` | 119 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-4` | `1rem` | 123 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-5` | `1.25rem` | 61 |  |
+| `--space-5` | `1.25rem` | 60 |  |
 | `--space-6` | `1.5rem` | 29 |  |
 | `--space-7` | `1.75rem` | 11 |  |
 | `--space-8` | `2rem` | 11 |  |
@@ -310,7 +310,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--size-4` | `16px` | 43 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
 | `--size-5` | `20px` | 8 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
 | `--size-6` | `24px` | 22 |  |
-| `--size-7` | `28px` | 22 |  |
+| `--size-7` | `28px` | 21 |  |
 | `--size-8` | `32px` | 33 |  |
 | `--size-9` | `36px` | 13 |  |
 | `--size-10` | `40px` | 9 |  |
@@ -360,7 +360,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--vh-65` | `65vh` | 1 | Two that are not on the five-step scale, one use each, kept because the next step would push content off the screen: the price-update list (its Save row sits under it) and the suspended-account… |
 | `--vh-80` | `80vh` | 1 | Two that are not on the five-step scale, one use each, kept because the next step would push content off the screen: the price-update list (its Save row sits under it) and the suspended-account… |
 | `--vw-50` | `50vw` | 1 |  |
-| `--vw-92` | `92vw` | 1 |  |
+| `--vw-92` | `92vw` | 0 |  |
 
 ### Icon sizes and stroke weights
 
@@ -392,7 +392,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--radius-xs` | `4px` | 9 |  |
 | `--radius-sm` | `6px` | 34 |  |
 | `--radius-btn` | `8px` | 43 |  |
-| `--radius-lg` | `16px` | 9 |  |
+| `--radius-lg` | `16px` | 8 |  |
 | `--radius-pill` | `999px` | 22 |  |
 | `--radius-round` | `50%` | 40 | A circle. Not the pill: 50% on a non-square box is an ellipse. |
 
@@ -401,7 +401,7 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--bw-hair` | `.5px` | 7 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
-| `--bw-1` | `1px` | 120 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+| `--bw-1` | `1px` | 119 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-1-5` | `1.5px` | 15 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-2` | `2px` | 32 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-2-5` | `2.5px` | 3 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
@@ -454,7 +454,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--shadow-ring-tag` | `0 0 0 3px color-mix(in srgb, var(--tag-type) 20%, transparent)` | 1 | ranking game: hover |
 | `--shadow-ring-win` | `0 0 0 3px color-mix(in srgb, var(--tg-ink) 25%, transparent)` | 1 | ranking game: winner |
 | `--shadow-btn-hover` | `0 1px 6px color-mix(in srgb, var(--black) 20%, transparent)` | 2 |  |
-| `--shadow-toast` | `0 8px 32px color-mix(in srgb, var(--black) 15%, transparent), 0 0 12px color-mix(in srgb, var(--gold-lt) 6%, transparent)` | 1 |  |
+| `--shadow-toast` | `0 8px 32px color-mix(in srgb, var(--black) 15%, transparent), 0 0 12px color-mix(in srgb, var(--gold-lt) 6%, transparent)` | 0 |  |
 
 ### Chart and canvas marks (px: a canvas does not follow text size)
 
@@ -488,13 +488,13 @@ These are not style preferences; they are the reasons the current values were ch
 |---|---|---|---|
 | `--dur-fast` | `.15s` | 87 | Motion |
 | `--dur-base` | `.2s` | 21 | Motion |
-| `--dur-slow` | `.3s` | 9 | Motion |
+| `--dur-slow` | `.3s` | 8 | Motion |
 | `--dur-xslow` | `.5s` | 1 | Motion |
 | `--dur-spin` | `.7s` | 3 | Loops, each named for what it is (2026-12-04): one turn of the spinner, one sweep of the loading shimmer, one breath of the gold pulse. --dur-none is "no motion" for people who ask for less of it:… |
 | `--dur-shimmer` | `1.5s` | 1 | Loops, each named for what it is (2026-12-04): one turn of the spinner, one sweep of the loading shimmer, one breath of the gold pulse. --dur-none is "no motion" for people who ask for less of it:… |
 | `--dur-pulse` | `2.4s` | 1 | Loops, each named for what it is (2026-12-04): one turn of the spinner, one sweep of the loading shimmer, one breath of the gold pulse. --dur-none is "no motion" for people who ask for less of it:… |
 | `--dur-none` | `.01ms` | 2 | Loops, each named for what it is (2026-12-04): one turn of the spinner, one sweep of the loading shimmer, one breath of the gold pulse. --dur-none is "no motion" for people who ask for less of it:… |
-| `--ease-standard` | `cubic-bezier(.4, 0, .2, 1)` | 1 |  |
+| `--ease-standard` | `cubic-bezier(.4, 0, .2, 1)` | 0 |  |
 
 ### Opacity
 
@@ -697,6 +697,8 @@ They are generated, named after the token they read, and not something a redesig
 | `.toast.success` | border-color: color-mix(in srgb, var(--success) var(--tint-45), transparent); color: var(--success-text); |
 | `.toast.error` | border-color: color-mix(in srgb, var(--danger) var(--tint-45), transparent); color: var(--danger-text); |
 | `.toast.show` | transform: translateY(0); opacity: 1; |
+| `.toast-tap` | z-index: var(--z-toast-top); |
+| `.toast-tap.show` | pointer-events: auto; cursor: pointer; |
 | `.spinner` | display: inline-block; width: var(--size-4); height: var(--size-4); border: var(--bw-2) solid var(--border); border-top-color: var(--gold); … |
 | `.spinner-sm` | width: var(--size-3); height: var(--size-3); vertical-align: middle; |
 | `.spinner-md` | width: var(--size-6); height: var(--size-6); |
