@@ -85,23 +85,23 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
-| `--bg` | `#e9edf1` | `#0b0b10` | 17 |  |
+| `--bg` | `#e9edf1` | `#0b0b10` | 19 |  |
 | `--surface` | `#ffffff` | `#141419` | 38 |  |
 | `--surface2` | `#f1f4f7` | `#1c1c25` | 71 |  |
 | `--border` | `#d3d9e1` | `#272734` | 121 |  |
 | `--text` | `#141a24` | `#e6e6f0` | 68 |  |
 | `--muted` | `#566070` | `#82829d` | 125 | #566070 (2a Mineral) measures 6.36 on --surface, 5.40 on --bg and 5.76 on --surface2 — clear of the 4.5:1 WCAG AA floor that the pre-Mineral values (#70708a, then #6a6a84) only just met. Audit U5. |
-| `--overlay-bg` | `rgba(233,237,241,.96)` | `rgba(11,11,16,.94)` | 1 |  |
+| `--overlay-bg` | `color-mix(in srgb, var(--bg) 96%, transparent)` | `color-mix(in srgb, var(--bg) 94%, transparent)` | 1 |  |
 
 ### Brand gold
 
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
-| `--gold` | `#87661a` | `#c9a84c` | 150 |  |
+| `--gold` | `#87661a` | `#c9a84c` | 151 |  |
 | `--gold-text` | `#8b6719` | `var(--gold)` | 96 | Gold as TEXT has its own token from when the surface gold (#9a7628) failed the 4.5:1 WCAG AA floor as text; darkening it would have broken the dark-on-gold buttons, so the two uses got two values… |
-| `--gold-lt` | `#c9a84c` | `#dbbe72` | 17 |  |
-| `--on-gold` | `#fff` | `#000` | 8 | Text and glyphs ON a gold fill (the primary button, Follow, the Post button). It flips with the theme because the gold does: white on the light theme's dark gold (5.3:1; 7.1:1 on the --gold-deep… |
-| `--gold-dim` | `rgba(135,102,26,.12)` | `color-mix(in srgb, var(--gold) 12%, transparent)` | 22 |  |
+| `--gold-lt` | `#c9a84c` | `#dbbe72` | 18 |  |
+| `--on-gold` | `var(--white)` | `var(--black)` | 8 | Text and glyphs ON a gold fill (the primary button, Follow, the Post button). It flips with the theme because the gold does: white on the light theme's dark gold (5.3:1; 7.1:1 on the --gold-deep… |
+| `--gold-dim` | `color-mix(in srgb, var(--gold) 12%, transparent)` | same | 22 |  |
 | `--ring` | `0 0 0 1px var(--gold)` | same | 7 | Hover / chosen outline on round header buttons and swatches. An alias of --gold, repeated in the dark block on purpose: a var() inside a custom property resolves where it is DECLARED, so an alias… |
 
 ### Feedback
@@ -127,8 +127,8 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
 | `--scrim` | `rgba(0,0,0,.55)` | same | 4 | Dimmed backdrop behind sheets, viewers and popovers. |
-| `--white` | `#fff` | same | 47 | Fixed ink: white text on a photo or a dark scrim, black on a gold disc. The same in both themes on purpose — these sit on surfaces that do not follow the theme. |
-| `--black` | `#000` | same | 37 |  |
+| `--white` | `#fff` | same | 50 | Fixed ink: white text on a photo or a dark scrim, black on a gold disc. The same in both themes on purpose — these sit on surfaces that do not follow the theme. |
+| `--black` | `#000` | same | 43 |  |
 | `--paper` | `#f5f5f8` | same | 2 | fixed off-white and sand: demo, promo, badges, admin previews |
 | `--sand` | `#F0E2B4` | same | 5 | fixed off-white and sand: demo, promo, badges, admin previews |
 
@@ -147,7 +147,7 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
-| `--watch-gold` | `#c9a84c` | same | 15 | watch colours — the accent a watch carries (saved with the watch, so code reads these as plain hex through dsToken(), index.html). Changing one changes what new watches get, not saved ones. The… |
+| `--watch-gold` | `#c9a84c` | same | 16 | watch colours — the accent a watch carries (saved with the watch, so code reads these as plain hex through dsToken(), index.html). Changing one changes what new watches get, not saved ones. The… |
 | `--watch-green` | `var(--success)` | same | 0 | watch colours — the accent a watch carries (saved with the watch, so code reads these as plain hex through dsToken(), index.html). Changing one changes what new watches get, not saved ones. The… |
 | `--watch-indigo` | `#818cf8` | same | 2 | watch colours — the accent a watch carries (saved with the watch, so code reads these as plain hex through dsToken(), index.html). Changing one changes what new watches get, not saved ones. The… |
 | `--watch-orange` | `var(--status-expiring)` | same | 0 | watch colours — the accent a watch carries (saved with the watch, so code reads these as plain hex through dsToken(), index.html). Changing one changes what new watches get, not saved ones. The… |
@@ -177,21 +177,21 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
-| `--badge-text` | `#3D2A14` | `#e7d9bd` | 3 | Badges / achievements ── warm theme; dark variants below. |
+| `--badge-text` | `var(--badge-ink)` | `#e7d9bd` | 3 | Badges / achievements ── warm theme; dark variants below. |
 | `--badge-bg` | `#FAEEDA` | `#221a0e` | 8 |  |
-| `--badge-border` | `#BA7517` | `rgba(219,190,114,.35)` | 8 |  |
-| `--badge-ink` | `#3D2A14` | same | 58 | badge medallion glyph ink — fixed dark (disc is always --white, both themes), so NOT overridden in dark like --badge-text is. |
+| `--badge-border` | `#BA7517` | `color-mix(in srgb, var(--gold-lt) 35%, transparent)` | 8 |  |
+| `--badge-ink` | `#3D2A14` | same | 59 | badge medallion glyph ink — fixed dark (disc is always --white, both themes), so NOT overridden in dark like --badge-text is. |
 | `--badge-onboarding` | `#7A8B5C` | same | 2 | badge categories (BADGE_COLORS): a bezel and its ink (stroke + chip text), fixed hues, the same in both themes. Every category chip but Collection (sand) shares one neutral background,… |
-| `--badge-onboarding-ink` | `color-mix(in srgb, var(--badge-onboarding) 58%, black)` | same | 2 | badge categories (BADGE_COLORS): a bezel and its ink (stroke + chip text), fixed hues, the same in both themes. Every category chip but Collection (sand) shares one neutral background,… |
+| `--badge-onboarding-ink` | `color-mix(in srgb, var(--badge-onboarding) 58%, var(--black))` | same | 2 | badge categories (BADGE_COLORS): a bezel and its ink (stroke + chip text), fixed hues, the same in both themes. Every category chip but Collection (sand) shares one neutral background,… |
 | `--badge-connoisseur` | `#6B3D52` | same | 2 |  |
-| `--badge-connoisseur-ink` | `color-mix(in srgb, var(--badge-connoisseur) 58%, black)` | same | 2 |  |
+| `--badge-connoisseur-ink` | `color-mix(in srgb, var(--badge-connoisseur) 58%, var(--black))` | same | 2 |  |
 | `--badge-timegrapher` | `#4A6B7D` | same | 2 |  |
-| `--badge-timegrapher-ink` | `color-mix(in srgb, var(--badge-timegrapher) 58%, black)` | same | 2 |  |
+| `--badge-timegrapher-ink` | `color-mix(in srgb, var(--badge-timegrapher) 58%, var(--black))` | same | 2 |  |
 | `--badge-habit` | `#B5663F` | same | 2 |  |
-| `--badge-habit-ink` | `color-mix(in srgb, var(--badge-habit) 58%, black)` | same | 2 |  |
+| `--badge-habit-ink` | `color-mix(in srgb, var(--badge-habit) 58%, var(--black))` | same | 2 |  |
 | `--badge-hidden` | `#7A7A6A` | same | 3 |  |
-| `--badge-hidden-ink` | `color-mix(in srgb, var(--badge-hidden) 58%, black)` | same | 2 |  |
-| `--badge-chip-bg` | `color-mix(in srgb, var(--badge-hidden) 20%, white)` | same | 5 |  |
+| `--badge-hidden-ink` | `color-mix(in srgb, var(--badge-hidden) 58%, var(--black))` | same | 2 |  |
+| `--badge-chip-bg` | `color-mix(in srgb, var(--badge-hidden) 20%, var(--white))` | same | 5 |  |
 | `--badge-locked` | `#C9C2A8` | same | 1 | medallion face; a locked badge |
 | `--badge-locked-ink` | `#A8A28C` | same | 2 | medallion face; a locked badge |
 
@@ -317,7 +317,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--size-11` | `44px` | 16 |  |
 | `--size-12` | `48px` | 19 |  |
 | `--size-14` | `56px` | 7 |  |
-| `--size-16` | `64px` | 18 |  |
+| `--size-16` | `64px` | 19 |  |
 | `--size-18` | `72px` | 9 |  |
 | `--size-20` | `80px` | 10 |  |
 | `--size-24` | `96px` | 6 |  |
@@ -545,7 +545,8 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--gold-deep` | `#6E5514` | 38 | The deep gold: gold ink on the badge / promo cream (clears AA where --gold fails) and the pressed state of a gold button. Took over --badge-accent/-close/-deep and --promo-gold-deep 2026-09-23. |
+| `--gold-deep` | `var(--gold-deep-fixed)` | 38 | The deep gold: gold ink on the badge / promo cream (clears AA where --gold fails) and the pressed state of a gold button. Took over --badge-accent/-close/-deep and --promo-gold-deep 2026-09-23. |
+| `--gold-deep-fixed` | `#6E5514` | 2 | The same deep gold where the ground does not follow the theme (the promo band is gold in dark too). The value lives here; --gold-deep points at it in light and is overridden in dark. |
 
 
 ## Roles
@@ -745,7 +746,7 @@ A self-contained ticket palette, unaffected by the app theme except where noted.
 | Token | Value | What it is for |
 |---|---|---|
 | `--promo-line` | `#D9C48A` |  |
-| `--promo-cta-fg` | `#fff` |  |
+| `--promo-cta-fg` | `var(--white)` |  |
 | `--promo-edge` | `inset 0 1px 0 color-mix(in srgb, var(--watch-gold) 25%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--watch-gold) 25%, transparent)` |  |
 
 ## If you want to propose a new look

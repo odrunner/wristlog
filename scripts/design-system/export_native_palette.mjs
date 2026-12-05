@@ -16,7 +16,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
-import { stylesheetTokens } from './export_page_tokens.mjs';
+import { stylesheetTokens, follow } from './export_page_tokens.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -28,9 +28,8 @@ export const FILES = {
 };
 
 // '#fff' -> 'ffffff'; a token that points at another is followed first.
-function hex(name, from) {
-  let v = from[name];
-  for (let i = 0, m; i < 5 && v && (m = /^var\((--[a-z0-9-]+)\)$/.exec(v)); i++) v = from[m[1]];
+function hex(name, from, base) {
+  const v = follow(from[name], from, base);
   if (!v) throw new Error(`design-system.css has no ${name}`);
   const m = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(v);
   if (!m) throw new Error(`design-system.css: ${name} is "${v}", not a plain hex colour`);
@@ -50,7 +49,7 @@ import SwiftUI
 
 enum Palette {
 ${COLOURS.map((n) => `    /// ${n}
-    static func ${swiftName(n)}(dark: Bool) -> Color { dark ? rgb(0x${hex(n, dark)}) : rgb(0x${hex(n, light)}) }`).join('\n')}
+    static func ${swiftName(n)}(dark: Bool) -> Color { dark ? rgb(0x${hex(n, dark, light)}) : rgb(0x${hex(n, light, light)}) }`).join('\n')}
 
     private static func rgb(_ hex: UInt32) -> Color {
         Color(
@@ -66,14 +65,14 @@ ${COLOURS.map((n) => `    /// ${n}
      The ${theme} colours the shell draws itself, named after the web tokens.
      tests/native-palette.test.js fails when this file is stale. -->
 <resources>
-${COLOURS.map((n) => `    <color name="${androidName(n)}">#${hex(n, from)}</color>`).join('\n')}
+${COLOURS.map((n) => `    <color name="${androidName(n)}">#${hex(n, from, light)}</color>`).join('\n')}
 ${extra}</resources>
 `;
   return {
     swift,
     androidLight: xml(light, 'light', `    <!-- The window before any code runs. Light in both system modes on purpose: the page's own
          default is light, and the shell repaints in the member's theme as soon as it starts. -->
-    <color name="wr_window_bg">#${hex('--bg', light)}</color>
+    <color name="wr_window_bg">#${hex('--bg', light, light)}</color>
 `),
     androidDark: xml(dark, 'dark'),
   };

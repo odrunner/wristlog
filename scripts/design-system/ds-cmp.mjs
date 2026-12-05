@@ -17,6 +17,10 @@ async function dump(side, page, theme) {
   await p.goto('http://ds.test/' + page);
   const out = await p.evaluate(([props, theme]) => {
     document.documentElement.setAttribute('data-theme', theme);
+    // Switching the theme starts every colour transition (the badge toast has `transition: all`). Let them end, or
+    // the row holds the colour the transition STARTS from: the other theme's, spelled in whatever space it runs in.
+    getComputedStyle(document.body).color;
+    for (const a of document.getAnimations()) { try { a.finish(); } catch { /* endless: the spinner */ } }
     const res = [];
     for (const el of document.querySelectorAll('body *')) {
       const cs = getComputedStyle(el);

@@ -43,7 +43,7 @@ def resolve(val, table, depth=0):
     if depth > 6: return None
     m = re.fullmatch(r'var\((--[\w-]+)\)', v)
     if m: return ('alias', m.group(1))
-    m = re.fullmatch(r'color-mix\(in srgb, (var\(--[\w-]+\)|#[0-9a-fA-F]{3,8}) (\d+)%, (transparent|black|white)\)', v)
+    m = re.fullmatch(r'color-mix\(in srgb, (var\(--[\w-]+\)|#[0-9a-fA-F]{3,8}) (\d+)%, (transparent|black|white|var\(--black\)|var\(--white\))\)', v)
     if m:
         src = m.group(1)
         base = src if src.startswith('#') else table.get(src[4:-1], (None,))[0]
@@ -57,7 +57,7 @@ def resolve(val, table, depth=0):
         pct = int(m.group(2)) / 100
         rgb = hexes(r[1]) if r[1].startswith('#') else [int(x) for x in re.findall(r'\d+', r[1])[:3]]
         if m.group(3) == 'transparent': return ('lit', 'rgba(%d,%d,%d,%.2f)' % (rgb[0], rgb[1], rgb[2], pct))
-        other = [0, 0, 0] if m.group(3) == 'black' else [255, 255, 255]
+        other = [0, 0, 0] if 'black' in m.group(3) else [255, 255, 255]
         mixed = [round(a * pct + b * (1 - pct)) for a, b in zip(rgb, other)]
         return ('lit', '#%02x%02x%02x' % tuple(mixed))
     if re.fullmatch(r'#[0-9a-fA-F]{3,8}', v) or re.fullmatch(r'rgba?\([\d.,\s]+\)', v): return ('lit', v.lower())

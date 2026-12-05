@@ -39,19 +39,24 @@ export function stylesheetTokens(src) {
   const darkAt = src.search(/\[data-theme="dark"\]|prefers-color-scheme:\s*dark/);
   return { light, dark: blockTokens(src, src.indexOf('{', darkAt)) };
 }
+// The value a token ends at when it only points at another (--on-gold: var(--white)). `from` is the
+// token's own block; `base` is the light block, where a pointer from the dark block lands when dark
+// does not declare its target (--black, --white: the same in both themes), as it does in a browser.
+export function follow(v, from, base = from) {
+  for (let i = 0, m; i < 5 && v && (m = /^var\((--[a-z0-9-]+)\)$/.exec(v)); i++) {
+    const next = from[m[1]] ?? base[m[1]];
+    if (!next) throw new Error(`design-system.css: ${v} points at nothing`);
+    v = next;
+  }
+  return v;
+}
 
 export function render(src) {
   const { light, dark } = stylesheetTokens(src);
   // A token that only points at another (--danger-text: var(--danger)) is written as
   // the value it points to: the pages carry just the listed names, so the pointer
   // would lead nowhere there.
-  const resolve = (v, from) => {
-    for (let i = 0, m; i < 5 && (m = /^var\((--[a-z0-9-]+)\)$/.exec(v)); i++) {
-      if (!from[m[1]]) throw new Error(`design-system.css: ${v} points at nothing in its block`);
-      v = from[m[1]];
-    }
-    return v;
-  };
+  const resolve = (v, from) => follow(v, from, light);
   const line = (names, from) => names.map((n) => {
     if (!from[n]) throw new Error(`design-system.css has no ${n}`);
     return `${n}: ${resolve(from[n], from)};`;

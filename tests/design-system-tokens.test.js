@@ -32,7 +32,7 @@ export const SHARED_LIGHT = {
   // (flagged 2026-10-16).
   '--gold-text': '#8b6719',
   '--gold-lt': '#c9a84c',
-  '--gold-dim': 'rgba(135,102,26,.12)',
+  '--gold-dim': 'color-mix(in srgb, var(--gold) 12%, transparent)',
   '--text': '#141a24',
   // #566070 (2a Mineral) measures 5.40+ on all three light surfaces, clear of
   // the 4.5:1 WCAG AA floor the pre-Mineral values only just met. Audit U5.
@@ -45,7 +45,7 @@ export const SHARED_LIGHT = {
   '--danger-text': '#b03636',
   '--success-text': '#27714b',
   '--radius': '10px',
-  '--overlay-bg': 'rgba(233,237,241,.96)',
+  '--overlay-bg': 'color-mix(in srgb, var(--bg) 96%, transparent)',
   '--space-1': '.25rem',
   '--space-2': '.5rem',
   '--space-3': '.75rem',
@@ -185,23 +185,24 @@ export const SHARED_LIGHT = {
   '--tg-error-bg': 'rgba(127,29,29,.3)',
   // Moved out of index.html 2026-09-20 — values unchanged.
   '--vis-friends': '#a78bfa',
-  '--badge-text': '#3D2A14',
-  '--gold-deep': '#6E5514',
-  '--on-gold': '#fff',   // text on a gold fill: white on the light gold, black on the dark one
+  '--badge-text': 'var(--badge-ink)',
+  '--gold-deep': 'var(--gold-deep-fixed)',
+  '--gold-deep-fixed': '#6E5514',   // the value itself: the promo band keeps it in dark
+  '--on-gold': 'var(--white)',   // text on a gold fill: white on the light gold, black on the dark one
   '--badge-bg': '#FAEEDA',
   '--badge-border': '#BA7517',
   '--badge-ink': '#3D2A14',
   '--badge-onboarding': '#7A8B5C',
-  '--badge-onboarding-ink': 'color-mix(in srgb, var(--badge-onboarding) 58%, black)',
+  '--badge-onboarding-ink': 'color-mix(in srgb, var(--badge-onboarding) 58%, var(--black))',
   '--badge-connoisseur': '#6B3D52',
-  '--badge-connoisseur-ink': 'color-mix(in srgb, var(--badge-connoisseur) 58%, black)',
+  '--badge-connoisseur-ink': 'color-mix(in srgb, var(--badge-connoisseur) 58%, var(--black))',
   '--badge-timegrapher': '#4A6B7D',
-  '--badge-timegrapher-ink': 'color-mix(in srgb, var(--badge-timegrapher) 58%, black)',
+  '--badge-timegrapher-ink': 'color-mix(in srgb, var(--badge-timegrapher) 58%, var(--black))',
   '--badge-habit': '#B5663F',
-  '--badge-habit-ink': 'color-mix(in srgb, var(--badge-habit) 58%, black)',
+  '--badge-habit-ink': 'color-mix(in srgb, var(--badge-habit) 58%, var(--black))',
   '--badge-hidden': '#7A7A6A',
-  '--badge-hidden-ink': 'color-mix(in srgb, var(--badge-hidden) 58%, black)',
-  '--badge-chip-bg': 'color-mix(in srgb, var(--badge-hidden) 20%, white)',
+  '--badge-hidden-ink': 'color-mix(in srgb, var(--badge-hidden) 58%, var(--black))',
+  '--badge-chip-bg': 'color-mix(in srgb, var(--badge-hidden) 20%, var(--white))',
   '--badge-locked': '#C9C2A8', '--badge-locked-ink': '#A8A28C',
   '--watch-gold': '#c9a84c',
   '--watch-green': 'var(--success)',
@@ -243,14 +244,14 @@ export const SHARED_DARK = {
   // text; 25 muted labels in the feed failed it. #82829d clears 4.5 on --bg,
   // --surface and --surface2. Light --muted already passed and is unchanged.
   '--muted': '#82829d',
-  '--overlay-bg': 'rgba(11,11,16,.94)',
+  '--overlay-bg': 'color-mix(in srgb, var(--bg) 94%, transparent)',
   // Badge warm theme, dark variants. --badge-ink is deliberately absent: the
   // medallion disc is cream in both themes, so its glyph ink stays dark.
   '--badge-text': '#e7d9bd',
   '--gold-deep': 'var(--gold-lt)',
-  '--on-gold': '#000',
+  '--on-gold': 'var(--black)',
   '--badge-bg': '#221a0e',
-  '--badge-border': 'rgba(219,190,114,.35)',
+  '--badge-border': 'color-mix(in srgb, var(--gold-lt) 35%, transparent)',
   // An alias of --gold: a var() inside a custom property resolves where it is DECLARED,
   // so it is repeated in the dark block rather than inherited from :root.
   '--ring': '0 0 0 1px var(--gold)',

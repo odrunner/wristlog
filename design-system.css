@@ -23,12 +23,15 @@
   --gold-lt: #c9a84c;
   /* The deep gold: gold ink on the badge / promo cream (clears AA where --gold fails) and the
      pressed state of a gold button. Took over --badge-accent/-close/-deep and --promo-gold-deep 2026-09-23. */
-  --gold-deep: #6E5514;
+  --gold-deep: var(--gold-deep-fixed);
+  /* The same deep gold where the ground does not follow the theme (the promo band is gold in dark too).
+     The value lives here; --gold-deep points at it in light and is overridden in dark. */
+  --gold-deep-fixed: #6E5514;
   /* Text and glyphs ON a gold fill (the primary button, Follow, the Post button). It flips with the theme
      because the gold does: white on the light theme's dark gold (5.3:1; 7.1:1 on the --gold-deep hover),
      black on the dark theme's pale gold (9.2:1). Not for fixed-ink spots (initials on a gold disc: --black). */
-  --on-gold: #fff;
-  --gold-dim: rgba(135,102,26,.12);
+  --on-gold: var(--white);
+  --gold-dim: color-mix(in srgb, var(--gold) 12%, transparent);
   --text: #141a24;
   /* #566070 (2a Mineral) measures 6.36 on --surface, 5.40 on --bg and 5.76 on
      --surface2 — clear of the 4.5:1 WCAG AA floor that the pre-Mineral values
@@ -44,7 +47,7 @@
   --danger-text: #b03636;
   --success-text: #27714b;
   --radius: 10px;
-  --overlay-bg: rgba(233,237,241,.96);
+  --overlay-bg: color-mix(in srgb, var(--bg) 96%, transparent);
 
   /* Hover / chosen outline on round header buttons and swatches. An alias of --gold, repeated in the
      dark block on purpose: a var() inside a custom property resolves where it is DECLARED, so an alias
@@ -245,7 +248,7 @@
   --tg-error-bg: rgba(127,29,29,.3);                /* the Listen button after a failed start */
 
   /* ── Badges / achievements ── warm theme; dark variants below. */
-  --badge-text: #3D2A14;
+  --badge-text: var(--badge-ink);
   --badge-bg: #FAEEDA;
   --badge-border: #BA7517;
   /* badge medallion glyph ink — fixed dark (disc is always --white,
@@ -254,11 +257,11 @@
   /* badge categories (BADGE_COLORS): a bezel and its ink (stroke + chip text), fixed hues, the same in
      both themes. Every category chip but Collection (sand) shares one neutral background, --badge-chip-bg
      (the five near-identical per-category tints were merged 2026-09-23). */
-  --badge-onboarding: #7A8B5C;  --badge-onboarding-ink: color-mix(in srgb, var(--badge-onboarding) 58%, black);
-  --badge-connoisseur: #6B3D52; --badge-connoisseur-ink: color-mix(in srgb, var(--badge-connoisseur) 58%, black);
-  --badge-timegrapher: #4A6B7D; --badge-timegrapher-ink: color-mix(in srgb, var(--badge-timegrapher) 58%, black);
-  --badge-habit: #B5663F;       --badge-habit-ink: color-mix(in srgb, var(--badge-habit) 58%, black);
-  --badge-hidden: #7A7A6A;      --badge-hidden-ink: color-mix(in srgb, var(--badge-hidden) 58%, black);      --badge-chip-bg: color-mix(in srgb, var(--badge-hidden) 20%, white);
+  --badge-onboarding: #7A8B5C;  --badge-onboarding-ink: color-mix(in srgb, var(--badge-onboarding) 58%, var(--black));
+  --badge-connoisseur: #6B3D52; --badge-connoisseur-ink: color-mix(in srgb, var(--badge-connoisseur) 58%, var(--black));
+  --badge-timegrapher: #4A6B7D; --badge-timegrapher-ink: color-mix(in srgb, var(--badge-timegrapher) 58%, var(--black));
+  --badge-habit: #B5663F;       --badge-habit-ink: color-mix(in srgb, var(--badge-habit) 58%, var(--black));
+  --badge-hidden: #7A7A6A;      --badge-hidden-ink: color-mix(in srgb, var(--badge-hidden) 58%, var(--black));      --badge-chip-bg: color-mix(in srgb, var(--badge-hidden) 20%, var(--white));
   --badge-locked: #C9C2A8; --badge-locked-ink: #A8A28C;   /* medallion face; a locked badge */
   /* watch colours — the accent a watch carries (saved with the watch, so code reads these as plain hex
      through dsToken(), index.html). Changing one changes what new watches get, not saved ones. The old
@@ -294,7 +297,7 @@
   --gold-lt: #dbbe72;
   /* Dark has no deeper gold that reads: the deep role takes the light gold. */
   --gold-deep: var(--gold-lt);
-  --on-gold: #000;
+  --on-gold: var(--black);
   --gold-dim: color-mix(in srgb, var(--gold) 12%, transparent);
   --text: #e6e6f0;
   /* #7a7a95 measured 4.41:1 on --surface and 4.06:1 on --surface2, under the
@@ -302,12 +305,12 @@
      #82829d clears 4.5 on --bg, --surface AND --surface2 and is visually all but
      identical. Light mode already passed. Audit U5. */
   --muted: #82829d;
-  --overlay-bg: rgba(11,11,16,.94);
+  --overlay-bg: color-mix(in srgb, var(--bg) 94%, transparent);
 
   /* badge/achievement warm theme — dark variants (readable on dark) */
   --badge-text: #e7d9bd;
   --badge-bg: #221a0e;
-  --badge-border: rgba(219,190,114,.35);
+  --badge-border: color-mix(in srgb, var(--gold-lt) 35%, transparent);
 
   /* Repeated from the light block on purpose — see the note on --ring there. */
   --ring: 0 0 0 1px var(--gold);
@@ -321,7 +324,7 @@
    screen and mask the measured value for everything inside it. */
 :root {
   --header-h: 60px;
-  --nav-h: 64px;              /* the phone tab bar; fixed bars and bottom clearances sit on top of it */
+  --nav-h: var(--size-16);             /* the phone tab bar; fixed bars and bottom clearances sit on top of it */
 }
 
 /* ── Component tokens: promo cards ──
@@ -331,7 +334,7 @@
    fonts, so the brand eyebrow uses --font-mono, the platform mono face. */
 .promo-tag, .promo-band, .promo-recap {
   --promo-line: #D9C48A;
-  --promo-cta-fg: #fff;
+  --promo-cta-fg: var(--white);
   /* What the promo family keeps of its own: a 14px corner vs a post's 16px, the two display numerals
      beyond the app's scale, and the eyebrow line-heights the notch position is computed from.
      Its other sizes and tracking were folded into the app's scale 2026-09-23. */
@@ -349,9 +352,9 @@
    alone. Gold flips to the theme's lighter gold (#8A6D1B on dark fails
    contrast), which means the CTA's fill is light and its label becomes ink. */
 /* The band keeps the light deep gold in dark mode too: it is a fixed gold ground, not the app surface. */
-[data-theme="dark"] .promo-band { --gold-deep: #6E5514; }
+[data-theme="dark"] .promo-band { --gold-deep: var(--gold-deep-fixed); }
 [data-theme="dark"] .promo-tag, [data-theme="dark"] .promo-recap {
-  --promo-line: rgba(201,168,76,.34);
+  --promo-line: color-mix(in srgb, var(--watch-gold) 34%, transparent);
   --promo-cta-fg: var(--demo-ink);
 }
 
