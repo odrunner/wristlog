@@ -26,9 +26,13 @@ Fences that every pass must keep (each one was learned the hard way):
    in JS. Fence any rule with a line clamp.
 5. **Inputs**: 16px text is the iOS no-zoom floor (`--fs-input`).
 6. **Canvas code** cannot read CSS variables. It reads tokens through `dsNum()` (a width, size, weight or tint as a
-   number, read once), `dsPx()` (a rem token in pixels) and `dsColor()`. Never give it a rem token for a fixed-size
-   bitmap (the share card): rem follows the reader's text size. `ds-count.mjs --canvas` lists what is still typed
-   (the `canvas-literal` budget); `compare.sh` cannot see canvas, so compare the pixels (`toDataURL`) before and after.
+   number, read once), `dsFamily()` (a font family, read once), `dsPx()` (a rem token in pixels) and `dsColor()`.
+   Never give it a rem token for a fixed-size bitmap (the share card) or for the plot and scope, which are drawn
+   into it: rem follows the reader's text size. Their own values are the px tokens `--chart-*` (lines, dots, label
+   text, dash, doughnut hole) and `--card-*` (the share card's type and corner). `ds-count.mjs --canvas` lists
+   anything typed (the `canvas-literal` budget, 0 since 2026-12-05); `compare.sh` cannot see canvas, so compare the
+   pixels (`toDataURL`) before and after. The two SVG accuracy charts are pure string builders mirrored in
+   `wrotate_test.js`: their dot sizes are `CHART_DOT_R`, tied to the tokens by `tests/chart-tokens.test.js`.
 7. **`wrotate_test.js`** mirrors some index.html functions verbatim — sync it after style edits.
 8. **Never move rules between `index.html` and `design-system.css` in one deploy without cache-busting the
    stylesheet.** `sw.js` serves the page network-first but `design-system.css` cache-first (stale-while-revalidate),

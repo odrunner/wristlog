@@ -2049,6 +2049,11 @@ export function filterDaysByRange(days, range, now = new Date()) {
   return (days || []).filter(d => d.date >= c);
 }
 
+// Dot sizes in the two accuracy charts below. They build SVG as plain strings (no page to read a token from), so
+// the numbers are repeated here: each must equal its design-system.css token (--chart-dot, --chart-dot-focus,
+// --chart-dot-row); tests/chart-tokens.test.js fails when one moves without the other.
+export const CHART_DOT_R = { day: 3.5, focus: 5, row: 4.5 };
+
 // Rate-over-time SVG: one dot per day (that day's median), a thin min–max bar when n>1,
 // guide bands at ±5 (green) and ±15 (amber), zero line, newest dot emphasised. Time-
 // proportional x axis; a single day sits in the middle. Pure string, no DOM.
@@ -2072,7 +2077,7 @@ export function accuracyTrendSvg(days, { width = 320, height = 120, pad = 10, la
     const cx = x(t[i]).toFixed(1);
     if (d.n > 1) s += `<line class="acc-range" data-day="${d.date}" x1="${cx}" x2="${cx}" y1="${y(d.max).toFixed(1)}" y2="${y(d.min).toFixed(1)}"/>`;
     const latest = i === days.length - 1;
-    s += `<circle class="acc-dot${latest ? ' acc-dot-latest' : ''}" data-day="${d.date}" cx="${cx}" cy="${y(d.median).toFixed(1)}" r="${latest ? 5 : 3.5}"/>`;
+    s += `<circle class="acc-dot${latest ? ' acc-dot-latest' : ''}" data-day="${d.date}" cx="${cx}" cy="${y(d.median).toFixed(1)}" r="${latest ? CHART_DOT_R.focus : CHART_DOT_R.day}"/>`;
   });
   return s + '</svg>';
 }
@@ -2134,7 +2139,7 @@ export function accuracyStripSvg(summary, { width = 300, height = 18, limit = 30
     const e = x(latest.rate), dir = latest.rate > 0 ? 1 : -1;
     s += `<path class="acc-strip-arrow acc-s-${st}" data-x="${f(e)}" d="M${f(e - 5 * dir)} ${f(cy - 5)} L${f(e + 3 * dir)} ${f(cy)} L${f(e - 5 * dir)} ${f(cy + 5)} Z"/>`;
   } else {
-    s += `<circle class="acc-strip-dot acc-s-${st}" cx="${f(x(latest.rate))}" cy="${cy}" r="4.5"/>`;
+    s += `<circle class="acc-strip-dot acc-s-${st}" cx="${f(x(latest.rate))}" cy="${cy}" r="${CHART_DOT_R.row}"/>`;
   }
   return s + '</svg>';
 }

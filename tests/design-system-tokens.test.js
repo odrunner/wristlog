@@ -78,6 +78,12 @@ export const SHARED_LIGHT = {
   '--icon-stroke-thin': '1.3', '--icon-stroke-light': '1.5', '--icon-stroke': '1.8', '--icon-stroke-medium': '2', '--icon-stroke-bold': '2.5',
   '--dur-spin': '.7s', '--dur-shimmer': '1.5s', '--dur-pulse': '2.4s', '--dur-none': '.01ms',
   '--blur-sm': '4px', '--blur-md': '6px', '--blur-lg': '12px', '--picker-icon-invert': '.6',
+  // Added 2026-12-05: chart and canvas marks, and the share card's type, each at the value the drawing code typed.
+  // px on purpose (fixed canvas geometry, fixed-size share bitmap); tests/chart-tokens.test.js holds the rest.
+  '--chart-trace': '1.2px', '--chart-glow': '3px', '--chart-fs-label': '9px', '--chart-font-axis': 'monospace',
+  '--chart-dot-min': '1.5px', '--chart-point': '2.5px', '--chart-dot': '3.5px', '--chart-dot-row': '4.5px', '--chart-dot-focus': '5px',
+  '--chart-dash': '5px', '--chart-hole': '62%',
+  '--card-fs-name': '44px', '--card-fs-rate': '72px', '--card-fs-sub': '34px', '--card-fs-amp': '40px', '--card-radius': '28px',
   '--lh-none': '1',
   '--ls-tight': '.04em',
   '--ls-snug': '.02em',

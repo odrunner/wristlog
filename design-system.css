@@ -119,6 +119,27 @@
   /* Blur behind a floating label or bar (backdrop-filter). */
   --blur-sm: 4px; --blur-md: 6px; --blur-lg: 12px;
   --picker-icon-invert: .6;    /* the browser's own calendar glyph in a date field, greyed to sit with --muted */
+  /* Chart and canvas marks (2026-12-05): what the Measure plot, the beat scope, the Stats charts and the two accuracy
+     charts draw with. In px, never rem: a canvas has fixed geometry and the plot and scope are also drawn into the
+     share card, so these must not follow the reader's text size. Canvas reads them through dsNum(). */
+  --chart-trace: 1.2px;        /* the beat scope's waveform line */
+  --chart-glow: 3px;           /* glow around a dot on the Measure plot (canvas shadow blur) */
+  --chart-fs-label: 9px;       /* text drawn on a canvas chart: axis values, TICK / TOCK */
+  --chart-font-axis: monospace;   /* axis values on the Measure plot: the browser's own fixed-width face, as it always was */
+  --chart-dot-min: 1.5px;      /* the smallest a plot dot may be drawn (radius) */
+  --chart-point: 2.5px;        /* a point on a Stats line chart (radius) */
+  --chart-dot: 3.5px;          /* one day's reading on the accuracy trend (radius; mirrored in CHART_DOT_R) */
+  --chart-dot-row: 4.5px;      /* a watch's latest reading on its accuracy strip (radius; mirrored in CHART_DOT_R) */
+  --chart-dot-focus: 5px;      /* the newest day's dot, and a hovered point (radius; mirrored in CHART_DOT_R) */
+  --chart-dash: 5px;           /* dash length of the market-value line; its gap is --size-1 */
+  --chart-hole: 62%;           /* the hole in the use-case doughnut */
+  /* Share card (the picture made from a measurement): a FIXED 1080px-wide bitmap, so px on purpose. A rem value would
+     redraw the card differently for a member with larger text. Type sizes and the panels' corner. */
+  --card-fs-name: 44px;        /* share card: the watch name */
+  --card-fs-rate: 72px;        /* share card: the rate */
+  --card-fs-sub: 34px;         /* share card: beat error / bph line, and the wordmark */
+  --card-fs-amp: 40px;         /* share card: the amplitude readout */
+  --card-radius: 28px;         /* share card: corner of the plot and scope panels */
   /* Breakpoints. A media query cannot read a CSS variable, so these are the ONLY widths any @media may use
      (tests/design-system-tokens.test.js enforces it). The variables are here to name them and for JS.
        xs ≤375 tiny phones · sm ≤420 phones · md ≤640 / ≥641 phone vs tablet+ · lg ≤760 · xl ≤1060 */

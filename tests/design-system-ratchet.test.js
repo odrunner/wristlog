@@ -278,4 +278,18 @@ describe('scales added in step 5', () => {
       'borderWidth: 2', 'borderDash: [5, 4]', 'pointRadius: pts.map((_, i) => i < n ? 2.5 : 0)',
     ]);
   });
+  it('canvas-literal: a typed floor beside a token, a typed corner, glued-on alpha and a typed SVG dot radius count too', () => {
+    const src = [
+      "const dotR = Math.max(1.5, dsNum('--size-0-5') * dpr);", "const ok = Math.max(dsNum('--chart-dot-min'), dsNum('--size-0-5') * dpr);", "const w = Math.max(1, n);",
+      "_roundRectPath(ctx, x, y, w, h, 28);", "_roundRectPath(ctx, x, y, w, h, R);", "ctx.roundRect(0, 0, w, h, 6 * s);", "function _roundRectPath(ctx, x, y, w, h, r) {",
+      "const fill = gold + '26';", "const okFill = gold + Math.round(dsNum('--tint-15') * 255).toString(16).padStart(2, '0');", "const id = n + '26' + m;",
+      's += `<circle class="acc-dot" cx="${cx}" cy="${cy}" r="${latest ? 5 : 3.5}"/>`;', 's += `<circle class="acc-strip-dot" cx="${f(x)}" cy="${cy}" r="4.5"/>`;',
+      's += `<circle cx="${cx}" cy="${cy}" r="${latest ? CHART_DOT_R.focus : CHART_DOT_R.day}"/>`;', '<circle cx="12" cy="12" r="9"/>',
+      "ctx.font = (dsNum('--chart-fs-label') * s) + 'px ' + dsFamily('--font-sans');",
+    ].join('\n');
+    expect(scales.canvasLiterals(src)).toEqual([
+      "Math.max(1.5, dsNum('--size-0-5') * dpr)", '_roundRectPath(ctx, x, y, w, h, 28);', 'ctx.roundRect(0, 0, w, h, 6 * s);'.slice(3), "d + '26'",
+      '<circle class="acc-dot" cx="${cx}" cy="${cy}" r="${latest ? 5 : 3.5}"'.slice(-60), '<circle class="acc-strip-dot" cx="${f(x)}" cy="${cy}" r="4.5"'.slice(-60),
+    ]);
+  });
 });

@@ -222,9 +222,9 @@ These are not style preferences; they are the reasons the current values were ch
 | `--fs-input` | `1rem` | 4 | Text inside inputs. iOS zooms the page when a focused field is under 16px, so this is a floor, not a step: do not lower it. |
 | `--fs-3xs` | `.56rem` | 10 | Below the UI range: badge counts and chart ticks only. |
 | `--fs-2xs` | `.62rem` | 25 |  |
-| `--fs-xs` | `.68rem` | 40 |  |
-| `--fs-sm` | `.75rem` | 50 |  |
-| `--fs-base` | `.82rem` | 71 |  |
+| `--fs-xs` | `.68rem` | 41 |  |
+| `--fs-sm` | `.75rem` | 51 |  |
+| `--fs-base` | `.82rem` | 72 |  |
 | `--fs-md` | `.88rem` | 34 |  |
 | `--fs-xl` | `1.1rem` | 26 |  |
 | `--fs-2xl` | `1.3rem` | 13 |  |
@@ -240,9 +240,9 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--fw-normal` | `400` | 8 |  |
-| `--fw-medium` | `500` | 15 |  |
-| `--fw-semibold` | `600` | 80 |  |
-| `--fw-bold` | `700` | 73 |  |
+| `--fw-medium` | `500` | 16 |  |
+| `--fw-semibold` | `600` | 82 |  |
+| `--fw-bold` | `700` | 75 |  |
 | `--fw-heavy` | `800` | 31 |  |
 
 ### Line heights
@@ -270,7 +270,7 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--font-sans` | `-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif` | 6 |  |
+| `--font-sans` | `-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif` | 12 |  |
 | `--font-mono` | `ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace` | 11 |  |
 
 ### Spacing (rem, scales with text)
@@ -279,7 +279,7 @@ These are not style preferences; they are the reasons the current values were ch
 |---|---|---|---|
 | `--space-1` | `.25rem` | 158 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-2` | `.5rem` | 149 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-3` | `.75rem` | 119 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-3` | `.75rem` | 120 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-4` | `1rem` | 123 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-5` | `1.25rem` | 61 |  |
 | `--space-6` | `1.5rem` | 29 |  |
@@ -292,7 +292,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--space-px` | `1px` | 17 | optical nudges: a border's width, an icon settling onto a baseline |
 | `--space-0-5` | `.125rem` | 98 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 | `--space-1-5` | `.375rem` | 126 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-2-5` | `.625rem` | 94 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-2-5` | `.625rem` | 95 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 | `--space-3-5` | `.875rem` | 65 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 
 ### Sizes (px, boxes and positions)
@@ -300,8 +300,8 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--size-px` | `1px` | 10 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
-| `--size-0-5` | `2px` | 12 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
-| `--size-1` | `4px` | 20 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
+| `--size-0-5` | `2px` | 13 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
+| `--size-1` | `4px` | 24 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
 | `--size-1-5` | `6px` | 7 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
 | `--size-2` | `8px` | 39 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
 | `--size-2-5` | `10px` | 12 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
@@ -401,10 +401,10 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--bw-hair` | `.5px` | 7 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
-| `--bw-1` | `1px` | 119 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
-| `--bw-1-5` | `1.5px` | 14 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
-| `--bw-2` | `2px` | 29 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
-| `--bw-2-5` | `2.5px` | 1 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+| `--bw-1` | `1px` | 122 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+| `--bw-1-5` | `1.5px` | 15 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+| `--bw-2` | `2px` | 32 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+| `--bw-2-5` | `2.5px` | 3 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-3` | `3px` | 7 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 
 ### Tint strengths (how much of a colour shows)
@@ -412,20 +412,20 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--tint-6` | `6%` | 2 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
-| `--tint-8` | `8%` | 13 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-8` | `8%` | 15 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-10` | `10%` | 10 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-12` | `12%` | 11 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
-| `--tint-15` | `15%` | 12 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
-| `--tint-20` | `20%` | 10 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
-| `--tint-25` | `25%` | 4 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-15` | `15%` | 14 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-20` | `20%` | 11 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-25` | `25%` | 5 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-30` | `30%` | 17 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
-| `--tint-35` | `35%` | 12 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-35` | `35%` | 13 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-40` | `40%` | 10 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
-| `--tint-45` | `45%` | 8 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
-| `--tint-50` | `50%` | 5 |  |
-| `--tint-55` | `55%` | 1 |  |
-| `--tint-60` | `60%` | 15 |  |
-| `--tint-65` | `65%` | 1 |  |
+| `--tint-45` | `45%` | 10 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-50` | `50%` | 6 |  |
+| `--tint-55` | `55%` | 3 |  |
+| `--tint-60` | `60%` | 16 |  |
+| `--tint-65` | `65%` | 2 |  |
 | `--tint-70` | `70%` | 20 |  |
 | `--tint-75` | `75%` | 3 |  |
 | `--tint-80` | `80%` | 7 |  |
@@ -455,6 +455,32 @@ These are not style preferences; they are the reasons the current values were ch
 | `--shadow-ring-win` | `0 0 0 3px color-mix(in srgb, var(--tg-ink) 25%, transparent)` | 1 | ranking game: winner |
 | `--shadow-btn-hover` | `0 1px 6px color-mix(in srgb, var(--black) 20%, transparent)` | 2 |  |
 | `--shadow-toast` | `0 8px 32px color-mix(in srgb, var(--black) 15%, transparent), 0 0 12px color-mix(in srgb, var(--gold-lt) 6%, transparent)` | 1 |  |
+
+### Chart and canvas marks (px: a canvas does not follow text size)
+
+| Token | Value | Uses | What it is for |
+|---|---|---|---|
+| `--chart-trace` | `1.2px` | 1 | the beat scope's waveform line |
+| `--chart-glow` | `3px` | 1 | glow around a dot on the Measure plot (canvas shadow blur) |
+| `--chart-fs-label` | `9px` | 2 | text drawn on a canvas chart: axis values, TICK / TOCK |
+| `--chart-font-axis` | `monospace` | 1 | axis values on the Measure plot: the browser's own fixed-width face, as it always was |
+| `--chart-dot-min` | `1.5px` | 1 | the smallest a plot dot may be drawn (radius) |
+| `--chart-point` | `2.5px` | 1 | a point on a Stats line chart (radius) |
+| `--chart-dot` | `3.5px` | 0 | one day's reading on the accuracy trend (radius; mirrored in CHART_DOT_R) |
+| `--chart-dot-row` | `4.5px` | 0 | a watch's latest reading on its accuracy strip (radius; mirrored in CHART_DOT_R) |
+| `--chart-dot-focus` | `5px` | 1 | the newest day's dot, and a hovered point (radius; mirrored in CHART_DOT_R) |
+| `--chart-dash` | `5px` | 1 | dash length of the market-value line; its gap is --size-1 |
+| `--chart-hole` | `62%` | 1 | the hole in the use-case doughnut |
+
+### Share card (fixed bitmap, px on purpose)
+
+| Token | Value | Uses | What it is for |
+|---|---|---|---|
+| `--card-fs-name` | `44px` | 1 | share card: the watch name |
+| `--card-fs-rate` | `72px` | 1 | share card: the rate |
+| `--card-fs-sub` | `34px` | 2 | share card: beat error / bph line, and the wordmark |
+| `--card-fs-amp` | `40px` | 1 | share card: the amplitude readout |
+| `--card-radius` | `28px` | 1 | share card: corner of the plot and scope panels |
 
 ### Motion
 

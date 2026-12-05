@@ -50,7 +50,7 @@ def tokens(text):
 SRC = ''.join(open(ROOT + f, encoding='utf-8').read() for f in
               ('index.html', 'model-page.js', 'p/index.html', 'profile/index.html', 'w/index.html', 'open.html', 'design-system.css'))
 def uses(name):
-    return len(re.findall(re.escape('var(' + name) + r'[,)]', SRC)) + len(re.findall(r"ds(?:Token|Color)\('" + re.escape(name) + "'", SRC))
+    return len(re.findall(re.escape('var(' + name) + r'[,)]', SRC)) + len(re.findall(r"ds(?:Token|Color|Num|Px|Family)\('" + re.escape(name) + "'", SRC))
 
 light = tokens(block(':root, [data-theme="light"]'))
 dark = tokens(block('[data-theme="dark"]'))
@@ -62,7 +62,7 @@ GROUPS = [
     ('Fixed inks', r'^--(white|black|scrim|paper|cream|sand)$'),
     ('Tags, ranks, visibility', r'^--(tag-|rating|medal-|vis-)'),
     ('Watch colours (saved with a watch)', r'^--watch-'),
-    ('Charts', r'^--(chart-|uc-)'),
+    ('Charts', r'^--(chart-grid|chart-series-|uc-)'),
     ('Timegrapher instrument', r'^--tg-'),
     ('Badges and achievements', r'^--badge-'),
     ('Demo mode and previews', r'^--(demo-|email-canvas)'),
@@ -74,6 +74,7 @@ SCALES = [
     ('Sheet and viewer heights (share of the screen)', r'^--(vh|vw)-'),
     ('Icon sizes and stroke weights', r'^--icon-'), ('Corner radius', r'^--radius'), ('Line widths (borders, outlines, chart strokes)', r'^--bw-'),
     ('Tint strengths (how much of a colour shows)', r'^--tint-'), ('Blur', r'^--(blur-|picker-)'), ('Shadows and glow', r'^--(shadow|glow)'),
+    ('Chart and canvas marks (px: a canvas does not follow text size)', r'^--chart-'), ('Share card (fixed bitmap, px on purpose)', r'^--card-'),
     ('Motion', r'^--(dur-|ease-)'), ('Opacity', r'^--opacity-'), ('Breakpoints', r'^--bp-'), ('Layers (z-index)', r'^--z-'),
 ]
 def table(names, title, show_dark=True):

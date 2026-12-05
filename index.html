@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=da7e68bd">
+  <link rel="stylesheet" href="/design-system.css?v=ce25f02c">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -6455,6 +6455,12 @@ function dsNum(name) {
   if (!_dsNums.has(name)) { const v = dsToken(name); _dsNums.set(name, parseFloat(v) / (v.endsWith('%') ? 100 : 1)); }
   return _dsNums.get(name);
 }
+// A font family as one string, for canvas (ctx.font). Read ONCE and remembered, like dsNum.
+const _dsFamilies = new Map();
+function dsFamily(name) {
+  if (!_dsFamilies.has(name)) _dsFamilies.set(name, dsToken(name));
+  return _dsFamilies.get(name);
+}
 function dsChartDefaults() { if (!window.Chart) return; Chart.defaults.font.family = dsToken('--font-sans'); Chart.defaults.font.size = dsPx('--fs-sm'); }
 // The square shown for a watch with no photo. Always this design-system colour: nobody picks a watch colour
 // (the picker is not on any screen), so a watch's saved colour is only data (used by the weather recommendation).
@@ -8402,7 +8408,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.11.11';
+const APP_VERSION = '05.11.47';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -15832,6 +15838,12 @@ function filterDaysByRange(days, range, now = new Date()) {
 }
 
 // VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
+// Dot sizes in the two accuracy charts below. They build SVG as plain strings (no page to read a token from), so
+// the numbers are repeated here: each must equal its design-system.css token (--chart-dot, --chart-dot-focus,
+// --chart-dot-row); tests/chart-tokens.test.js fails when one moves without the other.
+const CHART_DOT_R = { day: 3.5, focus: 5, row: 4.5 };
+
+// VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
 // Rate-over-time SVG: one dot per day (that day's median), a thin min–max bar when n>1,
 // guide bands at ±5 (green) and ±15 (amber), zero line, newest dot emphasised. Time-
 // proportional x axis; a single day sits in the middle. Pure string, no DOM.
@@ -15855,7 +15867,7 @@ function accuracyTrendSvg(days, { width = 320, height = 120, pad = 10, labels = 
     const cx = x(t[i]).toFixed(1);
     if (d.n > 1) s += `<line class="acc-range" data-day="${d.date}" x1="${cx}" x2="${cx}" y1="${y(d.max).toFixed(1)}" y2="${y(d.min).toFixed(1)}"/>`;
     const latest = i === days.length - 1;
-    s += `<circle class="acc-dot${latest ? ' acc-dot-latest' : ''}" data-day="${d.date}" cx="${cx}" cy="${y(d.median).toFixed(1)}" r="${latest ? 5 : 3.5}"/>`;
+    s += `<circle class="acc-dot${latest ? ' acc-dot-latest' : ''}" data-day="${d.date}" cx="${cx}" cy="${y(d.median).toFixed(1)}" r="${latest ? CHART_DOT_R.focus : CHART_DOT_R.day}"/>`;
   });
   return s + '</svg>';
 }
@@ -15921,7 +15933,7 @@ function accuracyStripSvg(summary, { width = 300, height = 18, limit = 30, label
     const e = x(latest.rate), dir = latest.rate > 0 ? 1 : -1;
     s += `<path class="acc-strip-arrow acc-s-${st}" data-x="${f(e)}" d="M${f(e - 5 * dir)} ${f(cy - 5)} L${f(e + 3 * dir)} ${f(cy)} L${f(e - 5 * dir)} ${f(cy + 5)} Z"/>`;
   } else {
-    s += `<circle class="acc-strip-dot acc-s-${st}" cx="${f(x(latest.rate))}" cy="${cy}" r="4.5"/>`;
+    s += `<circle class="acc-strip-dot acc-s-${st}" cx="${f(x(latest.rate))}" cy="${cy}" r="${CHART_DOT_R.row}"/>`;
   }
   return s + '</svg>';
 }
@@ -30148,7 +30160,7 @@ function renderChUsecase(fl) {
                    borderWidth: dsNum('--bw-2'), borderColor: dsToken('--surface') }]   // slices separated by the card's own colour
     },
     options: {
-      responsive: true, maintainAspectRatio: false, cutout: '62%',
+      responsive: true, maintainAspectRatio: false, cutout: dsToken('--chart-hole'),
       plugins: { legend: { display: false },
         tooltip: { callbacks: { label: ctx => ' ' + (ctx.parsed === 1 ? tx('{label}: {n} wear', { label: ctx.label, n: ctx.parsed }) : tx('{label}: {n} wears', { label: ctx.label, n: ctx.parsed })) } } }
     }
@@ -30244,7 +30256,8 @@ function renderChCollectionValue() {
 
   // Theme-aware gold (matches light/dark) + subtle fill; grid/ticks readable on both themes.
   const gold = dsToken('--gold');
-  const goldFill = gold + '26';                  // --gold is a 6-digit hex in both themes; + alpha 15%
+  // --gold is a 6-digit hex in both themes; the fill is the same gold at --tint-15, written as two more hex digits
+  const goldFill = gold + Math.round(dsNum('--tint-15') * 255).toString(16).padStart(2, '0');
   const gridC = dsToken('--chart-grid');
   const tickC = dsToken('--uc-unspecified');
 
@@ -30256,8 +30269,8 @@ function renderChCollectionValue() {
     borderWidth: dsNum('--bw-2'),
     pointBackgroundColor: gold,
     pointBorderColor: gold,
-    pointRadius: costPts.map((_, i) => i < nPurchases ? 2.5 : 0),   // dot only at real purchases
-    pointHoverRadius: costPts.map((_, i) => i < nPurchases ? 5 : 0),
+    pointRadius: costPts.map((_, i) => i < nPurchases ? dsNum('--chart-point') : 0),   // dot only at real purchases
+    pointHoverRadius: costPts.map((_, i) => i < nPurchases ? dsNum('--chart-dot-focus') : 0),
     fill: true,
     stepped: 'before',
   }];
@@ -30267,9 +30280,9 @@ function renderChCollectionValue() {
       data: mvPts,
       borderColor: dsToken('--chart-series-2'),
       borderWidth: dsNum('--bw-2'),
-      borderDash: [5, 4],
+      borderDash: [dsNum('--chart-dash'), dsNum('--size-1')],
       pointRadius: 0,               // no dots on the market-value line
-      pointHoverRadius: 4,
+      pointHoverRadius: dsNum('--size-1'),
       fill: false,
       stepped: 'before',
     });
@@ -37597,7 +37610,7 @@ function drawBeatScopeCore(ctx, o) {
   const span = hi - lo || 1;
   const px = (i) => x0 + i / (n - 1) * w;   // sample index -> canvas x
   // Pulse markers + labels at the actual pulse positions
-  ctx.font = (8.5 * s) + 'px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.font = (dsNum('--chart-fs-label') * s) + 'px ' + dsFamily('--font-sans'); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   for (const [mk, label] of [[Math.round(n / 4), tx('TICK')], [tock, tx('TOCK')]]) {
     const x = px(mk);
     ctx.strokeStyle = dsColor('--tg-ink', dsNum('--tint-20')); ctx.lineWidth = dsNum('--bw-1') * s;
@@ -37606,7 +37619,7 @@ function drawBeatScopeCore(ctx, o) {
     ctx.fillText(label, Math.max(x0 + 14 * s, Math.min(x0 + w - 14 * s, x)), y0 + 7 * s);
   }
   // Waveform (envelope drawn up from the baseline)
-  ctx.strokeStyle = dsColor('--tg-ink'); ctx.lineWidth = 1.2 * s; ctx.beginPath();
+  ctx.strokeStyle = dsColor('--tg-ink'); ctx.lineWidth = dsNum('--chart-trace') * s; ctx.beginPath();
   for (let i = 0; i < n; i++) {
     const x = px(i);
     const y = y0 + top + wh - ((rot[i] - lo) / span) * (wh - 2 * s);
@@ -37743,8 +37756,8 @@ function drawMsrScatterCore(ctx, o) {
   // Draw tick dots — phosphor green glow
   ctx.fillStyle = dsColor('--tg-ink');
   ctx.shadowColor = dsColor('--status-good');
-  ctx.shadowBlur = 3 * dpr;
-  const dotR = Math.max(1.5, dsNum('--size-0-5') * dpr);
+  ctx.shadowBlur = dsNum('--chart-glow') * dpr;
+  const dotR = Math.max(dsNum('--chart-dot-min'), dsNum('--size-0-5') * dpr);
   for (const pt of rateData) {
     const x = xPos(pt.t), y = yPos(pt.r);
     ctx.beginPath(); ctx.arc(x, y, dotR, 0, Math.PI * 2); ctx.fill();
@@ -37780,7 +37793,7 @@ function drawMsrScatterCore(ctx, o) {
 
   // Y-axis labels (right side, in s/day) — dim green
   ctx.fillStyle = dsColor('--tg-ink', dsNum('--tint-60'));
-  ctx.font = (9 * dpr) + 'px monospace';
+  ctx.font = (dsNum('--chart-fs-label') * dpr) + 'px ' + dsFamily('--chart-font-axis');
   ctx.textAlign = 'left';
   for (let i = 0; i <= yTicks; i++) {
     const val = yMin + (yRange * i / yTicks);
@@ -37862,7 +37875,7 @@ function _roundRectPath(ctx, x, y, w, h, r) {
 function renderMsrShareCard({ data, watchName, rate, beatError, bph, wave, amplitude, algo }) {
   const W = 1080;
   const M = 56;   // side margin to the instrument panel
-  const R = 28;   // panel corner radius
+  const R = dsNum('--card-radius');   // panel corner radius (the card is a fixed bitmap: its --card-* tokens are px)
   const padTop = 48, nameGap = 34, afterPanel = 80, lineGap = 44, padBottom = 48;
   const panelX = M, panelW = W - 2 * M;          // 968
   const panelH = Math.round(panelW / 1.8);        // ~538 → landscape
@@ -37898,7 +37911,7 @@ function renderMsrShareCard({ data, watchName, rate, beatError, bph, wave, ampli
 
   // Watch name — above the panel
   ctx.fillStyle = dsColor('--tg-card-ink');
-  ctx.font = dsNum('--fw-semibold') + ' 44px -apple-system, system-ui, sans-serif';
+  ctx.font = dsNum('--fw-semibold') + ' ' + dsNum('--card-fs-name') + 'px ' + dsFamily('--font-sans');
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillText((watchName || tx('My watch')).slice(0, 38), panelX + 4, nameY);
@@ -37922,11 +37935,11 @@ function renderMsrShareCard({ data, watchName, rate, beatError, bph, wave, ampli
   const res = msrCardResultText({ rate, beatError, bph });
   ctx.textAlign = 'left';
   ctx.fillStyle = dsColor('--tg-ink');
-  ctx.font = dsNum('--fw-bold') + ' 72px -apple-system, system-ui, sans-serif';
+  ctx.font = dsNum('--fw-bold') + ' ' + dsNum('--card-fs-rate') + 'px ' + dsFamily('--font-sans');
   ctx.fillText(res.rate, panelX + 4, rateY);
   if (sub) {
     ctx.fillStyle = dsColor('--tg-card-ink', dsNum('--tint-65'));
-    ctx.font = dsNum('--fw-medium') + ' 34px -apple-system, system-ui, sans-serif';
+    ctx.font = dsNum('--fw-medium') + ' ' + dsNum('--card-fs-sub') + 'px ' + dsFamily('--font-sans');
     ctx.fillText(sub, panelX + 6, subY);
   }
 
@@ -37948,7 +37961,7 @@ function renderMsrShareCard({ data, watchName, rate, beatError, bph, wave, ampli
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
       ctx.fillStyle = amp.color;
-      ctx.font = dsNum('--fw-semibold') + ' 40px -apple-system, system-ui, sans-serif';
+      ctx.font = dsNum('--fw-semibold') + ' ' + dsNum('--card-fs-amp') + 'px ' + dsFamily('--font-sans');
       // Canvas text never passes the page translator: the label goes through tx() here.
       ctx.fillText(tx('Amplitude {deg}°', { deg: Math.round(Number(amplitude)) }), panelX + 4, ampY);
     }
@@ -37958,7 +37971,7 @@ function renderMsrShareCard({ data, watchName, rate, beatError, bph, wave, ampli
   ctx.textAlign = 'right';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = dsColor('--tg-ink', dsNum('--tint-55'));
-  ctx.font = dsNum('--fw-bold') + ' 34px -apple-system, system-ui, sans-serif';
+  ctx.font = dsNum('--fw-bold') + ' ' + dsNum('--card-fs-sub') + 'px ' + dsFamily('--font-sans');
   ctx.fillText('WRotate', panelX + panelW, wordmarkY);
 
   return canvas;

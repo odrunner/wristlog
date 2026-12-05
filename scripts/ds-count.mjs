@@ -193,8 +193,20 @@ function withoutDeclarations(src) {
 // those reads are taken out: a canvas line width, shadow blur, global alpha, dash pattern or font; an alpha
 // handed to dsColor(); a Chart.js border width, dash, point radius or cutout. A bare 0 is a reset, not a value.
 // Not counted: where things sit (moveTo / fillText positions, plot padding) and the data maths: that is the
-// drawing's geometry. What is left today has no token at the same value (listed in the audit file).
+// drawing's geometry. Since 2026-12-05 the count is 0: what had no token got one (--chart-*, and --card-* for the
+// share card, a fixed bitmap in px), and four more shapes count: a floor or cap typed beside a token read
+// (Math.max(1.5, dsNum(…))), a corner radius typed into a rounded-rectangle call, two hex digits of alpha glued
+// onto a colour (gold + '26'), and a typed radius on an SVG dot that a script builds (r="4.5", r="${a ? 5 : 3.5}").
 const CANVAS_ASSIGN = /\.(?:lineWidth|shadowBlur|globalAlpha|font)\s*=(?!=)\s*([^;\n]*)|\.setLineDash\(([^;\n]*)|dsColor\(\s*'[^']*'\s*,\s*([^)]*)\)/g;
+const DS_READ = /ds(?:Num|Px|Token|Color|Family)\([^()]*\)?/g;
+// Math.max / Math.min with a token read among its arguments: the other arguments are floors and caps of the same thing
+const CLAMP_CALL = /Math\.(?:max|min)\(([^;\n]*?ds(?:Num|Px)\([^()]*\)[^;\n]*?)\)(?=[;,\n]|\s*$)/gm;
+// the radius (last argument) of a rounded rectangle: ctx.roundRect(x, y, w, h, r) or the page's own _roundRectPath
+const ROUND_RECT = /(?<!function\s)(?:\.roundRect|_roundRectPath)\(([^;\n]*)\)\s*;/g;
+// a colour with two typed hex digits of alpha glued on: gold + '26'
+const HEX_ALPHA = /[\w)\]]\s*\+\s*'[0-9a-fA-F]{2}'(?!\s*\+)/g;
+// a dot's radius in SVG that script builds on a `s +=` / template line: r="4.5" or r="${latest ? 5 : 3.5}"
+const SVG_DOT = /<circle\b[^>\n]*\$\{[^>\n]*?\sr="([^"\n]*)"/g;
 const CHART_KEY = /(?<![\w.-])(?:borderWidth|borderDash|pointRadius|pointHoverRadius|cutout)\s*:\s*/g;
 // the value of an object key: up to the comma or closing brace that ends it (brackets and calls are skipped whole)
 function keyValue(text, from) {
@@ -207,11 +219,15 @@ function keyValue(text, from) {
   }
   return text.slice(from, i);
 }
-const typedNumber = (v) => /(?<![\w.])(?!0(?![\d.]))\d*\.?\d+/.test(v.replace(/ds(?:Num|Px|Token|Color)\([^()]*\)?/g, ' '));
+const typedNumber = (v) => /(?<![\w.])(?!0(?![\d.]))\d*\.?\d+/.test(v.replace(DS_READ, ' '));
 export function canvasLiterals(text) {
   const out = [];
   for (const m of text.matchAll(CANVAS_ASSIGN)) if (typedNumber(m[1] ?? m[2] ?? m[3])) out.push(m[0].trim());
   for (const m of text.matchAll(CHART_KEY)) { const v = keyValue(text, m.index + m[0].length); if (typedNumber(v)) out.push((m[0] + v).trim()); }
+  for (const m of text.matchAll(CLAMP_CALL)) if (typedNumber(m[1])) out.push(m[0].trim());
+  for (const m of text.matchAll(ROUND_RECT)) { const r = m[1].split(',').pop(); if (typedNumber(r)) out.push(m[0].trim()); }
+  for (const m of text.matchAll(HEX_ALPHA)) out.push(m[0].trim());
+  for (const m of text.matchAll(SVG_DOT)) if (typedNumber(m[1].replace(/\$\{[^{}]*\b[A-Z][A-Z0-9_]*\.\w+[^{}]*\}/g, (e) => e.replace(/[A-Z][A-Z0-9_]*\.\w+/g, ' ')))) out.push(m[0].trim().slice(-60));
   return out;
 }
 
