@@ -1,11 +1,11 @@
 // WristLog — Service Worker
 // Enables "Add to Home Screen" (PWA) and offline fallback
 
-const CACHE = 'wristlog-v1527';
+const CACHE = 'wristlog-v1528';
 // '/' and '/index.html' are the same ~494 KB (gzip) document — fetch it once and
 // store it under both keys, so a navigation to either URL still hits the cache
 // offline without downloading the shell twice on every release.
-const PRECACHE = ['/', '/design-system.css?v=982f8c68', '/model-page.js?v=2e7c2abb', '/supabase-js-2.98.0.min.js', '/manifest.json', '/icon.svg', '/profile/', '/p/', '/w/'];
+const PRECACHE = ['/', '/design-system.css?v=1c207e1e', '/model-page.js?v=2e7c2abb', '/supabase-js-2.98.0.min.js', '/manifest.json', '/icon.svg', '/profile/', '/p/', '/w/'];
 
 self.addEventListener('install', e => {
   e.waitUntil(

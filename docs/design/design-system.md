@@ -85,7 +85,7 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
-| `--bg` | `#e9edf1` | `#0b0b10` | 19 |  |
+| `--bg` | `#e9edf1` | `#0b0b10` | 20 |  |
 | `--surface` | `#ffffff` | `#141419` | 38 |  |
 | `--surface2` | `#f1f4f7` | `#1c1c25` | 71 |  |
 | `--border` | `#d3d9e1` | `#272734` | 121 |  |
@@ -97,8 +97,8 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
-| `--gold` | `#87661a` | `#c9a84c` | 151 |  |
-| `--gold-text` | `#8b6719` | `var(--gold)` | 96 | Gold as TEXT has its own token from when the surface gold (#9a7628) failed the 4.5:1 WCAG AA floor as text; darkening it would have broken the dark-on-gold buttons, so the two uses got two values… |
+| `--gold` | `#87661a` | `#c9a84c` | 152 |  |
+| `--gold-text` | `#8b6719` | `var(--gold)` | 97 | Gold as TEXT has its own token from when the surface gold (#9a7628) failed the 4.5:1 WCAG AA floor as text; darkening it would have broken the dark-on-gold buttons, so the two uses got two values… |
 | `--gold-lt` | `#c9a84c` | `#dbbe72` | 17 |  |
 | `--on-gold` | `var(--white)` | `var(--black)` | 8 | Text and glyphs ON a gold fill (the primary button, Follow, the Post button). It flips with the theme because the gold does: white on the light theme's dark gold (5.3:1; 7.1:1 on the --gold-deep… |
 | `--gold-dim` | `color-mix(in srgb, var(--gold) 12%, transparent)` | same | 22 |  |
@@ -128,7 +128,7 @@ These are not style preferences; they are the reasons the current values were ch
 |---|---|---|---|---|
 | `--scrim` | `rgba(0,0,0,.55)` | same | 4 | Dimmed backdrop behind sheets, viewers and popovers. |
 | `--white` | `#fff` | same | 50 | Fixed ink: white text on a photo or a dark scrim, black on a gold disc. The same in both themes on purpose — these sit on surfaces that do not follow the theme. |
-| `--black` | `#000` | same | 42 |  |
+| `--black` | `#000` | same | 43 |  |
 | `--paper` | `#f5f5f8` | same | 2 | fixed off-white and sand: demo, promo, badges, admin previews |
 | `--sand` | `#F0E2B4` | same | 5 | fixed off-white and sand: demo, promo, badges, admin previews |
 
@@ -154,7 +154,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--watch-sky` | `#38bdf8` | same | 1 |  |
 | `--watch-fuchsia` | `#e879f9` | same | 0 |  |
 | `--watch-slate` | `#94a3b8` | same | 4 |  |
-| `--watch-default` | `var(--watch-gold)` | same | 2 |  |
+| `--watch-default` | `var(--watch-gold)` | same | 3 |  |
 
 ### Charts
 
@@ -229,9 +229,9 @@ These are not style preferences; they are the reasons the current values were ch
 | `--fs-xl` | `1.1rem` | 26 |  |
 | `--fs-2xl` | `1.3rem` | 13 |  |
 | `--fs-3xl` | `1.6rem` | 13 |  |
-| `--fs-4xl` | `2.5rem` | 4 |  |
-| `--fs-display` | `2rem` | 3 |  |
-| `--fs-icon` | `1.75rem` | 1 |  |
+| `--fs-4xl` | `2.5rem` | 5 |  |
+| `--fs-display` | `2rem` | 4 |  |
+| `--fs-icon` | `1.75rem` | 2 |  |
 | `--fs-aside` | `.85em` | 1 |  |
 | `--fs-aside-sm` | `.75em` | 1 |  |
 
@@ -243,14 +243,14 @@ These are not style preferences; they are the reasons the current values were ch
 | `--fw-medium` | `500` | 16 |  |
 | `--fw-semibold` | `600` | 82 |  |
 | `--fw-bold` | `700` | 75 |  |
-| `--fw-heavy` | `800` | 31 |  |
+| `--fw-heavy` | `800` | 32 |  |
 
 ### Line heights
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--lh-none` | `1` | 23 | lh-none is for icons, numerals and single-line badges, never running text. |
-| `--lh-tight` | `1.2` | 14 | lh-none is for icons, numerals and single-line badges, never running text. |
+| `--lh-tight` | `1.2` | 15 | lh-none is for icons, numerals and single-line badges, never running text. |
 | `--lh-compact` | `1.3` | 2 | lh-none is for icons, numerals and single-line badges, never running text. |
 | `--lh-snug` | `1.4` | 18 | lh-none is for icons, numerals and single-line badges, never running text. |
 | `--lh-body` | `1.55` | 21 | lh-none is for icons, numerals and single-line badges, never running text. |
@@ -262,7 +262,7 @@ These are not style preferences; they are the reasons the current values were ch
 |---|---|---|---|
 | `--ls-snug` | `.02em` | 6 |  |
 | `--ls-wide` | `.16em` | 6 |  |
-| `--ls-display` | `-.02em` | 10 |  |
+| `--ls-display` | `-.02em` | 11 |  |
 | `--ls-tight` | `.04em` | 29 |  |
 | `--ls-eyebrow` | `.08em` | 12 |  |
 
@@ -277,12 +277,12 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--space-1` | `.25rem` | 156 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-2` | `.5rem` | 149 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-3` | `.75rem` | 119 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-4` | `1rem` | 123 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-5` | `1.25rem` | 60 |  |
-| `--space-6` | `1.5rem` | 29 |  |
+| `--space-1` | `.25rem` | 157 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-2` | `.5rem` | 151 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-3` | `.75rem` | 123 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-4` | `1rem` | 126 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-5` | `1.25rem` | 64 |  |
+| `--space-6` | `1.5rem` | 30 |  |
 | `--space-7` | `1.75rem` | 11 |  |
 | `--space-8` | `2rem` | 11 |  |
 | `--space-9` | `2.25rem` | 1 |  |
@@ -291,8 +291,8 @@ These are not style preferences; they are the reasons the current values were ch
 | `--space-16` | `4rem` | 5 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-px` | `1px` | 17 | optical nudges: a border's width, an icon settling onto a baseline |
 | `--space-0-5` | `.125rem` | 98 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-1-5` | `.375rem` | 126 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-2-5` | `.625rem` | 95 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-1-5` | `.375rem` | 127 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-2-5` | `.625rem` | 96 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 | `--space-3-5` | `.875rem` | 65 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 
 ### Sizes (px, boxes and positions)
@@ -300,7 +300,7 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--size-px` | `1px` | 10 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
-| `--size-0-5` | `2px` | 13 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
+| `--size-0-5` | `2px` | 14 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
 | `--size-1` | `4px` | 24 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
 | `--size-1-5` | `6px` | 7 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
 | `--size-2` | `8px` | 39 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
@@ -314,7 +314,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--size-8` | `32px` | 33 |  |
 | `--size-9` | `36px` | 13 |  |
 | `--size-10` | `40px` | 9 |  |
-| `--size-11` | `44px` | 16 |  |
+| `--size-11` | `44px` | 18 |  |
 | `--size-12` | `48px` | 19 |  |
 | `--size-14` | `56px` | 7 |  |
 | `--size-16` | `64px` | 19 |  |
@@ -322,22 +322,22 @@ These are not style preferences; they are the reasons the current values were ch
 | `--size-20` | `80px` | 10 |  |
 | `--size-24` | `96px` | 6 |  |
 | `--size-30` | `120px` | 5 |  |
-| `--size-35` | `140px` | 6 |  |
+| `--size-35` | `140px` | 8 |  |
 | `--size-40` | `160px` | 8 |  |
 | `--size-45` | `180px` | 5 |  |
 | `--size-50` | `200px` | 8 |  |
 | `--size-55` | `220px` | 5 |  |
-| `--size-65` | `260px` | 7 |  |
+| `--size-65` | `260px` | 8 |  |
 | `--size-70` | `280px` | 3 |  |
 | `--size-75` | `300px` | 2 |  |
-| `--size-80` | `320px` | 5 |  |
+| `--size-80` | `320px` | 6 |  |
 | `--size-85` | `340px` | 1 |  |
 | `--size-90` | `360px` | 5 |  |
 | `--size-95` | `380px` | 2 |  |
 | `--size-100` | `400px` | 4 |  |
 | `--size-105` | `420px` | 4 |  |
 | `--size-115` | `460px` | 1 |  |
-| `--size-120` | `480px` | 9 |  |
+| `--size-120` | `480px` | 10 |  |
 | `--size-130` | `520px` | 4 |  |
 | `--size-170` | `680px` | 3 |  |
 | `--size-215` | `860px` | 1 |  |
@@ -392,7 +392,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--radius-sm` | `6px` | 34 |  |
 | `--radius-btn` | `8px` | 43 |  |
 | `--radius-lg` | `16px` | 8 |  |
-| `--radius-pill` | `999px` | 22 |  |
+| `--radius-pill` | `999px` | 23 |  |
 | `--radius-round` | `50%` | 40 | A circle. Not the pill: 50% on a non-square box is an ellipse. |
 
 ### Line widths (borders, outlines, chart strokes)
@@ -416,7 +416,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--tint-12` | `12%` | 11 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-15` | `15%` | 14 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-20` | `20%` | 11 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
-| `--tint-25` | `25%` | 5 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-25` | `25%` | 6 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-30` | `30%` | 17 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-35` | `35%` | 13 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-40` | `40%` | 10 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
@@ -485,14 +485,14 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--dur-fast` | `.15s` | 87 | Motion |
-| `--dur-base` | `.2s` | 21 | Motion |
-| `--dur-slow` | `.3s` | 8 | Motion |
-| `--dur-xslow` | `.5s` | 1 | Motion |
+| `--dur-base` | `.2s` | 22 | Motion |
+| `--dur-slow` | `.3s` | 9 | Motion |
+| `--dur-xslow` | `.5s` | 2 | Motion |
 | `--dur-spin` | `.7s` | 3 | Loops, each named for what it is (2026-12-04): one turn of the spinner, one sweep of the loading shimmer, one breath of the gold pulse. --dur-none is "no motion" for people who ask for less of it:… |
 | `--dur-shimmer` | `1.5s` | 1 | Loops, each named for what it is (2026-12-04): one turn of the spinner, one sweep of the loading shimmer, one breath of the gold pulse. --dur-none is "no motion" for people who ask for less of it:… |
 | `--dur-pulse` | `2.4s` | 1 | Loops, each named for what it is (2026-12-04): one turn of the spinner, one sweep of the loading shimmer, one breath of the gold pulse. --dur-none is "no motion" for people who ask for less of it:… |
 | `--dur-none` | `.01ms` | 2 | Loops, each named for what it is (2026-12-04): one turn of the spinner, one sweep of the loading shimmer, one breath of the gold pulse. --dur-none is "no motion" for people who ask for less of it:… |
-| `--ease-standard` | `cubic-bezier(.4, 0, .2, 1)` | 0 |  |
+| `--ease-standard` | `cubic-bezier(.4, 0, .2, 1)` | 1 |  |
 
 ### Opacity
 
@@ -529,7 +529,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--z-modal` | `200` | 3 |  |
 | `--z-modal-top` | `210` | 1 |  |
 | `--z-nav` | `300` | 1 |  |
-| `--z-modal-high` | `300` | 2 |  |
+| `--z-modal-high` | `300` | 3 |  |
 | `--z-toast` | `400` | 2 |  |
 | `--z-toast-top` | `410` | 1 |  |
 | `--z-auth` | `500` | 1 |  |
@@ -543,7 +543,7 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--gold-deep` | `var(--gold-deep-fixed)` | 38 | The deep gold: gold ink on the badge / promo cream (clears AA where --gold fails) and the pressed state of a gold button. Took over --badge-accent/-close/-deep and --promo-gold-deep 2026-09-23. |
+| `--gold-deep` | `var(--gold-deep-fixed)` | 39 | The deep gold: gold ink on the badge / promo cream (clears AA where --gold fails) and the pressed state of a gold button. Took over --badge-accent/-close/-deep and --promo-gold-deep 2026-09-23. |
 | `--gold-deep-fixed` | `#6E5514` | 2 | The same deep gold where the ground does not follow the theme (the promo band is gold in dark too). The value lives here; --gold-deep points at it in light and is overridden in dark. |
 
 
@@ -605,6 +605,7 @@ They are generated, named after the token they read, and not something a redesig
 
 | Selector | Declarations |
 |---|---|
+| `.yr-overlay, .promo-tag, .promo-band, .promo-recap` | --promo-line: #D9C48A; --promo-cta-fg: var(--white); --promo-radius: 14px; --promo-radius-shot: 12px; --promo-fs-streak: 52px; --promo-fs-mark: … |
 | `.hidden` | display: none !important; |
 | `.eyebrow, .profile-page-section-title, .help-section-title` | font-size: var(--fs-sm); font-weight: var(--fw-bold); letter-spacing: var(--ls-eyebrow); text-transform: uppercase; color: var(--gold-text); |
 | `.eyebrow-muted` | color: var(--muted); |

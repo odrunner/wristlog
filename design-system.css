@@ -331,7 +331,9 @@
    carries its own gold ground in both themes (see the pin below).
    The mock specifies IBM Plex Mono for the brand eyebrow; this app loads no web
    fonts, so the brand eyebrow uses --font-mono, the platform mono face. */
-.promo-tag, .promo-band, .promo-recap {
+/* .yr-overlay is the year recap story (2026-12-05): its slides are built from the recap deck's pieces, so it
+   reads the same numerals and corners. */
+.yr-overlay, .promo-tag, .promo-band, .promo-recap {
   --promo-line: #D9C48A;
   --promo-cta-fg: var(--white);
   /* What the promo family keeps of its own: a 14px corner vs a post's 16px, the two display numerals
@@ -352,7 +354,7 @@
    contrast), which means the CTA's fill is light and its label becomes ink. */
 /* The band keeps the light deep gold in dark mode too: it is a fixed gold ground, not the app surface. */
 [data-theme="dark"] .promo-band { --gold-deep: var(--gold-deep-fixed); }
-[data-theme="dark"] .promo-tag, [data-theme="dark"] .promo-recap {
+[data-theme="dark"] .yr-overlay, [data-theme="dark"] .promo-tag, [data-theme="dark"] .promo-recap {
   --promo-line: color-mix(in srgb, var(--watch-gold) 34%, transparent);
   --promo-cta-fg: var(--demo-ink);
 }

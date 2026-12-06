@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=982f8c68">
+  <link rel="stylesheet" href="/design-system.css?v=1c207e1e">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -1987,6 +1987,66 @@
     /* Composer-only state (see renderRecapCard) — never reached in a feed. */
     .promo-recap-note { padding: var(--space-4) var(--space-5); }
 
+    /* ── Year on the Wrist: the yearly recap story (#year-recap) ───────────
+       Spec: docs/superpowers/specs/2026-12-05-year-recap-design.md
+       A full-screen story: the whole screen is the tap surface (right half
+       next, left half back), the column inside it holds the progress bars,
+       the close button and one slide at a time. Slides are built from the
+       monthly card's own pieces (.promo-recap-slide-lbl, -thumb, -hero-name,
+       -streak, -rows ...); only what the story adds is here. */
+    .overlay.yr-overlay { padding: 0; background: var(--bg); backdrop-filter: none; z-index: var(--z-modal-high); }
+    .yr-stage {
+      width: 100%; height: 100%; display: flex; justify-content: center;
+      cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+    }
+    .yr-col {
+      width: 100%; max-width: var(--size-120); min-height: 0; box-sizing: border-box;
+      display: flex; flex-direction: column;
+      padding: calc(var(--space-3) + env(safe-area-inset-top, 0px)) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
+    }
+    .yr-bars { display: flex; gap: var(--space-1); }
+    .yr-bar {
+      flex: 1 1 0; height: var(--size-0-5); border-radius: var(--radius-pill);
+      background: color-mix(in srgb, var(--gold) var(--tint-25), transparent);
+      transition: background var(--dur-base);
+    }
+    .yr-bar.is-on { background: var(--gold-text); }
+    .yr-top { display: flex; justify-content: flex-end; }
+    /* A full-size touch target, pulled back so the glyph lines up with the bars' edge. */
+    .yr-close { width: var(--size-11); height: var(--size-11); margin-right: calc(-1 * var(--space-3)); font-size: var(--fs-icon); }
+    .yr-slide {
+      flex: 1 1 auto; min-height: 0; overflow-y: auto;
+      display: flex; flex-direction: column; align-items: center; text-align: center;
+      gap: var(--space-2-5); padding: var(--space-4) 0;
+    }
+    /* Centred when it fits, scrollable from the top when it does not. */
+    .yr-slide > :first-child { margin-top: auto; }
+    .yr-slide > :last-child { margin-bottom: auto; }
+    .yr-slide.yr-in { animation: yrIn var(--dur-slow) var(--ease-standard); }
+    @keyframes yrIn { from { opacity: 0; transform: translateY(var(--space-2)); } to { opacity: 1; transform: translateY(0); } }
+    /* The line a slide is about: a weekday, a month, a brand, the type. */
+    .yr-big {
+      font-size: var(--fs-4xl); font-weight: var(--fw-heavy); letter-spacing: var(--ls-display); line-height: var(--lh-tight);
+      color: var(--gold-deep); max-width: 100%; overflow-wrap: anywhere;
+    }
+    .yr-hint { margin-top: var(--space-6); }
+    .yr-stats { display: flex; flex-direction: column; gap: var(--space-5); margin-top: var(--space-2); }
+    .yr-stat { display: flex; flex-direction: column; align-items: center; gap: var(--space-1-5); }
+    .yr-gap-top { margin-top: var(--space-5); }
+    .yr-podium { max-width: var(--size-65); margin-top: var(--space-4); }
+    .yr-grid {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4) var(--space-3);
+      width: 100%; max-width: var(--size-80); margin-top: var(--space-3);
+    }
+    /* A picture with its initials behind it: a missing or broken image leaves the initials. */
+    .yr-photo { position: relative; overflow: hidden; }
+    .yr-photo img { position: absolute; inset: 0; }
+    .yr-watch { background: var(--watch-default); color: var(--black); }
+    .yr-thumb--hero { width: var(--size-35); height: var(--size-35); font-size: var(--fs-display); }
+    /* Where the share picture and its buttons go (a later task); nothing until then. */
+    .yr-share { width: 100%; }
+    .yr-share:empty { display: none; }
+
     /* Admin composer preview. --page-gutter: 0 keeps a band inside the preview
        box instead of bleeding out of it (the preview is inside main, which
        defines the gutter the band cancels), and the feed background makes the
@@ -2441,6 +2501,19 @@
     <div id="update-prices-actions" class="u-mt-4 u-gap-2 u-justify-flex-end" style="display:none;">
       <button class="btn btn-ghost btn-lg" onclick="closeUpdatePrices()">Cancel</button>
       <button class="btn btn-primary btn-lg" id="update-prices-save-btn" onclick="saveUpdatedPrices()">Save Selected</button>
+    </div>
+  </div>
+</div>
+
+<!-- ════ YEAR ON THE WRIST: the yearly recap story ════ -->
+<div id="year-recap" class="overlay yr-overlay hidden" role="dialog" aria-modal="true" aria-label="Your 2026 on the wrist">
+  <div class="yr-stage" id="year-recap-stage" onclick="yearRecapTap(event)">
+    <div class="yr-col">
+      <div class="yr-bars" id="year-recap-bars" aria-hidden="true"></div>
+      <div class="yr-top">
+        <button type="button" class="btn-close yr-close" id="year-recap-close" aria-label="Close" onclick="closeYearRecap()">&times;</button>
+      </div>
+      <div class="yr-slide" id="year-recap-slide" role="group" aria-live="polite"></div>
     </div>
   </div>
 </div>
@@ -7703,6 +7776,19 @@ function storedAuthUserId() {
 
 try { if (!decodeAuthUser(authTokenRaw())) _openBootGate(); } catch (e) { _openBootGate(); }
 
+// Did this page load arrive through a link: an email or push button (?go=,
+// ?feedback=, the utm tags every /open hand-off carries), or the same kept across
+// a Google / Apple sign-in ('wr_link_stash', LINK_STASH below)? Read here, before
+// trackVisit() strips the utm tags. The year recap story does not open by itself
+// on such a load (yearRecapBlocked()).
+const _arrivedByLink = (() => {
+  try {
+    const p = new URLSearchParams(window.location.search);
+    return ['go', 'feedback', 'utm_source', 'utm_medium', 'utm_campaign'].some((k) => p.has(k))
+      || !!sessionStorage.getItem('wr_link_stash');
+  } catch (_) { return false; }
+})();
+
 (function trackVisit() {
   try {
     // Never record automated page loads. The mocked Playwright suite serves the
@@ -8409,7 +8495,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.17.12';
+const APP_VERSION = '05.17.27';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -15501,6 +15587,437 @@ async function ensureRecapShareToken(period) {
     return null;
   }
 }
+
+// ════════════════════════════════════════════════════════════════════════════
+// ══ YEAR ON THE WRIST: the yearly recap story (#year-recap) ══════════════════
+// ════════════════════════════════════════════════════════════════════════════
+// Spec: docs/superpowers/specs/2026-12-05-year-recap-design.md
+// A full-screen, tap-through story that opens once at first app open and
+// replays on request. The page computes nothing: each member's year is stored
+// frozen on the server and year_recap_get() hands it over whole
+// ({ recap, type_share, community, seen }; the recap's shape is in
+// supabase/functions/_shared/year-recap-types.ts). This is the member's own
+// view, so it reads recap.slides and names every watch; recap.pub is for the
+// share picture and the public page only.
+// Behind experiment('year_recap'): off for everyone until launch.
+const YEAR_RECAP_YEAR = 2026;
+const YEAR_RECAP_TAKEOVER_UNTIL = '2027-01-10';     // local date, inclusive
+const YEAR_RECAP_SEEN_KEY = 'wr_year_recap_seen_' + YEAR_RECAP_YEAR;
+let _yearRecap = null;            // { recap, type_share, community, seen } or null
+let _yearRecapLoaded = false;     // year_recap_get() has answered for this member (null is an answer)
+let _yearRecapLoading = null;     // the fetch in flight, so two callers share one request
+let _yearRecapBootPassed = false; // bootApp() reached yearRecapBootCheck()
+let _yearRecapAutoChecked = false; // the open-by-itself decision is made once per page load
+let _yearRecapStory = null;       // the open story: { deck, index, done }
+let _yearRecapCountGen = 0;       // a newer slide cancels the count-up of the one before
+
+// VERBATIM mirrors of wrotate_test.js (the next three functions) — keep
+// byte-identical (see mirror-drift.test.js). Plain English on purpose: the
+// type copy is translated where it is shown.
+// The deck the story plays: the stored slides (earned ones only, already in
+// order) between the cover and the three closing slides the page adds. The
+// community numbers are worked out once, just before launch; until then the
+// server sends an empty object and that slide is left out rather than shown empty.
+function yearRecapDeck(data) {
+  const slides = data && data.recap && Array.isArray(data.recap.slides) ? data.recap.slides : null;
+  if (!slides) return [];
+  const c = data.community;
+  const hasCommunity = !!c && (!!c.top_brand || c.wears > 0 || c.readings > 0);
+  return [{ kind: 'cover' }, ...slides, ...(hasCommunity ? [{ kind: 'community' }] : []), { kind: 'type' }, { kind: 'summary' }];
+}
+
+// May the story open by itself on this page load? Once per member (the server
+// remembers across devices, this device remembers at once), only inside the
+// window, and never over something else: the caller works out `blocked`.
+function yearRecapShouldAutoOpen({ today, data, seenLocal, blocked }) {
+  return !!data && !data.seen && !seenLocal && !blocked
+    && typeof today === 'string' && today <= YEAR_RECAP_TAKEOVER_UNTIL;
+}
+
+// English name and one-line why for a type; both are tx() keys, translated
+// where they are shown. An unknown type reads as the newcomer.
+function yearRecapTypeCopy(type) {
+  const copy = {
+    daily:     { name: 'The Daily',     why: 'You logged a watch most days of the year.' },
+    loyalist:  { name: 'The Loyalist',  why: 'One watch took more than half your year.' },
+    weekender: { name: 'The Weekender', why: 'Your watches came out on Saturdays and Sundays.' },
+    rotator:   { name: 'The Rotator',   why: 'You spread the year across the whole box.' },
+    regulator: { name: 'The Regulator', why: 'You kept your watches on the timegrapher.' },
+    collector: { name: 'The Collector', why: 'Your collection grew this year.' },
+    newcomer:  { name: 'The Newcomer',  why: 'Your first chapter on WRotate.' },
+  };
+  return Object.prototype.hasOwnProperty.call(copy, type) ? copy[type] : copy.newcomer;
+}
+
+// Called from bootApp() once the collection is in, and again when the
+// experiment arms land if they were not there yet (bootApp() clears them and
+// get_experiments() is not awaited). One small read, the member's own row.
+function loadYearRecap() {
+  if (!currentUser || _isDemoMode || !experiment('year_recap')) return Promise.resolve();
+  if (_yearRecapLoaded) return Promise.resolve();
+  if (_yearRecapLoading) return _yearRecapLoading;
+  const uid = currentUser.id;
+  _yearRecapLoading = (async () => {
+    try {
+      const { data, error } = await db.rpc('year_recap_get', { p_year: YEAR_RECAP_YEAR });
+      if (error) throw error;
+      if (currentUser?.id !== uid) return;            // signed out or switched account while waiting
+      _yearRecap = data && yearRecapDeck(data).length ? data : null;
+      _yearRecapLoaded = true;
+    } catch (e) {
+      console.warn('[year recap] load failed:', e && e.message);
+    } finally {
+      _yearRecapLoading = null;
+    }
+  })();
+  return _yearRecapLoading;
+}
+function resetYearRecap() {
+  if (_yearRecapStory) { document.getElementById('year-recap').classList.add('hidden'); _yearRecapStory = null; }
+  _yearRecap = null; _yearRecapLoaded = false; _yearRecapLoading = null;
+  _yearRecapAutoChecked = false; _yearRecapBootPassed = false;
+}
+// bootApp() calls this once the collection, the promo cards and the log-again
+// banner are in: the earliest the story may open by itself.
+function yearRecapBootCheck() {
+  _yearRecapBootPassed = true;
+  loadYearRecap().then(maybeAutoOpenYearRecap);
+}
+// The arms landed after bootApp() went past: do now what it could not.
+document.addEventListener('experiments:loaded', () => { if (_yearRecapBootPassed) yearRecapBootCheck(); });
+
+// Is something else in front of the member right now? The story never opens
+// over the sign-in / welcome screen, an open dialog or sheet, the fullscreen
+// photo viewer, or an arrival through a link (an email or push button, a
+// /open hand-off); it waits for the next plain open instead. The age block is
+// not checked here: both shells put their own screen over the page, and iOS
+// never creates the page at all.
+function yearRecapBlocked() {
+  if (!currentUser || _isDemoMode) return true;
+  if (_arrivedByLink || _goLinkPending || window._openedFromPush) return true;
+  const auth = document.getElementById('auth-screen');
+  if (auth && getComputedStyle(auth).display !== 'none') return true;
+  if (_screenBusy() || _viewerOpen) return true;
+  return !!document.querySelector('.sheet.open');
+}
+function maybeAutoOpenYearRecap() {
+  if (_yearRecapAutoChecked || !_yearRecap) return;
+  _yearRecapAutoChecked = true;
+  if (!yearRecapShouldAutoOpen({
+    today: todayStr(), data: _yearRecap,
+    seenLocal: safeLS.get(YEAR_RECAP_SEEN_KEY) === '1', blocked: yearRecapBlocked(),
+  })) return;
+  openYearRecap('auto');
+}
+
+function yearRecapEvent(event, meta) {
+  if (!currentUser || _isDemoMode) return;
+  db.from('feature_events').insert({ user_id: currentUser.id, event, meta: meta || {} }).then(() => {});
+}
+
+// ── The pieces every slide is built from ──
+// A watch's picture with its initials behind it, so a watch with no photo, or
+// one whose photo fails to load, still reads (the monthly card's rule).
+function yearRecapThumb(w, cls) {
+  const ini = escHtml(initials((w && w.brand) || '', (w && w.name) || ''));
+  const img = w && w.image ? `<img loading="lazy" ${thumbSrcAttrs(w.image)} alt="" onerror="this.remove()">` : '';
+  return `<div class="promo-recap-thumb ${cls} yr-photo yr-watch" data-i18n-skip><span>${ini}</span>${img}</div>`;
+}
+// A number that counts up when its slide appears. The markup holds the final
+// value, so it is right with no script, under reduced motion and for a reader.
+function yearRecapNum(n) {
+  const v = Math.max(0, Math.round(Number(n) || 0));
+  return `<span data-yr-count="${v}">${escHtml(v.toLocaleString(I18N_DATE_LOCALE))}</span>`;
+}
+function yearRecapStat(numHtml, caption) {
+  return `<div class="yr-stat"><div class="promo-recap-streak">${numHtml}</div><div class="promo-recap-cover-line">${escHtml(caption)}</div></div>`;
+}
+function yearRecapRow(label, valueHtml) {
+  return `<div class="promo-recap-row"><span>${escHtml(label)}</span><b>${valueHtml}</b></div>`;
+}
+const YEAR_RECAP_COUNTS = {
+  wear: (n) => n === 1 ? tx('1 wear') : tx('{n} wears', { n }),
+  day: (n) => n === 1 ? tx('1 day') : tx('{n} days', { n }),
+  like: (n) => n === 1 ? tx('1 like') : tx('{n} likes', { n }),
+};
+function yearRecapTitle(year) {
+  return tx('Your {year} on the wrist', { year });
+}
+
+// ── One renderer per slide kind: (slide, data) -> the slide's inner HTML ──
+// Every watch brand and name, the member's own name and the fan's name are
+// member-entered text: escUser() in content, never raw.
+const YEAR_RECAP_SLIDES = {
+  cover(s, d) {
+    const r = d.recap;
+    const span = (x) => new Date(x + 'T12:00:00').toLocaleDateString(I18N_LOCALE, { month: 'long', day: 'numeric' });
+    return `<div class="promo-recap-slide-lbl" data-i18n-skip>WRotate</div>
+      <div class="yr-big">${escHtml(yearRecapTitle(r.year))}</div>
+      ${r.displayName ? `<div class="promo-recap-cover-line">${escUser(r.displayName)}</div>` : ''}
+      ${r.cutoff ? `<div class="promo-recap-hero-sub">${escHtml(span(r.year + '-01-01'))} – ${escHtml(span(r.cutoff))}</div>` : ''}
+      <div class="text-meta yr-hint">${escHtml(tx('Tap to continue'))}</div>`;
+  },
+  numbers(s) {
+    return `<div class="promo-recap-slide-lbl">${escHtml(tx('The year in numbers'))}</div>
+      <div class="yr-stats">
+        ${yearRecapStat(yearRecapNum(s.wears), tx('wears'))}
+        ${yearRecapStat(yearRecapNum(s.days), tx('days logged'))}
+        ${yearRecapStat(yearRecapNum(s.watches), tx('watches worn'))}
+      </div>`;
+  },
+  top(s) {
+    const top = (s.top || []).filter((t) => t && t.watch);
+    const hero = top[0];
+    if (!hero) return '';
+    const rest = top.slice(1, 3);
+    return `<div class="promo-recap-slide-lbl">${escHtml(tx('Most worn'))}</div>
+      ${yearRecapThumb(hero.watch, 'yr-thumb--hero')}
+      <div class="promo-recap-hero-name">${escUser(hero.watch.name || '')}</div>
+      <div class="promo-recap-hero-sub">${escUser(hero.watch.brand || '')}${hero.watch.brand ? ' · ' : ''}${escHtml(YEAR_RECAP_COUNTS.day(hero.days))}</div>
+      ${rest.length ? `<div class="promo-recap-podium yr-podium">${rest.map((t, i) => `
+        <div class="promo-recap-podium-item">
+          <div class="promo-recap-rank">${i + 2}</div>
+          ${yearRecapThumb(t.watch, 'promo-recap-thumb--podium')}
+          <div class="promo-recap-podium-name">${escUser(t.watch.name || '')}</div>
+          <div class="promo-recap-podium-count">${escHtml(YEAR_RECAP_COUNTS.day(t.days))}</div>
+        </div>`).join('')}</div>` : ''}`;
+  },
+  day(s) {
+    // The weekday in the reader's language (Jan 1 2023 was a Sunday).
+    const dayName = new Date(Date.UTC(2023, 0, 1 + s.dow)).toLocaleDateString(I18N_LOCALE, { weekday: 'long', timeZone: 'UTC' });
+    const w = s.watch;
+    return `<div class="promo-recap-slide-lbl">${escHtml(tx('Your day'))}</div>
+      <div class="yr-big">${escHtml(tx('{day} was your day', { day: dayName }))}</div>
+      <div class="promo-recap-cover-line">${escHtml(YEAR_RECAP_COUNTS.wear(s.wears))}</div>
+      ${w ? `<div class="yr-stat yr-gap-top">
+        ${yearRecapThumb(w, 'promo-recap-thumb--podium')}
+        <div class="promo-recap-hero-name">${escUser(w.name || '')}</div>
+        <div class="promo-recap-hero-sub">${escHtml(tx('The watch that owned it'))}</div>
+      </div>` : ''}`;
+  },
+  month(s) {
+    const monthName = new Date(Date.UTC(2023, s.month - 1, 1)).toLocaleDateString(I18N_LOCALE, { month: 'long', timeZone: 'UTC' });
+    const span = (x) => new Date(x + 'T12:00:00').toLocaleDateString(I18N_LOCALE, { month: 'short', day: 'numeric' });
+    const k = s.streak;
+    return `<div class="promo-recap-slide-lbl">${escHtml(tx('Your busiest month'))}</div>
+      <div class="yr-big">${escHtml(monthName)}</div>
+      <div class="promo-recap-cover-line">${escHtml(YEAR_RECAP_COUNTS.wear(s.wears))}</div>
+      ${k ? `<div class="yr-stat yr-gap-top">
+        <div class="promo-recap-slide-lbl">${escHtml(tx('Your longest run'))}</div>
+        <div class="promo-recap-streak">${yearRecapNum(k.days)}</div>
+        <div class="promo-recap-cover-line">${escHtml(tx('days in a row'))}</div>
+        <div class="promo-recap-hero-sub">${escHtml(span(k.start))} – ${escHtml(span(k.end))}</div>
+      </div>` : ''}`;
+  },
+  comeback(s) {
+    const w = s.watch || {};
+    return `<div class="promo-recap-slide-lbl">${escHtml(tx('The comeback'))}</div>
+      ${yearRecapThumb(w, 'yr-thumb--hero')}
+      <div class="promo-recap-hero-name">${escUser(w.name || '')}</div>
+      <div class="promo-recap-hero-sub">${escUser(w.brand || '')}</div>
+      <div class="promo-recap-cover-line">${escHtml(tx('Back on the wrist after {n} days', { n: s.gapDays }))}</div>`;
+  },
+  arrivals(s) {
+    const shown = (s.watches || []).slice(0, 6);
+    const more = (Number(s.count) || 0) - shown.length;
+    return `<div class="promo-recap-slide-lbl">${escHtml(tx('New arrivals'))}</div>
+      <div class="promo-recap-streak">${yearRecapNum(s.count)}</div>
+      <div class="promo-recap-cover-line">${escHtml(tx('Watches you added this year'))}</div>
+      ${shown.length ? `<div class="yr-grid">${shown.map((w) => `
+        <div class="promo-recap-podium-item">
+          ${yearRecapThumb(w, 'promo-recap-thumb--podium')}
+          <div class="promo-recap-podium-name">${escUser(w.name || '')}</div>
+          <div class="promo-recap-podium-count">${escUser(w.brand || '')}</div>
+        </div>`).join('')}</div>` : ''}
+      ${more > 0 ? `<div class="promo-recap-hero-sub">${escHtml(tx('and {n} more', { n: more }))}</div>` : ''}`;
+  },
+  brands(s) {
+    return `<div class="promo-recap-slide-lbl">${escHtml(tx('Your top brand'))}</div>
+      <div class="yr-big">${escUser(s.brand || '')}</div>
+      ${yearRecapStat(yearRecapNum(s.share) + '%', s.basis === 'collection' ? tx('of your collection') : tx('of your wears'))}`;
+  },
+  bench(s) {
+    return `<div class="promo-recap-slide-lbl">${escHtml(tx('On the timegrapher'))}</div>
+      <div class="yr-stats">
+        ${yearRecapStat(yearRecapNum(s.readings), tx('readings saved'))}
+        ${yearRecapStat(yearRecapNum(s.watches), tx('watches measured'))}
+        ${yearRecapStat(yearRecapNum(s.ticks), tx('ticks listened to'))}
+      </div>`;
+  },
+  accurate(s) {
+    const w = s.watch || {};
+    // The sign is spelled out even for a gain, as on the monthly card. A rate
+    // past 60 s/day is never quoted (the server does not send one either).
+    const r = Number(s.rate);
+    const mag = Math.abs(r).toFixed(1);
+    const rate = Number.isFinite(r) && Math.abs(r) <= RECAP_MAX_SANE_RATE
+      ? tx('{rate} s/day', { rate: (mag === '0.0' ? '' : r > 0 ? '+' : '-') + mag }) : '';
+    return `<div class="promo-recap-slide-lbl">${escHtml(tx('Your most accurate'))}</div>
+      ${yearRecapThumb(w, 'yr-thumb--hero')}
+      <div class="promo-recap-hero-name">${escUser(w.name || '')}</div>
+      <div class="promo-recap-hero-sub">${escUser(w.brand || '')}</div>
+      ${rate ? `<div class="promo-recap-rate">${escHtml(rate)}</div>` : ''}`;
+  },
+  kudos(s) {
+    const p = s.post;
+    const pw = (p && p.watch) || {};
+    const photo = p ? parsePhotoUrl(p.photoUrl).filter((u) => u && !isVideoUrl(u))[0] : null;
+    return `<div class="promo-recap-slide-lbl">${escHtml(tx('Kudos'))}</div>
+      ${yearRecapStat(yearRecapNum(s.received), tx('kudos received'))}
+      ${s.given > 0 ? `<div class="promo-recap-hero-sub">${escHtml(tx('{n} kudos given', { n: s.given }))}</div>` : ''}
+      ${p ? `<div class="yr-stat yr-gap-top">
+        <div class="promo-recap-slide-lbl">${escHtml(tx('Your most-liked post'))}</div>
+        <div class="promo-recap-shot" data-i18n-skip>
+          <span class="promo-recap-shot-fallback">${escHtml(initials(pw.brand || '', pw.name || ''))}</span>
+          ${photo ? `<img loading="lazy" ${cardSrcAttrs(photo)} alt="" onerror="this.remove()">` : ''}
+        </div>
+        <div class="promo-recap-hero-name">${escUser(pw.name || '')}</div>
+        <div class="promo-recap-hero-sub">${escHtml(YEAR_RECAP_COUNTS.like(p.likes))}</div>
+      </div>` : ''}`;
+  },
+  fan(s) {
+    const name = s.name || '';
+    return `<div class="promo-recap-slide-lbl">${escHtml(tx('Your biggest fan'))}</div>
+      <div class="avatar avatar-gold avatar-2xl yr-photo" data-i18n-skip>
+        <span>${escHtml(name.slice(0, 2).toUpperCase())}</span>
+        ${s.avatar ? `<img loading="lazy" src="${escAttr(s.avatar)}" alt="" onerror="this.remove()">` : ''}
+      </div>
+      <div class="promo-recap-hero-name">${escUser(name)}</div>
+      <div class="promo-recap-cover-line">${escHtml(tx('{n} kudos this year', { n: s.kudos }))}</div>`;
+  },
+  community(s, d) {
+    const c = d.community || {};
+    return `<div class="promo-recap-slide-lbl">${escHtml(tx('The WRotate year'))}</div>
+      <div class="promo-recap-cover-line">${escHtml(tx('What everyone wore and measured'))}</div>
+      <div class="promo-recap-rows">
+        ${c.top_brand ? yearRecapRow(tx('Most-worn brand'), escUser(c.top_brand)) : ''}
+        ${c.wears > 0 ? yearRecapRow(tx('Wears logged'), yearRecapNum(c.wears)) : ''}
+        ${c.readings > 0 ? yearRecapRow(tx('Readings saved'), yearRecapNum(c.readings)) : ''}
+      </div>`;
+  },
+  type(s, d) {
+    const copy = yearRecapTypeCopy(d.recap.type);
+    return `<div class="promo-recap-slide-lbl">${escHtml(tx('Your type'))}</div>
+      <div class="yr-big">${escHtml(tx(copy.name))}</div>
+      <div class="promo-recap-cover-line">${escHtml(tx(copy.why))}</div>
+      ${d.type_share > 0 ? `<div class="promo-recap-hero-sub">${escHtml(tx('{0}% of members', { 0: d.type_share }))}</div>` : ''}`;
+  },
+  // The share picture and the Share / Copy link buttons go in #year-recap-share
+  // (a later task); the region is there and empty until then.
+  summary(s, d) {
+    const r = d.recap;
+    const of = (kind) => (r.slides || []).find((x) => x && x.kind === kind);
+    const n = of('numbers'), a = of('arrivals'), b = of('bench'), k = of('kudos');
+    const rows = [
+      n ? yearRecapRow(tx('Wears'), yearRecapNum(n.wears)) : '',
+      n ? yearRecapRow(tx('Days logged'), yearRecapNum(n.days)) : '',
+      n ? yearRecapRow(tx('Watches worn'), yearRecapNum(n.watches)) : '',
+      a ? yearRecapRow(tx('Watches added'), yearRecapNum(a.count)) : '',
+      b ? yearRecapRow(tx('Readings saved'), yearRecapNum(b.readings)) : '',
+      k ? yearRecapRow(tx('Kudos received'), yearRecapNum(k.received)) : '',
+    ].join('');
+    return `<div class="promo-recap-slide-lbl">${escHtml(yearRecapTitle(r.year))}</div>
+      ${r.displayName ? `<div class="promo-recap-hero-name">${escUser(r.displayName)}</div>` : ''}
+      <div class="yr-big">${escHtml(tx(yearRecapTypeCopy(r.type).name))}</div>
+      ${rows ? `<div class="promo-recap-rows">${rows}</div>` : ''}
+      <div class="yr-share" id="year-recap-share" data-yr-stop></div>`;
+  },
+};
+
+// Numbers count up over one motion step; under reduced motion (or with no
+// duration to read) they are simply there.
+function yearRecapCountUp(root) {
+  const gen = ++_yearRecapCountGen;
+  const els = [...root.querySelectorAll('[data-yr-count]')];
+  const ms = parseFloat(dsToken('--dur-xslow')) * 1000;
+  if (!els.length || !(ms > 0) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const show = (k) => els.forEach((el) => {
+    el.textContent = Math.round(Number(el.dataset.yrCount) * k).toLocaleString(I18N_DATE_LOCALE);
+  });
+  const t0 = performance.now();
+  const step = (now) => {
+    if (gen !== _yearRecapCountGen) return;
+    const k = Math.min(1, (now - t0) / ms);
+    show(1 - Math.pow(1 - k, 3));
+    if (k < 1) requestAnimationFrame(step);
+  };
+  show(0);
+  requestAnimationFrame(step);
+}
+
+function renderYearRecapSlide() {
+  const st = _yearRecapStory;
+  if (!st) return;
+  const s = st.deck[st.index];
+  document.getElementById('year-recap-bars').innerHTML = st.deck.map((_, i) =>
+    `<span class="yr-bar${i <= st.index ? ' is-on' : ''}"></span>`).join('');
+  const el = document.getElementById('year-recap-slide');
+  let html = '';
+  try { html = YEAR_RECAP_SLIDES[s.kind](s, _yearRecap); }
+  catch (e) { console.warn('[year recap] slide failed:', s.kind, e && e.message); }
+  el.innerHTML = html;
+  el.dataset.kind = s.kind;
+  el.setAttribute('aria-label', tx('{n} of {of}', { n: st.index + 1, of: st.deck.length }));
+  el.scrollTop = 0;
+  el.classList.remove('yr-in'); void el.offsetWidth; el.classList.add('yr-in');   // replay the fade
+  yearRecapCountUp(el);
+  if (st.index === st.deck.length - 1 && !st.done) {
+    st.done = true;
+    yearRecapEvent('year_recap_done');
+  }
+}
+// dir: 1 next, -1 back. Nothing past either end; slides move only by hand.
+function yearRecapGo(dir) {
+  const st = _yearRecapStory;
+  if (!st) return;
+  const next = st.index + dir;
+  if (next < 0 || next >= st.deck.length) return;
+  st.index = next;
+  renderYearRecapSlide();
+}
+// Right half of the screen: next. Left half: back. A control inside a slide
+// (the close button, later the share buttons) keeps its own tap.
+function yearRecapTap(e) {
+  if (!_yearRecapStory || e.target.closest('button, a, [data-yr-stop]')) return;
+  yearRecapGo(e.clientX < window.innerWidth / 2 ? -1 : 1);
+}
+document.addEventListener('keydown', (e) => {
+  if (!_yearRecapStory || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key === 'ArrowRight') { e.preventDefault(); yearRecapGo(1); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); yearRecapGo(-1); }
+});   // Escape: the global handler, through _overlayCloseMap
+
+// source: 'auto' (first open), 'card' (the feed card), 'stats'. Focus moves in
+// and comes back through the page's own overlay watcher (_focusStack), as for
+// every dialog. Opening is
+// what counts as seen, on this device at once and on the server for the
+// others, so closing on the first slide still means it never opens by itself again.
+function openYearRecap(source) {
+  if (!currentUser || !_yearRecap) return false;
+  if (_yearRecapStory) return true;
+  const deck = yearRecapDeck(_yearRecap).filter((s) => s && Object.prototype.hasOwnProperty.call(YEAR_RECAP_SLIDES, s.kind));
+  if (!deck.length) return false;
+  _yearRecapStory = { deck, index: 0, done: false };
+  safeLS.set(YEAR_RECAP_SEEN_KEY, '1');
+  if (!_yearRecap.seen && !_isDemoMode) {
+    _yearRecap.seen = true;
+    db.rpc('year_recap_mark_seen', { p_year: YEAR_RECAP_YEAR })
+      .then(({ error }) => { if (error) console.warn('[year recap] mark seen failed:', error.message); });
+  }
+  document.getElementById('year-recap').classList.remove('hidden');
+  renderYearRecapSlide();
+  yearRecapEvent('year_recap_open', { source: source || 'auto' });
+  return true;
+}
+function closeYearRecap() {
+  const st = _yearRecapStory;
+  if (!st) return;
+  _yearRecapStory = null;
+  _yearRecapCountGen++;
+  document.getElementById('year-recap').classList.add('hidden');
+  yearRecapEvent('year_recap_close', { index: st.index, kind: st.deck[st.index].kind, of: st.deck.length });
+}
+// ══ end: Year on the Wrist ══════════════════════════════════════════════════
 
 // Non-fatal by design: a broken promo fetch must never degrade the feed.
 async function loadPromoSlots() {
@@ -35357,6 +35874,7 @@ const _overlayCloseMap = {
   'edit-log-modal':      closeEditLog,
   'create-club-modal':   closeCreateClub,
   'whats-new-modal':     closeWhatsNew,
+  'year-recap':          closeYearRecap,
   'streak-calendar-modal': closeStreakCalendar,
   'anniversary-modal':   dismissAnniversary,
   'review-prompt-modal': closeReviewPrompt,
@@ -35612,6 +36130,7 @@ function clearUserState() {
   // account's experiment arms (incl. tgknob_* trial knobs) live for whoever
   // signs in next on this device, until get_experiments() resolved — or
   // indefinitely if it errored.
+  resetYearRecap();
   clearExperiments();
   watches = []; logs = []; wishlist = []; eloRatings = {};
   _earnedBadges = []; _badgeScanDone = false; _badgesLoaded = false;
@@ -39209,6 +39728,7 @@ async function bootApp(user) {
   await Promise.all([
     loadPromoSlots(),
     loadRecapLikes(),       // no-op out of the recap window; see its comment
+    loadYearRecap(),        // no-op unless experiment('year_recap'); one small read
   ]);
   // The feed's boot render races this fetch and usually WINS on a warm cache
   // (fast first paint since 2026-09-17), so its injectPromoCards() pass saw an
@@ -39223,6 +39743,11 @@ async function bootApp(user) {
   if (_pendingMeasureWrites.length) { console.log('[WRotate] Retrying persisted measurement writes:', _pendingMeasureWrites.length); flushMeasureWrites(); }
   // Logs are loaded now — offer the one-tap "wearing it again?" banner if it's past 5pm
   maybeShowLogAgainBanner();
+  // The year recap story, once, on a plain open (never over a link's destination).
+  // Its check runs a tick later, so an anniversary modal opened just below is
+  // seen and the story waits for the next open; the fact and badge modals come
+  // later still and yield to it.
+  yearRecapBootCheck();
   // Show anniversary modal if any watch has an anniversary today
   checkAnniversary();
   // Retroactive badge scan (runs once per session, after data is loaded)

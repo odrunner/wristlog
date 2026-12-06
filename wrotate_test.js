@@ -4620,3 +4620,44 @@ export function fullAuditEarned(watches, measuredIds) {
   if (eligible.length < 3) return false;
   return eligible.every(w => measuredIds.has(w.id));
 }
+
+// ── Year on the Wrist (the yearly recap story) ──────────────────────────────
+// Mirror-drift guards the three functions VERBATIM against index.html;
+// tests/year-recap.test.js pins the two constants in both files.
+export const YEAR_RECAP_YEAR = 2026;
+export const YEAR_RECAP_TAKEOVER_UNTIL = '2027-01-10';     // local date, inclusive
+
+// The deck the story plays: the stored slides (earned ones only, already in
+// order) between the cover and the three closing slides the page adds. The
+// community numbers are worked out once, just before launch; until then the
+// server sends an empty object and that slide is left out rather than shown empty.
+export function yearRecapDeck(data) {
+  const slides = data && data.recap && Array.isArray(data.recap.slides) ? data.recap.slides : null;
+  if (!slides) return [];
+  const c = data.community;
+  const hasCommunity = !!c && (!!c.top_brand || c.wears > 0 || c.readings > 0);
+  return [{ kind: 'cover' }, ...slides, ...(hasCommunity ? [{ kind: 'community' }] : []), { kind: 'type' }, { kind: 'summary' }];
+}
+
+// May the story open by itself on this page load? Once per member (the server
+// remembers across devices, this device remembers at once), only inside the
+// window, and never over something else: the caller works out `blocked`.
+export function yearRecapShouldAutoOpen({ today, data, seenLocal, blocked }) {
+  return !!data && !data.seen && !seenLocal && !blocked
+    && typeof today === 'string' && today <= YEAR_RECAP_TAKEOVER_UNTIL;
+}
+
+// English name and one-line why for a type; both are tx() keys, translated
+// where they are shown. An unknown type reads as the newcomer.
+export function yearRecapTypeCopy(type) {
+  const copy = {
+    daily:     { name: 'The Daily',     why: 'You logged a watch most days of the year.' },
+    loyalist:  { name: 'The Loyalist',  why: 'One watch took more than half your year.' },
+    weekender: { name: 'The Weekender', why: 'Your watches came out on Saturdays and Sundays.' },
+    rotator:   { name: 'The Rotator',   why: 'You spread the year across the whole box.' },
+    regulator: { name: 'The Regulator', why: 'You kept your watches on the timegrapher.' },
+    collector: { name: 'The Collector', why: 'Your collection grew this year.' },
+    newcomer:  { name: 'The Newcomer',  why: 'Your first chapter on WRotate.' },
+  };
+  return Object.prototype.hasOwnProperty.call(copy, type) ? copy[type] : copy.newcomer;
+}

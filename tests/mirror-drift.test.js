@@ -64,6 +64,7 @@ const VERBATIM = [
   'dmValidateBody', 'dmInboxToState', 'dmGroupMessages', 'dmErrorText', 'dmCanMessage',
   'userFeedStrip', 'feedFilterLabel', 'modelFeedLabel', 'scopeChipLabel', 'fullAuditEarned',
   'experimentInfoSections', 'EXP_OWNER_AUDIENCE', 'EXP_STATUS_AUDIENCE',
+  'yearRecapDeck', 'yearRecapShouldAutoOpen', 'yearRecapTypeCopy',
 ];
 
 const ADAPTED = [
@@ -84,6 +85,8 @@ const ADAPTED = [
   'RECAP_WINDOW_DAYS', 'RECAP_MIN_WEARS', 'RECAP_MIN_WATCHES', 'RECAP_MIN_STREAK',
   'RECAP_MIN_READINGS', 'RECAP_MAX_SANE_RATE',
   'RECAP_PATTERN_MIN_DOW', 'RECAP_PATTERN_COMEBACK_DAYS', 'RECAP_PATTERN_MIN_RUN', 'RECAP_PATTERN_MIN_PAIR',
+  // Plain number / string; tests/year-recap.test.js pins both copies.
+  'YEAR_RECAP_YEAR', 'YEAR_RECAP_TAKEOVER_UNTIL',
   'MSR_CARD_MIN_DOTS', 'checkContent', 'computeFriendships', 'computeRobustRate', 'computeWatchRec',
   'fmtMoney', 'formatCommentTime', 'formatFeedDate', 'getMentionQuery', 'incrSettle', 'initials',
   'logToRow', 'markDirty', 'monthRevNav', 'profileInitials',
