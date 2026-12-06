@@ -166,7 +166,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=3127bf3e', it: 'i18n/it.js?v=a5265bfd', fr: 'i18n/fr.js?v=91be7149', tr: 'i18n/tr.js?v=142e9e36', de: 'i18n/de.js?v=7b1b25c9', pt: 'i18n/pt.js?v=836e1b37' };
+      var FILES = { es: 'i18n/es.js?v=ec86fb09', it: 'i18n/it.js?v=738e2556', fr: 'i18n/fr.js?v=e1ef9efc', tr: 'i18n/tr.js?v=a0672c87', de: 'i18n/de.js?v=87141d02', pt: 'i18n/pt.js?v=a2bbe663' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -2531,6 +2531,11 @@
       <div class="stack-3">
         <span class="eyebrow eyebrow-muted">December 2026</span>
       </div>
+      <!-- Shown only to a member whose year has loaded (renderYearRecapEntry); hidden notes do not light the dot (wnVersion). -->
+      <div class="stack-3 hidden" id="wn-year-recap">
+        <div class="item-title">Year on the Wrist</div>
+        <div class="body-muted">Your 2026 on WRotate as a story you tap through: your numbers, your most-worn watches, your busiest month, the timegrapher, and the type your year made you. It counts the year up to the day before it arrived, and only shows the slides you have something for. Find it any time in <strong>Stats</strong>. On the last slide, <strong>Share</strong> sends a picture of your year and a link anyone can open &#8212; a private watch is never named or pictured there.</div>
+      </div>
       <div class="stack-3">
         <div class="item-title">Post for an Earlier Day</div>
         <div class="body-muted">Forgot to post yesterday&#8217;s watch? In a new post, tap <strong>Today &#183; Change day</strong> and choose <strong>Yesterday</strong> or <strong>Pick date</strong>. You can also move a post you already made: open it with the pencil, tap <strong>Edit post</strong>, and change the day there. A post for an earlier day sits among that day&#8217;s posts in the feed.</div>
@@ -4375,6 +4380,14 @@
             <div class="help-step-body">
               <div class="help-step-title">Year in Review</div>
               <div class="help-step-desc">A full-year heat-map calendar showing every day you logged a watch. Scroll to the bottom of Stats and select the year.</div>
+            </div>
+          </div>
+          <!-- Shown only to a member whose year has loaded (renderYearRecapEntry). -->
+          <div class="help-step hidden" id="help-year-recap">
+            <div class="help-step-num">&#8212;</div>
+            <div class="help-step-body">
+              <div class="help-step-title">Year on the Wrist</div>
+              <div class="help-step-desc">Your 2026 on WRotate as a story you tap through: tap the right side for the next slide, the left side to go back. It counts from January 1 up to the day before it launched, and a slide only appears when there&#8217;s something to show on it &#8212; your numbers, most-worn watches, busiest month, new arrivals, the timegrapher, kudos, and the type your year made you. It opens by itself once; after that it stays in <strong>Stats</strong>, above Year in Review &#8212; tap <strong>Play</strong>. The last slide has <strong>Share</strong>, which sends a picture of your year and a link anyone can open without an account; a watch you&#8217;ve marked private still counts in the totals but is never named or pictured there.</div>
             </div>
           </div>
         </div>
@@ -8503,7 +8516,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.18.15';
+const APP_VERSION = '05.18.49';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -14669,9 +14682,10 @@ const PROMO_ACTIONS = {
   open_whatif:        () => { nav(document.querySelector('nav button[data-page="collection"]')); enterCollectionSim(); },
   // Accuracy History opens on the every-watch overview when no watch is picked.
   open_accuracy:      () => openMsrHistory('promo'),
-  // The year recap story. A slot with this action is shown only to a member
-  // whose year has loaded (eligiblePromoSlots); openYearRecap() is a no-op otherwise.
-  open_year_recap:    () => openYearRecap('card'),
+  // The year recap story, from the feed card (which passes its slot; it is shown
+  // only once the year has loaded, eligiblePromoSlots) or a go link (no slot: an
+  // email's Button action or ?go=, which can land before the year has loaded).
+  open_year_recap:    (slot) => openYearRecapWhenLoaded(slot ? 'card' : 'link'),
 };
 
 // Returns a callable for a slot's cta_action, or null. Null means "render no
@@ -15637,6 +15651,7 @@ let _yearRecapSeenSent = false;   // year_recap_mark_seen was called on this pag
 let _yearRecapAutoChecked = false; // the open-by-itself decision is made once per page load
 let _yearRecapStory = null;       // the open story: { deck, index, done, card } (card: the share picture once drawn)
 let _yearRecapCountGen = 0;       // a newer slide cancels the count-up of the one before
+let _yearRecapOpenWanted = null;  // the source of an open asked for before the year loaded (a go link), or null
 
 // VERBATIM mirrors of wrotate_test.js (the next five functions) — keep
 // byte-identical (see mirror-drift.test.js). Plain English on purpose: the
@@ -15737,9 +15752,12 @@ function loadYearRecap() {
       if (currentUser?.id !== uid) return;            // signed out or switched account while waiting
       _yearRecap = data && yearRecapDeck(data).length ? data : null;
       _yearRecapLoaded = true;
+      const wanted = _yearRecapOpenWanted;
+      _yearRecapOpenWanted = null;
       // Boot does not wait for this read, so the feed and Stats may already be
       // drawn: bring in the feed card (it waits for the year) and the Stats row.
-      if (_yearRecap) { injectPromoCards(); renderYearRecapEntry(); }
+      // A link that asked for the story while this read was out opens it now.
+      if (_yearRecap) { injectPromoCards(); renderYearRecapEntry(); if (wanted) openYearRecap(wanted); }
     } catch (e) {
       console.warn('[year recap] load failed:', e && e.message);
     } finally {
@@ -15752,15 +15770,30 @@ function resetYearRecap() {
   if (_yearRecapStory) { document.getElementById('year-recap').classList.add('hidden'); _yearRecapStory = null; }
   _yearRecap = null; _yearRecapLoaded = false; _yearRecapLoading = null;
   _yearRecapAutoChecked = false; _yearRecapBootAt = null; _yearRecapSeenSent = false;
+  _yearRecapOpenWanted = null;
   _yearRecapShareLink = null;       // the next member mints their own link
   renderYearRecapEntry();
 }
 // The Stats row above the Year in Review: shown whenever the member's year is
 // loaded, with no end date. Static markup, so its words are translated like
-// the rest of the page.
+// the rest of the page. The Help entry and the What's New note about the story
+// follow the same rule: a member with no year is never told about it. The
+// What's New dot counts only the notes on show (wnVersion()), so it lights
+// for the note when the year arrives and never for a member without one.
 function renderYearRecapEntry() {
-  const el = document.getElementById('year-recap-entry');
-  if (el) el.classList.toggle('hidden', !_yearRecap);
+  for (const id of ['year-recap-entry', 'help-year-recap', 'wn-year-recap']) {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('hidden', !_yearRecap);
+  }
+  updateWnBadge();
+}
+// The story from a go link, which may land before the year has loaded (or
+// before the experiment arms that let it load): it opens when the year
+// arrives. A member with no year: nothing opens and nothing waits.
+function openYearRecapWhenLoaded(source) {
+  if (_yearRecapLoaded) { openYearRecap(source); return; }
+  _yearRecapOpenWanted = source;
+  loadYearRecap();      // a no-op until the arms are in; their arrival loads it (yearRecapBootCheck)
 }
 // Seen is remembered per member: on this device at once (so it cannot reopen
 // here even offline) and on the server for the member's other devices.
@@ -16111,7 +16144,8 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowLeft') { e.preventDefault(); yearRecapGo(-1); }
 });   // Escape: the global handler, through _overlayCloseMap
 
-// source: 'auto' (first open), 'card' (the feed card), 'stats'. Focus moves in
+// source: 'auto' (first open), 'card' (the feed card), 'stats', 'link' (a go
+// link: an email button or ?go=open_year_recap). Focus moves in
 // and comes back through the page's own overlay watcher (_focusStack), as for
 // every dialog. Opening is
 // what counts as seen, on this device at once and on the server for the
@@ -16126,7 +16160,9 @@ function openYearRecap(source) {
   _yearRecapStory = { deck, index: 0, done: false, card: null };
   safeLS.set(yearRecapSeenKey(), '1');
   if (!_yearRecap.seen) { _yearRecap.seen = true; yearRecapMarkSeen(); }
-  document.getElementById('year-recap').classList.remove('hidden');
+  const box = document.getElementById('year-recap');
+  box.setAttribute('aria-label', yearRecapTitle(YEAR_RECAP_YEAR));   // the markup's year is only a placeholder
+  box.classList.remove('hidden');
   renderYearRecapSlide();
   yearRecapPrepareShare(_yearRecapStory);
   yearRecapEvent('year_recap_open', { source: source || 'auto' });
@@ -20769,10 +20805,17 @@ function closeWhatsNew() {
 }
 // ── What's New unread dot (shipped via experiment wn_badge, won 2026-11-14) ──
 // The "version" is a hash of the modal's own text: adding or editing an entry
-// lights the dot with no release constant to remember to bump.
+// lights the dot with no release constant to remember to bump. A note that is
+// hidden for this member (the year recap's, until their year loads) is not
+// counted, so it lights the dot only for those who can read it.
 function wnVersion() {
   const el = document.getElementById('whats-new-modal');
-  const s = el ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+  let s = '';
+  if (el) {
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll('.hidden').forEach((n) => n.remove());
+    s = copy.textContent.replace(/\s+/g, ' ').trim();
+  }
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
   return h.toString(36);

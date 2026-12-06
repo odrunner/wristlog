@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
+import { scriptStrings, languages } from '../scripts/i18n.mjs';
 import {
   YEAR_RECAP_YEAR, YEAR_RECAP_TAKEOVER_UNTIL,
   yearRecapDeck, yearRecapShouldAutoOpen, yearRecapTypeCopy,
@@ -15,7 +16,8 @@ import {
 // slides with the four it adds itself and decides when the story may open by
 // itself. Those two decisions and the type copy are the pure part.
 
-const idx = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'index.html'), 'utf8');
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const idx = readFileSync(join(root, 'index.html'), 'utf8');
 
 const NUMBERS = { kind: 'numbers', wears: 120, days: 100, watches: 6 };
 const BENCH = { kind: 'bench', readings: 14, watches: 3, ticks: 90210 };
@@ -249,8 +251,8 @@ describe('the feed card and the Stats row (wiring)', () => {
     return idx.slice(start, idx.indexOf('\n}\n', start));
   };
 
-  it('the promo action opens the story as the card, and the composer can pick it', () => {
-    expect(idx).toMatch(/\n\s+open_year_recap:\s+\(\) => openYearRecap\('card'\),/);
+  it('the promo action opens the story as the card, or as a link when a go link fired it, and the composer can pick it', () => {
+    expect(idx).toMatch(/\n\s+open_year_recap:\s+\(slot\) => openYearRecapWhenLoaded\(slot \? 'card' : 'link'\),/);
     expect(idx).toMatch(/open_year_recap: 'Open the year recap story'/);
   });
 
@@ -273,4 +275,94 @@ describe('the feed card and the Stats row (wiring)', () => {
     expect(fnBody('resetYearRecap')).toMatch(/renderYearRecapEntry\(\);/);
     expect(fnBody('renderYearRecapEntry')).toMatch(/classList\.toggle\('hidden', !_yearRecap\)/);
   });
+
+  it('a go link that lands before the year waits for it; a member with no year gets nothing', () => {
+    const when = fnBody('openYearRecapWhenLoaded');
+    expect(when).toMatch(/if \(_yearRecapLoaded\) \{ openYearRecap\(source\); return; \}/);
+    expect(when).toMatch(/_yearRecapOpenWanted = source;/);
+    // Only a year that loaded opens it; the wish is dropped either way, and on sign-out.
+    expect(fnBody('loadYearRecap')).toMatch(/_yearRecapOpenWanted = null;[\s\S]*if \(_yearRecap\) \{[^\n]*if \(wanted\) openYearRecap\(wanted\);/);
+    expect(fnBody('resetYearRecap')).toMatch(/_yearRecapOpenWanted = null;/);
+  });
+
+  it('the story names its year from the constant, not from the markup', () => {
+    expect(fnBody('openYearRecap')).toMatch(/setAttribute\('aria-label', yearRecapTitle\(YEAR_RECAP_YEAR\)\)/);
+  });
+});
+
+// Task 9: the Help entry and the What's New note. Both are about a feature a
+// member without a year never sees, so both stay hidden until the year loads.
+describe('Help and What\'s New', () => {
+  it('both sit in the page hidden, and come and go with the year', () => {
+    expect(idx).toMatch(/<div class="help-step hidden" id="help-year-recap">/);
+    expect(idx).toMatch(/<div class="stack-3 hidden" id="wn-year-recap">/);
+    const body = idx.slice(idx.indexOf('function renderYearRecapEntry('), idx.indexOf('function openYearRecapWhenLoaded('));
+    expect(body).toMatch(/\['year-recap-entry', 'help-year-recap', 'wn-year-recap'\]/);
+    expect(body).toMatch(/updateWnBadge\(\);/);
+  });
+  it('the What\'s New note is the newest, above the older notes that stay English', () => {
+    const modal = /<div id="whats-new-modal"[\s\S]*?closeWhatsNew\(\)">Close/.exec(idx)[0];
+    const at = modal.indexOf('id="wn-year-recap"');
+    expect(at).toBeGreaterThan(modal.indexOf('>December 2026<'));
+    expect(modal.indexOf('class="item-title"', modal.indexOf('>December 2026<'))).toBeGreaterThan(at);   // the first note of the month
+    expect(at).toBeLessThan(modal.indexOf('<div data-i18n-skip>'));
+  });
+  it('a hidden note does not light the What\'s New dot', () => {
+    const v = idx.slice(idx.indexOf('function wnVersion('), idx.indexOf('function updateWnBadge('));
+    expect(v).toMatch(/querySelectorAll\('\.hidden'\)\.forEach\(\(n\) => n\.remove\(\)\)/);
+  });
+});
+
+// Every word the story, its picture, its share and its two ways in put on
+// screen exists in every language (docs/i18n.md: English is the key; a missing
+// entry silently shows English).
+describe('year recap: every label is in every language', () => {
+  const section = idx.slice(idx.indexOf('// ══ YEAR ON THE WRIST'), idx.indexOf('// ══ end: Year on the Wrist'));
+  const decode = (s) => s.replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(+n)).replace(/&times;/g, '×')
+    .replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  // The inner HTML of the first element with this id, as the page's walker reads it.
+  const inner = (id) => {
+    const m = new RegExp(`<div[^>]* id="${id}"[^>]*>([\\s\\S]*?)\\n {0,10}</div>\\n`).exec(idx);
+    expect(m, id).not.toBeNull();
+    return m[1];
+  };
+  const textOf = (html, cls) => {
+    const m = new RegExp(`<div class="${cls}">([\\s\\S]*?)</div>`).exec(html);
+    expect(m, cls).not.toBeNull();
+    return decode(m[1]);
+  };
+  const overlay = /<div id="year-recap"[^>]*>[\s\S]*?id="year-recap-slide"/.exec(idx)[0];
+  const entry = inner('year-recap-entry');
+  const help = inner('help-year-recap');
+  const wn = inner('wn-year-recap');
+  const types = ['daily', 'loyalist', 'weekender', 'rotator', 'regulator', 'collector', 'newcomer'].map(yearRecapTypeCopy);
+  const labels = [
+    ...scriptStrings(section),                                              // tx() and toast() in the story, the picture and the share
+    ...types.flatMap((c) => [c.name, c.why]),                               // tx(copy.name), tx(copy.why)
+    ...[...overlay.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]),     // the dialog and its close button
+    textOf(entry, 'title-sm'), />([^<]+)<\/button>/.exec(entry)[1],          // the Stats row
+    textOf(help, 'help-step-title'), textOf(help, 'help-step-desc'),
+    textOf(wn, 'item-title'), textOf(wn, 'body-muted'),
+  ];
+
+  it('collects what it should', () => {
+    for (const k of ['Your {year} on the wrist', 'Tap to continue', '{0}% of members', '{n} of {of}', 'Best rate',
+      'Copy link', 'Link copied!', 'Share link not ready — try again in a moment', '1 wear', 'The Weekender',
+      'Your collection grew this year.', 'Your 2026 on the wrist', 'Close', 'Play', 'Year on the Wrist']) expect(labels).toContain(k);
+    expect(labels.find((k) => k.startsWith('Your 2026 on WRotate as a story you tap through: tap'))).toMatch(/<strong>Stats<\/strong>/);
+    expect(labels.find((k) => k.startsWith('Your 2026 on WRotate as a story you tap through: your'))).toMatch(/<strong>Share<\/strong>/);
+    expect(labels.length).toBeGreaterThan(70);
+  });
+
+  it('the extractor lists every one of them', () => {
+    const keys = JSON.parse(readFileSync(join(root, 'i18n/en.keys.json'), 'utf8'));
+    expect(labels.filter((k) => !keys.includes(k))).toEqual([]);
+  });
+
+  for (const lang of languages()) {
+    it(`${lang}: has every one`, () => {
+      const dict = JSON.parse(readFileSync(join(root, `i18n/${lang}.json`), 'utf8'));
+      expect(labels.filter((k) => typeof dict[k] !== 'string' || !dict[k].trim())).toEqual([]);
+    });
+  }
 });

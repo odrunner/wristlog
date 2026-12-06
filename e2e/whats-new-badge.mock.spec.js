@@ -38,9 +38,17 @@ test.describe("What's New unread dot (mocked)", () => {
     await expect(page.locator('#help-btn')).toBeVisible();
     await expect(page.locator('#wn-dot')).toBeHidden();
 
+    // A note hidden from this member (the year recap's, with no year loaded)
+    // is not counted: changing it lights nothing.
+    await page.evaluate(() => {
+      document.querySelector('#wn-year-recap .item-title').textContent = 'Changed while hidden';
+      updateWnBadge();
+    });
+    await expect(page.locator('#wn-dot')).toBeHidden();
+
     // New content (different hash) lights it again.
     await page.evaluate(() => {
-      document.querySelector('#whats-new-modal .item-title').textContent = 'A brand new entry';
+      document.querySelector('#whats-new-modal .stack-3:not(.hidden) .item-title').textContent = 'A brand new entry';
       updateWnBadge();
     });
     await expect(page.locator('#wn-dot')).toBeVisible();

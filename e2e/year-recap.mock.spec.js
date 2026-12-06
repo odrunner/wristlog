@@ -506,6 +506,33 @@ test('a go link that arrives while the story is open closes it first', async ({ 
   await expect(story(page)).toBeVisible();
 });
 
+// An email's Button action (or any ?go= link) can name the story itself. The
+// link lands before the year has loaded (here the arms are slow too): the open
+// waits for the year, and counts as a link, not as the open-by-itself.
+test('a go link to the story that lands before the year opens it once the year is in', async ({ page }) => {
+  const calls = await boot(page, { query: '?go=open_year_recap', expDelay: [2500] });
+  await page.waitForTimeout(900);              // past the go link's own delay; the year is not in yet
+  expect(calls.get).toBe(0);
+  await expect(story(page)).toBeHidden();
+  await expect.poll(() => calls.get, { timeout: 8000 }).toBe(1);
+  await expect(story(page)).toBeVisible();
+  await expect(slide(page)).toHaveAttribute('data-kind', 'cover');
+  // The dialog's name comes from the year constant when it opens.
+  await expect(story(page)).toHaveAttribute('aria-label', 'Your 2026 on the wrist');
+  await expect.poll(() => calls.events.map(e => [e.event, e.meta.source])).toEqual([['year_recap_open', 'link']]);
+  await expect.poll(() => calls.seen).toBe(1);
+  expect(new URL(page.url()).searchParams.get('go')).toBeNull();
+});
+
+test('a go link to the story for a member with no year does nothing', async ({ page }) => {
+  const calls = await boot(page, { query: '?go=open_year_recap', arm: null });
+  await page.waitForTimeout(1200);
+  await expect(story(page)).toBeHidden();
+  expect(calls.get).toBe(0);
+  expect(calls.events).toEqual([]);
+  await expect(page.locator('#feed-list')).toBeVisible();
+});
+
 // ── The two other ways in: the feed card and the Stats row ──────────────────
 // The card is an ordinary promo slot whose button opens the story; it waits
 // for the member's year. The Stats row has no end date.
@@ -556,11 +583,29 @@ test('Stats: a year that arrives while Stats is showing brings the row in', asyn
   await expect(entry(page)).toBeVisible();
 });
 
-test('Stats: no year, no row', async ({ page }) => {
+test('Stats: no year, no row (and no Help entry or What\'s New note about it)', async ({ page }) => {
   await boot(page, { arm: null });
   await openStats(page);
   await page.waitForTimeout(800);
   await expect(entry(page)).toBeHidden();
+  await expect(page.locator('#help-year-recap')).toHaveClass(/\bhidden\b/);
+  await expect(page.locator('#wn-year-recap')).toHaveClass(/\bhidden\b/);
+});
+
+test('Help and What\'s New: the story\'s entries arrive with the year, and the note lights the dot', async ({ page }) => {
+  const calls = await boot(page, { recap: { ...RECAP, seen: true }, expDelay: [2500] });
+  expect(calls.get).toBe(0);
+  await expect(page.locator('#wn-year-recap')).toHaveClass(/\bhidden\b/);
+  // The member has read every note they can see so far.
+  await page.evaluate(() => { localStorage.setItem('wristlog_wn_seen', wnVersion()); updateWnBadge(); });
+  await expect(page.locator('#wn-dot')).toBeHidden();
+  await expect.poll(() => calls.get, { timeout: 8000 }).toBe(1);
+  await expect(page.locator('#wn-year-recap')).not.toHaveClass(/\bhidden\b/);
+  await expect(page.locator('#help-year-recap')).not.toHaveClass(/\bhidden\b/);
+  await expect(page.locator('#wn-dot')).toBeVisible();
+  await page.evaluate(() => showHelpPage());
+  await expect(page.locator('#help-year-recap')).toBeVisible();
+  await expect(page.locator('#help-year-recap')).toContainText('Year on the Wrist');
 });
 
 test('feed: the year card waits for the year, then its button opens the story', async ({ page }) => {
