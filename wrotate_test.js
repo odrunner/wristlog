@@ -4042,6 +4042,9 @@ export function eligiblePromoSlots({ slots, config, ctx, events, now, modalShown
     // monthRecap(); this stays one line, and this function stays pure.
     const isRecap = s.variant === 'recap';
     if (isRecap && !recap) return false;
+    // The year recap card's button opens the member's own year, so the card
+    // exists only once that year has loaded (promoCtx().hasYearRecap).
+    if (s.cta_action === 'open_year_recap' && !(ctx && ctx.hasYearRecap)) return false;
     // suppress_after_modal stands every card down once a modal has taken the
     // screen this session. The recap is exempt (mirrors the app — see
     // index.html for the full rationale): the fun-fact modal is daily and the

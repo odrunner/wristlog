@@ -4906,6 +4906,11 @@
       </div>
     </div>
 
+    <!-- The year recap story, replayable for good once the member's year has loaded (renderYearRecapEntry). -->
+    <div id="year-recap-entry" class="card stack-5 row-between hidden">
+      <div class="title-sm">Your 2026 on the wrist</div>
+      <button type="button" class="btn btn-primary btn-sm" onclick="openYearRecap('stats')">Play</button>
+    </div>
     <div id="year-in-review"></div>
     <div id="monthly-review"></div>
 
@@ -8498,7 +8503,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.17.55';
+const APP_VERSION = '05.18.15';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -14492,6 +14497,9 @@ function eligiblePromoSlots({ slots, config, ctx, events, now, modalShown, local
     // in monthRecap(); this stays one line, and this function stays pure.
     const isRecap = s.variant === 'recap';
     if (isRecap && !recap) return false;
+    // The year recap card's button opens the member's own year, so the card
+    // exists only once that year has loaded (promoCtx().hasYearRecap).
+    if (s.cta_action === 'open_year_recap' && !(ctx && ctx.hasYearRecap)) return false;
     // suppress_after_modal stands every card down once a modal has taken the
     // screen this session. The recap is exempt, and deliberately so: the rule
     // exists to stop a user getting a modal AND a card in one sitting, which is
@@ -14661,6 +14669,9 @@ const PROMO_ACTIONS = {
   open_whatif:        () => { nav(document.querySelector('nav button[data-page="collection"]')); enterCollectionSim(); },
   // Accuracy History opens on the every-watch overview when no watch is picked.
   open_accuracy:      () => openMsrHistory('promo'),
+  // The year recap story. A slot with this action is shown only to a member
+  // whose year has loaded (eligiblePromoSlots); openYearRecap() is a no-op otherwise.
+  open_year_recap:    () => openYearRecap('card'),
 };
 
 // Returns a callable for a slot's cta_action, or null. Null means "render no
@@ -15446,6 +15457,8 @@ function promoCtx() {
     // eligiblePromoSlots() reads it as the whole existence gate for a recap
     // slot, and renderPromoCard() reads it for the slides.
     recap:          currentMonthRecap(),
+    // The year recap card (cta_action 'open_year_recap') waits for the year.
+    hasYearRecap:   !!_yearRecap,
   };
 }
 
@@ -15724,6 +15737,9 @@ function loadYearRecap() {
       if (currentUser?.id !== uid) return;            // signed out or switched account while waiting
       _yearRecap = data && yearRecapDeck(data).length ? data : null;
       _yearRecapLoaded = true;
+      // Boot does not wait for this read, so the feed and Stats may already be
+      // drawn: bring in the feed card (it waits for the year) and the Stats row.
+      if (_yearRecap) { injectPromoCards(); renderYearRecapEntry(); }
     } catch (e) {
       console.warn('[year recap] load failed:', e && e.message);
     } finally {
@@ -15737,6 +15753,14 @@ function resetYearRecap() {
   _yearRecap = null; _yearRecapLoaded = false; _yearRecapLoading = null;
   _yearRecapAutoChecked = false; _yearRecapBootAt = null; _yearRecapSeenSent = false;
   _yearRecapShareLink = null;       // the next member mints their own link
+  renderYearRecapEntry();
+}
+// The Stats row above the Year in Review: shown whenever the member's year is
+// loaded, with no end date. Static markup, so its words are translated like
+// the rest of the page.
+function renderYearRecapEntry() {
+  const el = document.getElementById('year-recap-entry');
+  if (el) el.classList.toggle('hidden', !_yearRecap);
 }
 // Seen is remembered per member: on this device at once (so it cannot reopen
 // here even offline) and on the server for the member's other devices.
@@ -26446,6 +26470,7 @@ const PROMO_ACTION_LABELS = {
   open_track: 'Open Track', open_stats: 'Open Stats', open_measure: 'Open Measure', open_clubs: 'Open Clubs',
   open_discover: 'Open Discover', open_my_model: "Open the member's own watch page", open_ranking_game: 'Start the ranking game',
   open_whatif: 'Open the What-if simulator', open_accuracy: 'Open Accuracy History',
+  open_year_recap: 'Open the year recap story',
   'url:': 'Custom URL (https only)',
   'feedback:': 'Open feedback form',
 };

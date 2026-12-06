@@ -60,7 +60,8 @@ const FULL = {
 const FULL_KINDS = ['cover', ...FULL.recap.slides.map(s => s.kind), 'community', 'type', 'summary'];
 
 // expDelay: [ms for the first get_experiments, ms for the next ...]; seenFails: how many mark_seen calls fail first.
-async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDelay = [], seenFails = 0 } = {}) {
+// slots: promo_slots rows the feed is handed (with an always-on promo_config).
+async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDelay = [], seenFails = 0, slots = null } = {}) {
   const calls = { get: 0, seen: 0, seenOk: 0, exp: 0, events: [], tokenReads: [] };
   await page.clock.setFixedTime(new Date(2026, 11, 14, 12));
   await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: [] });
@@ -93,6 +94,10 @@ async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDel
     try { const b = r.request().postDataJSON(); if (b && /^year_recap/.test(b.event)) calls.events.push(b); } catch (_) {}
     return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' });
   });
+  if (slots) {
+    await page.route('**/rest/v1/promo_config*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([PROMO_CFG]) }));
+    await page.route('**/rest/v1/promo_slots*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(slots) }));
+  }
   await injectSession(page);
   await page.goto('/' + query);
   await waitForAppBoot(page);
@@ -499,4 +504,84 @@ test('a go link that arrives while the story is open closes it first', async ({ 
   expect(await page.evaluate(() => openYearRecap('stats'))).toBe(true);
   expect(await page.evaluate(() => runGoLink('not_a_key'))).toBe(false);
   await expect(story(page)).toBeVisible();
+});
+
+// ── The two other ways in: the feed card and the Stats row ──────────────────
+// The card is an ordinary promo slot whose button opens the story; it waits
+// for the member's year. The Stats row has no end date.
+const PROMO_CFG = {
+  enabled: true, first_position: 0, repeat_every: 0, max_per_session: 2,
+  default_max_impressions: 3, suppress_after_modal: false,
+};
+const PROMO = (o) => ({
+  kind: 'authored', audience: 'all', priority: 0, status: 'active', variant: 'band', size: 'prompt',
+  starts_at: null, ends_at: null, max_impressions: null, images: [], image_url: null, translations: {},
+  created_at: '2026-12-01T00:00:00Z', updated_at: null, ...o,
+});
+const YEAR_SLOT = PROMO({
+  id: 'yr-card', eyebrow: '2026', heading: 'Your 2026 on the wrist',
+  body: 'Your year in watches is ready. You can also find it any time in Stats.',
+  cta_label: 'See your year', cta_action: 'open_year_recap',
+});
+const OTHER_SLOT = PROMO({ id: 'other-card', heading: 'Rank your collection', cta_label: 'Start ranking', cta_action: 'open_ranking_game' });
+const entry = (page) => page.locator('#year-recap-entry');
+async function openStats(page) {
+  await page.click('nav button[data-page="stats"]');
+  await expect(page.locator('#page-stats')).toBeVisible();
+}
+
+test('Stats: the row is there with the year, and Play opens the story though it was already seen', async ({ page }) => {
+  const calls = await boot(page, { recap: { ...RECAP, seen: true } });
+  await expect.poll(() => calls.get).toBe(1);
+  await page.waitForTimeout(800);
+  await expect(story(page)).toBeHidden();
+  await openStats(page);
+  await expect(entry(page)).toBeVisible();
+  await expect(entry(page)).toContainText('Your 2026 on the wrist');
+  // Directly above the Year in Review.
+  expect(await page.evaluate(() => document.getElementById('year-recap-entry').nextElementSibling.id)).toBe('year-in-review');
+  await entry(page).getByRole('button', { name: 'Play' }).click();
+  await expect(story(page)).toBeVisible();
+  await expect(slide(page)).toHaveAttribute('data-kind', 'cover');
+  await expect.poll(() => calls.events.map(e => [e.event, e.meta.source])).toEqual([['year_recap_open', 'stats']]);
+  expect(calls.seen).toBe(0);              // already seen: nothing to tell the server
+});
+
+test('Stats: a year that arrives while Stats is showing brings the row in', async ({ page }) => {
+  const calls = await boot(page, { recap: { ...RECAP, seen: true }, expDelay: [2500] });
+  await openStats(page);
+  expect(calls.get).toBe(0);
+  await expect(entry(page)).toBeHidden();
+  await expect.poll(() => calls.get, { timeout: 8000 }).toBe(1);
+  await expect(entry(page)).toBeVisible();
+});
+
+test('Stats: no year, no row', async ({ page }) => {
+  await boot(page, { arm: null });
+  await openStats(page);
+  await page.waitForTimeout(800);
+  await expect(entry(page)).toBeHidden();
+});
+
+test('feed: the year card waits for the year, then its button opens the story', async ({ page }) => {
+  const calls = await boot(page, { recap: { ...RECAP, seen: true }, expDelay: [2500], slots: [YEAR_SLOT, OTHER_SLOT] });
+  // The feed and its other card are in before the year is.
+  await expect(page.locator('#promocard-other-card')).toBeVisible();
+  expect(calls.get).toBe(0);
+  await expect(page.locator('#promocard-yr-card')).toHaveCount(0);
+  await expect.poll(() => calls.get, { timeout: 8000 }).toBe(1);
+  const card = page.locator('#promocard-yr-card');
+  await expect(card).toBeVisible();
+  await expect(card).toContainText('Your 2026 on the wrist');
+  await card.locator('[data-promo-cta]').click();
+  await expect(story(page)).toBeVisible();
+  await expect(slide(page)).toHaveAttribute('data-kind', 'cover');
+  await expect.poll(() => calls.events.map(e => [e.event, e.meta.source])).toEqual([['year_recap_open', 'card']]);
+});
+
+test('feed: without a year the card never shows; the other card does', async ({ page }) => {
+  await boot(page, { arm: null, slots: [YEAR_SLOT, OTHER_SLOT] });
+  await expect(page.locator('#promocard-other-card')).toBeVisible();
+  await page.waitForTimeout(800);
+  await expect(page.locator('#promocard-yr-card')).toHaveCount(0);
 });

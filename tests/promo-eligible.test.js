@@ -215,6 +215,41 @@ describe('eligiblePromoSlots', () => {
   });
 });
 
+// The year recap's feed card is an ordinary slot whose button opens the story
+// (cta_action 'open_year_recap'). Its content is the member's year, so it
+// exists only for a member whose year has loaded: ctx.hasYearRecap.
+describe('eligiblePromoSlots — the year recap card', () => {
+  const yr = (o = {}) => slot({ id: 'yr', cta_action: 'open_year_recap', ...o });
+
+  it('is out while the member has no year loaded', () => {
+    expect(run({ slots: [yr()], ctx: { ...CTX, hasYearRecap: false } })).toEqual([]);
+    expect(run({ slots: [yr()], ctx: CTX })).toEqual([]);
+    expect(run({ slots: [yr()], ctx: null })).toEqual([]);
+  });
+
+  it('is in once the year has loaded', () => {
+    expect(run({ slots: [yr()], ctx: { ...CTX, hasYearRecap: true } }).map((s) => s.id)).toEqual(['yr']);
+  });
+
+  it('stays out without a year even when the card already owns its placement', () => {
+    expect(run({ slots: [yr()], ctx: { ...CTX, hasYearRecap: false }, owned: new Set(['yr']) })).toEqual([]);
+  });
+
+  it('keeps every other gate: a draft year card is out even with a year', () => {
+    expect(run({ slots: [yr({ status: 'draft' })], ctx: { ...CTX, hasYearRecap: true } })).toEqual([]);
+  });
+
+  it('leaves other slots alone either way', () => {
+    for (const hasYearRecap of [true, false]) {
+      const out = run({
+        slots: [slot({ id: 'a', cta_action: 'open_stats' }), slot({ id: 'b', cta_action: null })],
+        ctx: { ...CTX, hasYearRecap },
+      });
+      expect(out.map((s) => s.id).sort()).toEqual(['a', 'b']);
+    }
+  });
+});
+
 // The boot race (found 2026-09-29): the feed's boot render usually beats
 // loadPromoSlots() on a warm cache, so its injectPromoCards() pass saw an
 // empty slot list — and no later pass ran. An active card was invisible to

@@ -239,3 +239,38 @@ describe('yearRecapShareUrl', () => {
     expect(idx).toContain('`https://api.wrotate.com/functions/v1/share-recap?t=${encodeURIComponent(token)}`');
   });
 });
+
+// Task 8: the two other ways in. Behaviour is driven in e2e/year-recap.mock.spec.js;
+// these pin the wiring the e2e cannot see from outside.
+describe('the feed card and the Stats row (wiring)', () => {
+  const fnBody = (name) => {
+    const start = idx.indexOf(`function ${name}(`);
+    expect(start, name).toBeGreaterThan(-1);
+    return idx.slice(start, idx.indexOf('\n}\n', start));
+  };
+
+  it('the promo action opens the story as the card, and the composer can pick it', () => {
+    expect(idx).toMatch(/\n\s+open_year_recap:\s+\(\) => openYearRecap\('card'\),/);
+    expect(idx).toMatch(/open_year_recap: 'Open the year recap story'/);
+  });
+
+  it('the promo context says whether the member has a year loaded', () => {
+    expect(fnBody('promoCtx')).toMatch(/hasYearRecap:\s+!!_yearRecap,/);
+  });
+
+  it('the Stats row sits directly above the Year in Review, hidden until a year loads', () => {
+    const m = idx.match(/<div id="year-recap-entry"([^>]*)>([\s\S]*?)<\/div>\s*<div id="year-in-review"><\/div>/);
+    expect(m).not.toBeNull();
+    expect(m[1]).toMatch(/class="[^"]*\bhidden\b/);
+    expect(m[2]).toContain('Your 2026 on the wrist');
+    expect(m[2]).toMatch(/<button type="button" class="btn btn-primary btn-sm" onclick="openYearRecap\('stats'\)">Play<\/button>/);
+  });
+
+  it('a year that loads after the feed brings the card and the row in; an account switch takes the row away', () => {
+    const load = fnBody('loadYearRecap');
+    expect(load).toMatch(/injectPromoCards\(\);/);
+    expect(load).toMatch(/renderYearRecapEntry\(\);/);
+    expect(fnBody('resetYearRecap')).toMatch(/renderYearRecapEntry\(\);/);
+    expect(fnBody('renderYearRecapEntry')).toMatch(/classList\.toggle\('hidden', !_yearRecap\)/);
+  });
+});
