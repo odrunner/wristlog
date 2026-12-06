@@ -1,6 +1,8 @@
 // Supabase Edge Function: share-recap
 // GET /share-recap?u=<username>&m=YYYY-MM       → HTML page with OG tags
 // GET /share-recap?u=<username>&m=YYYY-MM&img=1 → SVG og:image
+// GET /share-recap?t=<token>[&img=1]            → the month or the YEAR the token
+//                                                  was minted for (year.ts)
 //
 // The public face of the in-app "month in review" card. A sharer taps Share on
 // their own recap; this is what the recipient's messaging app renders, and what
@@ -18,9 +20,12 @@ import {
   isCrawlerUA,
   isRecapViewable,
   isValidPeriod,
+  isYearPeriod,
   recapStatePage,
   renderRecapPage,
 } from "./lib.ts";
+import { generateYearSvg, renderYearPage, yearSignupUrl } from "./year.ts";
+import type { YearRecap } from "../_shared/year-recap-types.ts";
 import { serviceKey } from "../_shared/keys.ts";
 import { pageLang, VARY_LANG } from "../_shared/lang.ts";
 
@@ -41,7 +46,7 @@ async function resolveToken(db: any, token: string) {
     .select("user_id, period")
     .eq("token", token)
     .maybeSingle();
-  if (error || !data || !isValidPeriod(data.period)) return null;
+  if (error || !data || !(isValidPeriod(data.period) || isYearPeriod(data.period))) return null;
   return data as { user_id: string; period: string };
 }
 
@@ -100,6 +105,49 @@ async function fetchRecapData(
   return { profile, recap, watchById };
 }
 
+// A stored "Year on the wrist", only while that year is live and the member's
+// row is eligible. Reads the frozen row as build-year-recap wrote it; the page
+// itself reads only its public part (year.ts). The type share is the one frozen
+// for everyone at the cutoff; a missing share leaves the "% of members" line out.
+// deno-lint-ignore no-explicit-any
+async function fetchYearData(db: any, userId: string, year: number) {
+  const [{ data: row, error: rowErr }, { data: meta, error: metaErr }] = await Promise.all([
+    db.from("year_recaps").select("payload, eligible").eq("user_id", userId).eq("year", year).maybeSingle(),
+    db.from("year_recap_meta").select("type_shares, live").eq("year", year).maybeSingle(),
+  ]);
+  if (rowErr || metaErr || !row || !row.eligible || !meta || meta.live !== true) return null;
+  const recap = row.payload as YearRecap | null;
+  if (!recap || !recap.pub || !Array.isArray(recap.pub.numbers) || !Array.isArray(recap.pub.slides)) return null;
+  const share = meta.type_shares ? meta.type_shares[recap.type] : null;
+  return { recap, typeShare: typeof share === "number" && Number.isFinite(share) ? share : null };
+}
+
+// Fire-and-forget: a view is worth recording, never worth delaying or
+// failing the page for. See sql/2026-08-29-recap-share-views.sql.
+function recordView(
+  // deno-lint-ignore no-explicit-any
+  db: any, req: Request, userId: string | null, period: string | null, via: string, imgMode: boolean,
+) {
+  db.from("recap_share_views").insert({
+    user_id: userId,
+    period: period,
+    via,
+    mode: imgMode ? "image" : "page",
+    crawler: isCrawlerUA(req.headers.get("user-agent")),
+    user_agent: (req.headers.get("user-agent") || "").slice(0, 300) || null,
+    referer: (req.headers.get("referer") || "").slice(0, 300) || null,
+  }).then(({ error }: { error: unknown }) => { if (error) console.error("recap_share_views", error); });
+}
+
+// The image for a request with no recap behind it: a link preview that 404s
+// the image renders as a bare grey box in the thread.
+function placeholderSvg(period: string | null): string {
+  return generateRecapSvg("A collector", {
+    period: isValidPeriod(period) ? (period as string) : "2026-01",
+    totalWears: 0, wearDays: 0, uniqueCount: 0, top: [], streak: null,
+  }, {});
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
 
@@ -115,6 +163,36 @@ serve(async (req) => {
   // A token carries its own month, so ?t= needs no ?m=. The ?u= form still
   // takes one, and still only works for a public profile.
   const share = token ? await resolveToken(db, token) : null;
+
+  // --- A whole year ---
+  // Only ever through a token: the ?u= form takes months alone (isValidPeriod),
+  // so ?u=<username>&m=2026 gets the "bad" page below like any other bad month.
+  if (share && isYearPeriod(share.period)) {
+    const year = await fetchYearData(db, share.user_id, Number(share.period));
+    recordView(db, req, year ? share.user_id : null, share.period, "token", imgMode);
+    const lang = pageLang(url.searchParams.get("lang"), req.headers.get("accept-language"), req.headers.get("user-agent"));
+    if (imgMode) {
+      // In the reader's language like the page (a preview fetcher gets English
+      // unless the link says ?lang=), so it varies on the same headers.
+      return new Response(year ? generateYearSvg(year.recap, year.typeShare, lang) : placeholderSvg(null), {
+        headers: { ...CORS_HEADERS, "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=300", "Vary": VARY_LANG },
+      });
+    }
+    const HTML_HEADERS = { ...CORS_HEADERS, "Content-Type": "text/html; charset=utf-8", "Vary": VARY_LANG };
+    if (!year) {
+      return new Response(recapStatePage("bad", supabaseUrl, lang), { status: 400, headers: HTML_HEADERS });
+    }
+    const q = `t=${encodeURIComponent(token as string)}`;
+    const html = renderYearPage({
+      recap: year.recap,
+      typeShare: year.typeShare,
+      canonicalUrl: `${supabaseUrl}/functions/v1/share-recap?${q}`,
+      imageUrl: `${supabaseUrl}/functions/v1/share-recap?img=1&${q}`,
+      signupUrl: yearSignupUrl(year.recap.year),
+    }, lang);
+    return new Response(html, { status: 200, headers: { ...HTML_HEADERS, "Cache-Control": "public, max-age=300" } });
+  }
+
   let period = share ? share.period : url.searchParams.get("m");
   const ok = token ? !!share : (!!username && isValidPeriod(period));
   const data = !ok
@@ -124,17 +202,7 @@ serve(async (req) => {
     : await fetchRecapData(db, { username: username as string }, period as string);
   if (!isValidPeriod(period)) period = null;
 
-  // Fire-and-forget: a view is worth recording, never worth delaying or
-  // failing the page for. See sql/2026-08-29-recap-share-views.sql.
-  db.from("recap_share_views").insert({
-    user_id: data?.profile?.id ?? null,
-    period: period,
-    via: token ? "token" : username ? "username" : "none",
-    mode: imgMode ? "image" : "page",
-    crawler: isCrawlerUA(req.headers.get("user-agent")),
-    user_agent: (req.headers.get("user-agent") || "").slice(0, 300) || null,
-    referer: (req.headers.get("referer") || "").slice(0, 300) || null,
-  }).then(({ error }: { error: unknown }) => { if (error) console.error("recap_share_views", error); });
+  recordView(db, req, data?.profile?.id ?? null, period, token ? "token" : username ? "username" : "none", imgMode);
 
   // --- Image mode ---
   // Always answers with an image, even on a bad or private request: a link
@@ -143,10 +211,7 @@ serve(async (req) => {
     const displayName = data?.profile?.display_name || data?.profile?.username || "A collector";
     const svg = data
       ? generateRecapSvg(displayName, data.recap, data.watchById)
-      : generateRecapSvg("A collector", {
-          period: isValidPeriod(period) ? (period as string) : "2026-01",
-          totalWears: 0, wearDays: 0, uniqueCount: 0, top: [], streak: null,
-        }, {});
+      : placeholderSvg(period);
     return new Response(svg, {
       headers: { ...CORS_HEADERS, "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=300" },
     });

@@ -40,6 +40,20 @@ export interface ShareStrings {
     eyebrow: string; statWears: string; statWatches: string; statDays: string;
     mostWorn: string; streak: string; cta: string; daysLogged: Plural;
   };
+  // The public year page ("Year on the wrist", share-recap/year.ts). {y} is the
+  // year. The type lines speak of the member in the third person, as the month
+  // page does ("{n} didn't log any wears"); the app's own slide says "you".
+  year: {
+    title: string; headline: string; ofMembers: string; cta: string; privateWatch: string;
+    stat: { wears: string; days: string; watches: string; arrivals: string; readings: string; best_rate: string; kudos: string };
+    readingsCount: Plural; kudosCount: Plural; arrivalsCount: Plural; bestRate: string;
+    numbersTitle: string; topTitle: string; daysWorn: Plural; dayTitle: string; monthTitle: string;
+    comebackTitle: string; comebackSub: Plural; arrivalsTitle: string;
+    brandsTitle: string; brandWears: string; brandCollection: string;
+    benchTitle: string; benchWatches: string; benchTicks: string;
+    accurateTitle: string; kudosTitle: string; received: string; given: string; postKudos: Plural;
+    types: Record<"daily" | "loyalist" | "weekender" | "rotator" | "regulator" | "collector" | "newcomer", { name: string; why: string }>;
+  };
   comments: {
     title: string; empty: string; name: string; namePh: string; body: string; bodyPh: string;
     note: string; submit: string; failed: string;
@@ -101,6 +115,33 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       eyebrow: "Month in review", statWears: "Wears", statWatches: "Watches", statDays: "Days",
       mostWorn: "Most worn", streak: "days logged in a row", cta: "Track your own rotation",
       daysLogged: ["{n} day logged", "{n} days logged"],
+    },
+    year: {
+      title: "{n}'s {y} on the wrist — WRotate", headline: "{y} on the wrist",
+      ofMembers: "{n}% of members", cta: "Make yours", privateWatch: "A private watch",
+      stat: {
+        wears: "Wears", days: "Days", watches: "Watches", arrivals: "New watches",
+        readings: "Readings", best_rate: "Best rate", kudos: "Kudos",
+      },
+      readingsCount: ["{n} reading", "{n} readings"], kudosCount: ["{n} kudos", "{n} kudos"],
+      arrivalsCount: ["{n} watch added this year", "{n} watches added this year"], bestRate: "best rate {n}",
+      numbersTitle: "The year in numbers", topTitle: "Most worn", daysWorn: ["{n} day worn", "{n} days worn"],
+      dayTitle: "Favourite day", monthTitle: "Busiest month",
+      comebackTitle: "The comeback", comebackSub: ["Back after {n} day", "Back after {n} days"],
+      arrivalsTitle: "New arrivals",
+      brandsTitle: "Top brand", brandWears: "{n}% of wears", brandCollection: "{n}% of the collection",
+      benchTitle: "On the timegrapher", benchWatches: "Watches measured", benchTicks: "Ticks heard",
+      accurateTitle: "Most accurate", kudosTitle: "Kudos", received: "Received", given: "Given",
+      postKudos: ["{n} kudos on the most-liked post", "{n} kudos on the most-liked post"],
+      types: {
+        daily: { name: "The Daily", why: "{n} logged a watch most days of the year." },
+        loyalist: { name: "The Loyalist", why: "One watch took more than half of {n}'s year." },
+        weekender: { name: "The Weekender", why: "{n}'s watches came out on Saturdays and Sundays." },
+        rotator: { name: "The Rotator", why: "{n} spread the year across the whole box." },
+        regulator: { name: "The Regulator", why: "{n} kept the watches on the timegrapher." },
+        collector: { name: "The Collector", why: "{n}'s collection grew this year." },
+        newcomer: { name: "The Newcomer", why: "{n}'s first chapter on WRotate." },
+      },
     },
     comments: {
       title: "Comments", empty: "No comments yet — be the first.",
@@ -168,6 +209,33 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       mostWorn: "Más usados", streak: "días seguidos registrados", cta: "Registra tu propia rotación",
       daysLogged: ["{n} día registrado", "{n} días registrados"],
     },
+    year: {
+      title: "{n} · {y} en la muñeca — WRotate", headline: "{y} en la muñeca",
+      ofMembers: "{n}% de los miembros", cta: "Crea el tuyo", privateWatch: "Un reloj privado",
+      stat: {
+        wears: "Usos", days: "Días", watches: "Relojes", arrivals: "Relojes nuevos",
+        readings: "Lecturas", best_rate: "Mejor marcha", kudos: "Me gusta",
+      },
+      readingsCount: ["{n} lectura", "{n} lecturas"], kudosCount: ["{n} me gusta", "{n} me gusta"],
+      arrivalsCount: ["{n} reloj añadido este año", "{n} relojes añadidos este año"], bestRate: "mejor marcha {n}",
+      numbersTitle: "El año en números", topTitle: "Más usados", daysWorn: ["{n} día de uso", "{n} días de uso"],
+      dayTitle: "Día favorito", monthTitle: "Mes con más usos",
+      comebackTitle: "El regreso", comebackSub: ["De vuelta tras {n} día", "De vuelta tras {n} días"],
+      arrivalsTitle: "Nuevas llegadas",
+      brandsTitle: "Marca principal", brandWears: "{n}% de los usos", brandCollection: "{n}% de la colección",
+      benchTitle: "En el cronocomparador", benchWatches: "Relojes medidos", benchTicks: "Tics escuchados",
+      accurateTitle: "El más preciso", kudosTitle: "Me gusta", received: "Recibidos", given: "Dados",
+      postKudos: ["{n} me gusta en la publicación más valorada", "{n} me gusta en la publicación más valorada"],
+      types: {
+        daily: { name: "El Constante", why: "{n} registró un reloj casi todos los días del año." },
+        loyalist: { name: "El Fiel", why: "Un reloj se llevó más de la mitad del año de {n}." },
+        weekender: { name: "El de Fin de Semana", why: "Los relojes de {n} salieron los sábados y domingos." },
+        rotator: { name: "El Rotador", why: "{n} repartió el año por toda la caja." },
+        regulator: { name: "El Regulador", why: "{n} tuvo sus relojes en el cronocomparador." },
+        collector: { name: "El Coleccionista", why: "La colección de {n} creció este año." },
+        newcomer: { name: "El Recién Llegado", why: "El primer capítulo de {n} en WRotate." },
+      },
+    },
     comments: {
       title: "Comentarios", empty: "Aún no hay comentarios — sé el primero.",
       name: "Tu nombre", namePh: "Para que sepan de quién es",
@@ -233,6 +301,33 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       eyebrow: "Riepilogo del mese", statWears: "Utilizzi", statWatches: "Orologi", statDays: "Giorni",
       mostWorn: "Più indossati", streak: "giorni di fila registrati", cta: "Registra la tua rotazione",
       daysLogged: ["{n} giorno registrato", "{n} giorni registrati"],
+    },
+    year: {
+      title: "{n} · {y} al polso — WRotate", headline: "{y} al polso",
+      ofMembers: "{n}% dei membri", cta: "Crea il tuo", privateWatch: "Un orologio privato",
+      stat: {
+        wears: "Utilizzi", days: "Giorni", watches: "Orologi", arrivals: "Orologi nuovi",
+        readings: "Letture", best_rate: "Marcia migliore", kudos: "Mi piace",
+      },
+      readingsCount: ["{n} lettura", "{n} letture"], kudosCount: ["{n} mi piace", "{n} mi piace"],
+      arrivalsCount: ["{n} orologio aggiunto quest'anno", "{n} orologi aggiunti quest'anno"], bestRate: "marcia migliore {n}",
+      numbersTitle: "L'anno in numeri", topTitle: "Più indossati", daysWorn: ["{n} giorno al polso", "{n} giorni al polso"],
+      dayTitle: "Giorno preferito", monthTitle: "Il mese più intenso",
+      comebackTitle: "Il ritorno", comebackSub: ["Di nuovo al polso dopo {n} giorno", "Di nuovo al polso dopo {n} giorni"],
+      arrivalsTitle: "Nuovi arrivi",
+      brandsTitle: "Marca preferita", brandWears: "{n}% degli utilizzi", brandCollection: "{n}% della collezione",
+      benchTitle: "Sul cronocomparatore", benchWatches: "Orologi misurati", benchTicks: "Tic ascoltati",
+      accurateTitle: "Il più preciso", kudosTitle: "Mi piace", received: "Ricevuti", given: "Dati",
+      postKudos: ["{n} mi piace sul post più apprezzato", "{n} mi piace sul post più apprezzato"],
+      types: {
+        daily: { name: "Il Quotidiano", why: "{n} ha registrato un orologio quasi ogni giorno dell'anno." },
+        loyalist: { name: "Il Fedele", why: "Un solo orologio ha occupato più di metà dell'anno di {n}." },
+        weekender: { name: "Il Weekendista", why: "Gli orologi di {n} sono usciti il sabato e la domenica." },
+        rotator: { name: "Il Rotatore", why: "{n} ha distribuito l'anno su tutta la scatola." },
+        regulator: { name: "Il Regolatore", why: "{n} ha tenuto i suoi orologi sul cronocomparatore." },
+        collector: { name: "Il Collezionista", why: "La collezione di {n} è cresciuta quest'anno." },
+        newcomer: { name: "Il Nuovo Arrivato", why: "Il primo capitolo di {n} su WRotate." },
+      },
     },
     comments: {
       title: "Commenti", empty: "Ancora nessun commento — scrivi il primo.",
@@ -300,6 +395,33 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       mostWorn: "Les plus portées", streak: "jours d'affilée enregistrés", cta: "Suivez votre propre rotation",
       daysLogged: ["{n} jour enregistré", "{n} jours enregistrés"],
     },
+    year: {
+      title: "{n} · {y} au poignet — WRotate", headline: "{y} au poignet",
+      ofMembers: "{n} % des membres", cta: "Créez le vôtre", privateWatch: "Une montre privée",
+      stat: {
+        wears: "Ports", days: "Jours", watches: "Montres", arrivals: "Nouvelles montres",
+        readings: "Mesures", best_rate: "Meilleure marche", kudos: "J'aime",
+      },
+      readingsCount: ["{n} mesure", "{n} mesures"], kudosCount: ["{n} j'aime", "{n} j'aime"],
+      arrivalsCount: ["{n} montre ajoutée cette année", "{n} montres ajoutées cette année"], bestRate: "meilleure marche {n}",
+      numbersTitle: "L'année en chiffres", topTitle: "Les plus portées", daysWorn: ["{n} jour porté", "{n} jours portés"],
+      dayTitle: "Jour préféré", monthTitle: "Le mois le plus actif",
+      comebackTitle: "Le retour", comebackSub: ["De retour après {n} jour", "De retour après {n} jours"],
+      arrivalsTitle: "Nouvelles arrivées",
+      brandsTitle: "Marque phare", brandWears: "{n} % des ports", brandCollection: "{n} % de la collection",
+      benchTitle: "Au chronocomparateur", benchWatches: "Montres mesurées", benchTicks: "Tics écoutés",
+      accurateTitle: "La plus précise", kudosTitle: "J'aime", received: "Reçus", given: "Donnés",
+      postKudos: ["{n} j'aime sur la publication la plus aimée", "{n} j'aime sur la publication la plus aimée"],
+      types: {
+        daily: { name: "L'Assidu", why: "{n} a enregistré une montre presque chaque jour de l'année." },
+        loyalist: { name: "Le Fidèle", why: "Une seule montre a pris plus de la moitié de l'année de {n}." },
+        weekender: { name: "L'Adepte du week-end", why: "Les montres de {n} sont sorties le samedi et le dimanche." },
+        rotator: { name: "Le Rotateur", why: "{n} a réparti l'année sur tout l'écrin." },
+        regulator: { name: "Le Régleur", why: "{n} a gardé ses montres au chronocomparateur." },
+        collector: { name: "Le Collectionneur", why: "La collection de {n} s'est agrandie cette année." },
+        newcomer: { name: "Le Nouveau Venu", why: "Le premier chapitre de {n} sur WRotate." },
+      },
+    },
     comments: {
       title: "Commentaires", empty: "Aucun commentaire pour l'instant — soyez le premier.",
       name: "Votre nom", namePh: "Pour qu'on sache de qui il vient",
@@ -365,6 +487,33 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       eyebrow: "Ayın özeti", statWears: "Kullanım", statWatches: "Saatler", statDays: "Gün",
       mostWorn: "En çok takılanlar", streak: "gün üst üste kayıt", cta: "Kendi rotasyonunu takip et",
       daysLogged: ["{n} gün kaydedildi", "{n} gün kaydedildi"],
+    },
+    year: {
+      title: "{n} · Bilekte {y} — WRotate", headline: "Bilekte {y}",
+      ofMembers: "Üyelerin %{n} kadarı", cta: "Seninkini oluştur", privateWatch: "Gizli bir saat",
+      stat: {
+        wears: "Kullanım", days: "Gün", watches: "Saatler", arrivals: "Yeni saatler",
+        readings: "Ölçümler", best_rate: "En iyi sapma", kudos: "Beğeni",
+      },
+      readingsCount: ["{n} ölçüm", "{n} ölçüm"], kudosCount: ["{n} beğeni", "{n} beğeni"],
+      arrivalsCount: ["Bu yıl {n} saat eklendi", "Bu yıl {n} saat eklendi"], bestRate: "en iyi sapma {n}",
+      numbersTitle: "Rakamlarla yıl", topTitle: "En çok takılanlar", daysWorn: ["{n} gün takıldı", "{n} gün takıldı"],
+      dayTitle: "Favori gün", monthTitle: "En yoğun ay",
+      comebackTitle: "Geri dönüş", comebackSub: ["{n} gün aradan sonra geri döndü", "{n} gün aradan sonra geri döndü"],
+      arrivalsTitle: "Yeni gelenler",
+      brandsTitle: "Öne çıkan marka", brandWears: "Kullanımların %{n} kadarı", brandCollection: "Koleksiyonun %{n} kadarı",
+      benchTitle: "Timegrapher başında", benchWatches: "Ölçülen saatler", benchTicks: "Dinlenen tikler",
+      accurateTitle: "En doğru", kudosTitle: "Beğeniler", received: "Alınan", given: "Verilen",
+      postKudos: ["En beğenilen gönderide {n} beğeni", "En beğenilen gönderide {n} beğeni"],
+      types: {
+        daily: { name: "Her Gün Takan", why: "{n} yılın çoğu gününde bir saat kaydetti." },
+        loyalist: { name: "Sadık", why: "{n} için tek bir saat yılın yarısından fazlasını aldı." },
+        weekender: { name: "Hafta Sonu Tutkunu", why: "{n} saatlerini cumartesi ve pazar günleri taktı." },
+        rotator: { name: "Rotasyoncu", why: "{n} yılı kutudaki tüm saatlere yaydı." },
+        regulator: { name: "Ayarcı", why: "{n} saatlerini timegrapher başından eksik etmedi." },
+        collector: { name: "Koleksiyoncu", why: "{n} bu yıl koleksiyonunu büyüttü." },
+        newcomer: { name: "Yeni Gelen", why: "{n} için WRotate'te ilk bölüm." },
+      },
     },
     comments: {
       title: "Yorumlar", empty: "Henüz yorum yok — ilk yorumu sen yaz.",
@@ -432,6 +581,33 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       mostWorn: "Meistgetragen", streak: "Tage in Folge erfasst", cta: "Erfasse deine eigene Rotation",
       daysLogged: ["{n} Tag erfasst", "{n} Tage erfasst"],
     },
+    year: {
+      title: "{n} · {y} am Handgelenk — WRotate", headline: "{y} am Handgelenk",
+      ofMembers: "{n} % der Mitglieder", cta: "Mach deinen eigenen", privateWatch: "Eine private Uhr",
+      stat: {
+        wears: "Trageeinträge", days: "Tage", watches: "Uhren", arrivals: "Neue Uhren",
+        readings: "Messungen", best_rate: "Beste Gangrate", kudos: "Likes",
+      },
+      readingsCount: ["{n} Messung", "{n} Messungen"], kudosCount: ["{n} Like", "{n} Likes"],
+      arrivalsCount: ["{n} Uhr in diesem Jahr hinzugefügt", "{n} Uhren in diesem Jahr hinzugefügt"], bestRate: "beste Gangrate {n}",
+      numbersTitle: "Das Jahr in Zahlen", topTitle: "Meistgetragen", daysWorn: ["{n} Tag getragen", "{n} Tage getragen"],
+      dayTitle: "Lieblingstag", monthTitle: "Aktivster Monat",
+      comebackTitle: "Das Comeback", comebackSub: ["Zurück nach {n} Tag", "Zurück nach {n} Tagen"],
+      arrivalsTitle: "Neuzugänge",
+      brandsTitle: "Top-Marke", brandWears: "{n} % der Trageeinträge", brandCollection: "{n} % der Sammlung",
+      benchTitle: "Auf der Zeitwaage", benchWatches: "Uhren gemessen", benchTicks: "Ticks gehört",
+      accurateTitle: "Die Genaueste", kudosTitle: "Likes", received: "Erhalten", given: "Vergeben",
+      postKudos: ["{n} Like für den beliebtesten Beitrag", "{n} Likes für den beliebtesten Beitrag"],
+      types: {
+        daily: { name: "Der Alltagsträger", why: "{n} hat an den meisten Tagen des Jahres eine Uhr eingetragen." },
+        loyalist: { name: "Der Treue", why: "Bei {n} hatte eine Uhr mehr als das halbe Jahr." },
+        weekender: { name: "Der Wochenendträger", why: "Bei {n} kamen die Uhren samstags und sonntags heraus." },
+        rotator: { name: "Der Wechsler", why: "{n} hat das Jahr über die ganze Box verteilt." },
+        regulator: { name: "Der Regleur", why: "{n} hatte die Uhren regelmäßig auf der Zeitwaage." },
+        collector: { name: "Der Sammler", why: "Die Sammlung von {n} ist in diesem Jahr gewachsen." },
+        newcomer: { name: "Der Neuling", why: "Das erste Kapitel von {n} auf WRotate." },
+      },
+    },
     comments: {
       title: "Kommentare", empty: "Noch keine Kommentare — schreib den ersten.",
       name: "Dein Name", namePh: "Damit klar ist, von wem das kommt",
@@ -497,6 +673,33 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       eyebrow: "Resumo do mês", statWears: "Usos", statWatches: "Relógios", statDays: "Dias",
       mostWorn: "Mais usados", streak: "dias seguidos registados", cta: "Regista a tua própria rotação",
       daysLogged: ["{n} dia registado", "{n} dias registados"],
+    },
+    year: {
+      title: "{n} · {y} no pulso — WRotate", headline: "{y} no pulso",
+      ofMembers: "{n}% dos membros", cta: "Cria o teu", privateWatch: "Um relógio privado",
+      stat: {
+        wears: "Usos", days: "Dias", watches: "Relógios", arrivals: "Relógios novos",
+        readings: "Leituras", best_rate: "Melhor marcha", kudos: "Gostos",
+      },
+      readingsCount: ["{n} leitura", "{n} leituras"], kudosCount: ["{n} gosto", "{n} gostos"],
+      arrivalsCount: ["{n} relógio adicionado este ano", "{n} relógios adicionados este ano"], bestRate: "melhor marcha {n}",
+      numbersTitle: "O ano em números", topTitle: "Mais usados", daysWorn: ["{n} dia no pulso", "{n} dias no pulso"],
+      dayTitle: "Dia favorito", monthTitle: "Mês mais ativo",
+      comebackTitle: "O regresso", comebackSub: ["De volta após {n} dia", "De volta após {n} dias"],
+      arrivalsTitle: "Novas chegadas",
+      brandsTitle: "Marca principal", brandWears: "{n}% dos usos", brandCollection: "{n}% da coleção",
+      benchTitle: "No cronocomparador", benchWatches: "Relógios medidos", benchTicks: "Tiques ouvidos",
+      accurateTitle: "O mais preciso", kudosTitle: "Gostos", received: "Recebidos", given: "Dados",
+      postKudos: ["{n} gosto na publicação mais apreciada", "{n} gostos na publicação mais apreciada"],
+      types: {
+        daily: { name: "O Assíduo", why: "{n} registou um relógio na maioria dos dias do ano." },
+        loyalist: { name: "O Fiel", why: "Um só relógio ocupou mais de metade do ano de {n}." },
+        weekender: { name: "O de Fim de Semana", why: "Os relógios de {n} saíram aos sábados e domingos." },
+        rotator: { name: "O Rotativo", why: "{n} distribuiu o ano por toda a caixa." },
+        regulator: { name: "O Regulador", why: "{n} manteve os relógios no cronocomparador." },
+        collector: { name: "O Colecionador", why: "A coleção de {n} cresceu este ano." },
+        newcomer: { name: "O Recém-chegado", why: "O primeiro capítulo de {n} no WRotate." },
+      },
     },
     comments: {
       title: "Comentários", empty: "Ainda não há comentários — sê o primeiro.",

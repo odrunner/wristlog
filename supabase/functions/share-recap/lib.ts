@@ -42,6 +42,15 @@ export function isValidPeriod(m: string | null | undefined): boolean {
   return y >= 2020 && y <= 2100;
 }
 
+// "2026" and nothing else: a share token minted for a whole year ("Year on the
+// wrist", year.ts). Kept apart from isValidPeriod on purpose: the guessable
+// ?u=<username>&m= form is for months only, so a year never reaches it.
+export function isYearPeriod(m: string | null | undefined): boolean {
+  if (typeof m !== "string" || !/^\d{4}$/.test(m)) return false;
+  const y = Number(m);
+  return y >= 2020 && y <= 2100;
+}
+
 // "July 2026" / "July". In another language the month is written by that
 // locale ("julio de 2026", "Juli 2026"); alone it is a heading, so it gets a
 // capital where the locale writes months in lower case.
@@ -220,7 +229,9 @@ export function generateRecapSvg(
 </svg>`;
 }
 
-export function htmlPage(title: string, description: string, imageUrl: string, canonicalUrl: string, bodyHtml: string, lang: Lang = "en"): string {
+// `extraHead` is markup added just before </head> (the year page's own styles);
+// empty, the page is exactly what it always was.
+export function htmlPage(title: string, description: string, imageUrl: string, canonicalUrl: string, bodyHtml: string, lang: Lang = "en", extraHead = ""): string {
   return `<!DOCTYPE html>
 <html lang="${lang}">
 <head>
@@ -272,7 +283,7 @@ export function htmlPage(title: string, description: string, imageUrl: string, c
     .cta-wrap { text-align: center; margin-top: var(--space-8); }
     .btn-cta { display: inline-block; background: var(--gold); color: var(--on-gold); border-radius: var(--radius-btn); padding: var(--space-3) var(--space-6); font-size: var(--fs-body); font-weight: var(--fw-bold); }
   </style>
-</head>
+${extraHead}</head>
 <body>
   <header class="topbar">
     <a href="https://wrotate.com/" class="topbar-logo"><img src="https://wrotate.com/icon.svg" alt=""> WRotate</a>

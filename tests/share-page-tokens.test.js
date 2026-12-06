@@ -21,6 +21,7 @@ const PAGES = [
   ['share-collection/lib.ts', 'PAGE_TOKENS_CSS'],
   ['share-wishlist/lib.ts', 'PAGE_TOKENS_CSS'],
   ['share-recap/lib.ts', 'PAGE_TOKENS_CSS'],
+  ['share-recap/year.ts', null],                 // the year page's own rules, added to lib.ts htmlPage
   ['email-unsubscribe/lib.ts', 'TOKENS_LIGHT'],   // light only: the page has no dark theme
   ['_shared/share-comments-lib.ts', null],        // the comments block rides inside a share page
 ];
