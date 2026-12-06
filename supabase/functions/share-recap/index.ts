@@ -129,7 +129,8 @@ async function fetchRecapData(
 // public part (year.ts). The type share is the one frozen for everyone at
 // the cutoff; a missing share leaves the "% of members" line out. A failed
 // internal-account lookup counts as not internal. `unchanged` says today's
-// privacy removed nothing, so the picture the app uploaded may be shown.
+// privacy removed nothing, so the picture the app uploaded may be shown;
+// `readFailed` says today's privacy could not be read (see asPublicNow).
 // deno-lint-ignore no-explicit-any
 async function fetchYearData(db: any, userId: string, year: number) {
   const [{ data: row, error: rowErr }, { data: meta, error: metaErr }, { data: internal, error: intErr }] = await Promise.all([
@@ -139,12 +140,13 @@ async function fetchYearData(db: any, userId: string, year: number) {
   ]);
   if (rowErr || metaErr || !yearViewable(row, meta, !intErr && !!internal)) return null;
   const stored = row.payload as YearRecap;
-  const recap = await asPublicNow(db, userId, stored);
+  const { recap, readFailed } = await asPublicNow(db, userId, stored);
   const share = meta.type_shares ? meta.type_shares[recap.type] : null;
   return {
     recap,
     typeShare: typeof share === "number" && Number.isFinite(share) ? share : null,
     unchanged: redactionRemovedNothing(stored, recap),
+    readFailed,
   };
 }
 
@@ -153,9 +155,10 @@ async function fetchYearData(db: any, userId: string, year: number) {
 // member's own rows only. With a top brand on the page the watches read is the
 // member's whole collection, so a public watch of that brand the page does not
 // name still counts. A watch or post that is gone counts as not public; a
-// failed read blanks every watch and the photo and leaves out the brand.
+// failed read blanks every watch and the photo and leaves out the brand, and
+// says so (readFailed), so the uploaded picture is not deleted over it.
 // deno-lint-ignore no-explicit-any
-async function asPublicNow(db: any, userId: string, recap: YearRecap): Promise<YearRecap> {
+async function asPublicNow(db: any, userId: string, recap: YearRecap): Promise<{ recap: YearRecap; readFailed: boolean }> {
   const { watchIds, postLogId, brand } = yearRefs(recap);
   try {
     const own = () => db.from("watches").select("id, watch_privacy, brand").eq("user_id", userId);
@@ -171,12 +174,15 @@ async function asPublicNow(db: any, userId: string, recap: YearRecap): Promise<Y
     ]);
     if (watches.error || post.error) {
       console.error("[share-recap] year privacy read failed", watches.error?.code ?? "", post.error?.code ?? "");
-      return redactYear(recap, new Set(), false, new Set());
+      return { recap: redactYear(recap, new Set(), false, new Set()), readFailed: true };
     }
-    return redactYear(recap, publicWatchIdSet(watches.data), postStillPublic(post.data), publicBrandSet(watches.data));
+    return {
+      recap: redactYear(recap, publicWatchIdSet(watches.data), postStillPublic(post.data), publicBrandSet(watches.data)),
+      readFailed: false,
+    };
   } catch (e) {
     console.error("[share-recap] year privacy read failed", (e as Error)?.message ?? String(e));
-    return redactYear(recap, new Set(), false, new Set());
+    return { recap: redactYear(recap, new Set(), false, new Set()), readFailed: true };
   }
 }
 
@@ -259,8 +265,9 @@ serve(async (req) => {
     const q = `t=${encodeURIComponent(token as string)}`;
     // The picture the app uploaded (year.ts yearPreviewImage), when it is there
     // and nothing was redacted since; else the SVG. A slow check gives up.
-    // Once something was redacted, the picture is deleted (yearCardPlan).
-    const card = yearCardPlan(share.period, year.unchanged);
+    // Once something was redacted, the picture is deleted (yearCardPlan);
+    // not over a privacy read that failed.
+    const card = yearCardPlan(share.period, year.unchanged, year.readFailed);
     if (card.remove) removeYearCard(db, token as string);
     const cardUrl = yearCardUrl(token as string);
     const cardThere = card.check &&

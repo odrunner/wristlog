@@ -930,11 +930,32 @@ Deno.test("redactionRemovedNothing: key order from the database does not count a
 });
 
 Deno.test("yearCardPlan: a year page looks for the picture while nothing was redacted, deletes it once something was; a month page neither", () => {
-  assertEquals(yearCardPlan("2026", true), { check: true, remove: false });
-  assertEquals(yearCardPlan("2026", false), { check: false, remove: true });
+  assertEquals(yearCardPlan("2026", true, false), { check: true, remove: false });
+  assertEquals(yearCardPlan("2026", false, false), { check: false, remove: true });
   for (const month of ["2026-07", "2026-12"]) {
-    assertEquals(yearCardPlan(month, true), { check: false, remove: false });
-    assertEquals(yearCardPlan(month, false), { check: false, remove: false });
+    for (const [unchanged, failed] of [[true, false], [false, false], [false, true]]) {
+      assertEquals(yearCardPlan(month, unchanged, failed), { check: false, remove: false });
+    }
   }
-  assertEquals(yearCardPlan("", false), { check: false, remove: false });
+  assertEquals(yearCardPlan("", false, false), { check: false, remove: false });
+});
+
+// The three cases a year page meets, end to end through the choice: what the
+// privacy read said, then what the page shows and whether the picture goes.
+// A failed read is unknown, not a removal: the page fails closed (everything
+// blanked, the SVG) but the picture stays for the next view.
+Deno.test("year card: failed read -> SVG, no delete; a real removal -> SVG and delete; nothing removed -> JPEG, no delete", () => {
+  const serve = (shown: YearRecap, readFailed: boolean, exists = true) => {
+    const unchanged = redactionRemovedNothing(YEAR_FULL, shown);
+    const plan = yearCardPlan("2026", unchanged, readFailed);
+    return { image: yearPreviewImage(SVG_URL, CARD_URL, unchanged, plan.check && exists).url, remove: plan.remove };
+  };
+  // The failed read: redactYear with nothing public, as index.ts does.
+  assertEquals(serve(redactYear(YEAR_FULL, new Set(), false, new Set()), true), { image: SVG_URL, remove: false });
+  assertEquals(serve(redactYear(YEAR_FULL, new Set(["w2"]), true, ROLEX), false), { image: SVG_URL, remove: true });
+  assertEquals(serve(redactYear(YEAR_FULL, new Set(["w1", "w2"]), true, new Set()), false), { image: SVG_URL, remove: true });
+  assertEquals(serve(redactYear(YEAR_FULL, new Set(["w1", "w2"]), true, ROLEX), false), { image: CARD_URL, remove: false });
+  assertEquals(serve(redactYear(YEAR_FULL, new Set(["w1", "w2"]), true, ROLEX), false, false), { image: SVG_URL, remove: false }, "not uploaded");
+  // A failed read never deletes, even when the year happened to have nothing nameable.
+  assertEquals(yearCardPlan("2026", true, true), { check: false, remove: false });
 });

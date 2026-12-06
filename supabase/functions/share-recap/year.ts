@@ -411,9 +411,11 @@ export async function yearCardExists(head: () => Promise<{ ok: boolean }>): Prom
 // `period`. A year page looks for it while today's privacy removed nothing;
 // once something was removed the picture may show what the page no longer
 // does, so it is deleted (nothing else can: the member has no delete right).
-// A month page has no picture.
-export function yearCardPlan(period: string, unchanged: boolean): { check: boolean; remove: boolean } {
-  if (!isYearPeriod(period)) return { check: false, remove: false };
+// A privacy read that failed (`readFailed`) is unknown, not a removal: the page
+// shows the SVG from the fully blanked year, and the picture is kept, since a
+// device that sent it never sends it again. A month page has no picture.
+export function yearCardPlan(period: string, unchanged: boolean, readFailed: boolean): { check: boolean; remove: boolean } {
+  if (!isYearPeriod(period) || readFailed) return { check: false, remove: false };
   return { check: unchanged, remove: !unchanged };
 }
 
