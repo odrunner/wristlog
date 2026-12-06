@@ -143,6 +143,14 @@
   --card-fs-sub: 34px;         /* share card: beat error / bph line, and the wordmark */
   --card-fs-amp: 40px;         /* share card: the amplitude readout */
   --card-radius: 28px;         /* share card: corner of the plot and scope panels */
+  /* Year picture (the share picture of the yearly recap): a FIXED 1080 x 1920 bitmap, px for the same reason. */
+  --card-yr-fs-label: 30px;    /* year picture: the "2026 ON THE WRIST" line and the labels under the numbers */
+  --card-yr-fs-sub: 38px;      /* year picture: the watch's brand, "% of members", the wrotate.com line */
+  --card-yr-fs-name: 54px;     /* year picture: the member's name, the hero watch's name */
+  --card-yr-fs-num: 88px;      /* year picture: the numbers */
+  --card-yr-fs-type: 100px;    /* year picture: the type name */
+  --card-yr-fs-initials: 170px; /* year picture: the initials on the hero tile when there is no photo */
+  --card-yr-hero: 480px;       /* year picture: the hero watch's circle (diameter) */
   /* Breakpoints. A media query cannot read a CSS variable, so these are the ONLY widths any @media may use
      (tests/design-system-tokens.test.js enforces it). The variables are here to name them and for JS.
        xs ≤375 tiny phones · sm ≤420 phones · md ≤640 / ≥641 phone vs tablet+ · lg ≤760 · xl ≤1060 */

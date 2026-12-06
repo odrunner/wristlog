@@ -127,9 +127,9 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
 | `--scrim` | `rgba(0,0,0,.55)` | same | 4 | Dimmed backdrop behind sheets, viewers and popovers. |
-| `--white` | `#fff` | same | 50 | Fixed ink: white text on a photo or a dark scrim, black on a gold disc. The same in both themes on purpose — these sit on surfaces that do not follow the theme. |
-| `--black` | `#000` | same | 43 |  |
-| `--paper` | `#f5f5f8` | same | 2 | fixed off-white and sand: demo, promo, badges, admin previews |
+| `--white` | `#fff` | same | 51 | Fixed ink: white text on a photo or a dark scrim, black on a gold disc. The same in both themes on purpose — these sit on surfaces that do not follow the theme. |
+| `--black` | `#000` | same | 46 |  |
+| `--paper` | `#f5f5f8` | same | 3 | fixed off-white and sand: demo, promo, badges, admin previews |
 | `--sand` | `#F0E2B4` | same | 5 | fixed off-white and sand: demo, promo, badges, admin previews |
 
 ### Tags, ranks, visibility
@@ -154,7 +154,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--watch-sky` | `#38bdf8` | same | 1 |  |
 | `--watch-fuchsia` | `#e879f9` | same | 0 |  |
 | `--watch-slate` | `#94a3b8` | same | 4 |  |
-| `--watch-default` | `var(--watch-gold)` | same | 3 |  |
+| `--watch-default` | `var(--watch-gold)` | same | 4 |  |
 
 ### Charts
 
@@ -270,7 +270,7 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--font-sans` | `-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif` | 12 |  |
+| `--font-sans` | `-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif` | 13 |  |
 | `--font-mono` | `ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace` | 11 |  |
 
 ### Spacing (rem, scales with text)
@@ -278,9 +278,9 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--space-1` | `.25rem` | 157 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-2` | `.5rem` | 151 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-2` | `.5rem` | 153 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-3` | `.75rem` | 123 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-4` | `1rem` | 126 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-4` | `1rem` | 127 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-5` | `1.25rem` | 64 |  |
 | `--space-6` | `1.5rem` | 30 |  |
 | `--space-7` | `1.75rem` | 11 |  |
@@ -324,7 +324,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--size-30` | `120px` | 5 |  |
 | `--size-35` | `140px` | 8 |  |
 | `--size-40` | `160px` | 8 |  |
-| `--size-45` | `180px` | 5 |  |
+| `--size-45` | `180px` | 6 |  |
 | `--size-50` | `200px` | 8 |  |
 | `--size-55` | `220px` | 5 |  |
 | `--size-65` | `260px` | 8 |  |
@@ -386,7 +386,7 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--radius` | `10px` | 39 |  |
+| `--radius` | `10px` | 40 |  |
 | `--radius-hair` | `2px` | 5 | bar tops, tiny chips |
 | `--radius-xs` | `4px` | 9 |  |
 | `--radius-sm` | `6px` | 34 |  |
@@ -402,7 +402,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--bw-hair` | `.5px` | 7 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-1` | `1px` | 119 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-1-5` | `1.5px` | 15 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
-| `--bw-2` | `2px` | 32 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+| `--bw-2` | `2px` | 33 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-2-5` | `2.5px` | 3 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-3` | `3px` | 7 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 
@@ -412,7 +412,7 @@ These are not style preferences; they are the reasons the current values were ch
 |---|---|---|---|
 | `--tint-6` | `6%` | 2 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-8` | `8%` | 15 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
-| `--tint-10` | `10%` | 10 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-10` | `10%` | 11 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-12` | `12%` | 11 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-15` | `15%` | 14 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-20` | `20%` | 11 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
@@ -423,7 +423,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--tint-45` | `45%` | 10 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-50` | `50%` | 6 |  |
 | `--tint-55` | `55%` | 3 |  |
-| `--tint-60` | `60%` | 16 |  |
+| `--tint-60` | `60%` | 17 |  |
 | `--tint-65` | `65%` | 2 |  |
 | `--tint-70` | `70%` | 20 |  |
 | `--tint-75` | `75%` | 3 |  |
@@ -446,7 +446,7 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--shadow-1` | `0 1px 4px rgba(0,0,0,.18)` | 7 | Elevation ── four levels, same light source: offset and blur double as a surface lifts. Pick by ROLE, never by eye: 1 a control on a surface (toggle knob, select box) 2 a card resting on the page… |
-| `--shadow-2` | `0 2px 12px rgba(0,0,0,.18)` | 4 |  |
+| `--shadow-2` | `0 2px 12px rgba(0,0,0,.18)` | 5 |  |
 | `--shadow-3` | `0 4px 16px rgba(0,0,0,.25)` | 7 |  |
 | `--shadow-4` | `0 8px 32px rgba(0,0,0,.4)` | 5 |  |
 | `--glow-success` | `0 0 6px var(--success)` | 1 | the server-status dot |
@@ -478,7 +478,14 @@ These are not style preferences; they are the reasons the current values were ch
 | `--card-fs-rate` | `72px` | 1 | share card: the rate |
 | `--card-fs-sub` | `34px` | 2 | share card: beat error / bph line, and the wordmark |
 | `--card-fs-amp` | `40px` | 1 | share card: the amplitude readout |
-| `--card-radius` | `28px` | 1 | share card: corner of the plot and scope panels |
+| `--card-radius` | `28px` | 2 | share card: corner of the plot and scope panels |
+| `--card-yr-fs-label` | `30px` | 1 | year picture: the "2026 ON THE WRIST" line and the labels under the numbers |
+| `--card-yr-fs-sub` | `38px` | 0 | year picture: the watch's brand, "% of members", the wrotate.com line |
+| `--card-yr-fs-name` | `54px` | 0 | year picture: the member's name, the hero watch's name |
+| `--card-yr-fs-num` | `88px` | 1 | year picture: the numbers |
+| `--card-yr-fs-type` | `100px` | 0 | year picture: the type name |
+| `--card-yr-fs-initials` | `170px` | 1 | year picture: the initials on the hero tile when there is no photo |
+| `--card-yr-hero` | `480px` | 1 | year picture: the hero watch's circle (diameter) |
 
 ### Motion
 
@@ -544,7 +551,7 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--gold-deep` | `var(--gold-deep-fixed)` | 39 | The deep gold: gold ink on the badge / promo cream (clears AA where --gold fails) and the pressed state of a gold button. Took over --badge-accent/-close/-deep and --promo-gold-deep 2026-09-23. |
-| `--gold-deep-fixed` | `#6E5514` | 2 | The same deep gold where the ground does not follow the theme (the promo band is gold in dark too). The value lives here; --gold-deep points at it in light and is overridden in dark. |
+| `--gold-deep-fixed` | `#6E5514` | 3 | The same deep gold where the ground does not follow the theme (the promo band is gold in dark too). The value lives here; --gold-deep points at it in light and is overridden in dark. |
 
 
 ## Roles

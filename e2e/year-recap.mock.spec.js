@@ -31,6 +31,8 @@ const RECAP = {
   seen: false,
 };
 const KINDS = ['cover', 'numbers', 'top', 'bench', 'community', 'type', 'summary'];
+const TOKEN = 'tok2026abc';
+const LINK = 'https://api.wrotate.com/functions/v1/share-recap?t=' + TOKEN;
 const SEEN_KEY = 'wr_year_recap_seen_2026_' + FAKE_USER.id;   // per member
 const seenLocal = (page) => page.evaluate((k) => localStorage.getItem(k), SEEN_KEY);
 
@@ -59,9 +61,15 @@ const FULL_KINDS = ['cover', ...FULL.recap.slides.map(s => s.kind), 'community',
 
 // expDelay: [ms for the first get_experiments, ms for the next ...]; seenFails: how many mark_seen calls fail first.
 async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDelay = [], seenFails = 0 } = {}) {
-  const calls = { get: 0, seen: 0, seenOk: 0, exp: 0, events: [] };
+  const calls = { get: 0, seen: 0, seenOk: 0, exp: 0, events: [], tokenReads: [] };
   await page.clock.setFixedTime(new Date(2026, 11, 14, 12));
   await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: [] });
+  // The year's share link already exists for this member (one token per member and period).
+  await page.route('**/rest/v1/recap_shares*', r => {
+    if (r.request().method() !== 'GET') return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' });
+    calls.tokenReads.push(new URL(r.request().url()).searchParams.get('period'));
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ token: TOKEN }]) });
+  });
   await page.route('**/rest/v1/rpc/get_experiments*', async r => {
     const wait = expDelay[calls.exp++] || 0;
     if (wait) await new Promise(res => setTimeout(res, wait));
@@ -145,8 +153,7 @@ test('the arrow keys walk the whole deck; next does nothing on the last slide', 
     await expect(slide(page)).toHaveAttribute('data-kind', kind);
   }
   await expect(slide(page)).toContainText('The Rotator');
-  await expect(page.locator('#year-recap-share')).toHaveCount(1);
-  await expect(page.locator('#year-recap-share button')).toHaveCount(0);
+  await expect(page.locator('#year-recap-share button')).toHaveCount(2);
   await page.keyboard.press('ArrowRight');
   await expect(slide(page)).toHaveAttribute('data-kind', 'summary');
   await expect.poll(() => calls.events.filter(e => e.event === 'year_recap_done').length).toBe(1);
@@ -305,4 +312,191 @@ test('arrow keys on a control inside a slide are left to that control', async ({
   await page.locator('#year-recap-close').focus();
   await page.keyboard.press('ArrowRight');
   await expect(slide(page)).toHaveAttribute('data-kind', 'numbers');
+});
+
+// ── The picture and the share (the last slide) ──────────────────────────────
+// The picture is a canvas, so what is written on it is read by recording every
+// fillText; what is drawn on it by reading a pixel back.
+const HERO_URL = 'https://x.test/storage/v1/object/public/media/watches/u1/hero.jpg';
+const RED_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64');
+const SHARED = {
+  ...RECAP,
+  recap: {
+    ...RECAP.recap,
+    displayName: 'Test User',
+    // The member's own view names a private watch; the public part does not.
+    slides: [
+      { kind: 'numbers', wears: 214, days: 198, watches: 7 },
+      { kind: 'top', top: [{ watch: { ...W('p', 'Patek', 'Secret Nautilus'), private: true }, days: 80 }] },
+    ],
+    pub: {
+      hero: W('a', 'Omega', 'Speedmaster', HERO_URL),
+      numbers: [{ key: 'wears', value: 1214 }, { key: 'days', value: 198 }, { key: 'watches', value: 7 }, { key: 'best_rate', value: -1.44 }],
+      slides: [],
+    },
+  },
+};
+// share: 'files' (a share sheet that takes a picture), 'link' (one that does not), 'none' (no share sheet).
+// hero: 'ok' (the photo loads, readable by the canvas) or 'missing' (404).
+async function bootShare(page, { share = 'files', hero = 'ok', recap = SHARED } = {}) {
+  await page.addInitScript((mode) => {
+    window.__yrText = []; window.__yrShared = []; window.__yrCopied = [];
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t, ...rest) {
+      if (this.canvas.height === 1920) window.__yrText.push(String(t));
+      return fill.call(this, t, ...rest);
+    };
+    const rec = (d) => window.__yrShared.push({
+      keys: Object.keys(d).sort(), url: d.url, title: d.title, text: d.text,
+      files: (d.files || []).map(f => ({ name: f.name, type: f.type, size: f.size })),
+    });
+    if (mode === 'none') {
+      Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+      Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true });
+    } else {
+      Object.defineProperty(navigator, 'share', { value: async (d) => { rec(d); }, configurable: true });
+      Object.defineProperty(navigator, 'canShare', { value: (d) => mode === 'files' || !(d && d.files), configurable: true });
+    }
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__yrCopied.push(t); } }, configurable: true });
+  }, share);
+  await page.route('https://x.test/**', r => hero === 'ok'
+    ? r.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: RED_PNG })
+    : r.fulfill({ status: 404, body: '' }));
+  const calls = await boot(page, { recap });
+  await expect(story(page)).toBeVisible();
+  const kinds = ['cover', ...recap.recap.slides.map(s => s.kind), 'community', 'type', 'summary'];
+  for (const kind of kinds.slice(1)) {
+    await page.keyboard.press('ArrowRight');
+    await expect(slide(page)).toHaveAttribute('data-kind', kind);
+  }
+  return calls;
+}
+const picture = (page) => page.locator('#year-recap-share canvas');
+// How many pixels of one colour the picture's centre column holds (the hero sits on the centre line).
+const columnCount = (page, rgb) => page.evaluate(([r, g, b]) => {
+  const c = document.querySelector('#year-recap-share canvas');
+  const d = c.getContext('2d').getImageData(c.width / 2, 0, 1, c.height).data;
+  let n = 0;
+  for (let i = 0; i < d.length; i += 4) if (d[i] === r && d[i + 1] === g && d[i + 2] === b) n++;
+  return n;
+}, rgb);
+const RED = [255, 0, 0], TILE = [201, 168, 76];   // the mocked photo; --watch-default
+const shareEvents = (calls) => calls.events.filter(e => e.event === 'year_recap_share').map(e => e.meta.how);
+
+test('the last slide shows the picture, Share and Copy link', async ({ page }) => {
+  const calls = await bootShare(page);
+  await expect(picture(page)).toBeVisible();
+  expect(await picture(page).evaluate(c => [c.width, c.height])).toEqual([1080, 1920]);
+  const share = page.locator('#year-recap-share button', { hasText: 'Share' });
+  const copy = page.locator('#year-recap-share button', { hasText: 'Copy link' });
+  await expect(share).toHaveClass(/\bbtn\b.*\bbtn-primary\b.*\bbtn-lg\b/);
+  await expect(copy).toHaveClass(/\bbtn\b.*\bbtn-ghost\b.*\bbtn-lg\b/);
+  // The link is minted when the story opens, for the year, not on the tap.
+  expect(calls.tokenReads).toEqual(['eq.2026']);
+
+  // What is written on it: the public part of the year, and nothing else.
+  const texts = await page.evaluate(() => window.__yrText);
+  for (const t of ['2026 ON THE WRIST', 'Test User', 'Speedmaster', 'Omega', 'The Rotator', '12% of members',
+    '1,214', 'WEARS', '198', 'DAYS', '7', 'WATCHES', '-1.4 s/d', 'BEST RATE']) expect(texts, t).toContain(t);
+  expect(texts.some(t => /wrotate\.com/.test(t))).toBe(true);
+  const all = texts.join(' | ');
+  expect(all).not.toMatch(/Secret|Nautilus|Patek|@|testuser/i);
+
+  // A tap on the picture or between the buttons does not turn the slide.
+  await picture(page).click();
+  await expect(slide(page)).toHaveAttribute('data-kind', 'summary');
+  // Coming back to the slide shows the same picture again.
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowRight');
+  await expect(picture(page)).toHaveCount(1);
+  await expect(picture(page)).toBeVisible();
+});
+
+test('the hero photo is drawn when it loads; a missing one leaves the initials, and Share still shares the picture', async ({ page }) => {
+  await bootShare(page, { hero: 'ok' });
+  await expect(picture(page)).toBeVisible();
+  expect(await columnCount(page, RED)).toBeGreaterThan(300);   // the (all red) photo fills the circle
+  expect(await columnCount(page, TILE)).toBe(0);
+  expect(await page.evaluate(() => window.__yrText)).not.toContain('OS');
+});
+
+test('hero photo 404: the picture still appears with initials, and Share hands the picture and the link to the share sheet', async ({ page }) => {
+  const calls = await bootShare(page, { hero: 'missing' });
+  await expect(picture(page)).toBeVisible();
+  expect(await columnCount(page, RED)).toBe(0);
+  expect(await columnCount(page, TILE)).toBeGreaterThan(200);  // the initials tile
+  expect(await page.evaluate(() => window.__yrText)).toContain('OS');
+  await page.locator('#year-recap-share button', { hasText: 'Share' }).click();
+  await expect.poll(() => page.evaluate(() => window.__yrShared.length)).toBe(1);
+  const d = await page.evaluate(() => window.__yrShared[0]);
+  expect(d.keys).toEqual(['files', 'text', 'url']);
+  expect(d.url).toBe(LINK);
+  expect(d.files).toHaveLength(1);
+  expect(d.files[0].name).toBe('wrotate-2026.jpg');
+  expect(d.files[0].type).toBe('image/jpeg');
+  expect(d.files[0].size).toBeGreaterThan(5000);
+  await expect.poll(() => shareEvents(calls)).toEqual(['image']);
+  await expect(story(page)).toBeVisible();
+  await expect(slide(page)).toHaveAttribute('data-kind', 'summary');
+});
+
+test('a share sheet that takes no files gets the link alone', async ({ page }) => {
+  const calls = await bootShare(page, { share: 'link' });
+  await expect(picture(page)).toBeVisible();
+  await page.locator('#year-recap-share button', { hasText: 'Share' }).click();
+  await expect.poll(() => page.evaluate(() => window.__yrShared.length)).toBe(1);
+  const d = await page.evaluate(() => window.__yrShared[0]);
+  expect(d.keys).toEqual(['title', 'url']);
+  expect(d.url).toBe(LINK);
+  expect(d.title).toBe('My 2026 on the wrist');
+  await expect.poll(() => shareEvents(calls)).toEqual(['link']);
+});
+
+test('no share sheet at all: Share copies the link', async ({ page }) => {
+  const calls = await bootShare(page, { share: 'none' });
+  await expect(picture(page)).toBeVisible();
+  await page.locator('#year-recap-share button', { hasText: 'Share' }).click();
+  await expect.poll(() => page.evaluate(() => window.__yrCopied)).toEqual([LINK]);
+  await expect(page.locator('#toast')).toHaveText('Link copied!');
+  await expect.poll(() => shareEvents(calls)).toEqual(['copy']);
+});
+
+test('Copy link copies the public page link', async ({ page }) => {
+  const calls = await bootShare(page);
+  await page.locator('#year-recap-share button', { hasText: 'Copy link' }).click();
+  await expect.poll(() => page.evaluate(() => window.__yrCopied)).toEqual([LINK]);
+  await expect(page.locator('#toast')).toHaveText('Link copied!');
+  expect(await page.evaluate(() => window.__yrShared.length)).toBe(0);
+  await expect.poll(() => shareEvents(calls)).toEqual(['copy']);
+});
+
+test('no public hero and no type share yet: no tile, no "% of members" line, still a picture', async ({ page }) => {
+  const recap = { ...SHARED, type_share: null, recap: { ...SHARED.recap, pub: {
+    hero: { id: '', brand: '', name: '', image: null, private: true },
+    numbers: [{ key: 'readings', value: 31 }, { key: 'kudos', value: 88 }], slides: [],
+  } } };
+  await bootShare(page, { recap });
+  await expect(picture(page)).toBeVisible();
+  const texts = await page.evaluate(() => window.__yrText);
+  expect(texts).toContain('The Rotator');
+  expect(texts).toContain('READINGS');
+  expect(texts.join(' | ')).not.toMatch(/of members|Omega|Speedmaster/);
+  expect(await columnCount(page, TILE)).toBe(0);
+});
+
+test('a go link that arrives while the story is open closes it first', async ({ page }) => {
+  const calls = await boot(page);
+  await expect(story(page)).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  // What the native shells do on a running app when an email or push button names a screen.
+  expect(await page.evaluate(() => runGoLink('open_collection'))).toBe(true);
+  await expect(story(page)).toBeHidden();
+  await expect.poll(() => calls.events.find(e => e.event === 'year_recap_close')?.meta)
+    .toEqual({ index: 1, kind: 'numbers', of: KINDS.length });
+  // The destination is in front, not underneath.
+  await expect(page.locator('#page-collection')).toBeVisible();
+  // A key that is not a destination changes nothing.
+  expect(await page.evaluate(() => openYearRecap('stats'))).toBe(true);
+  expect(await page.evaluate(() => runGoLink('not_a_key'))).toBe(false);
+  await expect(story(page)).toBeVisible();
 });

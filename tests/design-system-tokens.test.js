@@ -84,6 +84,9 @@ export const SHARED_LIGHT = {
   '--chart-dot-min': '1.5px', '--chart-point': '2.5px', '--chart-dot': '3.5px', '--chart-dot-row': '4.5px', '--chart-dot-focus': '5px',
   '--chart-dash': '5px', '--chart-hole': '62%',
   '--card-fs-name': '44px', '--card-fs-rate': '72px', '--card-fs-sub': '34px', '--card-fs-amp': '40px', '--card-radius': '28px',
+  // The year picture (the yearly recap's share picture): a fixed 1080 x 1920 bitmap, px for the same reason.
+  '--card-yr-fs-label': '30px', '--card-yr-fs-sub': '38px', '--card-yr-fs-name': '54px', '--card-yr-fs-num': '88px',
+  '--card-yr-fs-type': '100px', '--card-yr-fs-initials': '170px', '--card-yr-hero': '480px',
   '--lh-none': '1',
   '--ls-tight': '.04em',
   '--ls-snug': '.02em',

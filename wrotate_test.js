@@ -4622,7 +4622,7 @@ export function fullAuditEarned(watches, measuredIds) {
 }
 
 // ── Year on the Wrist (the yearly recap story) ──────────────────────────────
-// Mirror-drift guards the three functions VERBATIM against index.html;
+// Mirror-drift guards the five functions VERBATIM against index.html;
 // tests/year-recap.test.js pins the two constants in both files.
 export const YEAR_RECAP_YEAR = 2026;
 export const YEAR_RECAP_TAKEOVER_UNTIL = '2027-01-10';     // local date, inclusive
@@ -4660,4 +4660,50 @@ export function yearRecapTypeCopy(type) {
     newcomer:  { name: 'The Newcomer',  why: 'Your first chapter on WRotate.' },
   };
   return Object.prototype.hasOwnProperty.call(copy, type) ? copy[type] : copy.newcomer;
+}
+
+// The words on the share picture. The picture is public, so they come from
+// the public part of the stored year (recap.pub) and nothing else: a hero
+// that is private or blanked is not named, and a number this build does not
+// know is not drawn. The labels are the public page's own (share-strings.ts,
+// year.stat), so the picture and the page its link opens say the same thing.
+// `tx` translates and fills (the page passes its own; without one the words
+// stay English); `locale` groups the digits.
+export function yearCardLines(pub, type, typeShare, tx, locale) {
+  if (typeof tx !== 'function') tx = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]);
+  const labels = {
+    wears: tx('Wears'), days: tx('Days'), watches: tx('Watches'), arrivals: tx('New watches'),
+    readings: tx('Readings'), best_rate: tx('Best rate'), kudos: tx('Kudos'),
+  };
+  const h = pub && pub.hero;
+  const hero = h && !h.private && (h.brand || h.name) ? { brand: h.brand || '', name: h.name || '' } : null;
+  const numbers = [];
+  for (const n of (pub && Array.isArray(pub.numbers) ? pub.numbers : [])) {
+    if (numbers.length === 4 || !n || !Object.prototype.hasOwnProperty.call(labels, n.key)) continue;
+    if (n.key === 'best_rate') {
+      // Signed like every rate in the app; one past the sane limit is never quoted.
+      const r = n.value;
+      if (typeof r !== 'number' || !Number.isFinite(r) || Math.abs(r) > RECAP_MAX_SANE_RATE) continue;
+      const mag = Math.abs(r);
+      const sign = mag.toFixed(1) === '0.0' ? '' : r > 0 ? '+' : '-';
+      numbers.push({ label: labels.best_rate, value: sign + mag.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' s/d' });
+    } else {
+      numbers.push({ label: labels[n.key], value: Math.max(0, Math.round(Number(n.value) || 0)).toLocaleString(locale) });
+    }
+  }
+  // The share of members with this type is worked out just before launch;
+  // until then there is none, and the line is left off.
+  const share = Math.round(Number(typeShare));
+  return {
+    title: tx('{year} on the wrist', { year: YEAR_RECAP_YEAR }).toLocaleUpperCase(locale),
+    hero,
+    type: { name: tx(yearRecapTypeCopy(type).name), share: share > 0 ? share : null },
+    numbers,
+  };
+}
+
+// The public year page. The token is what authorises it (a year link works
+// only with one), the same page and parameter as the monthly link.
+export function yearRecapShareUrl(token) {
+  return `https://api.wrotate.com/functions/v1/share-recap?t=${encodeURIComponent(token)}`;
 }
