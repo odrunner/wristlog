@@ -8495,7 +8495,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.17.30';
+const APP_VERSION = '05.17.38';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -15602,11 +15602,12 @@ async function ensureRecapShareToken(period) {
 // Behind experiment('year_recap'): off for everyone until launch.
 const YEAR_RECAP_YEAR = 2026;
 const YEAR_RECAP_TAKEOVER_UNTIL = '2027-01-10';     // local date, inclusive
-const YEAR_RECAP_SEEN_KEY = 'wr_year_recap_seen_' + YEAR_RECAP_YEAR;
+const YEAR_RECAP_AUTO_OPEN_MS = 4000;   // how long after boot the story may still open by itself
 let _yearRecap = null;            // { recap, type_share, community, seen } or null
 let _yearRecapLoaded = false;     // year_recap_get() has answered for this member (null is an answer)
 let _yearRecapLoading = null;     // the fetch in flight, so two callers share one request
-let _yearRecapBootPassed = false; // bootApp() reached yearRecapBootCheck()
+let _yearRecapBootAt = null;      // when bootApp() reached yearRecapBootCheck() (performance.now()); null before
+let _yearRecapSeenSent = false;   // year_recap_mark_seen was called on this page load
 let _yearRecapAutoChecked = false; // the open-by-itself decision is made once per page load
 let _yearRecapStory = null;       // the open story: { deck, index, done }
 let _yearRecapCountGen = 0;       // a newer slide cancels the count-up of the one before
@@ -15675,37 +15676,61 @@ function loadYearRecap() {
 function resetYearRecap() {
   if (_yearRecapStory) { document.getElementById('year-recap').classList.add('hidden'); _yearRecapStory = null; }
   _yearRecap = null; _yearRecapLoaded = false; _yearRecapLoading = null;
-  _yearRecapAutoChecked = false; _yearRecapBootPassed = false;
+  _yearRecapAutoChecked = false; _yearRecapBootAt = null; _yearRecapSeenSent = false;
+}
+// Seen is remembered per member: on this device at once (so it cannot reopen
+// here even offline) and on the server for the member's other devices.
+function yearRecapSeenKey() {
+  return 'wr_year_recap_seen_' + YEAR_RECAP_YEAR + '_' + (currentUser ? currentUser.id : '');
+}
+function yearRecapMarkSeen() {
+  if (_yearRecapSeenSent || !currentUser || _isDemoMode) return;
+  _yearRecapSeenSent = true;
+  db.rpc('year_recap_mark_seen', { p_year: YEAR_RECAP_YEAR })
+    .then(({ error }) => { if (error) console.warn('[year recap] mark seen failed:', error.message); })
+    .catch((e) => console.warn('[year recap] mark seen failed:', e && e.message));
 }
 // bootApp() calls this once the collection, the promo cards and the log-again
-// banner are in: the earliest the story may open by itself.
+// banner are in: the earliest the story may open by itself. The experiment
+// arms may land later still (bootApp() clears them and does not wait for
+// get_experiments()); the listener below then does what this call could not.
 function yearRecapBootCheck() {
-  _yearRecapBootPassed = true;
-  loadYearRecap().then(maybeAutoOpenYearRecap);
+  if (_yearRecapBootAt === null) _yearRecapBootAt = performance.now();
+  loadYearRecap().then(() => {
+    if (!_yearRecap) return;
+    // This device saw it but the server never heard (the call failed, or the
+    // member was offline): tell it now, so the other devices stay closed too.
+    if (!_yearRecap.seen && safeLS.get(yearRecapSeenKey()) === '1') yearRecapMarkSeen();
+    maybeAutoOpenYearRecap();
+  }).catch((e) => console.warn('[year recap] boot check failed:', e && e.message));
 }
-// The arms landed after bootApp() went past: do now what it could not.
-document.addEventListener('experiments:loaded', () => { if (_yearRecapBootPassed) yearRecapBootCheck(); });
+document.addEventListener('experiments:loaded', () => { if (_yearRecapBootAt !== null) yearRecapBootCheck(); });
 
 // Is something else in front of the member right now? The story never opens
 // over the sign-in / welcome screen, an open dialog or sheet, the fullscreen
 // photo viewer, or an arrival through a link (an email or push button, a
-// /open hand-off); it waits for the next plain open instead. The age block is
+// /open hand-off, or a go key the native shell passed in with no URL at all);
+// it waits for the next plain open instead. The age block is
 // not checked here: both shells put their own screen over the page, and iOS
 // never creates the page at all.
 function yearRecapBlocked() {
   if (!currentUser || _isDemoMode) return true;
-  if (_arrivedByLink || _goLinkPending || window._openedFromPush) return true;
+  if (_arrivedByLink || _goLinkPending || _goLinkTaken || window._openedFromPush) return true;
   const auth = document.getElementById('auth-screen');
   if (auth && getComputedStyle(auth).display !== 'none') return true;
   if (_screenBusy() || _viewerOpen) return true;
   return !!document.querySelector('.sheet.open');
 }
+// One decision per page load. A year that arrives late (slow arms, slow read)
+// does not get to open over whatever the member has started doing by then:
+// past YEAR_RECAP_AUTO_OPEN_MS after boot it waits for the next open.
 function maybeAutoOpenYearRecap() {
-  if (_yearRecapAutoChecked || !_yearRecap) return;
+  if (_yearRecapAutoChecked || !_yearRecap || _yearRecapBootAt === null) return;
   _yearRecapAutoChecked = true;
+  const late = performance.now() - _yearRecapBootAt > YEAR_RECAP_AUTO_OPEN_MS;
   if (!yearRecapShouldAutoOpen({
     today: todayStr(), data: _yearRecap,
-    seenLocal: safeLS.get(YEAR_RECAP_SEEN_KEY) === '1', blocked: yearRecapBlocked(),
+    seenLocal: safeLS.get(yearRecapSeenKey()) === '1', blocked: late || yearRecapBlocked(),
   })) return;
   openYearRecap('auto');
 }
@@ -15945,6 +15970,12 @@ function yearRecapCountUp(root) {
   requestAnimationFrame(step);
 }
 
+// A slide's inner HTML, or '' when its renderer has nothing to show or throws.
+function yearRecapSlideHtml(s) {
+  if (!s || !Object.prototype.hasOwnProperty.call(YEAR_RECAP_SLIDES, s.kind)) return '';
+  try { return String(YEAR_RECAP_SLIDES[s.kind](s, _yearRecap) || '').trim(); }
+  catch (e) { console.warn('[year recap] slide failed:', s.kind, e && e.message); return ''; }
+}
 function renderYearRecapSlide() {
   const st = _yearRecapStory;
   if (!st) return;
@@ -15952,10 +15983,7 @@ function renderYearRecapSlide() {
   document.getElementById('year-recap-bars').innerHTML = st.deck.map((_, i) =>
     `<span class="yr-bar${i <= st.index ? ' is-on' : ''}"></span>`).join('');
   const el = document.getElementById('year-recap-slide');
-  let html = '';
-  try { html = YEAR_RECAP_SLIDES[s.kind](s, _yearRecap); }
-  catch (e) { console.warn('[year recap] slide failed:', s.kind, e && e.message); }
-  el.innerHTML = html;
+  el.innerHTML = yearRecapSlideHtml(s);
   el.dataset.kind = s.kind;
   el.setAttribute('aria-label', tx('{n} of {of}', { n: st.index + 1, of: st.deck.length }));
   el.scrollTop = 0;
@@ -15983,6 +16011,10 @@ function yearRecapTap(e) {
 }
 document.addEventListener('keydown', (e) => {
   if (!_yearRecapStory || e.altKey || e.ctrlKey || e.metaKey) return;
+  // A control inside a slide keeps its own keys. The close button is the
+  // exception: focus rests on it when the story opens, and it has no use for arrows.
+  const ctl = e.target && e.target.closest && e.target.closest('button, a, input, textarea, select');
+  if (ctl && ctl.id !== 'year-recap-close') return;
   if (e.key === 'ArrowRight') { e.preventDefault(); yearRecapGo(1); }
   else if (e.key === 'ArrowLeft') { e.preventDefault(); yearRecapGo(-1); }
 });   // Escape: the global handler, through _overlayCloseMap
@@ -15995,15 +16027,13 @@ document.addEventListener('keydown', (e) => {
 function openYearRecap(source) {
   if (!currentUser || !_yearRecap) return false;
   if (_yearRecapStory) return true;
-  const deck = yearRecapDeck(_yearRecap).filter((s) => s && Object.prototype.hasOwnProperty.call(YEAR_RECAP_SLIDES, s.kind));
+  // A slide that would come out empty (a kind this build does not know, a
+  // stored slide missing what it is about) is left out, bars and all.
+  const deck = yearRecapDeck(_yearRecap).filter((s) => yearRecapSlideHtml(s));
   if (!deck.length) return false;
   _yearRecapStory = { deck, index: 0, done: false };
-  safeLS.set(YEAR_RECAP_SEEN_KEY, '1');
-  if (!_yearRecap.seen && !_isDemoMode) {
-    _yearRecap.seen = true;
-    db.rpc('year_recap_mark_seen', { p_year: YEAR_RECAP_YEAR })
-      .then(({ error }) => { if (error) console.warn('[year recap] mark seen failed:', error.message); });
-  }
+  safeLS.set(yearRecapSeenKey(), '1');
+  if (!_yearRecap.seen) { _yearRecap.seen = true; yearRecapMarkSeen(); }
   document.getElementById('year-recap').classList.remove('hidden');
   renderYearRecapSlide();
   yearRecapEvent('year_recap_open', { source: source || 'auto' });
@@ -35552,8 +35582,10 @@ function requestBrand(name) {
 // arrives before the signed-in app is up waits in _goLinkPending.
 let _goLinkPending = null;
 let _goLinkReady = false;
+let _goLinkTaken = false;   // a go key was accepted on this page load, however it arrived (see yearRecapBlocked())
 function runGoLink(key) {
   if (typeof key !== 'string' || !Object.prototype.hasOwnProperty.call(PROMO_ACTIONS, key)) return false;
+  _goLinkTaken = true;
   if (!_goLinkReady || !currentUser) { _goLinkPending = key; return true; }
   _goLinkPending = null;
   try { PROMO_ACTIONS[key](); }
@@ -35581,6 +35613,7 @@ function maybeRunGoFromLink() {
   const key = hasFeedback ? null : (raw || _goLinkPending);
   if (hasFeedback) _goLinkPending = null;
   if (!key) return;
+  _goLinkTaken = true;
   // Deferred like the feedback link: land after the feed has painted.
   setTimeout(() => runGoLink(key), 600);
 }
@@ -39728,7 +39761,6 @@ async function bootApp(user) {
   await Promise.all([
     loadPromoSlots(),
     loadRecapLikes(),       // no-op out of the recap window; see its comment
-    loadYearRecap(),        // no-op unless experiment('year_recap'); one small read
   ]);
   // The feed's boot render races this fetch and usually WINS on a warm cache
   // (fast first paint since 2026-09-17), so its injectPromoCards() pass saw an
@@ -39744,7 +39776,8 @@ async function bootApp(user) {
   // Logs are loaded now — offer the one-tap "wearing it again?" banner if it's past 5pm
   maybeShowLogAgainBanner();
   // The year recap story, once, on a plain open (never over a link's destination).
-  // Its check runs a tick later, so an anniversary modal opened just below is
+  // Not awaited: its one read must not hold up the rest of boot. Its check runs
+  // after that read, so an anniversary modal opened just below is
   // seen and the story waits for the next open; the fact and badge modals come
   // later still and yield to it.
   yearRecapBootCheck();

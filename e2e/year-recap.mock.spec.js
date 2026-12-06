@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mockSupabase, injectSession, waitForAppBoot, SAMPLE_WATCHES } from './helpers.js';
+import { mockSupabase, injectSession, waitForAppBoot, SAMPLE_WATCHES, FAKE_USER } from './helpers.js';
 
 // "Year on the Wrist": the full-screen story.
 // Spec: docs/superpowers/specs/2026-12-05-year-recap-design.md
@@ -31,21 +31,54 @@ const RECAP = {
   seen: false,
 };
 const KINDS = ['cover', 'numbers', 'top', 'bench', 'community', 'type', 'summary'];
+const SEEN_KEY = 'wr_year_recap_seen_2026_' + FAKE_USER.id;   // per member
+const seenLocal = (page) => page.evaluate((k) => localStorage.getItem(k), SEEN_KEY);
 
-async function boot(page, { query = '', recap = RECAP, arm = 'treatment' } = {}) {
-  const calls = { get: 0, seen: 0, events: [] };
+// Every stored slide kind at once, with a hostile brand and fan name.
+const HOSTILE = '<img src=x onerror="window.__yrXss=1">';
+const FULL = {
+  ...RECAP,
+  recap: {
+    ...RECAP.recap,
+    slides: [
+      { kind: 'numbers', wears: 214, days: 198, watches: 7 },
+      { kind: 'top', top: [{ watch: W('a', 'Omega', 'Speedmaster'), days: 80 }, { watch: W('b', 'Seiko', 'SKX007'), days: 61 }] },
+      { kind: 'day', dow: 3, wears: 44, watch: W('a', 'Omega', 'Speedmaster') },
+      { kind: 'month', month: 9, wears: 28, streak: { days: 23, start: '2026-09-02', end: '2026-09-24' } },
+      { kind: 'comeback', watch: W('c', HOSTILE, 'Explorer'), gapDays: 143 },
+      { kind: 'arrivals', count: 3, watches: [W('d', 'Tudor', 'Black Bay 58'), W('e', 'Casio', 'G-Shock')] },
+      { kind: 'brands', brand: HOSTILE, share: 46, basis: 'collection' },
+      { kind: 'bench', readings: 31, watches: 5, ticks: 412345 },
+      { kind: 'accurate', watch: W('b', 'Seiko', 'SKX007'), rate: -1.4 },
+      { kind: 'kudos', received: 88, given: 120, post: { logId: 'x', watch: W('a', 'Omega', 'Speedmaster'), likes: 14, photoUrl: null, public: true } },
+      { kind: 'fan', name: HOSTILE, avatar: null, kudos: 19 },
+    ],
+  },
+};
+const FULL_KINDS = ['cover', ...FULL.recap.slides.map(s => s.kind), 'community', 'type', 'summary'];
+
+// expDelay: [ms for the first get_experiments, ms for the next ...]; seenFails: how many mark_seen calls fail first.
+async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDelay = [], seenFails = 0 } = {}) {
+  const calls = { get: 0, seen: 0, seenOk: 0, exp: 0, events: [] };
   await page.clock.setFixedTime(new Date(2026, 11, 14, 12));
   await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: [] });
-  await page.route('**/rest/v1/rpc/get_experiments*', r => r.fulfill({
-    status: 200, contentType: 'application/json',
-    body: JSON.stringify(arm ? [{ key: 'year_recap', variant: arm }] : []),
-  }));
+  await page.route('**/rest/v1/rpc/get_experiments*', async r => {
+    const wait = expDelay[calls.exp++] || 0;
+    if (wait) await new Promise(res => setTimeout(res, wait));
+    return r.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify(arm ? [{ key: 'year_recap', variant: arm }] : []),
+    }).catch(() => {});
+  });
+  // Like the server: seen once mark_seen has gone through.
   await page.route('**/rest/v1/rpc/year_recap_get*', r => {
     calls.get++;
-    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(recap) });
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...recap, seen: recap.seen || calls.seenOk > 0 }) });
   });
   await page.route('**/rest/v1/rpc/year_recap_mark_seen*', r => {
     calls.seen++;
+    if (calls.seen <= seenFails) return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' });
+    calls.seenOk++;
     return r.fulfill({ status: 204, body: '' });
   });
   await page.route('**/rest/v1/feature_events*', r => {
@@ -76,7 +109,7 @@ test('opens by itself on a plain load, on the cover, and tells the server once',
   await expect(page.locator('#year-recap-close')).toBeVisible();
   await expect.poll(() => calls.seen).toBe(1);
   await expect.poll(() => calls.events.map(e => [e.event, e.meta.source])).toEqual([['year_recap_open', 'auto']]);
-  expect(await page.evaluate(() => localStorage.getItem('wr_year_recap_seen_2026'))).toBe('1');
+  expect(await seenLocal(page)).toBe('1');
   // The member's own name is text, never markup.
   expect(await slide(page).locator('user').count()).toBe(0);
   await expect(slide(page)).toContainText('Test <User>');
@@ -165,7 +198,7 @@ test('a load that came through a link does not open it', async ({ page }) => {
   await page.waitForTimeout(1200);
   await expect(story(page)).toBeHidden();
   expect(calls.seen).toBe(0);
-  expect(await page.evaluate(() => localStorage.getItem('wr_year_recap_seen_2026'))).toBeNull();
+  expect(await seenLocal(page)).toBeNull();
 });
 
 test('the server remembering it as seen keeps it closed on a new device', async ({ page }) => {
@@ -186,4 +219,90 @@ test('no community numbers yet: that slide is left out', async ({ page }) => {
   await boot(page, { recap: { ...RECAP, community: {} } });
   await expect(story(page)).toBeVisible();
   await expect(page.locator('#year-recap-bars .yr-bar')).toHaveCount(KINDS.length - 1);
+});
+
+test('every stored slide kind renders something, with member text as text', async ({ page }) => {
+  const warnings = [];
+  page.on('console', m => { if (/\[year recap\]/.test(m.text())) warnings.push(m.text()); });
+  await boot(page, { recap: FULL });
+  await expect(story(page)).toBeVisible();
+  await expect(page.locator('#year-recap-bars .yr-bar')).toHaveCount(FULL_KINDS.length);
+  for (const [i, kind] of FULL_KINDS.entries()) {
+    if (i) await page.keyboard.press('ArrowRight');
+    await expect(slide(page)).toHaveAttribute('data-kind', kind);
+    expect((await slide(page).innerText()).trim().length, kind).toBeGreaterThan(8);
+    if (['comeback', 'brands', 'fan'].includes(kind)) await expect(slide(page)).toContainText(HOSTILE);
+  }
+  // Only the pictures the page itself draws; nothing a name could smuggle in.
+  expect(await page.evaluate(() => window.__yrXss)).toBeUndefined();
+  expect(warnings).toEqual([]);
+});
+
+test('a slide with nothing to show is left out of the deck, bars and all', async ({ page }) => {
+  const recap = { ...RECAP, recap: { ...RECAP.recap, slides: [
+    { kind: 'numbers', wears: 214, days: 198, watches: 7 },
+    { kind: 'top', top: [] },                       // nothing to show
+    { kind: 'from_the_future', n: 1 },              // a kind this build does not know
+    { kind: 'day', dow: 3, wears: 44, watch: null },
+  ] } };
+  await boot(page, { recap });
+  await expect(story(page)).toBeVisible();
+  const kinds = ['cover', 'numbers', 'day', 'community', 'type', 'summary'];
+  await expect(page.locator('#year-recap-bars .yr-bar')).toHaveCount(kinds.length);
+  for (const kind of kinds.slice(1)) {
+    await page.keyboard.press('ArrowRight');
+    await expect(slide(page)).toHaveAttribute('data-kind', kind);
+  }
+});
+
+test('arms that land after the deadline: no takeover on this load, takeover on the next', async ({ page }) => {
+  const calls = await boot(page, { expDelay: [5000, 0] });
+  await expect.poll(() => calls.get, { timeout: 9000 }).toBe(1);   // fetched once the arms landed
+  await page.waitForTimeout(500);
+  await expect(story(page)).toBeHidden();
+  expect(calls.seen).toBe(0);
+  expect(await seenLocal(page)).toBeNull();
+  await page.reload();
+  await waitForAppBoot(page);
+  await expect(story(page)).toBeVisible();
+});
+
+test('a go key from the native shell (no URL parameter) keeps it closed, late arms or not', async ({ page }) => {
+  const calls = await boot(page, { expDelay: [1500] });
+  // What the shells do when a notification or email link opens the app.
+  expect(await page.evaluate(() => runGoLink('open_collection'))).toBe(true);
+  await expect.poll(() => calls.get, { timeout: 6000 }).toBe(1);
+  await page.waitForTimeout(600);
+  await expect(story(page)).toBeHidden();
+  expect(calls.seen).toBe(0);
+});
+
+test('a failed mark-seen is retried on the next boot without reopening the story', async ({ page }) => {
+  const calls = await boot(page, { seenFails: 1 });
+  await expect(story(page)).toBeVisible();
+  await expect.poll(() => calls.seen).toBe(1);
+  await page.locator('#year-recap-close').click();
+  await page.reload();
+  await waitForAppBoot(page);
+  await expect.poll(() => calls.seen).toBe(2);
+  await page.waitForTimeout(600);
+  await expect(story(page)).toBeHidden();
+  expect(calls.seenOk).toBe(1);
+});
+
+test('arrow keys on a control inside a slide are left to that control', async ({ page }) => {
+  await boot(page);
+  await expect(story(page)).toBeVisible();
+  // The next task puts buttons in the summary slide; stand one in.
+  await page.evaluate(() => {
+    const b = document.createElement('button');
+    b.id = 'yr-test-btn'; b.textContent = 'x';
+    document.getElementById('year-recap-slide').appendChild(b);
+    b.focus();
+  });
+  await page.keyboard.press('ArrowRight');
+  await expect(slide(page)).toHaveAttribute('data-kind', 'cover');
+  await page.locator('#year-recap-close').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(slide(page)).toHaveAttribute('data-kind', 'numbers');
 });
