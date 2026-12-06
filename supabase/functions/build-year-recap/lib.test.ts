@@ -63,6 +63,7 @@ Deno.test("YR holds the starting thresholds", () => {
   assertEquals(YR, {
     MIN_WEARS: 10, MIN_WEARS_DEEP: 20, MIN_TOP_WATCHES: 2, MIN_STREAK: 5, COMEBACK_DAYS: 60,
     MIN_BRAND_WATCHES: 3, MIN_READINGS: 2, MAX_SANE_RATE: 60, MIN_KUDOS: 3, MIN_FAN_KUDOS: 3, MAX_ARRIVALS_SHOWN: 6,
+    MIN_ACCURATE_WATCHES: 2, MIN_DAY_OWNER_WEARS: 3,
   });
 });
 
@@ -255,7 +256,7 @@ Deno.test("month: streak is cut at the year start and at the cutoff", () => {
 
 // ── comeback ───────────────────────────────────────────────────────────────
 
-Deno.test("comeback: first wear of the year 60+ days after the previous one, which may be in 2025", () => {
+Deno.test("comeback: a wear 60+ days after the previous one, which may be in 2025", () => {
   const input = mk({
     watches: [W("a"), W("b"), W("c")],
     logs: [
@@ -271,13 +272,29 @@ Deno.test("comeback: first wear of the year 60+ days after the previous one, whi
   });
 });
 
+Deno.test("comeback: a gap inside the year counts; one wholly before the year does not", () => {
+  const input = mk({
+    watches: [W("a"), W("b")],
+    logs: [
+      L("a", "2025-12-20"), L("a", "2026-01-05"), L("a", "2026-02-01"), L("a", "2026-08-01"), // Feb to Aug: 181 days
+      L("b", "2024-01-01"), L("b", "2025-06-01"), // 517 days, all before the year
+      L("b", "2025-12-01"), L("b", "2026-01-10"), // b's only return in the year: 40 days
+    ],
+  });
+  assertEquals(slide(computeSlides(input), "comeback"), {
+    kind: "comeback",
+    watch: { id: "a", brand: "Brand A", name: "Model a", image: null, private: false },
+    gapDays: 181,
+  });
+});
+
 Deno.test("comeback: 59 days is not a comeback; 60 is", () => {
   const at = (prev: string) => computeSlides(mk({ watches: [W("a")], logs: [L("a", prev), L("a", "2026-01-30")] }));
   assertEquals(has(at("2025-12-02"), "comeback"), false);
   assertEquals(slide(at("2025-12-01"), "comeback")?.gapDays, 60);
 });
 
-Deno.test("comeback: measurement logs, unowned watches and a first wear after the cutoff do not count", () => {
+Deno.test("comeback: measurement logs, unowned watches and a return after the cutoff do not count", () => {
   const input = mk({
     watches: [W("a"), W("b")],
     logs: [

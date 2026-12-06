@@ -32,6 +32,7 @@ export type YearInput = {
 export const YR = {
   MIN_WEARS: 10, MIN_WEARS_DEEP: 20, MIN_TOP_WATCHES: 2, MIN_STREAK: 5, COMEBACK_DAYS: 60,
   MIN_BRAND_WATCHES: 3, MIN_READINGS: 2, MAX_SANE_RATE: 60, MIN_KUDOS: 3, MIN_FAN_KUDOS: 3, MAX_ARRIVALS_SHOWN: 6,
+  MIN_ACCURATE_WATCHES: 2, MIN_DAY_OWNER_WEARS: 3,
 } as const;
 
 const DAY_MS = 86_400_000;
@@ -98,15 +99,15 @@ export function computeSlides(input: YearInput): Slide[] {
     const max = Math.max(...byDow);
     const dow = byDow.indexOf(max);
     if (byDow.filter((n) => n === max).length === 1) {
-      // A watch owns the day when it has 3+ wears there and its share of the
-      // day is at least double its share of the year (integer form of
+      // A watch owns the day when it has MIN_DAY_OWNER_WEARS+ wears there and
+      // its share of the day is at least double its share of the year (integer form of
       // onDay/max >= 2 * all/total). Most wears there wins, then watch id.
       const onDay = new Map<string, number>();
       for (const w of wears) {
         if (new Date(w.date + "T00:00:00Z").getUTCDay() === dow) onDay.set(w.watchId, (onDay.get(w.watchId) || 0) + 1);
       }
       const owner = [...onDay.entries()]
-        .filter(([id, n]) => n >= 3 && n * total >= 2 * perWatch.get(id)! * max)
+        .filter(([id, n]) => n >= YR.MIN_DAY_OWNER_WEARS && n * total >= 2 * perWatch.get(id)! * max)
         .sort((a, b) => b[1] - a[1] || cmp(a[0], b[0]))[0];
       slides.push({ kind: "day", dow, wears: max, watch: owner ? ref(owner[0]) : null });
     }
@@ -132,27 +133,24 @@ export function computeSlides(input: YearInput): Slide[] {
     slides.push({ kind: "month", month, wears: mWears, streak });
   }
 
-  // comeback: a watch's first wear of the year, measured from its previous
-  // wear (which is before the year by construction). Longest gap, then watch id.
+  // comeback: any wear in the year, measured from that watch's previous wear,
+  // which may be last year or earlier this year. Longest gap, then watch id.
   {
-    const firstInYear = new Map<string, string>();
-    const lastBefore = new Map<string, string>();
+    const datesByWatch = new Map<string, string[]>();
     for (const w of allWears) {
-      if (inYear(w.date)) {
-        const f = firstInYear.get(w.watchId);
-        if (!f || w.date < f) firstInYear.set(w.watchId, w.date);
-      } else if (w.date < start) {
-        const p = lastBefore.get(w.watchId);
-        if (!p || w.date > p) lastBefore.set(w.watchId, w.date);
-      }
+      const list = datesByWatch.get(w.watchId);
+      if (list) list.push(w.date);
+      else datesByWatch.set(w.watchId, [w.date]);
     }
     let best: { id: string; gap: number } | null = null;
-    for (const [id, first] of firstInYear) {
-      const prev = lastBefore.get(id);
-      if (!prev) continue;
-      const gap = dayNum(first) - dayNum(prev);
-      if (gap < YR.COMEBACK_DAYS) continue;
-      if (!best || gap > best.gap || (gap === best.gap && id < best.id)) best = { id, gap };
+    for (const [id, dates] of datesByWatch) {
+      dates.sort();
+      for (let i = 1; i < dates.length; i++) {
+        if (!inYear(dates[i])) continue;
+        const gap = dayNum(dates[i]) - dayNum(dates[i - 1]);
+        if (gap < YR.COMEBACK_DAYS) continue;
+        if (!best || gap > best.gap || (gap === best.gap && id < best.id)) best = { id, gap };
+      }
     }
     if (best) slides.push({ kind: "comeback", watch: ref(best.id), gapDays: best.gap });
   }
@@ -217,7 +215,7 @@ export function computeSlides(input: YearInput): Slide[] {
         latest.set(r.watch_id, { rate: r.rate, at });
       }
     }
-    if (latest.size >= 2) {
+    if (latest.size >= YR.MIN_ACCURATE_WATCHES) {
       const [id, { rate }] = [...latest.entries()]
         .sort((a, b) => Math.abs(a[1].rate) - Math.abs(b[1].rate) || cmp(a[0], b[0]))[0];
       slides.push({ kind: "accurate", watch: ref(id), rate });
