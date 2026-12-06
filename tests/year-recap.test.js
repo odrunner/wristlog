@@ -335,7 +335,10 @@ describe('the feed card and the Stats row (wiring)', () => {
     expect(load).toMatch(/injectPromoCards\(\);/);
     expect(load).toMatch(/renderYearRecapEntry\(\);/);
     expect(fnBody('resetYearRecap')).toMatch(/renderYearRecapEntry\(\);/);
-    expect(fnBody('renderYearRecapEntry')).toMatch(/classList\.toggle\('hidden', !_yearRecap\)/);
+    expect(fnBody('renderYearRecapEntry')).toMatch(/classList\.toggle\('hidden', !_yearRecap \|\|/);
+    // The What's New note also waits for the launch (the experiment existing).
+    expect(fnBody('renderYearRecapEntry')).toMatch(/id === 'wn-year-recap' && !launched/);
+    expect(fnBody('renderYearRecapEntry')).toMatch(/launched = !!\(EXPERIMENTS && EXPERIMENTS\.year_recap\)/);
   });
 
   it('a go link that lands before the year waits for it; a member with no year gets nothing', () => {

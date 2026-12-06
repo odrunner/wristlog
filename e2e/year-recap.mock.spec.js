@@ -253,6 +253,9 @@ for (const arm of [null, 'control']) {
     const calls = await boot(page, { arm, internal: true });
     await expect(story(page)).toBeVisible();
     expect(calls.get).toBe(1);
+    // Before launch (no experiment at all) What's New says nothing about it.
+    const note = page.locator('#wn-year-recap');
+    if (arm) await expect(note).not.toHaveClass(/\bhidden\b/); else await expect(note).toHaveClass(/\bhidden\b/);
   });
 }
 

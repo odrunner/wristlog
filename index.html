@@ -8536,7 +8536,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '06.00.35';
+const APP_VERSION = '06.06.01';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -15886,10 +15886,14 @@ function resetYearRecap() {
 // follow the same rule: a member with no year is never told about it. The
 // What's New dot counts only the notes on show (wnVersion()), so it lights
 // for the note when the year arrives and never for a member without one.
+// The What's New note also waits for the launch: an internal account that
+// sees the story before then gets no note and no dot. Launched = the
+// year_recap experiment exists (any arm: internal accounts are given control).
 function renderYearRecapEntry() {
+  const launched = !!(EXPERIMENTS && EXPERIMENTS.year_recap);
   for (const id of ['year-recap-entry', 'help-year-recap', 'wn-year-recap']) {
     const el = document.getElementById(id);
-    if (el) el.classList.toggle('hidden', !_yearRecap);
+    if (el) el.classList.toggle('hidden', !_yearRecap || (id === 'wn-year-recap' && !launched));
   }
   updateWnBadge();
 }
