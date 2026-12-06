@@ -111,6 +111,11 @@ export function redactYear(
       case "arrivals": return { ...s, watches: s.watches.map(ref) };
       case "kudos": {
         if (!s.post) return s;
+        // Withheld at the freeze already (no post to look up, so nothing to
+        // re-read): only the watch and the photo are held blank. Its stored
+        // `public` is left as it was, so this is not counted as a removal
+        // (redactionRemovedNothing), which would delete the uploaded picture.
+        if (!s.post.logId) return { ...s, post: { ...s.post, watch: ref(s.post.watch), photoUrl: null } };
         const photo = postIsPublic && ok(s.post.watch) && s.post.public;
         return {
           ...s,
@@ -156,6 +161,13 @@ export function yearSignupUrl(year: number): string {
   return `https://wrotate.com/?utm_source=year_recap&utm_campaign=${year}`;
 }
 
+// The two stores, one tap from the page, each carrying the same source: the
+// App Store's campaign token and Play's install referrer.
+export const YEAR_STORE_LINKS = [
+  { label: "App Store", url: "https://apps.apple.com/us/app/wrotate/id6760091102?ct=year_recap" },
+  { label: "Google Play", url: "https://play.google.com/store/apps/details?id=com.wrotate.app&referrer=utm_source%3Dyear_recap" },
+] as const;
+
 type YS = typeof SHARE_STRINGS["en"]["year"];
 
 // A rate as the app writes it (_fmtRateSigned in index.html): one decimal, a
@@ -187,7 +199,7 @@ const isHidden = (w: WatchRef | null | undefined) => !w || w.private || (!w.bran
 const watchLabel = (w: WatchRef | null | undefined, Y: YS) =>
   isHidden(w) ? Y.privateWatch : `${w!.brand || ""} ${w!.name || ""}`.trim();
 
-// A number on the summary, for the og:description: "214 wears", "best rate -2.4 s/d".
+// A number on the summary, for the og:description: "214 wears", "most accurate -2.4 s/day".
 function numberPhrase(n: CardNumber, lang: Lang): string {
   const S = SHARE_STRINGS[lang], Y = S.year;
   switch (n.key) {
@@ -197,7 +209,7 @@ function numberPhrase(n: CardNumber, lang: Lang): string {
     case "arrivals": return count(lang, n.value, Y.arrivalsCount);
     case "readings": return count(lang, n.value, Y.readingsCount);
     case "kudos": return count(lang, n.value, Y.kudosCount);
-    case "best_rate": return fill(Y.bestRate, { n: `${rateText(n.value, lang)} s/d` });
+    case "best_rate": return fill(Y.bestRate, { n: `${rateText(n.value, lang)} ${Y.perDay}` });
     default: return "";
   }
 }
@@ -226,6 +238,8 @@ const YEAR_STYLE = `  <style>
     .yr-unit { font-size: var(--fs-sm); font-weight: var(--fw-bold); }
     .yr-watch { margin-top: var(--space-4); }
     .yr-share { margin-top: var(--space-2); }
+    .yr-stores { margin-top: var(--space-4); font-size: var(--fs-md); color: var(--muted); }
+    .yr-stores a { color: var(--gold); font-weight: var(--fw-bold); }
     .yr-note { text-align: center; font-size: var(--fs-md); color: var(--muted); margin-bottom: var(--space-3); }
     .yr-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4); }
     .yr-photo { display: block; width: 100%; border-radius: var(--radius); margin-bottom: var(--space-3); }
@@ -257,7 +271,7 @@ export function renderYearPage(d: YearPageData, lang: Lang = "en"): string {
   const pub = recap.pub;
   const name = recap.displayName || S.someone;
   const type = typeCopy(recap, lang);
-  const shareLine = isShare(typeShare) ? fill(Y.ofMembers, { n: num(lang, typeShare) }) : "";
+  const shareLine = isShare(typeShare) ? fill(Y.ofMembersType, { n: num(lang, typeShare) }) : "";
 
   const title = fill(Y.title, { n: name, y: String(recap.year) });
   const description = [type.name, shareLine, ...pub.numbers.map((n) => numberPhrase(n, lang))]
@@ -291,7 +305,7 @@ export function renderYearPage(d: YearPageData, lang: Lang = "en"): string {
   // A count that came out 0 ("0 ticks heard") is not a stat: its cell is left out.
   const stats = (cells: string[]) => `<div class="yr-stats">${cells.filter(Boolean).join("")}</div>`;
   const countStat = (n: number, forms: Plural) => (n > 0 ? stat(num(lang, n), statLabel(lang, n, forms)) : "");
-  const rateVal = (rate: number) => `${rateText(rate, lang)}<span class="yr-unit"> s/d</span>`;
+  const rateVal = (rate: number) => `${rateText(rate, lang)}<span class="yr-unit"> ${Y.perDay}</span>`;
   const section = (heading: string, inner: string) => `
     <section class="yr-slide">
       <div class="rc-sect">${heading}</div>
@@ -334,7 +348,7 @@ export function renderYearPage(d: YearPageData, lang: Lang = "en"): string {
           countStat(s.readings, Y.stat.readings), countStat(s.watches, Y.benchWatches), countStat(s.ticks, Y.benchTicks),
         ]));
       case "accurate":
-        return section(Y.accurateTitle, oneWatch(s.watch, `${rateText(s.rate, lang)} s/d`));
+        return section(Y.accurateTitle, oneWatch(s.watch, `${rateText(s.rate, lang)} ${Y.perDay}`));
       case "kudos": {
         const post = s.post;
         // A photo only from a public post of a nameable watch; build-year-recap
@@ -362,7 +376,8 @@ export function renderYearPage(d: YearPageData, lang: Lang = "en"): string {
     </div>
     ${stats(pub.numbers.map(numberCell))}
     ${pub.slides.map(slideHtml).join("")}
-    <div class="cta-wrap"><a href="${esc(d.signupUrl)}" class="btn-cta">${Y.cta}</a></div>`;
+    <div class="cta-wrap"><a href="${esc(d.signupUrl)}" class="btn-cta">${Y.cta}</a>
+      <div class="yr-stores">${YEAR_STORE_LINKS.map((l) => `<a href="${esc(l.url)}">${l.label}</a>`).join(" · ")}</div></div>`;
 
   return htmlPage(title, description, d.imageUrl, d.canonicalUrl, bodyHtml, lang, YEAR_STYLE, d.imageSize);
 }
@@ -377,6 +392,16 @@ export function renderYearPage(d: YearPageData, lang: Lang = "en"): string {
 // the page no longer does, and the SVG (drawn from the redacted year) is used.
 
 export const YEAR_CARD_SIZE = { width: 1200, height: 630, type: "image/jpeg" } as const;
+
+// The name the page shows: the profile's as it is today (build-year-recap's
+// own rule, display_name or nothing), or the frozen one when the profile could
+// not be read (`profile` undefined). A profile that is gone (null) has no name.
+export function liveDisplayName(
+  stored: string, profile: { display_name?: string | null } | null | undefined,
+): string {
+  if (profile === undefined) return stored;
+  return (profile && typeof profile.display_name === "string" ? profile.display_name : "") || "";
+}
 
 // Where the uploaded picture is read, on the host every other public image uses.
 export function yearCardUrl(token: string): string {
@@ -471,13 +496,16 @@ export function generateYearSvg(recap: YearRecap, typeShare: number | null, lang
     const spaced = Math.floor((room - label.length) / (label.length * 0.7));
     const spacing = spaced >= 10 ? 1 : 0;
     const labelSize = Math.max(10, Math.min(15, spacing ? spaced : Math.floor(room / (label.length * 0.7))));
-    // The value too: a rate with its unit ("-12,4 s/d", the unit about 50px)
-    // or a long count shrinks from 52px (about 0.6em a digit) to fit.
+    // The value too: a rate with its unit ("-12,4 s/day"; the unit is drawn
+    // at 0.42 of the digits' size, 22px beside 52px, so each of its letters
+    // and its space count as 0.42 of a digit) or a long count shrinks from
+    // 52px (about 0.6em a digit) to fit.
     const isRate = n.key === "best_rate";
     const digits = isRate ? rateText(n.value, lang) : num(lang, n.value);
-    const valueSize = Math.min(52, Math.floor((room - (isRate ? 50 : 0)) / (digits.length * 0.6)));
+    const unitChars = isRate ? (Y.perDay.length + 1) * 0.42 : 0;
+    const valueSize = Math.min(52, Math.floor(room / ((digits.length + unitChars) * 0.6)));
     const value = isRate
-      ? `${esc(digits)}<tspan font-size="22" font-weight="700" fill="${muted}"> s/d</tspan>`
+      ? `${esc(digits)}<tspan font-size="${Math.round(valueSize * 0.42)}" font-weight="700" fill="${muted}"> ${esc(Y.perDay)}</tspan>`
       : esc(digits);
     return `
   <text x="${x}" y="440" font-size="${valueSize}" font-weight="800" fill="${text}" ${font}>${value}</text>

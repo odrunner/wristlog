@@ -166,7 +166,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=98144eb1', it: 'i18n/it.js?v=220f829f', fr: 'i18n/fr.js?v=b09e3537', tr: 'i18n/tr.js?v=1f7806b5', de: 'i18n/de.js?v=8f6c3340', pt: 'i18n/pt.js?v=6d3d47c6' };
+      var FILES = { es: 'i18n/es.js?v=2cf4980f', it: 'i18n/it.js?v=6e5155fc', fr: 'i18n/fr.js?v=05a210ed', tr: 'i18n/tr.js?v=0155a1ce', de: 'i18n/de.js?v=84e9d383', pt: 'i18n/pt.js?v=6e5c583d' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -2063,10 +2063,14 @@
     .yr-card:empty { display: none; }
     .yr-card canvas { display: block; width: 100%; height: 100%; }
     .yr-share-actions { flex-shrink: 0; gap: var(--space-2); flex-wrap: wrap; }
-    /* No rows under it: the wrapper adds no box, so the slide's last-child margin
-       lands nowhere; the buttons carry it, and the slide stays centred. */
-    .yr-share:last-child > .yr-share-actions { margin-bottom: auto; }
     .yr-rows > .promo-recap-row { padding: var(--space-1-5) 0; }
+    /* What the link shows, said under the buttons; "Stop sharing" sits in the
+       same line once the link may be out. Neither gives way to the picture. */
+    .yr-share-note { flex-shrink: 0; margin-top: var(--space-2); max-width: var(--size-80); }
+    .yr-stop { text-decoration: underline; font-size: inherit; }
+    /* No rows under it: the wrapper adds no box, so the slide's last-child margin
+       lands nowhere; the note carries it, and the slide stays centred. */
+    .yr-share:last-child > .yr-share-note { margin-bottom: auto; }
 
     /* Admin composer preview. --page-gutter: 0 keeps a band inside the preview
        box instead of bleeding out of it (the preview is inside main, which
@@ -4405,7 +4409,7 @@
             <div class="help-step-num">&#8212;</div>
             <div class="help-step-body">
               <div class="help-step-title">Year on the Wrist</div>
-              <div class="help-step-desc">Your 2026 on WRotate as a story you tap through: tap the right side for the next slide, the left side to go back. It counts from January 1 up to the day before it launched, and a slide only appears when there&#8217;s something to show on it &#8212; your numbers, most-worn watches, busiest month, watches you added, the timegrapher, kudos, and the type your year made you. In its first weeks it opens by itself once; after that it stays in <strong>Stats</strong>, above Year in Review &#8212; tap <strong>Play</strong>. The last slide has <strong>Share</strong>, which, where your device allows, sends a picture of your year and a link anyone can open without an account, and otherwise copies the link; a watch you&#8217;ve marked private still counts in the totals but is never named or pictured there.</div>
+              <div class="help-step-desc">Your 2026 as a story: tap the right side for the next slide, the left to go back. It opens by itself once; after that it is in <strong>Stats</strong>, above Year in Review. <strong>Share</strong> on the last slide sends a picture and a link anyone can open &#8212; a private watch is counted but never named or pictured, and <strong>Stop sharing</strong> turns the link off.</div>
             </div>
           </div>
         </div>
@@ -4940,7 +4944,7 @@
     <!-- The year recap story, replayable for good once the member's year has loaded (renderYearRecapEntry). -->
     <div id="year-recap-entry" class="card stack-5 row-between hidden">
       <div class="title-sm">Your 2026 on the wrist</div>
-      <button type="button" class="btn btn-primary btn-sm" onclick="openYearRecap('stats')">Play</button>
+      <button type="button" class="btn btn-primary btn-sm" onclick="openYearRecap('stats')">Open</button>
     </div>
     <div id="year-in-review"></div>
     <div id="monthly-review"></div>
@@ -8536,7 +8540,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '06.06.01';
+const APP_VERSION = '06.09.33';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -15611,7 +15615,15 @@ async function loadRecapLikeCounts() {
 // Year on the Wrist story). Each has its own slot, so opening the story does
 // not evict the month's token the feed card's Share tap reads without waiting.
 let _promoRecapShare = null;      // { period, token }, a month
-let _yearRecapShareLink = null;   // { period, token }, a year
+let _yearRecapShareLink = null;   // { period, token, fresh }, a year (fresh: minted on this page load)
+// 32 lower-case hex characters, the only shape recap_shares takes
+// (recap_shares_token_check). The token is the whole authorisation, so it is
+// never drawn from Math.random(): a browser without randomUUID gets the same
+// 128 bits from getRandomValues.
+function newShareToken() {
+  if (crypto.randomUUID) return crypto.randomUUID().replace(/-/g, '');
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+}
 async function ensureRecapShareToken(period) {
   if (!currentUser || !period) return null;
   const yearly = !String(period).includes('-');
@@ -15620,17 +15632,16 @@ async function ensureRecapShareToken(period) {
   const uid = currentUser.id;
   // Remembered only for the member who asked: a sign-out while the request was
   // out must not leave their link in the next member's hands.
-  const keep = (token) => {
+  const keep = (token, fresh) => {
     if (currentUser?.id !== uid) return null;
-    if (yearly) _yearRecapShareLink = { period, token }; else _promoRecapShare = { period, token };
+    if (yearly) _yearRecapShareLink = { period, token, fresh: !!fresh }; else _promoRecapShare = { period, token };
     return token;
   };
   try {
     const { data: existing } = await db.from('recap_shares')
       .select('token').eq('user_id', currentUser.id).eq('period', period).maybeSingle();
     if (existing && existing.token) return keep(existing.token);
-    const token = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2))
-      .replace(/-/g, '');
+    const token = newShareToken();
     const { error } = await db.from('recap_shares')
       .insert({ token, user_id: currentUser.id, period });
     if (error) {
@@ -15641,7 +15652,7 @@ async function ensureRecapShareToken(period) {
       if (!won || !won.token) throw error;
       return keep(won.token);
     }
-    return keep(token);
+    return keep(token, true);
   } catch (e) {
     console.warn('[promo] recap share token failed:', e && e.message);
     return null;
@@ -15726,7 +15737,9 @@ function yearCardLines(pub, type, typeShare, tx, locale) {
     // heading (tr '@count' entries keep the noun singular: "12 Saat", not "12 Saatler").
     wears: [tx('Wear'), tx('Wears')], days: [tx('Day'), tx('Days')], watches: [tx('Watch'), tx('Watches', null, 'count')],
     arrivals: [tx('Watch added'), tx('Watches added', null, 'count')], readings: [tx('Reading'), tx('Readings', null, 'count')],
-    best_rate: [tx('Best rate'), tx('Best rate')], kudos: [tx('Kudos', null, 'one'), tx('Kudos')],   // 'Kudos@one': de Like, pt Gosto
+    // '@stat': the label over a rate (a language's plain "Most accurate" is a sort order);
+    // '@year': the noun under a count (a language's plain "Like" is the button's verb).
+    best_rate: [tx('Most accurate', null, 'stat'), tx('Most accurate', null, 'stat')], kudos: [tx('Like', null, 'year'), tx('Likes', null, 'year')],
   };
   const h = pub && pub.hero;
   const hero = h && !h.private && (h.brand || h.name) ? { brand: h.brand || '', name: h.name || '' } : null;
@@ -15739,7 +15752,8 @@ function yearCardLines(pub, type, typeShare, tx, locale) {
       if (typeof r !== 'number' || !Number.isFinite(r) || Math.abs(r) > RECAP_MAX_SANE_RATE) continue;
       const mag = Math.abs(r);
       const sign = mag.toFixed(1) === '0.0' ? '' : r > 0 ? '+' : '-';
-      numbers.push({ label: labels.best_rate[1], value: sign + mag.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' s/d' });
+      // The unit as the story's own slide writes it ("s/day"), never the short "s/d".
+      numbers.push({ label: labels.best_rate[1], value: tx('{rate} s/day', { rate: sign + mag.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }) });
     } else {
       const v = Math.max(0, Math.round(Number(n.value) || 0));
       numbers.push({ label: labels[n.key][v === 1 ? 0 : 1], value: v.toLocaleString(locale) });
@@ -15996,7 +16010,8 @@ const YEAR_RECAP_COUNTS = {
   wear: (n) => n === 1 ? tx('1 wear') : tx('{n} wears', { n }),
   day: (n) => n === 1 ? tx('1 day') : tx('{n} days', { n }),
   like: (n) => n === 1 ? tx('1 like') : tx('{n} likes', { n }),
-  given: (n) => n === 1 ? tx('1 kudos given') : tx('{n} kudos given', { n }),
+  given: (n) => n === 1 ? tx('1 like given') : tx('{n} likes given', { n }),
+  fan: (n) => n === 1 ? tx('1 like this year') : tx('{n} likes this year', { n }),
 };
 // The caption under a big number, in the form that number takes. Counts the
 // stored year never holds at 1 (wears from 10, readings from 2, kudos from 3,
@@ -16028,7 +16043,7 @@ const YEAR_RECAP_SLIDES = {
       <div class="yr-big">${escHtml(yearRecapTitle(r.year))}</div>
       ${r.displayName ? `<div class="promo-recap-cover-line">${escUser(r.displayName)}</div>` : ''}
       ${r.cutoff ? `<div class="promo-recap-hero-sub">${escHtml(span(r.year + '-01-01'))} – ${escHtml(span(r.cutoff))}</div>` : ''}
-      <div class="text-meta yr-hint">${escHtml(tx('Tap to continue'))}</div>`;
+      <div class="text-meta yr-hint">${escHtml(tx('Tap to continue · tap the left side to go back'))}</div>`;
   },
   numbers(s) {
     return `<div class="promo-recap-slide-lbl">${escHtml(tx('The year in numbers'))}</div>
@@ -16135,8 +16150,8 @@ const YEAR_RECAP_SLIDES = {
     const p = s.post;
     const pw = (p && p.watch) || {};
     const photo = p ? parsePhotoUrl(p.photoUrl).filter((u) => u && !isVideoUrl(u))[0] : null;
-    return `<div class="promo-recap-slide-lbl">${escHtml(tx('Kudos'))}</div>
-      ${yearRecapStat(yearRecapNum(s.received), tx('kudos received'))}
+    return `<div class="promo-recap-slide-lbl">${escHtml(tx('Likes', null, 'year'))}</div>
+      ${yearRecapStat(yearRecapNum(s.received), tx('likes received'))}
       ${s.given > 0 ? `<div class="promo-recap-hero-sub">${escHtml(YEAR_RECAP_COUNTS.given(s.given))}</div>` : ''}
       ${p ? `<div class="yr-stat yr-gap-top">
         <div class="promo-recap-slide-lbl">${escHtml(tx('Your most-liked post'))}</div>
@@ -16156,7 +16171,7 @@ const YEAR_RECAP_SLIDES = {
         ${s.avatar ? `<img loading="lazy" src="${escAttr(s.avatar)}" alt="" onerror="this.remove()">` : ''}
       </div>
       <div class="promo-recap-hero-name">${escUser(name)}</div>
-      <div class="promo-recap-cover-line">${escHtml(tx('{n} kudos this year', { n: s.kudos }))}</div>`;
+      <div class="promo-recap-cover-line">${escHtml(YEAR_RECAP_COUNTS.fan(s.kudos))}</div>`;
   },
   community(s, d) {
     const c = d.community || {};
@@ -16173,7 +16188,7 @@ const YEAR_RECAP_SLIDES = {
     return `<div class="promo-recap-slide-lbl">${escHtml(tx('Your type'))}</div>
       <div class="yr-big">${escHtml(tx(copy.name))}</div>
       <div class="promo-recap-cover-line">${escHtml(tx(copy.why))}</div>
-      ${d.type_share > 0 ? `<div class="promo-recap-hero-sub">${escHtml(tx('{0}% of members', { 0: d.type_share }))}</div>` : ''}`;
+      ${d.type_share > 0 ? `<div class="promo-recap-hero-sub">${escHtml(tx('{0}% of members got this type', { 0: d.type_share }))}</div>` : ''}`;
   },
   // The share picture and its two buttons sit above the rows, so Share is on
   // screen without scrolling. The picture is put in by yearRecapShowCard() once
@@ -16188,7 +16203,7 @@ const YEAR_RECAP_SLIDES = {
       n ? yearRecapRow(n.watches === 1 ? tx('Watch worn') : tx('Watches worn'), yearRecapNum(n.watches)) : '',
       a ? yearRecapRow(a.count === 1 ? tx('Watch added') : tx('Watches added'), yearRecapNum(a.count)) : '',
       b ? yearRecapRow(tx('Readings saved'), yearRecapNum(b.readings)) : '',
-      k ? yearRecapRow(tx('Kudos received'), yearRecapNum(k.received)) : '',
+      k ? yearRecapRow(tx('Likes received'), yearRecapNum(k.received)) : '',
     ].join('');
     return `<div class="promo-recap-slide-lbl">${escHtml(yearRecapTitle(r.year))}</div>
       ${r.displayName ? `<div class="promo-recap-hero-name">${escUser(r.displayName)}</div>` : ''}
@@ -16199,6 +16214,8 @@ const YEAR_RECAP_SLIDES = {
           <button type="button" class="btn btn-primary btn-lg" onclick="shareYearRecap()">${escHtml(tx('Share'))}</button>
           <button type="button" class="btn btn-ghost btn-lg" onclick="copyYearRecapLink()">${escHtml(tx('Copy link'))}</button>
         </div>
+        <div class="text-meta yr-share-note">${escHtml(tx('The link opens a public page of your year. Private watches are never named.'))}
+          <button type="button" class="btn-plain yr-stop${yearRecapLinkIsOut() ? '' : ' hidden'}" id="year-recap-stop" onclick="stopYearRecapShare()">${escHtml(tx('Stop sharing'))}</button></div>
       </div>
       ${rows ? `<div class="promo-recap-rows yr-rows">${rows}</div>` : ''}`;
   },
@@ -16259,11 +16276,20 @@ function yearRecapGo(dir) {
   st.index = next;
   renderYearRecapSlide();
 }
-// Right half of the screen: next. Left half: back. A control inside a slide
-// (the close button, the share buttons and the picture) keeps its own tap.
+// Right half of the screen: next. Left half: back, except on the cover, where
+// there is nothing to go back to and any tap goes on (the story opened by
+// itself, and a first tap that does nothing reads as frozen). On the last
+// slide there is no next, so a right-half tap closes the story, as a tap past
+// the end of any story does; the close button is the far corner from a thumb.
+// (A "Done" button was tried instead: with the note under Share it pushed the
+// six-row summary past a 375 x 667 screen.) A control inside a slide (the
+// close button, the share block with its picture, buttons and note) keeps its own tap.
 function yearRecapTap(e) {
-  if (!_yearRecapStory || e.target.closest('button, a, [data-yr-stop]')) return;
-  yearRecapGo(e.clientX < window.innerWidth / 2 ? -1 : 1);
+  const st = _yearRecapStory;
+  if (!st || e.target.closest('button, a, [data-yr-stop]')) return;
+  const dir = st.index === 0 || e.clientX >= window.innerWidth / 2 ? 1 : -1;
+  if (dir === 1 && st.index === st.deck.length - 1) { closeYearRecap(); return; }
+  yearRecapGo(dir);
 }
 document.addEventListener('keydown', (e) => {
   if (!_yearRecapStory || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -16288,7 +16314,7 @@ function openYearRecap(source) {
   // stored slide missing what it is about) is left out, bars and all.
   const deck = yearRecapDeck(_yearRecap).filter((s) => yearRecapSlideHtml(s));
   if (!deck.length) return false;
-  _yearRecapStory = { deck, index: 0, done: false, card: null };
+  _yearRecapStory = { deck, index: 0, done: false, card: null, source: source || 'auto' };
   safeLS.set(yearRecapSeenKey(), '1');
   if (!_yearRecap.seen) { _yearRecap.seen = true; yearRecapMarkSeen(); }
   const box = document.getElementById('year-recap');
@@ -16306,6 +16332,9 @@ function closeYearRecap() {
   _yearRecapCountGen++;
   document.getElementById('year-recap').classList.add('hidden');
   yearRecapEvent('year_recap_close', { index: st.index, kind: st.deck[st.index].kind, of: st.deck.length });
+  // It opened by itself and was closed before the end: it will not open by
+  // itself again, so say where it lives.
+  if (st.source === 'auto' && !st.done) toast('Your year is in Stats whenever you want it.');
   // Badges unlocked while it was open (showBadgeToast held them).
   if (_badgeToastQueue.length && !_badgeToastActive) _drainBadgeToast();
 }
@@ -16468,7 +16497,7 @@ function yearRecapPrepareShare(st) {
   const data = _yearRecap;
   // Once the link has its token, the link preview picture is made and sent
   // in the background (yearRecapUploadPreview); nothing here waits for it.
-  ensureRecapShareToken(String(YEAR_RECAP_YEAR)).then((token) => yearRecapUploadPreview(data, token));
+  ensureRecapShareToken(String(YEAR_RECAP_YEAR)).then((token) => { yearRecapSyncStop(); yearRecapUploadPreview(data, token); });
   renderYearShareCard(data)
     .then((canvas) => new Promise((resolve) => canvas.toBlob((blob) => resolve({ canvas, blob }), 'image/jpeg', 0.9)))
     .then(({ canvas, blob }) => {
@@ -16598,6 +16627,65 @@ async function yearRecapCopy(url) {
   try { await navigator.clipboard.writeText(url); toast('Link copied!'); }
   catch (_) { _fallbackCopyText(url); }
   yearRecapEvent('year_recap_share', { how: 'copy' });
+  yearRecapLinkWentOut();
+}
+
+// ── Stop sharing ──
+// The link may be out in the world once the member has shared or copied it on
+// this device, or when its token was there before this page load (it may have
+// gone out from another device, or on an earlier day). Only then is "Stop
+// sharing" offered: a link minted a moment ago for a member who has shared
+// nothing has nothing to stop.
+function yearShareOutKey() { return 'wr_year_shared_' + YEAR_RECAP_YEAR + '_' + (currentUser ? currentUser.id : ''); }
+function yearRecapLinkIsOut() {
+  const link = _yearRecapShareLink;
+  const mine = !!link && link.period === String(YEAR_RECAP_YEAR);
+  return (mine && !link.fresh) || !!safeLS.get(yearShareOutKey());
+}
+// "Stop sharing" follows the link: the last slide may be drawn before the
+// link's token has been read, so the button is set again when it arrives.
+function yearRecapSyncStop() {
+  const btn = document.getElementById('year-recap-stop');
+  if (btn) btn.classList.toggle('hidden', !yearRecapLinkIsOut());
+}
+function yearRecapLinkWentOut() {
+  safeLS.set(yearShareOutKey(), '1');
+  yearRecapSyncStop();
+}
+// Takes the public page down: the link's picture first (the storage rule reads
+// the link's row to know it is theirs), then the row, after which the link
+// answers "nothing to show here". The story keeps working; Share or Copy link
+// afterwards makes a NEW link, and the old one stays dead.
+let _yearShareStopping = false;
+async function stopYearRecapShare() {
+  if (!currentUser || _yearShareStopping) return;
+  const period = String(YEAR_RECAP_YEAR), uid = currentUser.id;
+  _yearShareStopping = true;
+  try {
+    const { data: row, error: readError } = await db.from('recap_shares')
+      .select('token').eq('user_id', uid).eq('period', period).maybeSingle();
+    if (readError) throw readError;
+    if (row && row.token) {
+      const { error: fileError } = await db.storage.from('year-cards').remove([row.token + '.jpg']);
+      if (fileError) throw fileError;
+      // .select(): a delete that matched no row reports no error either.
+      const { data: gone, error: rowError } = await db.from('recap_shares')
+        .delete().eq('user_id', uid).eq('period', period).select('token');
+      if (rowError) throw rowError;
+      if (!gone || !gone.length) throw new Error('link not removed');
+      safeLS.remove(yearPreviewSentKey(row.token));
+    }
+    if (_yearRecapShareLink && _yearRecapShareLink.period === period) _yearRecapShareLink = null;
+    safeLS.remove(yearShareOutKey());
+    yearRecapSyncStop();
+    yearRecapEvent('year_recap_share_stopped');
+    toast('Sharing stopped. The old link no longer works.');
+  } catch (e) {
+    console.warn('[year recap] stop sharing failed:', e && e.message);
+    toast('Could not stop sharing. Try again in a moment.', 'error');
+  } finally {
+    _yearShareStopping = false;
+  }
 }
 
 // The Android app's share sheet (ShellActivity, ImageShare.kt): absent on the
@@ -16653,7 +16741,7 @@ async function shareYearRecapNow() {
   }
   const route = yearShareRoute({ hasFile: !!file, share: !!navigator.share, canShareFile, appShare: !!yearAppShareBridge() });
   if (route === 'app') {
-    if (await yearRecapAppShare(file, title + ' ' + url)) { yearRecapEvent('year_recap_share', { how: 'app_image' }); return; }
+    if (await yearRecapAppShare(file, title + ' ' + url)) { yearRecapEvent('year_recap_share', { how: 'app_image' }); yearRecapLinkWentOut(); return; }
     await yearRecapCopy(url);
     return;
   }
@@ -16662,9 +16750,12 @@ async function shareYearRecapNow() {
     try {
       await navigator.share(withFile ? { files: [file], text: title, url } : { title, url });
       yearRecapEvent('year_recap_share', { how: withFile ? 'image' : 'link' });
+      yearRecapLinkWentOut();
       return;
     } catch (e) {
-      if (e && e.name === 'AbortError') return;     // the member closed the sheet
+      // The member closed the sheet, or tapped Share again behind one that is
+      // still open (InvalidStateError): neither is a reason to copy the link.
+      if (e && (e.name === 'AbortError' || e.name === 'InvalidStateError')) return;
     }
   }
   await yearRecapCopy(url);

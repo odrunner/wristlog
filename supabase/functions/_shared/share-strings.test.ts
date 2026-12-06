@@ -46,6 +46,8 @@ Deno.test("share strings: a translation is a translation (not the English left i
   const SAME = new Set([
     "post.useCases.formal", "post.useCases.sport", "post.useCases.casual", "post.useCases.outdoor",
     "post.useCases.unspecified", "post.useCases.dinner",
+    // German says "Like" / "Likes", as English does since the year page stopped saying "kudos".
+    "year.stat.kudos.0", "year.stat.kudos.1", "year.kudosTitle",
   ]);
   for (const lang of LANGS) {
     if (lang === "en") continue;

@@ -201,7 +201,9 @@
  "digital",
  "solar",
  "{n}%",
- "Kudos@one",
  "Watches@count",
- "Readings@count"
+ "Readings@count",
+ "Like@year",
+ "Likes@year",
+ "Most accurate@stat"
 ]

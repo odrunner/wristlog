@@ -749,7 +749,7 @@ Deno.test("a public post of a private or followers-only watch: watch blanked, ph
     const open = L("a", "2026-05-01", { visibility: "public", photo_url: "https://x/q.jpg" });
     const r = computeYearRecap(mk({ watches: [W("a", "X", { watch_privacy: privacy })], logs: [open], likesByLog: { [open.id]: 5 } }));
     const pub = slide(r.pub.slides, "kudos")!;
-    assertEquals(pub.post, { logId: "", watch: { id: "", brand: "", name: "", image: null, private: true }, likes: 5, photoUrl: null, public: true }, privacy);
+    assertEquals(pub.post, { logId: "", watch: { id: "", brand: "", name: "", image: null, private: true }, likes: 5, photoUrl: null, public: false }, privacy);
     assertEquals(slide(r.slides, "kudos")?.post?.photoUrl, "https://x/q.jpg");
     assertEquals(slide(r.slides, "kudos")?.post?.logId, open.id);
   }

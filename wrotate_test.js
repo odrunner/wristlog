@@ -4680,7 +4680,9 @@ export function yearCardLines(pub, type, typeShare, tx, locale) {
     // heading (tr '@count' entries keep the noun singular: "12 Saat", not "12 Saatler").
     wears: [tx('Wear'), tx('Wears')], days: [tx('Day'), tx('Days')], watches: [tx('Watch'), tx('Watches', null, 'count')],
     arrivals: [tx('Watch added'), tx('Watches added', null, 'count')], readings: [tx('Reading'), tx('Readings', null, 'count')],
-    best_rate: [tx('Best rate'), tx('Best rate')], kudos: [tx('Kudos', null, 'one'), tx('Kudos')],   // 'Kudos@one': de Like, pt Gosto
+    // '@stat': the label over a rate (a language's plain "Most accurate" is a sort order);
+    // '@year': the noun under a count (a language's plain "Like" is the button's verb).
+    best_rate: [tx('Most accurate', null, 'stat'), tx('Most accurate', null, 'stat')], kudos: [tx('Like', null, 'year'), tx('Likes', null, 'year')],
   };
   const h = pub && pub.hero;
   const hero = h && !h.private && (h.brand || h.name) ? { brand: h.brand || '', name: h.name || '' } : null;
@@ -4693,7 +4695,8 @@ export function yearCardLines(pub, type, typeShare, tx, locale) {
       if (typeof r !== 'number' || !Number.isFinite(r) || Math.abs(r) > RECAP_MAX_SANE_RATE) continue;
       const mag = Math.abs(r);
       const sign = mag.toFixed(1) === '0.0' ? '' : r > 0 ? '+' : '-';
-      numbers.push({ label: labels.best_rate[1], value: sign + mag.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' s/d' });
+      // The unit as the story's own slide writes it ("s/day"), never the short "s/d".
+      numbers.push({ label: labels.best_rate[1], value: tx('{rate} s/day', { rate: sign + mag.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }) });
     } else {
       const v = Math.max(0, Math.round(Number(n.value) || 0));
       numbers.push({ label: labels[n.key][v === 1 ? 0 : 1], value: v.toLocaleString(locale) });

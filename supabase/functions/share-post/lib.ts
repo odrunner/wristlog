@@ -62,7 +62,7 @@ export function htmlPage(title: string, description: string, imageUrl: string, c
 </head>
 <body>
   <header class="topbar">
-    <a href="https://wrotate.com/" class="topbar-logo"><img src="https://wrotate.com/icon.svg" alt=""> WRotate</a>
+    <a href="https://wrotate.com/?utm_source=share_post" class="topbar-logo"><img src="https://wrotate.com/icon.svg" alt=""> WRotate</a>
   </header>
   <main class="page-wrap">
     ${bodyHtml}
@@ -150,7 +150,7 @@ export function postStatePage(kind: "missing" | "notFound", lang: Lang = "en"): 
         <div class="state-icon">⌚</div>
         <div class="state-title">${S.post.none}</div>
         <div class="state-sub">${S.visit}</div>
-        <div class="cta-wrap"><a href="https://wrotate.com/" class="btn-cta">${open}</a></div>
+        <div class="cta-wrap"><a href="https://wrotate.com/?utm_source=share_post" class="btn-cta">${open}</a></div>
       </div>`,
       undefined,
       lang,
@@ -165,7 +165,7 @@ export function postStatePage(kind: "missing" | "notFound", lang: Lang = "en"): 
         <div class="state-icon">🔒</div>
         <div class="state-title">${S.post.notFound}</div>
         <div class="state-sub">${S.post.notFoundSub}</div>
-        <div class="cta-wrap"><a href="https://wrotate.com/" class="btn-cta">${open}</a></div>
+        <div class="cta-wrap"><a href="https://wrotate.com/?utm_source=share_post" class="btn-cta">${open}</a></div>
       </div>`,
     undefined,
     lang,
@@ -222,7 +222,7 @@ export function renderPostPage(d: PostPageData, lang: Lang = "en"): string {
     : "";
 
   const bodyHtml = `
-    <a href="https://wrotate.com/" class="post-card">
+    <a href="https://wrotate.com/?utm_source=share_post" class="post-card">
       ${photoHtml}
       <div class="post-body">
         <div class="post-header">

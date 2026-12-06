@@ -297,7 +297,7 @@ ${imageMeta}  <meta property="og:url" content="${esc(canonicalUrl)}">
 ${extraHead}</head>
 <body>
   <header class="topbar">
-    <a href="https://wrotate.com/" class="topbar-logo"><img src="https://wrotate.com/icon.svg" alt=""> WRotate</a>
+    <a href="https://wrotate.com/?utm_source=share_recap" class="topbar-logo"><img src="https://wrotate.com/icon.svg" alt=""> WRotate</a>
   </header>
   <main class="page-wrap">
     ${bodyHtml}
@@ -316,7 +316,7 @@ function recapStateHtml(supabaseUrl: string, title: string, icon: string, headin
       <div class="state-icon">${icon}</div>
       <div class="state-title">${esc(heading)}</div>
       <div class="state-sub">${esc(sub)}</div>
-      <div class="cta-wrap"><a href="https://wrotate.com/open" class="btn-cta">${SHELL_STRINGS[lang].open}</a></div>
+      <div class="cta-wrap"><a href="https://wrotate.com/open?utm_source=share_recap" class="btn-cta">${SHELL_STRINGS[lang].open}</a></div>
     </div>`,
     lang,
   );
@@ -397,7 +397,7 @@ export function renderRecapPage(d: RecapPageData, lang: Lang = "en"): string {
     </div>
     ${podium ? `<div class="rc-sect">${S.recap.mostWorn}</div><div class="rc-podium">${podium}</div>` : ""}
     ${streakHtml}
-    <div class="cta-wrap"><a href="https://wrotate.com/open" class="btn-cta">${S.recap.cta}</a></div>`;
+    <div class="cta-wrap"><a href="https://wrotate.com/open?utm_source=share_recap" class="btn-cta">${S.recap.cta}</a></div>`;
 
   return htmlPage(ogTitle, ogDescription, ogImage, canonicalUrl, bodyHtml, lang);
 }

@@ -19,3 +19,27 @@ export const UNDELETABLE_EMAILS = ["demo@wrotate.com"];
 export function isUndeletable(email: string | null | undefined): boolean {
   return !!email && UNDELETABLE_EMAILS.includes(email.trim().toLowerCase());
 }
+
+// The member's stored files, as account_storage_paths() lists them, grouped by
+// bucket and cut into batches the Storage API takes in one call. Rows that are
+// not a { bucket_id, name } pair of non-empty strings are left out.
+export const REMOVE_BATCH = 100;
+export function removalBatches(
+  rows: unknown,
+  size = REMOVE_BATCH,
+): { bucket: string; paths: string[] }[] {
+  const byBucket = new Map<string, string[]>();
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const b = r && (r as { bucket_id?: unknown }).bucket_id;
+    const n = r && (r as { name?: unknown }).name;
+    if (typeof b !== "string" || !b || typeof n !== "string" || !n) continue;
+    if (!byBucket.has(b)) byBucket.set(b, []);
+    byBucket.get(b)!.push(n);
+  }
+  const out: { bucket: string; paths: string[] }[] = [];
+  const step = Math.max(1, Math.floor(size) || REMOVE_BATCH);
+  for (const [bucket, paths] of byBucket) {
+    for (let i = 0; i < paths.length; i += step) out.push({ bucket, paths: paths.slice(i, i + step) });
+  }
+  return out;
+}

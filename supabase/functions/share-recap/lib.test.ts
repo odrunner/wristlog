@@ -643,7 +643,7 @@ Deno.test("renderYearPage: a post that was not public shows no photo, even with 
   const html = renderYearPage({ recap: leaky, typeShare: 12, ...YEAR_PAGE });
   assertEquals(html.includes("post.jpg"), false);
   assertEquals(html.includes("yr-photo\""), false);
-  assertStringIncludes(html, "4 kudos on the most-liked post", "the post is still counted");
+  assertStringIncludes(html, "4 likes on the most-liked post", "the post is still counted");
 });
 
 // The longest labels (watches added, best rate) beside a hero, four to a row:
@@ -738,7 +738,7 @@ Deno.test("renderYearPage: a multi-photo post shows its first still, never the r
   };
   const vhtml = renderYearPage({ recap: video, typeShare: 12, ...YEAR_PAGE });
   assertEquals(vhtml.includes("yr-photo\""), false, "a video-only post shows no picture");
-  assertStringIncludes(vhtml, "4 kudos on the most-liked post", "the post is still shown");
+  assertStringIncludes(vhtml, "4 likes on the most-liked post", "the post is still shown");
 });
 
 // ── Privacy changed after the freeze ────────────────────────────────────────
@@ -958,4 +958,68 @@ Deno.test("year card: failed read -> SVG, no delete; a real removal -> SVG and d
   assertEquals(serve(redactYear(YEAR_FULL, new Set(["w1", "w2"]), true, ROLEX), false, false), { image: SVG_URL, remove: false }, "not uploaded");
   // A failed read never deletes, even when the year happened to have nothing nameable.
   assertEquals(yearCardPlan("2026", true, true), { check: false, remove: false });
+});
+
+// ── Weekly fixes 2026-12-06 ──────────────────────────────────────────────────
+import { liveDisplayName, YEAR_STORE_LINKS } from "./year.ts";
+
+// The shape build-year-recap stored before it wrote `public: false` for a
+// withheld photo: a public post of a private watch, frozen with no log id, no
+// photo, a blank watch and `public: true`. Nothing is left to re-read, so
+// serving it must not count as a removal (which deletes the uploaded picture).
+Deno.test("redactYear: a post withheld at the freeze is left as stored, whatever its `public` says", () => {
+  const withheld = (pub: boolean): YearRecap => ({
+    ...YEAR_FULL,
+    pub: {
+      ...YEAR_FULL.pub,
+      slides: YEAR_FULL.pub.slides.map((s) => s.kind === "kudos" && s.post
+        ? { ...s, post: { ...s.post, logId: "", watch: { id: "", brand: "", name: "", image: null, private: true }, photoUrl: null, public: pub } }
+        : s),
+    },
+  });
+  for (const pub of [true, false]) {
+    const stored = withheld(pub);
+    // The post lookup finds nothing (no id), so postIsPublic is false.
+    const shown = redactYear(stored, new Set(["w1", "w2"]), false, ROLEX);
+    assertEquals(redactionRemovedNothing(stored, shown), true, `public: ${pub}`);
+    const post = shown.pub.slides.find((s) => s.kind === "kudos") as Extract<Slide, { kind: "kudos" }>;
+    assertEquals(post.post?.photoUrl, null);
+    assertEquals(post.post?.watch.name, "");
+    assertNotMatch(renderYearPage({ recap: shown, typeShare: 12, ...YEAR_PAGE }), /class="yr-photo"/);
+  }
+});
+
+Deno.test("liveDisplayName: today's profile name; the frozen one only when the profile could not be read", () => {
+  assertEquals(liveDisplayName("Old", { display_name: "New" }), "New");
+  assertEquals(liveDisplayName("Old", { display_name: "Old" }), "Old");
+  assertEquals(liveDisplayName("Old", { display_name: null }), "");
+  assertEquals(liveDisplayName("Old", {}), "");
+  assertEquals(liveDisplayName("Old", null), "", "a profile that is gone has no name");
+  assertEquals(liveDisplayName("Old", undefined), "Old", "a failed read keeps the stored name");
+});
+
+Deno.test("year page: both stores are one tap away and carry the year's source; the type line says what the share is of", () => {
+  const html = renderYearPage({ recap: YEAR_FULL, typeShare: 12, ...YEAR_PAGE });
+  for (const l of YEAR_STORE_LINKS) assertStringIncludes(html, `>${l.label}</a>`);
+  assertStringIncludes(html, "id6760091102?ct=year_recap");
+  assertStringIncludes(html, "referrer=utm_source%3Dyear_recap");
+  assertStringIncludes(html, "12% of members got this type");
+  assertNotMatch(html, /kudos/i);
+  assertNotMatch(html, /s\/d</);
+  // The link preview keeps the short line and says what the number is.
+  const svg = generateYearSvg(YEAR_FULL, 12);
+  assertStringIncludes(svg, ">12% of members<");
+  assertStringIncludes(svg, "MOST ACCURATE");
+  assertStringIncludes(svg, " s/day</tspan>");
+  for (const lang of LANGS) {
+    const Y = SHARE_STRINGS[lang].year;
+    assert(Y.perDay.startsWith("s/"), lang);
+    assert(Y.ofMembersType.includes("{n}") && Y.ofMembersType.length > Y.ofMembers.length, lang);
+  }
+});
+
+Deno.test("month page: its links carry their own source", () => {
+  const html = renderRecapPage(RECAP);
+  assertStringIncludes(html, 'href="https://wrotate.com/open?utm_source=share_recap"');
+  assertNotMatch(html, /href="https:\/\/wrotate\.com\/(open)?"/);
 });

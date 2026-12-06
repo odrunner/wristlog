@@ -63,18 +63,34 @@ const FULL_KINDS = ['cover', ...FULL.recap.slides.map(s => s.kind), 'community',
 // slots: promo_slots rows the feed is handed (with an always-on promo_config).
 // internal: the member is in internal_accounts (the test accounts, before launch).
 // uploadFails: the link preview picture's upload (year-cards/<token>.jpg) answers 500.
-async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDelay = [], seenFails = 0, slots = null, internal = false, uploadFails = false } = {}) {
+async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDelay = [], seenFails = 0, slots = null, internal = false, uploadFails = false, noLink = false } = {}) {
   // getDelay / getFails: set by a test between loads, to slow or fail the year's read on the next one.
-  const calls = { get: 0, seen: 0, seenOk: 0, exp: 0, events: [], tokenReads: [], getDelay: 0, getFails: false, uploads: [] };
+  const calls = { get: 0, seen: 0, seenOk: 0, exp: 0, events: [], tokenReads: [], getDelay: 0, getFails: false, uploads: [], shareDeletes: [], shareInserts: [], cardDeletes: [], stopFails: false, linkGone: false };
   await page.clock.setFixedTime(new Date(2026, 11, 14, 12));
   await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: [] });
   // The year's share link already exists for this member (one token per member and period).
   await page.route('**/rest/v1/recap_shares*', r => {
-    if (r.request().method() !== 'GET') return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' });
+    // Stop sharing: the row is deleted (calls.stopFails makes that fail), after which no link exists.
+    if (r.request().method() === 'DELETE') {
+      if (calls.stopFails) return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' });
+      calls.shareDeletes.push(r.request().url());
+      calls.linkGone = true;
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ token: TOKEN }]) });
+    }
+    if (r.request().method() !== 'GET') { calls.shareInserts.push(r.request().postDataJSON()); return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }); }
+    if (calls.linkGone || noLink) {
+      calls.tokenReads.push(new URL(r.request().url()).searchParams.get('period'));
+      return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    }
     calls.tokenReads.push(new URL(r.request().url()).searchParams.get('period'));
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ token: TOKEN }]) });
   });
   // The link preview picture the story sends in the background (storage upload).
+  // Stop sharing removes the picture first (a DELETE on the bucket with the names in the body).
+  await page.route('**/storage/v1/object/year-cards', r => {
+    calls.cardDeletes.push(r.request().postDataJSON());
+    return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+  });
   await page.route('**/storage/v1/object/year-cards/**', r => {
     const req = r.request();
     calls.uploads.push({ method: req.method(), url: req.url(), headers: req.headers(), body: req.postDataBuffer() });
@@ -175,7 +191,8 @@ test('the arrow keys walk the whole deck; next does nothing on the last slide', 
     await expect(slide(page)).toHaveAttribute('data-kind', kind);
   }
   await expect(slide(page)).toContainText('The Rotator');
-  await expect(page.locator('#year-recap-share button')).toHaveCount(2);
+  // Share, Copy link, and Stop sharing (this member's link was there already).
+  await expect(page.locator('#year-recap-share button')).toHaveCount(3);
   await page.keyboard.press('ArrowRight');
   await expect(slide(page)).toHaveAttribute('data-kind', 'summary');
   await expect.poll(() => calls.events.filter(e => e.event === 'year_recap_done').length).toBe(1);
@@ -480,7 +497,7 @@ test('the last slide shows the picture, Share and Copy link', async ({ page }) =
   // What is written on it: the public part of the year, and nothing else.
   const texts = await page.evaluate(() => window.__yrText);
   for (const t of ['2026 ON THE WRIST', 'Test User', 'Speedmaster', 'Omega', 'The Rotator', '12% of members',
-    '1,214', 'WEARS', '198', 'DAYS', '7', 'WATCHES', '-1.4 s/d', 'BEST RATE']) expect(texts, t).toContain(t);
+    '1,214', 'WEARS', '198', 'DAYS', '7', 'WATCHES', '-1.4 s/day', 'MOST ACCURATE']) expect(texts, t).toContain(t);
   expect(texts.some(t => /wrotate\.com/.test(t))).toBe(true);
   const all = texts.join(' | ');
   expect(all).not.toMatch(/Secret|Nautilus|Patek|@|testuser/i);
@@ -645,7 +662,7 @@ test('opening the story sends the link preview picture once: a JPEG named for th
   // What is written on it: the public year, never the private watch the member's own slides name.
   const texts = await page.evaluate(() => window.__yrPreviewText);
   for (const t of ['2026 ON THE WRIST', 'Test User', 'Omega Speedmaster', 'The Rotator', '12% of members',
-    '1,214', 'WEARS', '-1.4 s/d', 'BEST RATE', 'WRotate · wrotate.com']) expect(texts, t).toContain(t);
+    '1,214', 'WEARS', '-1.4 s/day', 'MOST ACCURATE', 'WRotate · wrotate.com']) expect(texts, t).toContain(t);
   expect(texts.join(' | ')).not.toMatch(/Secret|Nautilus|Patek/);
   // Closing and opening again on this device does not send it again.
   await page.locator('#year-recap-close').click();
@@ -755,7 +772,7 @@ async function openStats(page) {
   await expect(page.locator('#page-stats')).toBeVisible();
 }
 
-test('Stats: the row is there with the year, and Play opens the story though it was already seen', async ({ page }) => {
+test('Stats: the row is there with the year, and Open opens the story though it was already seen', async ({ page }) => {
   const calls = await boot(page, { recap: { ...RECAP, seen: true } });
   await expect.poll(() => calls.get).toBe(1);
   await page.waitForTimeout(800);
@@ -765,7 +782,7 @@ test('Stats: the row is there with the year, and Play opens the story though it 
   await expect(entry(page)).toContainText('Your 2026 on the wrist');
   // Directly above the Year in Review.
   expect(await page.evaluate(() => document.getElementById('year-recap-entry').nextElementSibling.id)).toBe('year-in-review');
-  await entry(page).getByRole('button', { name: 'Play' }).click();
+  await entry(page).getByRole('button', { name: 'Open' }).click();
   await expect(story(page)).toBeVisible();
   await expect(slide(page)).toHaveAttribute('data-kind', 'cover');
   await expect.poll(() => calls.events.map(e => [e.event, e.meta.source])).toEqual([['year_recap_open', 'stats']]);
@@ -910,11 +927,11 @@ test('a count of one reads singular, and a count of 0 is not shown', async ({ pa
   expect(await captions(page)).toEqual(['readings saved', 'watch measured']);
   await expect(slide(page).locator('[data-yr-count="0"]')).toHaveCount(0);
   await goTo(page, 'kudos');
-  await expect(slide(page)).toContainText('1 kudos given');
+  await expect(slide(page)).toContainText('1 like given');
   // The summary rows follow their numbers too.
   await goTo(page, 'summary');
   expect(await slide(page).locator('.promo-recap-row > span').allInnerTexts())
-    .toEqual(['Wears', 'Day logged', 'Watch worn', 'Watch added', 'Readings saved', 'Kudos received']);
+    .toEqual(['Wears', 'Day logged', 'Watch worn', 'Watch added', 'Readings saved', 'Likes received']);
 });
 
 test('more than one stays plural; one tick is one tick', async ({ page }) => {
@@ -930,10 +947,10 @@ test('more than one stays plural; one tick is one tick', async ({ page }) => {
 });
 
 for (const [lang, share, caption, type] of [
-  ['tr', '%31', 'kullanımlarındaki payı', 'Üyelerin %12 kadarı'],
-  ['fr', '31 %', 'de vos ports', '12 % des membres'],
-  ['de', '31 %', 'deiner Trageeinträge', '12 % der Mitglieder'],
-  ['es', '31%', 'de tus usos', '12% de los miembros'],
+  ['tr', '%31', 'kullanımlarındaki payı', 'Üyelerin %12 kadarı bu tipte'],
+  ['fr', '31 %', 'de vos ports', '12 % des membres ont ce type'],
+  ['de', '31 %', 'deiner Trageeinträge', '12 % der Mitglieder haben diesen Typ'],
+  ['es', '31%', 'de tus usos', '12% de los miembros obtuvo este tipo'],
 ]) {
   test(`${lang}: the top brand's share is written the language's way, like its type line`, async ({ page }) => {
     await page.addInitScript((l) => localStorage.setItem('wr_lang', l), lang);
@@ -1035,7 +1052,7 @@ const SIX = {
 const summaryBoxes = (page) => page.evaluate(() => {
   const r = (el) => { const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right }; };
   const s = document.getElementById('year-recap-slide');
-  const btns = [...document.querySelectorAll('#year-recap-share button')];
+  const btns = [...document.querySelectorAll('#year-recap-share button')].filter((b) => b.offsetParent !== null);   // not a hidden Stop sharing
   return {
     slide: r(s), scroll: s.scrollHeight, client: s.clientHeight, vh: innerHeight, vw: innerWidth,
     close: r(document.getElementById('year-recap-close')), bars: r(document.getElementById('year-recap-bars')),
@@ -1053,6 +1070,8 @@ for (const [w, h, lang, added] of [
     if (lang !== 'en') await page.addInitScript((l) => localStorage.setItem('wr_lang', l), lang);
     await bootShare(page, { recap: SIX });
     await expect(picture(page)).toBeVisible();
+    // The tallest case: the note under the buttons with Stop sharing in it.
+    await expect(page.locator('#year-recap-stop')).toBeVisible();
     await expect(slide(page).locator('.promo-recap-row')).toHaveCount(6);
     await expect(slide(page).locator('.promo-recap-row > span', { hasText: added })).toHaveText(added);
     const m = await summaryBoxes(page);
@@ -1102,4 +1121,137 @@ test('a summary with no rows is centred in its box', async ({ page }) => {
   expect(m.scroll).toBeLessThanOrEqual(m.client + 1);
   const above = m.kids[0].top - m.slide.top, below = m.slide.bottom - m.kids[m.kids.length - 1].bottom;
   expect(Math.abs(above - below), `space above ${above}px, below ${below}px`).toBeLessThanOrEqual(2);
+});
+
+// ── Weekly fixes 2026-12-06 ──────────────────────────────────────────────────
+
+test('on the cover any tap goes on: a left-side tap is not a dead tap', async ({ page }) => {
+  await boot(page);
+  await expect(slide(page)).toHaveAttribute('data-kind', 'cover');
+  await expect(slide(page)).toContainText('Tap to continue · tap the left side to go back');
+  await tap(page, 'left');
+  await expect(slide(page)).toHaveAttribute('data-kind', 'numbers');
+  // From the second slide on, left is back.
+  await tap(page, 'left');
+  await expect(slide(page)).toHaveAttribute('data-kind', 'cover');
+});
+
+test('a right-side tap on the last slide closes the story; a tap on the share block does not', async ({ page }) => {
+  await boot(page);
+  await goTo(page, 'summary');
+  // The screen's bottom corners: clear of the picture, the buttons and the rows.
+  const { width, height } = page.viewportSize();
+  const corner = (side) => page.mouse.click(side === 'right' ? width - 5 : 5, height - 5);
+  await page.locator('.yr-share-note').click({ position: { x: 5, y: 5 } });
+  await expect(story(page)).toBeVisible();
+  await expect(slide(page)).toHaveAttribute('data-kind', 'summary');
+  await corner('left');
+  await expect(slide(page)).toHaveAttribute('data-kind', 'type');
+  await page.keyboard.press('ArrowRight');
+  await expect(slide(page)).toHaveAttribute('data-kind', 'summary');
+  await corner('right');
+  await expect(story(page)).toBeHidden();
+  // It was seen to the end: no "it is in Stats" toast.
+  await expect(page.locator('#toast')).not.toContainText('Your year is in Stats');
+});
+
+test('closed early after opening by itself: a toast says where it lives; not when opened from Stats', async ({ page }) => {
+  await boot(page);
+  await expect(story(page)).toBeVisible();
+  await tap(page, 'right');
+  await page.locator('#year-recap-close').click();
+  await expect(page.locator('#toast')).toHaveText('Your year is in Stats whenever you want it.');
+  await page.evaluate(() => { document.getElementById('toast').className = 'toast'; document.getElementById('toast').textContent = ''; });
+  await page.evaluate(() => openYearRecap('stats'));
+  await expect(story(page)).toBeVisible();
+  await page.locator('#year-recap-close').click();
+  await expect(story(page)).toBeHidden();
+  await expect(page.locator('#toast')).toHaveText('');
+});
+
+test('the story says "likes" everywhere, never "kudos"', async ({ page }) => {
+  await boot(page, { recap: FULL });
+  await goTo(page, 'kudos');
+  await expect(slide(page)).toContainText('Likes');
+  await expect(slide(page)).toContainText('likes received');
+  await expect(slide(page)).toContainText('120 likes given');
+  await goTo(page, 'fan');
+  await expect(slide(page)).toContainText('19 likes this year');
+  await goTo(page, 'type');
+  await expect(slide(page)).toContainText('12% of members got this type');
+  await goTo(page, 'summary');
+  await expect(slide(page)).toContainText('Likes received');
+  for (const kind of FULL_KINDS) {
+    await page.evaluate((k) => { const st = _yearRecapStory; st.index = st.deck.findIndex((s) => s.kind === k); renderYearRecapSlide(); }, kind);
+    expect((await slide(page).innerText()).toLowerCase(), kind).not.toContain('kudos');
+  }
+});
+
+test('the share slide says the link is public; Stop sharing takes the picture and the link down', async ({ page }) => {
+  const calls = await boot(page);
+  await goTo(page, 'summary');
+  await expect(page.locator('.yr-share-note')).toContainText('The link opens a public page of your year. Private watches are never named.');
+  const stop = page.locator('#year-recap-stop');
+  await expect(stop).toBeVisible();
+  await stop.click();
+  await expect(page.locator('#toast')).toHaveText('Sharing stopped. The old link no longer works.');
+  // The picture first (the storage rule reads the link's row), then the row, this member's year only.
+  expect(calls.cardDeletes).toEqual([{ prefixes: [TOKEN + '.jpg'] }]);
+  expect(calls.shareDeletes).toHaveLength(1);
+  expect(calls.shareDeletes[0]).toContain('period=eq.2026');
+  expect(calls.shareDeletes[0]).toContain('user_id=eq.' + FAKE_USER.id);
+  await expect(stop).toBeHidden();
+  await expect(story(page)).toBeVisible();
+  expect(calls.events.map(e => e.event)).toContain('year_recap_share_stopped');
+  // Copy link afterwards makes a NEW link (32 hex characters), and Stop sharing is offered again.
+  await page.evaluate(() => { navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });
+  await page.getByRole('button', { name: 'Copy link' }).click();
+  await expect.poll(() => calls.shareInserts.length).toBe(1);
+  expect(calls.shareInserts[0].token).toMatch(/^[0-9a-f]{32}$/);
+  expect(calls.shareInserts[0].token).not.toBe(TOKEN);
+  expect(await page.evaluate(() => window.__copied)).toContain('?t=' + calls.shareInserts[0].token);
+  await expect(stop).toBeVisible();
+});
+
+test('Stop sharing that fails says so and leaves the link as it was', async ({ page }) => {
+  const calls = await boot(page);
+  calls.stopFails = true;
+  await goTo(page, 'summary');
+  await page.locator('#year-recap-stop').click();
+  await expect(page.locator('#toast')).toHaveText('Could not stop sharing. Try again in a moment.');
+  await expect(page.locator('#year-recap-stop')).toBeVisible();
+  expect(await page.evaluate(() => _yearRecapShareLink && _yearRecapShareLink.token)).toBe(TOKEN);
+});
+
+test('a member who has shared nothing is not offered Stop sharing until they share or copy', async ({ page }) => {
+  await boot(page, { noLink: true });
+  await goTo(page, 'summary');
+  await expect(page.locator('.yr-share-note')).toBeVisible();
+  await expect(page.locator('#year-recap-stop')).toBeHidden();
+  await page.evaluate(() => { navigator.clipboard.writeText = async () => {}; });
+  await page.getByRole('button', { name: 'Copy link' }).click();
+  await expect(page.locator('#year-recap-stop')).toBeVisible();
+});
+
+test('a second Share tap behind an open share sheet does not copy the link', async ({ page }) => {
+  await boot(page);
+  await goTo(page, 'summary');
+  await page.evaluate(() => {
+    window.__copies = 0;
+    navigator.clipboard.writeText = async () => { window.__copies++; };
+    navigator.canShare = () => false;
+    navigator.share = async () => { const e = new Error('busy'); e.name = 'InvalidStateError'; throw e; };
+  });
+  await page.getByRole('button', { name: 'Share', exact: true }).click();
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__copies)).toBe(0);
+  await expect(page.locator('#toast')).not.toContainText('Link copied');
+});
+
+test('a link read that lands after the last slide is drawn still brings Stop sharing in', async ({ page }) => {
+  await boot(page);
+  await goTo(page, 'summary');
+  // As if the slide had been drawn before the token arrived.
+  await page.evaluate(() => { document.getElementById('year-recap-stop').classList.add('hidden'); yearRecapSyncStop(); });
+  await expect(page.locator('#year-recap-stop')).toBeVisible();
 });

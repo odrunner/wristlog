@@ -28,6 +28,7 @@ import {
 } from "./lib.ts";
 import {
   generateYearSvg,
+  liveDisplayName,
   postStillPublic,
   redactionRemovedNothing,
   publicBrandSet,
@@ -131,21 +132,29 @@ async function fetchRecapData(
 // internal-account lookup counts as not internal. `unchanged` says today's
 // privacy removed nothing, so the picture the app uploaded may be shown;
 // `readFailed` says today's privacy could not be read (see asPublicNow).
+// The name on the page is the profile's as it is TODAY, not the frozen one: a
+// member who has renamed themselves is not shown under the old name. A changed
+// name also retires the uploaded picture (it was drawn with the old one), the
+// same way a redaction does. A profile read that fails keeps the stored name.
 // deno-lint-ignore no-explicit-any
 async function fetchYearData(db: any, userId: string, year: number) {
-  const [{ data: row, error: rowErr }, { data: meta, error: metaErr }, { data: internal, error: intErr }] = await Promise.all([
+  const [{ data: row, error: rowErr }, { data: meta, error: metaErr }, { data: internal, error: intErr }, { data: prof, error: profErr }] = await Promise.all([
     db.from("year_recaps").select("payload, eligible").eq("user_id", userId).eq("year", year).maybeSingle(),
     db.from("year_recap_meta").select("type_shares, live").eq("year", year).maybeSingle(),
     db.from("internal_accounts").select("user_id").eq("user_id", userId).maybeSingle(),
+    db.from("profiles").select("display_name").eq("id", userId).maybeSingle(),
   ]);
   if (rowErr || metaErr || !yearViewable(row, meta, !intErr && !!internal)) return null;
   const stored = row.payload as YearRecap;
-  const { recap, readFailed } = await asPublicNow(db, userId, stored);
+  const redacted = await asPublicNow(db, userId, stored);
+  const readFailed = redacted.readFailed;
+  const nameNow = liveDisplayName(stored.displayName, profErr ? undefined : prof);
+  const recap = nameNow === stored.displayName ? redacted.recap : { ...redacted.recap, displayName: nameNow };
   const share = meta.type_shares ? meta.type_shares[recap.type] : null;
   return {
     recap,
     typeShare: typeof share === "number" && Number.isFinite(share) ? share : null,
-    unchanged: redactionRemovedNothing(stored, recap),
+    unchanged: nameNow === stored.displayName && redactionRemovedNothing(stored, recap),
     readFailed,
   };
 }

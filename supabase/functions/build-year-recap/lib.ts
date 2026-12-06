@@ -451,6 +451,9 @@ function publicSlide(s: Slide, publicBrands: Set<string>): Slide | null {
           logId: showPhoto ? s.post.logId : "",
           watch: pubRef(s.post.watch),
           photoUrl: showPhoto ? s.post.photoUrl : null,
+          // A withheld photo is not a public one: share-recap compares this
+          // stored shape with what it shows (redactionRemovedNothing).
+          public: showPhoto,
         },
       };
     }

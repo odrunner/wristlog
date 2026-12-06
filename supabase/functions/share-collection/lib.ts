@@ -127,7 +127,7 @@ export function htmlPage(title: string, description: string, imageUrl: string, c
 </head>
 <body>
   <header class="topbar">
-    <a href="https://wrotate.com/" class="topbar-logo"><img src="https://wrotate.com/icon.svg" alt=""> WRotate</a>
+    <a href="https://wrotate.com/?utm_source=share_collection" class="topbar-logo"><img src="https://wrotate.com/icon.svg" alt=""> WRotate</a>
   </header>
   <main class="page-wrap">
     ${bodyHtml}
@@ -215,7 +215,7 @@ export function collectionStatePage(kind: "missing" | "notFound", supabaseUrl: s
       "https://wrotate.com/",
       `<div class="state-wrap"><div class="state-icon">⌚</div><div class="state-title">${S.collection.none}</div>
        <div class="state-sub">${S.visit}</div>
-       <div><a href="https://wrotate.com/" class="btn-cta" style="margin-top:var(--space-4)">${open}</a></div></div>`,
+       <div><a href="https://wrotate.com/?utm_source=share_collection" class="btn-cta" style="margin-top:var(--space-4)">${open}</a></div></div>`,
       lang,
     );
   }
@@ -225,7 +225,7 @@ export function collectionStatePage(kind: "missing" | "notFound", supabaseUrl: s
     "https://wrotate.com/",
     `<div class="state-wrap"><div class="state-icon">🔒</div><div class="state-title">${S.collection.notFound}</div>
        <div class="state-sub">${S.collection.notFoundSub}</div>
-       <div><a href="https://wrotate.com/" class="btn-cta" style="margin-top:var(--space-4)">${open}</a></div></div>`,
+       <div><a href="https://wrotate.com/?utm_source=share_collection" class="btn-cta" style="margin-top:var(--space-4)">${open}</a></div></div>`,
     lang,
   );
 }
@@ -263,7 +263,7 @@ export function renderCollectionPage(d: CollectionPageData, lang: Lang = "en"): 
     const imgHtml = w.image
       ? `<img class="watch-card-img" src="${esc(w.image)}" alt="" loading="lazy">`
       : `<div class="watch-card-ph">${esc(initials(w.brand || "", w.name || ""))}</div>`;
-    return `<a href="https://wrotate.com/" class="watch-card link-block">
+    return `<a href="https://wrotate.com/?utm_source=share_collection" class="watch-card link-block">
       ${imgHtml}
       <div class="watch-card-body">
         ${w.brand ? `<div class="watch-card-brand">${esc(w.brand)}</div>` : ""}
@@ -274,7 +274,7 @@ export function renderCollectionPage(d: CollectionPageData, lang: Lang = "en"): 
   }).join("");
 
   const bodyHtml = `
-    <a href="https://wrotate.com/" class="col-hero link-block">
+    <a href="https://wrotate.com/?utm_source=share_collection" class="col-hero link-block">
       <div class="col-avatar">${avatarInner}</div>
       <div class="col-name">${esc(displayName)}${officialBadge}</div>
       <div class="col-uname">@${esc(profile.username || "")}</div>

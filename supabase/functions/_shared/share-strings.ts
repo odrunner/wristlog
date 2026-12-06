@@ -44,7 +44,7 @@ export interface ShareStrings {
   // year. The type lines speak of the member in the third person, as the month
   // page does ("{n} didn't log any wears"); the app's own slide says "you".
   year: {
-    title: string; headline: string; ofMembers: string; cta: string; privateWatch: string;
+    title: string; headline: string; ofMembers: string; ofMembersType: string; perDay: string; cta: string; privateWatch: string;
     // A label under a number: [under one, under any other] (count() picks; French counts 0 as one).
     stat: { wears: Plural; days: Plural; watches: Plural; arrivals: Plural; readings: Plural; best_rate: Plural; kudos: Plural };
     readingsCount: Plural; kudosCount: Plural; arrivalsCount: Plural; bestRate: string;
@@ -119,21 +119,21 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
     },
     year: {
       title: "{n}'s {y} on the wrist — WRotate", headline: "{y} on the wrist",
-      ofMembers: "{n}% of members", cta: "Make yours", privateWatch: "A private watch",
+      ofMembers: "{n}% of members", ofMembersType: "{n}% of members got this type", perDay: "s/day", cta: "Make yours", privateWatch: "A private watch",
       stat: {
         wears: ["Wear", "Wears"], days: ["Day", "Days"], watches: ["Watch", "Watches"], arrivals: ["Watch added", "Watches added"],
-        readings: ["Reading", "Readings"], best_rate: ["Best rate", "Best rate"], kudos: ["Kudos", "Kudos"],
+        readings: ["Reading", "Readings"], best_rate: ["Most accurate", "Most accurate"], kudos: ["Like", "Likes"],
       },
-      readingsCount: ["{n} reading", "{n} readings"], kudosCount: ["{n} kudos", "{n} kudos"],
-      arrivalsCount: ["{n} watch added this year", "{n} watches added this year"], bestRate: "best rate {n}",
+      readingsCount: ["{n} reading", "{n} readings"], kudosCount: ["{n} like", "{n} likes"],
+      arrivalsCount: ["{n} watch added this year", "{n} watches added this year"], bestRate: "most accurate {n}",
       numbersTitle: "The year in numbers", topTitle: "Most worn", daysWorn: ["{n} day worn", "{n} days worn"],
       dayTitle: "Favourite day", monthTitle: "Busiest month",
       comebackTitle: "The comeback", comebackSub: ["Back after {n} day", "Back after {n} days"],
       arrivalsTitle: "Added this year",
       brandsTitle: "Top brand", brandWears: "{n}% of wears", brandCollection: "{n}% of the collection",
       benchTitle: "On the timegrapher", benchWatches: ["Watch measured", "Watches measured"], benchTicks: ["Tick heard", "Ticks heard"],
-      accurateTitle: "Most accurate", kudosTitle: "Kudos", received: "Received", given: ["Given", "Given"],
-      postKudos: ["{n} kudos on the most-liked post", "{n} kudos on the most-liked post"],
+      accurateTitle: "Most accurate", kudosTitle: "Likes", received: "Received", given: ["Given", "Given"],
+      postKudos: ["{n} like on the most-liked post", "{n} likes on the most-liked post"],
       types: {
         daily: { name: "The Daily", why: "{n} logged a watch most days of the year." },
         loyalist: { name: "The Loyalist", why: "One watch took more than half of {n}'s year." },
@@ -212,7 +212,7 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
     },
     year: {
       title: "{n} · {y} en la muñeca — WRotate", headline: "{y} en la muñeca",
-      ofMembers: "{n}% de los miembros", cta: "Crea el tuyo", privateWatch: "Un reloj privado",
+      ofMembers: "{n}% de los miembros", ofMembersType: "{n}% de los miembros obtuvo este tipo", perDay: "s/día", cta: "Crea el tuyo", privateWatch: "Un reloj privado",
       stat: {
         wears: ["Uso", "Usos"], days: ["Día", "Días"], watches: ["Reloj", "Relojes"], arrivals: ["Reloj añadido", "Relojes añadidos"],
         readings: ["Lectura", "Lecturas"], best_rate: ["Mejor marcha", "Mejor marcha"], kudos: ["Me gusta", "Me gusta"],
@@ -305,7 +305,7 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
     },
     year: {
       title: "{n} · {y} al polso — WRotate", headline: "{y} al polso",
-      ofMembers: "{n}% dei membri", cta: "Crea il tuo", privateWatch: "Un orologio privato",
+      ofMembers: "{n}% dei membri", ofMembersType: "{n}% dei membri ha ottenuto questo tipo", perDay: "s/giorno", cta: "Crea il tuo", privateWatch: "Un orologio privato",
       stat: {
         wears: ["Utilizzo", "Utilizzi"], days: ["Giorno", "Giorni"], watches: ["Orologio", "Orologi"], arrivals: ["Orologio aggiunto", "Orologi aggiunti"],
         readings: ["Lettura", "Letture"], best_rate: ["Marcia migliore", "Marcia migliore"], kudos: ["Mi piace", "Mi piace"],
@@ -398,7 +398,7 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
     },
     year: {
       title: "{n} · {y} au poignet — WRotate", headline: "{y} au poignet",
-      ofMembers: "{n} % des membres", cta: "Créez le vôtre", privateWatch: "Une montre privée",
+      ofMembers: "{n} % des membres", ofMembersType: "{n} % des membres ont ce type", perDay: "s/jour", cta: "Créez le vôtre", privateWatch: "Une montre privée",
       stat: {
         wears: ["Port", "Ports"], days: ["Jour", "Jours"], watches: ["Montre", "Montres"], arrivals: ["Montre ajoutée", "Montres ajoutées"],
         readings: ["Mesure", "Mesures"], best_rate: ["Meilleure marche", "Meilleure marche"], kudos: ["J'aime", "J'aime"],
@@ -491,7 +491,7 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
     },
     year: {
       title: "{n} · Bilekte {y} — WRotate", headline: "Bilekte {y}",
-      ofMembers: "Üyelerin %{n} kadarı", cta: "Seninkini oluştur", privateWatch: "Gizli bir saat",
+      ofMembers: "Üyelerin %{n} kadarı", ofMembersType: "Üyelerin %{n} kadarı bu tipte", perDay: "s/gün", cta: "Seninkini oluştur", privateWatch: "Gizli bir saat",
       stat: {
         wears: ["Kullanım", "Kullanım"], days: ["Gün", "Gün"], watches: ["Saat", "Saat"], arrivals: ["Eklenen saat", "Eklenen saat"],
         readings: ["Ölçüm", "Ölçüm"], best_rate: ["En iyi sapma", "En iyi sapma"], kudos: ["Beğeni", "Beğeni"],
@@ -584,7 +584,7 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
     },
     year: {
       title: "{n} · {y} am Handgelenk — WRotate", headline: "{y} am Handgelenk",
-      ofMembers: "{n} % der Mitglieder", cta: "Mach deinen eigenen", privateWatch: "Eine private Uhr",
+      ofMembers: "{n} % der Mitglieder", ofMembersType: "{n} % der Mitglieder haben diesen Typ", perDay: "s/Tag", cta: "Mach deinen eigenen", privateWatch: "Eine private Uhr",
       stat: {
         wears: ["Trageeintrag", "Trageeinträge"], days: ["Tag", "Tage"], watches: ["Uhr", "Uhren"], arrivals: ["Hinzugefügte Uhr", "Hinzugefügte Uhren"],
         readings: ["Messung", "Messungen"], best_rate: ["Beste Gangrate", "Beste Gangrate"], kudos: ["Like", "Likes"],
@@ -677,7 +677,7 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
     },
     year: {
       title: "{n} · {y} no pulso — WRotate", headline: "{y} no pulso",
-      ofMembers: "{n}% dos membros", cta: "Cria o teu", privateWatch: "Um relógio privado",
+      ofMembers: "{n}% dos membros", ofMembersType: "{n}% dos membros tiveram este tipo", perDay: "s/dia", cta: "Cria o teu", privateWatch: "Um relógio privado",
       stat: {
         wears: ["Uso", "Usos"], days: ["Dia", "Dias"], watches: ["Relógio", "Relógios"], arrivals: ["Relógio adicionado", "Relógios adicionados"],
         readings: ["Leitura", "Leituras"], best_rate: ["Melhor marcha", "Melhor marcha"], kudos: ["Gosto", "Gostos"],

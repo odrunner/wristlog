@@ -139,7 +139,7 @@ describe('yearCardLines', () => {
       type: { name: 'The Rotator', share: 12 },
       numbers: [
         { label: 'Wears', value: '1,214' }, { label: 'Days', value: '198' },
-        { label: 'Watches', value: '7' }, { label: 'Best rate', value: '+1.4 s/d' },
+        { label: 'Watches', value: '7' }, { label: 'Most accurate', value: '+1.4 s/day' },
       ],
     });
   });
@@ -161,10 +161,10 @@ describe('yearCardLines', () => {
 
   it('best rate carries its sign and unit; zero has no sign', () => {
     const rate = (value) => yearCardLines({ hero: null, numbers: [{ key: 'best_rate', value }] }, 'regulator', 5, null, 'en-US').numbers[0];
-    expect(rate(-3.26)).toEqual({ label: 'Best rate', value: '-3.3 s/d' });
-    expect(rate(0)).toEqual({ label: 'Best rate', value: '0.0 s/d' });
-    expect(rate(-0.04)).toEqual({ label: 'Best rate', value: '0.0 s/d' });
-    expect(rate(12)).toEqual({ label: 'Best rate', value: '+12.0 s/d' });
+    expect(rate(-3.26)).toEqual({ label: 'Most accurate', value: '-3.3 s/day' });
+    expect(rate(0)).toEqual({ label: 'Most accurate', value: '0.0 s/day' });
+    expect(rate(-0.04)).toEqual({ label: 'Most accurate', value: '0.0 s/day' });
+    expect(rate(12)).toEqual({ label: 'Most accurate', value: '+12.0 s/day' });
   });
 
   it('a rate that is not a number, or past the sane limit, is left off', () => {
@@ -178,17 +178,17 @@ describe('yearCardLines', () => {
 
   it('only two numbers: two lines, in the stored order', () => {
     const l = yearCardLines({ hero: null, numbers: [{ key: 'readings', value: 31 }, { key: 'kudos', value: 88 }] }, 'regulator', 4, null, 'en-US');
-    expect(l.numbers).toEqual([{ label: 'Readings', value: '31' }, { label: 'Kudos', value: '88' }]);
+    expect(l.numbers).toEqual([{ label: 'Readings', value: '31' }, { label: 'Likes', value: '88' }]);
   });
 
   it('every number key has the label the public page uses', () => {
     const keys = ['wears', 'days', 'watches', 'arrivals', 'readings', 'best_rate', 'kudos'];
     const labels = keys.map((key) => yearCardLines({ hero: null, numbers: [{ key, value: 3 }] }, 'daily', 0).numbers[0].label);
-    expect(labels).toEqual(['Wears', 'Days', 'Watches', 'Watches added', 'Readings', 'Best rate', 'Kudos']);
+    expect(labels).toEqual(['Wears', 'Days', 'Watches', 'Watches added', 'Readings', 'Most accurate', 'Likes']);
     // Same words as the page the link opens (share-strings.ts, English: [one, many]).
     const strings = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'supabase/functions/_shared/share-strings.ts'), 'utf8');
     expect(strings).toContain('wears: ["Wear", "Wears"], days: ["Day", "Days"], watches: ["Watch", "Watches"], arrivals: ["Watch added", "Watches added"],');
-    expect(strings).toContain('readings: ["Reading", "Readings"], best_rate: ["Best rate", "Best rate"], kudos: ["Kudos", "Kudos"],');
+    expect(strings).toContain('readings: ["Reading", "Readings"], best_rate: ["Most accurate", "Most accurate"], kudos: ["Like", "Likes"],');
     expect(strings).toContain('headline: "{y} on the wrist"');
   });
 
@@ -197,7 +197,7 @@ describe('yearCardLines', () => {
     const one = keys.map((key) => yearCardLines({ hero: null, numbers: [{ key, value: 1 }] }, 'daily', 0).numbers[0]);
     expect(one).toEqual([
       { label: 'Wear', value: '1' }, { label: 'Day', value: '1' }, { label: 'Watch', value: '1' },
-      { label: 'Watch added', value: '1' }, { label: 'Reading', value: '1' }, { label: 'Kudos', value: '1' },
+      { label: 'Watch added', value: '1' }, { label: 'Reading', value: '1' }, { label: 'Like', value: '1' },
     ]);
     // What is drawn decides: 1.2 is drawn as 1, 0.6 as 1, 1.6 as 2.
     const label = (value) => yearCardLines({ hero: null, numbers: [{ key: 'watches', value }] }, 'daily', 0).numbers[0].label;
@@ -237,7 +237,7 @@ describe('yearCardLines', () => {
       { key: 'price', value: 9000 }, null, { key: 'wears', value: 10.6 }, { key: 'days', value: -4 },
       { key: 'watches', value: 2 }, { key: 'kudos', value: 1 }, { key: 'readings', value: 5 },
     ] }, 'daily', 0, null, 'en-US');
-    expect(l.numbers.map((n) => n.label)).toEqual(['Wears', 'Days', 'Watches', 'Kudos']);
+    expect(l.numbers.map((n) => n.label)).toEqual(['Wears', 'Days', 'Watches', 'Like']);
     expect(l.numbers.map((n) => n.value)).toEqual(['11', '0', '2', '1']);
   });
 
@@ -258,11 +258,14 @@ describe('yearCardLines', () => {
 
   it('every word goes through the translator it is given', () => {
     const seen = [];
-    const t = (s, v) => { seen.push(s); return '[' + s.replace('{year}', v ? v.year : '') + ']'; };
+    const t = (s, v) => { seen.push(s); return '[' + s.replace(/\{(\w+)\}/g, (m, k) => (v ? v[k] : '')) + ']'; };
     const l = yearCardLines(PUB, 'rotator', 12, t, 'en-US');
     expect(l.title).toBe('[2026 ON THE WRIST]');
     expect(l.type.name).toBe('[The Rotator]');
-    expect(l.numbers.map((n) => n.label)).toEqual(['[Wears]', '[Days]', '[Watches]', '[Best rate]']);
+    expect(l.numbers.map((n) => n.label)).toEqual(['[Wears]', '[Days]', '[Watches]', '[Most accurate]']);
+    // The rate's unit is a translated phrase too ("s/day", never the short "s/d").
+    expect(seen).toContain('{rate} s/day');
+    expect(l.numbers[3].value).toBe('[+1.4 s/day]');
     expect(seen).toContain('{year} on the wrist');
     // The watch is the member's own text: never translated.
     expect(l.hero).toEqual({ brand: 'Omega', name: 'Speedmaster' });
@@ -270,7 +273,7 @@ describe('yearCardLines', () => {
 
   it('digits follow the locale it is given', () => {
     const l = yearCardLines({ hero: null, numbers: [{ key: 'wears', value: 1214 }, { key: 'best_rate', value: -2.5 }] }, 'daily', 0, null, 'de');
-    expect(l.numbers.map((n) => n.value)).toEqual(['1.214', '-2,5 s/d']);
+    expect(l.numbers.map((n) => n.value)).toEqual(['1.214', '-2,5 s/day']);
   });
 });
 
@@ -327,7 +330,7 @@ describe('the feed card and the Stats row (wiring)', () => {
     expect(m).not.toBeNull();
     expect(m[1]).toMatch(/class="[^"]*\bhidden\b/);
     expect(m[2]).toContain('Your 2026 on the wrist');
-    expect(m[2]).toMatch(/<button type="button" class="btn btn-primary btn-sm" onclick="openYearRecap\('stats'\)">Play<\/button>/);
+    expect(m[2]).toMatch(/<button type="button" class="btn btn-primary btn-sm" onclick="openYearRecap\('stats'\)">Open<\/button>/);
   });
 
   it('a year that loads after the feed brings the card and the row in; an account switch takes the row away', () => {
@@ -419,10 +422,13 @@ describe('year recap: every label is in every language', () => {
   ];
 
   it('collects what it should', () => {
-    for (const k of ['Your {year} on the wrist', 'Tap to continue', '{0}% of members', '{n} of {of}', 'Best rate',
+    for (const k of ['Your {year} on the wrist', 'Tap to continue · tap the left side to go back', '{0}% of members', '{0}% of members got this type', '{n} of {of}', 'Most accurate',
+      'Likes', 'likes received', 'Stop sharing', 'The link opens a public page of your year. Private watches are never named.',
+      'Your year is in Stats whenever you want it.', 'Sharing stopped. The old link no longer works.',
       'Copy link', 'Link copied!', 'Share link not ready — try again in a moment', '1 wear', 'The Weekender',
-      'Your collection grew this year.', 'Your 2026 on the wrist', 'Close', 'Play', 'Year on the Wrist']) expect(labels).toContain(k);
-    expect(labels.find((k) => k.startsWith('Your 2026 on WRotate as a story you tap through: tap'))).toMatch(/<strong>Stats<\/strong>/);
+      'Your collection grew this year.', 'Your 2026 on the wrist', 'Close', 'Open', 'Year on the Wrist']) expect(labels).toContain(k);
+    expect(labels.find((k) => k.startsWith('Your 2026 as a story: tap'))).toMatch(/<strong>Stop sharing<\/strong>/);
+    expect(labels.join(' ')).not.toMatch(/kudos/i);
     expect(labels.find((k) => k.startsWith('Your 2026 on WRotate as a story you tap through: your'))).toMatch(/<strong>Share<\/strong>/);
     expect(labels.length).toBeGreaterThan(70);
   });
@@ -472,7 +478,7 @@ describe('yearPreviewPlan', () => {
     expect(plan.hero).toEqual({ brand: 'Omega', name: 'Speedmaster', image: 'https://x.test/a.jpg', cx: 260, cy: 270 });
     expect(texts(plan)).toEqual([
       'Omega Speedmaster', '2026 ON THE WRIST', 'Test User', 'The Rotator', '12% of members',
-      '1,214', 'WEARS', '198', 'DAYS', '7', 'WATCHES', '+1.4 s/d', 'BEST RATE', 'WRotate · wrotate.com',
+      '1,214', 'WEARS', '198', 'DAYS', '7', 'WATCHES', '+1.4 s/day', 'MOST ACCURATE', 'WRotate · wrotate.com',
     ]);
     const at = (text) => plan.texts.find((t) => t.text === text);
     expect(at('Omega Speedmaster')).toMatchObject({ x: 260, y: 450, align: 'center', size: '--card-yp-fs-sub', color: 'ink' });
@@ -480,7 +486,7 @@ describe('yearPreviewPlan', () => {
     expect(at('The Rotator')).toMatchObject({ x: 460, y: 275, size: '--card-yp-fs-type', weight: '--fw-heavy', color: 'gold' });
     expect(at('12% of members')).toMatchObject({ y: 318, color: 'soft' });
     // Four numbers share the column in four.
-    expect(['1,214', '198', '7', '+1.4 s/d'].map((v) => at(v).x)).toEqual([460, 623, 785, 948]);
+    expect(['1,214', '198', '7', '+1.4 s/day'].map((v) => at(v).x)).toEqual([460, 623, 785, 948]);
     expect(at('1,214')).toMatchObject({ y: 440, size: '--card-yp-fs-num', maxW: 650 / 4 - 12 });
     expect(at('WEARS')).toMatchObject({ y: 474, size: '--card-yp-fs-stat', color: 'soft' });
     expect(at('WRotate · wrotate.com')).toMatchObject({ x: 460, y: 545 });
