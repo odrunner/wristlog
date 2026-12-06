@@ -48,7 +48,7 @@ export const YT = {
 // The public card's numbers (computeYearRecap pub.numbers).
 export const CARD = { MAX_NUMBERS: 4, MIN_WEARS: 10, MIN_WATCHES: 2 } as const;
 
-// The public view of a private watch.
+// The public view of a private (not publicly nameable) watch.
 const BLANK: WatchRef = { id: "", brand: "", name: "", image: null, private: true };
 
 const DAY_MS = 86_400_000;
@@ -83,7 +83,7 @@ function countYear(input: YearInput): YearCounts {
   const owned = new Map(input.watches.map((w) => [w.id, w]));
   const ref = (id: string): WatchRef => {
     const w = owned.get(id)!;
-    return { id: w.id, brand: w.brand, name: w.name, image: w.image, private: w.watch_privacy === "private" };
+    return { id: w.id, brand: w.brand, name: w.name, image: w.image, private: !publiclyNameable(w.watch_privacy) };
   };
   const isWearLog = (l: Log) =>
     !!l.watch_id && owned.has(l.watch_id) && l.use_case !== "measurement" && l.use_case !== "no_watch" &&
@@ -330,8 +330,10 @@ export function pickType(input: YearInput): YearType {
 
 // The whole stored recap. `pub` is the privacy boundary: the share picture and
 // the public page read nothing else, so it never names or pictures a private
-// watch, never shows the photo of a post that was not public (or of a private
-// watch), and never carries the fan slide (another member's name).
+// watch (anything but null, empty or "public" watch_privacy), never shows the
+// photo or log id of a post that was not public (or of a private watch), never
+// names a brand only private watches carry, and never carries the fan slide
+// (another member's name).
 export function computeYearRecap(input: YearInput): YearRecap {
   const counts = countYear(input);
   const slides = computeSlides(input);
@@ -345,7 +347,7 @@ export function computeYearRecap(input: YearInput): YearRecap {
   const anyOwned = [...counts.owned.keys()].sort(cmp).find((id) => !counts.ref(id).private);
   const candidates = [
     counts.topWorn[0] ? counts.ref(counts.topWorn[0][0]) : null,
-    accurate ? accurate.watch : null,
+    accurate ? { ...accurate.watch } : null,
     newest ? counts.ref(newest.id) : null,
     anyOwned !== undefined ? counts.ref(anyOwned) : null,
   ];
@@ -365,6 +367,14 @@ export function computeYearRecap(input: YearInput): YearRecap {
   ];
   const numbers = available.filter((n): n is CardNumber => n !== null).slice(0, CARD.MAX_NUMBERS);
 
+  // A brand may be shown publicly only when a publicly nameable watch carries it.
+  const publicBrands = new Set(
+    input.watches.filter((w) => publiclyNameable(w.watch_privacy)).map((w) => (w.brand || "").trim().toLowerCase()),
+  );
+  const pubSlides = slides
+    .map((s) => publicSlide(s, publicBrands))
+    .filter((s): s is Slide => s !== null);
+
   return {
     year: input.year,
     cutoff: input.cutoff,
@@ -372,15 +382,28 @@ export function computeYearRecap(input: YearInput): YearRecap {
     eligible: slides.length >= 2,
     slides,
     type: pickType(input),
-    pub: { hero, numbers, slides: slides.filter((s) => s.kind !== "fan").map(publicSlide) },
+    pub: { hero, numbers, slides: pubSlides },
   };
+}
+
+// The monthly share page's rule (share-recap/index.ts): only a watch with no
+// privacy setting or "public" may be named or pictured publicly.
+function publiclyNameable(privacy: string | null): boolean {
+  return !privacy || privacy === "public";
 }
 
 const pubRef = (w: WatchRef): WatchRef => (w.private ? { ...BLANK } : { ...w });
 
-// A slide as the public view may show it: a copy, the in-app slide untouched.
-function publicSlide(s: Slide): Slide {
+// A slide as the public view may show it, or null when it must not appear
+// there: a copy, the in-app slide untouched. Every kind is listed; a new kind
+// fails to compile here, and anything unlisted is dropped, never passed through.
+function publicSlide(s: Slide, publicBrands: Set<string>): Slide | null {
   switch (s.kind) {
+    case "numbers":
+    case "bench":
+      return { ...s };
+    case "month":
+      return { ...s, streak: s.streak ? { ...s.streak } : null };
     case "top":
       return { ...s, top: s.top.map((t) => ({ ...t, watch: pubRef(t.watch) })) };
     case "day":
@@ -390,19 +413,28 @@ function publicSlide(s: Slide): Slide {
       return { ...s, watch: pubRef(s.watch) };
     case "arrivals":
       return { ...s, watches: s.watches.map(pubRef) };
-    case "kudos":
+    case "brands":
+      return publicBrands.has(s.brand.toLowerCase()) ? { ...s } : null;
+    case "kudos": {
+      if (!s.post) return { ...s, post: null };
+      const showPhoto = s.post.public && !s.post.watch.private;
       return {
         ...s,
-        post: s.post
-          ? {
-            ...s.post,
-            watch: pubRef(s.post.watch),
-            photoUrl: s.post.public && !s.post.watch.private ? s.post.photoUrl : null,
-          }
-          : null,
+        post: {
+          ...s.post,
+          logId: showPhoto ? s.post.logId : "",
+          watch: pubRef(s.post.watch),
+          photoUrl: showPhoto ? s.post.photoUrl : null,
+        },
       };
-    default:
-      return { ...s };
+    }
+    case "fan":
+      return null;
+    default: {
+      const unknown: never = s;
+      void unknown;
+      return null;
+    }
   }
 }
 

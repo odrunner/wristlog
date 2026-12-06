@@ -5,8 +5,12 @@
 //
 // Dates are local "YYYY-MM-DD" strings, as logs.date is.
 
-// A watch as a slide shows it. "Blanked" (the public view of a private watch)
-// is { id: "", brand: "", name: "", image: null, private: true }.
+// A watch as a slide shows it. `private` means "not publicly nameable": true
+// for every watch_privacy except null, empty or "public" (followers-only,
+// friends-only and any unknown value included), the monthly share page's
+// rule. The in-app slides still name such a watch, it is the member's own
+// view; the public view blanks it to
+// { id: "", brand: "", name: "", image: null, private: true }.
 export type WatchRef = { id: string; brand: string; name: string; image: string | null; private: boolean };
 
 export type Slide =
@@ -42,8 +46,8 @@ export type YearRecap = {
   slides: Slide[]; // earned slides only, in spec order; the in-app view
   type: YearType;
   pub: { // the ONLY part the picture and the public page may read
-    hero: WatchRef | null; // never a private watch
+    hero: WatchRef | null; // never a private (not publicly nameable) watch
     numbers: CardNumber[]; // 3 or 4
-    slides: Slide[]; // same order; private watches blanked, non-public post photo removed, no "fan"
+    slides: Slide[]; // same order; private watches blanked, non-public post photo and log id removed, no "fan", no brand only private watches carry
   };
 };

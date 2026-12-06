@@ -656,6 +656,8 @@ Deno.test("all watches private: public view names and pictures nothing", () => {
   assertEquals(r.pub.hero, null);
   assertEquals(/"name":"[^"]+"/.test(text), false);
   assertEquals(/"image":"/.test(text), false);
+  assertEquals(/"brand":"[^"]+"/.test(text), false);
+  assertEquals(/"id":"[^"]+"/.test(text), false);
   assertEquals(r.pub.numbers.length >= 2, true);
   assertEquals(r.pub.numbers, [{ key: "wears", value: 21 }, { key: "watches", value: 2 }, { key: "days", value: 21 }]);
   // Counted in the public view, only unnamed.
@@ -674,21 +676,63 @@ Deno.test("followers-only top post: counted, photo withheld in public view", () 
   assertEquals(pub.received, 5);
   assertEquals(inApp.post?.photoUrl, "https://x/p.jpg");
   assertEquals(pub.post?.photoUrl, null);
+  assertEquals(pub.post?.logId, "", "the post cannot be looked up either");
+  assertEquals(inApp.post?.logId, post.id);
   assertEquals(pub.post?.likes, 5);
-  assertEquals(pub.post?.watch.id, "a", "the watch itself is not private");
+  assertEquals(pub.post?.watch.id, "a", "the watch itself is publicly nameable");
   assertEquals(JSON.stringify(r.pub).includes("https://x/p.jpg"), false);
-  // A public post keeps its photo.
+  // A public post of a public watch keeps its photo and log id.
   const open = L("a", "2026-05-01", { visibility: "public", photo_url: "https://x/q.jpg" });
-  const r2 = computeYearRecap(mk({ watches: [W("a")], logs: [open], likesByLog: { [open.id]: 5 } }));
+  const r2 = computeYearRecap(mk({ watches: [W("a", "A", { watch_privacy: "public" })], logs: [open], likesByLog: { [open.id]: 5 } }));
   assertEquals(slide(r2.pub.slides, "kudos")?.post?.photoUrl, "https://x/q.jpg");
+  assertEquals(slide(r2.pub.slides, "kudos")?.post?.logId, open.id);
 });
 
-Deno.test("a public post of a private watch: watch blanked and photo withheld in public view", () => {
-  const open = L("a", "2026-05-01", { visibility: "public", photo_url: "https://x/q.jpg" });
-  const r = computeYearRecap(mk({ watches: [W("a", "X", { watch_privacy: "private" })], logs: [open], likesByLog: { [open.id]: 5 } }));
-  const pub = slide(r.pub.slides, "kudos")!;
-  assertEquals(pub.post, { logId: open.id, watch: { id: "", brand: "", name: "", image: null, private: true }, likes: 5, photoUrl: null, public: true });
-  assertEquals(slide(r.slides, "kudos")?.post?.photoUrl, "https://x/q.jpg");
+Deno.test("a public post of a private or followers-only watch: watch blanked, photo and log id withheld in public view", () => {
+  for (const privacy of ["private", "followers"]) {
+    const open = L("a", "2026-05-01", { visibility: "public", photo_url: "https://x/q.jpg" });
+    const r = computeYearRecap(mk({ watches: [W("a", "X", { watch_privacy: privacy })], logs: [open], likesByLog: { [open.id]: 5 } }));
+    const pub = slide(r.pub.slides, "kudos")!;
+    assertEquals(pub.post, { logId: "", watch: { id: "", brand: "", name: "", image: null, private: true }, likes: 5, photoUrl: null, public: true }, privacy);
+    assertEquals(slide(r.slides, "kudos")?.post?.photoUrl, "https://x/q.jpg");
+    assertEquals(slide(r.slides, "kudos")?.post?.logId, open.id);
+  }
+});
+
+Deno.test("only no privacy setting or 'public' is publicly nameable; every other value is blanked", () => {
+  const at = (i: number) => `2026-0${i + 1}-01T00:00:00Z`;
+  const named = [null, "", "public"];
+  const hidden = ["followers", "friends_only", "friends", "private", "something-new"];
+  const recap = (values: (string | null)[]) =>
+    computeYearRecap(mk({ watches: values.map((v, i) => W("w" + i, "B" + i, { watch_privacy: v, created_at: at(i) })) }));
+  const open = recap(named);
+  assertEquals(slide(open.slides, "arrivals")!.watches.map((w) => w.private), [false, false, false]);
+  assertEquals(slide(open.pub.slides, "arrivals")!.watches.map((w) => w.id), ["w0", "w1", "w2"]);
+  const shut = recap(hidden);
+  // In-app the member still sees every watch named, flagged private.
+  assertEquals(slide(shut.slides, "arrivals")!.watches.map((w) => [w.name, w.private]), hidden.map((_, i) => ["Model w" + i, true]));
+  assertEquals(slide(shut.pub.slides, "arrivals")!.watches.map((w) => w.id), ["", "", "", "", ""]);
+  assertEquals(shut.pub.hero, null);
+});
+
+Deno.test("brands: dropped from the public view when only private watches carry the leading brand", () => {
+  const input = mk({
+    watches: [W("a", "Omega", { watch_privacy: "private" }), W("b", "Omega", { watch_privacy: "followers" }),
+      W("c", "Rolex", { watch_privacy: "friends_only" })],
+  });
+  const r = computeYearRecap(input);
+  assertEquals(slide(r.slides, "brands"), { kind: "brands", brand: "Omega", share: 67, basis: "collection" });
+  assertEquals(has(r.pub.slides, "brands"), false);
+  const text = JSON.stringify(r.pub);
+  assertEquals(text.includes("Omega"), false);
+  assertEquals(text.includes("Rolex"), false);
+  assertEquals(/"brand":"[^"]+"/.test(text), false);
+  // One publicly nameable watch of the leading brand (any case) keeps it.
+  const kept = computeYearRecap(mk({
+    watches: [W("a", "Omega", { watch_privacy: "private" }), W("b", " OMEGA", { watch_privacy: "public" }),
+      W("c", "Rolex", { watch_privacy: "friends_only" })],
+  }));
+  assertEquals(slide(kept.pub.slides, "brands"), { kind: "brands", brand: "Omega", share: 67, basis: "collection" });
 });
 
 Deno.test("public view never contains the fan slide", () => {
@@ -703,14 +747,14 @@ Deno.test("public view never contains the fan slide", () => {
 });
 
 Deno.test("public view blanks a private watch on every slide that names one, and only there", () => {
-  const added = W("n", "Omega", { created_at: "2026-03-01T00:00:00Z", watch_privacy: "private", image: "https://x/n.jpg" });
+  const added = W("n", "Omega", { created_at: "2026-03-01T00:00:00Z", watch_privacy: "friends_only", image: "https://x/n.jpg" });
   const liked = L("a", "2026-11-01", { visibility: "public", photo_url: "https://x/liked.jpg" });
   const input = mk({
     wears: { a: 15, b: 10 },
     watches: [
       W("a", "Omega", { watch_privacy: "private", image: "https://x/a.jpg" }),
-      W("b", "Rolex", { watch_privacy: "followers" }),
-      W("w", "Seiko", { watch_privacy: "private" }),
+      W("b", "Rolex", { watch_privacy: "public" }),
+      W("w", "Seiko", { watch_privacy: "followers" }),
       added,
     ],
     logs: [
@@ -735,13 +779,18 @@ Deno.test("public view blanks a private watch on every slide that names one, and
   assertEquals(slide(p, "accurate"), { kind: "accurate", watch: blank, rate: 3 });
   assertEquals(slide(p, "kudos")!.post?.watch, blank);
   assertEquals(slide(p, "kudos")!.post?.photoUrl, null);
+  assertEquals(slide(p, "kudos")!.post?.logId, "");
+  // Omega leads, but only a (private) and n (friends only) carry it.
+  assertEquals(slide(r.slides, "brands")?.brand, "Omega");
+  assertEquals(has(p, "brands"), false);
+  assertEquals(p.map((s) => s.kind), ["numbers", "top", "day", "month", "comeback", "arrivals", "bench", "accurate", "kudos"]);
   const text = JSON.stringify(r.pub);
-  for (const s of ["Model a", "Model n", "Model w", "https://x/a.jpg", "https://x/n.jpg", "https://x/liked.jpg"]) {
+  for (const s of ["Model a", "Model n", "Model w", "Omega", "Seiko", "https://x/a.jpg", "https://x/n.jpg", "https://x/liked.jpg", liked.id]) {
     assertEquals(text.includes(s), false, s);
   }
-  // a is the top worn and the most accurate, n the newest, all private: the
-  // hero is the lowest owned id that is not private.
-  assertEquals(r.pub.hero?.id, "b");
+  // a is the top worn and the most accurate, n the newest, none publicly
+  // nameable: the hero is the lowest owned id that is.
+  assertEquals(r.pub.hero, { id: "b", brand: "Rolex", name: "Model b", image: null, private: false });
 });
 
 Deno.test("hero: top worn, else most accurate, else newest arrival, else the lowest owned id", () => {
@@ -749,13 +798,18 @@ Deno.test("hero: top worn, else most accurate, else newest arrival, else the low
   // The top worn, even when no top slide is earned.
   assertEquals(computeYearRecap(mk({ wears: { b: 5, a: 3 } })).pub.hero,
     { id: "b", brand: "Brand B", name: "Model b", image: null, private: false });
-  // Top worn private: the most accurate.
+  // Top worn private: the most accurate, as a copy of the slide's watch.
   const acc = mk({
     wears: { a: 5 },
     watches: [W("a", "A", priv), W("b"), W("c")],
     readings: [R("b", 4, "2026-03-01T00:00:00Z"), R("c", 1, "2026-03-01T00:00:00Z")],
   });
-  assertEquals(computeYearRecap(acc).pub.hero?.id, "c");
+  const accR = computeYearRecap(acc);
+  assertEquals(accR.pub.hero?.id, "c");
+  assertEquals(accR.pub.hero === slide(accR.slides, "accurate")!.watch, false);
+  // A followers-only top worn is passed over too.
+  const fol = mk({ wears: { a: 5, b: 1 }, watches: [W("a", "A", { watch_privacy: "followers" }), W("b")] });
+  assertEquals(computeYearRecap(fol).pub.hero?.id, "b");
   // A single measured watch is no accurate slide: the newest arrival.
   const arr = mk({
     watches: [
