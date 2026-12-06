@@ -13,6 +13,7 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.117.2";
 import { excludeBounced, fetchBouncedEmails } from "../_shared/bounced.ts";
+import { triggerSecretOk } from "../_shared/trigger-auth.ts";
 import {
   batchSegment,
   BROADCAST_MSG_KEY,
@@ -218,8 +219,10 @@ async function handle(req: Request): Promise<Response> {
     // Drain can be invoked by the nightly pg_cron job via the campaign secret
     // (no user JWT); everything else requires the admin JWT below.
     const cronSecret = Deno.env.get("CAMPAIGN_TRIGGER_SECRET") ?? "";
-    const isCronDrain = !!drain && !!cronSecret &&
-      req.headers.get("x-campaign-secret") === cronSecret;
+    // Compared in constant time and failing closed, like every other sender
+    // (a plain === returns sooner the earlier the first wrong character is).
+    const isCronDrain = !!drain &&
+      triggerSecretOk(req.headers.get("x-campaign-secret"), cronSecret);
 
     if (!isCronDrain) {
       // Verify the caller is admin

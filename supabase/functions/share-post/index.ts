@@ -13,6 +13,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.117.2";
 import { postStatePage, renderPostPage } from "./lib.ts";
 import { serviceKey } from "../_shared/keys.ts";
 import { pageLang, VARY_LANG } from "../_shared/lang.ts";
+import { PAGE_SECURITY_HEADERS } from "../_shared/page-headers.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -31,7 +32,7 @@ serve(async (req) => {
   // The reader's language: ?lang=, else the browser's; a preview fetcher gets
   // English. Every HTML answer says so in Vary, since the 200 is cacheable.
   const lang = pageLang(url.searchParams.get("lang"), req.headers.get("accept-language"), req.headers.get("user-agent"));
-  const HTML_HEADERS = { ...CORS_HEADERS, "Content-Type": "text/html; charset=utf-8", "Vary": VARY_LANG };
+  const HTML_HEADERS = { ...CORS_HEADERS, ...PAGE_SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Vary": VARY_LANG };
 
   if (!logId) {
     return new Response(postStatePage("missing", lang), { status: 400, headers: HTML_HEADERS });

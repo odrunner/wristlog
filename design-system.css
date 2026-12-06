@@ -799,7 +799,7 @@ textarea { resize: vertical; min-height: var(--size-16); }
   .promo-recap-vote-q, .promo-recap-vote--done, .feed-badge-ribbon, .comments-view-more, .mention-ac-user,
   .comments-add-prompt, .club-card-meta, .feed-caught-up-label, .feed-stale, .notif-time, .user-card-username,
   .ob-count, .mp-sub, .mp-yours-ref, .mp-note, .mp-owner-meta, .mp-following, .mp-ref-note, .mp-spec .l, .post-meta { color: var(--muted); font-size: var(--fs-sm); }
-.text-secondary.text-secondary.text-secondary.text-secondary.text-secondary, .note, .profile-edit-icon,
+.text-secondary.text-secondary.text-secondary.text-secondary.text-secondary, .note, .profile-edit-icon, .wear-mark,
   .profile-username-lbl, .brand-ac-request, .card-edit-btn-noimg, .strap-del-btn, .chart-empty, .sim-section-title,
   .yir-year-btn, .snap-btn, .official-photo-drop, .promo-recap-hero-sub, .feed-edit-btn, .feed-badge-flavor,
   .log-photo-placeholder, .streak-chip, .ob-chevron, .mp-desc, .username-lbl { color: var(--muted); font-size: var(--fs-base); }

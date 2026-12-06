@@ -17,13 +17,14 @@ import {
 import { serviceKey } from "../_shared/keys.ts";
 import { pickLang, requestLang } from "../_shared/lang.ts";
 import type { Lang } from "../_shared/lang.ts";
+import { PAGE_SECURITY_HEADERS } from "../_shared/page-headers.ts";
 
 // `byRequest` marks a page whose language came from the request's headers
 // rather than a profile, so a cache must not hand it to the next reader.
 function htmlPage(page: { title: string; body: string }, lang: Lang, byRequest = false): Response {
   return new Response(renderPage(page.title, page.body, lang), {
     status: 200,
-    headers: { "Content-Type": "text/html; charset=utf-8", ...(byRequest ? { "Vary": "Accept-Language" } : {}) },
+    headers: { ...PAGE_SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", ...(byRequest ? { "Vary": "Accept-Language" } : {}) },
   });
 }
 

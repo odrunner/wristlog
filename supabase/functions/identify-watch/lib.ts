@@ -205,9 +205,31 @@ Rules:
 - It must be about the watch MODEL (not a specific owner). Must be true — if unsure, pick a safer well-documented fact.
 - It must be clearly distinct from any already-used fact listed above.
 - Prefer the most interesting fact first; only reach for smaller details once the obvious ones are used.
+- If you cannot find this model, or it does not seem to exist under this brand, do NOT say so in a sentence: return {"fact": null}.
 
 Return JSON only:
 {"fact": "one-sentence fact here"}`;
+}
+
+// A "fact" that is really the model saying it found nothing ("No verifiable
+// information could be found for…", "…is not a recognized Mido model") must
+// never be stored: it would be shown to members as a fun fact. 16 such rows
+// were in watch_facts on 2026-12-06. Patterns are the phrasings those rows
+// used; a real fact that merely contains "fictional" or "mistaken" passes.
+const FACT_DISCLAIMER = [
+  /\bno (verifiable|official|known|public|reliable|documented|credible) (information|records?|evidence|details|documentation)\b/i,
+  /\b(is|was) not a (known|recogni[sz]ed|real|documented)\b/i,
+  /\bdoes(n't| not) appear to (exist|be a)\b/i,
+  /\b(could|can)(n't| ?not) be (found|verified|confirmed)\b/i,
+  /\bno such (watch|model)\b/i,
+  /\bis a theoretical model\b/i,
+  /\bplease provide\b/i,
+  /\b(i|we) (could not|couldn't|cannot|can't|was unable|am unable|were unable)\b/i,
+  /\bunable to (find|verify|confirm)\b/i,
+];
+export function isFactDisclaimer(fact: string): boolean {
+  const t = String(fact ?? "");
+  return FACT_DISCLAIMER.some((re) => re.test(t));
 }
 
 // Detect-mode prompt (count watches + bounding boxes). Static.

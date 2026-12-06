@@ -6,6 +6,7 @@ import {
   buildCollectionPrompt,
   buildEnhancePrompt,
   buildFactsPrompt,
+  isFactDisclaimer,
   buildModelPrompt,
   COLD_PROMPT,
   detectMediaType,
@@ -302,4 +303,34 @@ Deno.test("buildBrandPrompt — omits the model-lines line when there are none",
   const p = buildBrandPrompt({ brand: "Baltic", models: [] });
   assertEquals(p.includes("Model lines our members own"), false);
   assertStringIncludes(p, "Brand: Baltic");
+});
+
+// ── isFactDisclaimer (weekly report 2026-12-06, item 14) ──
+Deno.test("isFactDisclaimer — the stored disclaimers are caught", () => {
+  for (const f of [
+    "No verifiable information can be found for an Accurist watch model named 'h s x', suggesting it may be an uncatalogued reference.",
+    "No official records, catalogs, or historical documentation have been found to verify the existence of an 'Accurist SM Tudor Pink' model.",
+    "The Accurist Tandorio Mark XX is a theoretical model, as no such watch was ever produced.",
+    "The 'Nate' model designation is not a known timepiece from the Citizen Watch Company.",
+    "No verifiable records exist for a Citizen watch model named 'Nordso'.",
+    "The Krull Perpetual Calendar Chronograph does not appear to exist as a verifiable watch model.",
+    "The provided model name 'G' is not a recognized Mido watch model. Please provide a specific model name.",
+    "The provided model 'D' is not a recognized Patek Philippe model designation.",
+    "There is no verifiable record of Rolex ever producing a watch model named 'Electera.'",
+    "The name 'Sawyer' is not a recognized model name or a widely documented nickname for any specific Seiko watch.",
+    "No verifiable information could be found for the Todd Breakey Watch Designs BTB-1 model.",
+  ]) assertEquals(isFactDisclaimer(f), true, f);
+});
+Deno.test("isFactDisclaimer — real facts pass, including ones with similar words", () => {
+  for (const f of [
+    "This watch was released to commemorate 'The Sea Hunters' by Clive Cussler, whose famous fictional hero Dirk Pitt wore the brand.",
+    "In 2017, Glycine was sued by Giorgio Armani, which claimed the winged crown logo was confusingly similar to its own eagle emblem.",
+    "While many multi-dialed Bambino models are mistaken for moonphase complications, the Version 8 uses a true 24-hour hand.",
+    "The name Black Bay does not refer to a real location but was invented by the brand.",
+    "The Submariner was the first wristwatch waterproof to 100 metres.",
+    "",
+  ]) assertEquals(isFactDisclaimer(f), false, f);
+});
+Deno.test("buildFactsPrompt — asks for null when the model is unknown", () => {
+  assertEquals(buildFactsPrompt({ brand: "Mido", model: "G", reference: "" } as any, []).includes('return {"fact": null}'), true);
 });

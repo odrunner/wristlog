@@ -70,3 +70,51 @@ describe('share pages carry their own source', () => {
     });
   }
 });
+
+// Item 30: a trigger secret is never compared with === (the time it takes
+// tells how many leading characters were right). Every function that reads
+// the header goes through _shared/trigger-auth.ts.
+describe('trigger secrets are compared in constant time', () => {
+  it('no edge function compares the x-campaign-secret header with ===', async () => {
+    const { readdirSync, existsSync } = await import('fs');
+    const dir = join(root, 'supabase/functions');
+    const offenders = [];
+    for (const name of readdirSync(dir)) {
+      const f = join(dir, name, 'index.ts');
+      if (!existsSync(f)) continue;
+      const src = readFileSync(f, 'utf8');
+      if (!src.includes('x-campaign-secret')) continue;
+      if (/get\("x-campaign-secret"\)[^;\n]*\s*[!=]==/.test(src) || /[!=]==\s*(cronSecret|triggerSecret|expectedSecret)\b/.test(src)) offenders.push(name);
+      if (!/timingSafeEqual|triggerSecretOk|dataSecretOk/.test(src)) offenders.push(name + ' (no constant-time helper)');
+    }
+    expect(offenders).toEqual([]);
+  });
+});
+
+// Item 31: the pages the edge functions serve carry their own security headers
+// (api.wrotate.com is not behind Cloudflare's edge rules).
+describe('edge-function pages send security headers', () => {
+  it('every function that answers with text/html spreads PAGE_SECURITY_HEADERS into it', async () => {
+    const { readdirSync, existsSync } = await import('fs');
+    const dir = join(root, 'supabase/functions');
+    const served = [], bare = [];
+    for (const name of readdirSync(dir)) {
+      const f = join(dir, name, 'index.ts');
+      if (!existsSync(f)) continue;
+      const src = readFileSync(f, 'utf8');
+      const all = (src.match(/"Content-Type": "text\/html; charset=utf-8"/g) || []).length;
+      if (!all) continue;
+      served.push(name);
+      const ok = (src.match(/\.\.\.PAGE_SECURITY_HEADERS, "Content-Type": "text\/html; charset=utf-8"/g) || []).length;
+      if (ok !== all) bare.push(name);
+    }
+    expect(served.sort()).toEqual(['email-unsubscribe', 'share-collection', 'share-post', 'share-recap', 'share-watches', 'share-wishlist']);
+    expect(bare).toEqual([]);
+  });
+  it('the policy allows nothing from outside but https images', () => {
+    const h = read('supabase/functions/_shared/page-headers.ts');
+    expect(h).toContain(`"default-src 'none'"`);
+    expect(h).toContain(`"frame-ancestors 'none'"`);
+    expect(h).not.toMatch(/script-src[^"]*https?:/);
+  });
+});

@@ -30,7 +30,7 @@ export const MODEL_SNAPSHOTS = readdirSync(join(root, 'w'), { withFileTypes: tru
 export const BRAND_SNAPSHOTS = !existsSync(join(root, 'b')) ? [] : readdirSync(join(root, 'b'), { withFileTypes: true })
   .filter(d => d.isDirectory() && existsSync(join(root, 'b', d.name, 'index.html')))
   .map(d => `b/${d.name}/index.html`);
-export const STAMPED = ['index.html', 'p/index.html', 'profile/index.html', 'w/index.html', 'w/all/index.html', 'privacy.html', 'terms.html', 'open.html', 'delete-account.html', '404.html', 'sw.js', ...MODEL_SNAPSHOTS, ...BRAND_SNAPSHOTS];
+export const STAMPED = ['index.html', 'p/index.html', 'profile/index.html', 'w/index.html', 'w/all/index.html', 'accuracy/index.html', 'privacy.html', 'terms.html', 'open.html', 'delete-account.html', '404.html', 'sw.js', ...MODEL_SNAPSHOTS, ...BRAND_SNAPSHOTS];
 export const dsHash = () => createHash('sha256').update(readFileSync(join(root, 'design-system.css'))).digest('hex').slice(0, 8);
 // Only real URLs: a quote before the path keeps prose like "live in /design-system.css." untouched.
 const URL_RE = /(["'])\/design-system\.css(?:\?v=[0-9a-f]*)?\1/g;

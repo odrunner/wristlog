@@ -121,7 +121,7 @@ test.describe('month-in-review card', () => {
     await expect(rows).toHaveCount(3);
     await expect(rows.nth(0)).toContainText('Days logged');
     await expect(rows.nth(1)).toContainText('Busiest day');
-    await expect(rows.nth(2)).toContainText('Top use case');
+    await expect(rows.nth(2)).toContainText('Top occasion');
   });
 
   // The ≥2-watches gate guarantees a second tile, so the podium never shows a

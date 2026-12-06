@@ -91,14 +91,15 @@ describe('experiment msr_stop_hint', () => {
     expect(sql).toMatch(/\('msr_stop_hint',[\s\S]*?'draft', 50, 'accuracy_reading_saved', 10, 50, 7, 'd7_retained', 5, 'sql'\)/);
     expect(sql).not.toMatch(/'running'/);
   });
-  it('treatment only: the running line says how long it takes, until that time or a result', () => {
+  it('won 2026-12-06: the running line says how long it takes for everyone, with no experiment branch left', () => {
     expect(html).toContain('const MSR_TYPICAL_SEC = 20;');
-    expect(html).toContain("sec < MSR_TYPICAL_SEC && _msrPhase !== 'converged' && experiment('msr_stop_hint')");
+    expect(html).toContain("sec < MSR_TYPICAL_SEC && _msrPhase !== 'converged'");
     expect(html).toContain("tx('takes about {n}s', { n: MSR_TYPICAL_SEC })");
+    expect(html).not.toContain("experiment('msr_stop_hint')");
+    expect(html).not.toContain('msr_stop_hint_shown');
   });
-  it('treatment only: a member-stopped run with no reading says so and is logged', () => {
-    const fn = html.slice(html.indexOf("(stopReason === 'user_stopped' || stopReason === 'user_quit_early') && experiment('msr_stop_hint')"));
+  it('a member-stopped run with no reading says so', () => {
+    const fn = html.slice(html.indexOf("(stopReason === 'user_stopped' || stopReason === 'user_quit_early')"));
     expect(fn.slice(0, 700)).toContain("tx('Stopped before a reading. Keep the watch on the microphone for about {n} seconds.', { n: MSR_TYPICAL_SEC })");
-    expect(fn.slice(0, 700)).toContain("event: 'msr_stop_hint_shown'");
   });
 });

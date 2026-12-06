@@ -12,6 +12,7 @@ import {
   buildCollectionPrompt,
   buildEnhancePrompt,
   buildFactsPrompt,
+  isFactDisclaimer,
   buildModelPrompt,
   COLD_PROMPT,
   detectMediaType,
@@ -512,6 +513,15 @@ Deno.serve(async (req: Request) => {
               lastErr = `blocked_${finishReason}`; continue;
             }
             const parsed = extractJson(textParts);
+            // Nothing known about this model (or the answer is a disclaimer):
+            // store nothing and say so. The client shows no fact; gen-facts.py
+            // reports "not stored" and moves to the next model.
+            if (parsed && (parsed.fact === null || typeof parsed.fact === "string" && isFactDisclaimer(parsed.fact))) {
+              await logAttempt(null, "facts_none");
+              return new Response(JSON.stringify({ fact: null, fact_id: null, error: "facts_none" }), {
+                headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+              });
+            }
             if (parsed && typeof parsed.fact === "string" && parsed.fact.trim()) {
               await logAttempt(1, null);
               const factText = parsed.fact.trim();

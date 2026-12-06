@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=8ecda99b">
+  <link rel="stylesheet" href="/design-system.css?v=49807998">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -166,7 +166,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=2cf4980f', it: 'i18n/it.js?v=6e5155fc', fr: 'i18n/fr.js?v=05a210ed', tr: 'i18n/tr.js?v=0155a1ce', de: 'i18n/de.js?v=84e9d383', pt: 'i18n/pt.js?v=6e5c583d' };
+      var FILES = { es: 'i18n/es.js?v=21ffc5e0', it: 'i18n/it.js?v=1a56cce5', fr: 'i18n/fr.js?v=0446e791', tr: 'i18n/tr.js?v=4a48b0c4', de: 'i18n/de.js?v=27903fd8', pt: 'i18n/pt.js?v=1a0413ac' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -1157,13 +1157,15 @@
     .wear-mark {
       position: absolute; top: var(--size-2); right: var(--size-2); z-index: var(--z-raised-2);
       width: var(--size-8); height: var(--size-8); padding: 0; border-radius: var(--radius-round);
-      border: var(--bw-2) solid var(--border); background: var(--surface); color: var(--surface);
-      font-family: inherit; font-size: var(--fs-base); font-weight: var(--fw-heavy); line-height: var(--lh-none);
+      border: var(--bw-2) solid var(--border); background: var(--surface);
+      font-family: inherit; font-weight: var(--fw-heavy); line-height: var(--lh-none);
       display: flex; align-items: center; justify-content: center; cursor: pointer;
       box-shadow: var(--shadow-1); transition: background var(--dur-fast), border-color var(--dur-fast);
     }
     .wear-mark:hover { border-color: var(--gold); }
-    .wear-mark.on { background: var(--gold); border-color: var(--gold); }
+    .wear-mark.on { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
+    /* The circle stays 32px; the tap area is 44px (a miss opens the watch). */
+    .wear-mark::after { content: ''; position: absolute; inset: calc(-1 * var(--space-1-5)); }
     .wl-tile.worn-today { border-color: var(--gold); }
     .btn-rec-skip { background: none; border: none; font-family: inherit; cursor: pointer; padding: var(--space-1) var(--space-0-5); transition: color var(--dur-fast); }
     .btn-rec-skip:hover { color: var(--text); }
@@ -3970,8 +3972,8 @@
           <div class="help-step">
             <div class="help-step-num">3</div>
             <div class="help-step-body">
-              <div class="help-step-title">Choose a use case and add notes (optional)</div>
-              <div class="help-step-desc">Work, Leisure, Dinner, or Travel — use cases power the wear-pattern charts in Stats. Notes are great for occasion details, outfit pairings, or quick impressions.</div>
+              <div class="help-step-title">Choose an occasion and add notes (optional)</div>
+              <div class="help-step-desc">Work, Leisure, Dinner, or Travel — occasions power the wear-pattern charts in Stats. Notes are great for occasion details, outfit pairings, or quick impressions.</div>
             </div>
           </div>
           <div class="help-step">
@@ -4914,7 +4916,7 @@
     <div id="dow-report"></div>
 
     <div class="card stack-5">
-      <div class="section-title">Wears by Use Case</div>
+      <div class="section-title">Wears by Occasion</div>
       <div class="u-gap-10 u-items-center u-fw--wrap u-d-flex">
         <div class="u-w-55 u-h-55 u-shrink-0" style="position:relative;">
           <canvas id="ch-usecase"></canvas>
@@ -4941,6 +4943,15 @@
       </div>
     </div>
 
+    <!-- Pro demand test (experiment pro_interest): shown only to the treatment arm, and only
+         to a member with two or more kept readings (renderProInterest). Nothing is sold here. -->
+    <div id="pro-interest-row" class="card stack-5 row-between hidden">
+      <div>
+        <div class="title-sm">WRotate Pro</div>
+        <div class="text-meta">Extra tools for collectors who measure. Coming later.</div>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" id="pro-interest-btn" onclick="proInterestTap()">Tell me when</button>
+    </div>
     <!-- The year recap story, replayable for good once the member's year has loaded (renderYearRecapEntry). -->
     <div id="year-recap-entry" class="card stack-5 row-between hidden">
       <div class="title-sm">Your 2026 on the wrist</div>
@@ -4970,7 +4981,7 @@
         </div>
         <div id="w-img-thumb"></div>
       </div>
-      <button type="button" id="watch-modal-wear" class="btn-quicklog watch-wear-btn u-mt-2-5" onclick="collWearTap(editingId)" aria-pressed="false">Wear today</button>
+      <button type="button" id="watch-modal-wear" class="btn-quicklog watch-wear-btn u-mt-2-5" onclick="collWearTap(editingId, 'watch')" aria-pressed="false">Wear today</button>
       <div class="u-bdb-0p5px-solid-border u-mt-2-5 u-mb-3"></div>
     </div>
     <div id="wm-also-owned" class="u-cur-pointer u-mt-0 u-mr-0 u-mb-3 u-ml-0 u-pt-2-5 u-pr-3 u-pb-2-5 u-pl-3 u-bd-0p5px-solid-border u-r-btn u-fs-base" style="display:none;" role="button" tabindex="0"></div>
@@ -6113,9 +6124,9 @@
       </div>
     </div>
     <div class="form-group" id="edit-log-usecase-group">
-      <label>Use Case</label>
+      <label>Occasion</label>
       <div class="chips" id="edit-log-usecase-chips">
-        <div class="chip" data-uc="unspecified">— Unspecified</div>
+        <div class="chip" data-uc="unspecified">None</div>
         <div class="chip" data-uc="work">Work</div>
         <div class="chip" data-uc="leisure">Leisure</div>
         <div class="chip" data-uc="dinner">Dinner</div>
@@ -7031,7 +7042,7 @@ function showBadgeToast(badges) {
 function _drainBadgeToast() {
   if (_badgeToastQueue.length === 0 || _yearRecapStory) {
     _badgeToastActive = false;
-    if (toast._held) { const held = toast._held; toast._held = null; toast(...held); }
+    if (toast._held) { const held = toast._held; toast(...held); }
     return;
   }
   _badgeToastActive = true;
@@ -8540,7 +8551,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '06.09.33';
+const APP_VERSION = '06.10.33';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -9162,7 +9173,7 @@ async function checkUsernameAvailability(username, statusElId) {
     statusEl.className = 'username-status invalid';
     _usernameAvailable = false;
   } else if (reservedRes && !reservedRes.error && reservedRes.data === true) {
-    statusEl.textContent = tx('This username isn’t available');
+    statusEl.textContent = tx('This name is reserved. Try a different one.');
     statusEl.className = 'username-status taken';
     _usernameAvailable = false;
   } else if (data && data.length > 0) {
@@ -9211,6 +9222,15 @@ function closeUsernamePrompt() {
   _usernamePromptCallback = null;
   _logUsernamePrompt('username_prompt_cancelled');
 }
+// A first suggestion for the username box, from the name already in the form:
+// lower-case letters, digits and underscores only (accents folded), starting
+// with a letter. '' when the name gives fewer than two usable characters; the
+// member edits it like anything they typed, and it is checked the same way.
+function usernameSuggestion(name) {
+  const base = String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9_]/g, '').replace(/^[^a-z]+/, '').slice(0, 30);
+  return validateUsername(base).valid ? base : '';
+}
 function requireUsername(callback, source) {
   if (myProfile && myProfile.username_set) { callback(); return; }
   _usernamePromptCallback = callback;
@@ -9224,6 +9244,8 @@ function requireUsername(callback, source) {
   status.textContent = '';
   status.className = 'username-status';
   _usernameAvailable = false;
+  const suggested = usernameSuggestion(document.getElementById('up-display-name').value);
+  if (suggested) { input.value = suggested; onUsernameInput(input, 'up-username-status'); }
   document.getElementById('username-prompt-modal').classList.remove('hidden');
   setTimeout(() => input.focus(), 100);
 }
@@ -10109,7 +10131,7 @@ async function saveProfileFromPage() {
   } else {
     // Handle unique constraint violation / reserved-name trigger from DB
     if (error.message && error.message.includes('reserved')) {
-      toast('This username isn’t available', 'error');
+      toast('This name is reserved. Try a different one.', 'error');
     } else if (error.message && error.message.includes('username')) {
       toast('Username is already taken', 'error');
     } else {
@@ -15183,7 +15205,7 @@ function renderRecapCard(slot, idAttrs, hasCta, ctaText) {
     }
     if (recap.topUC) {
       const uc = recap.topUC.charAt(0).toUpperCase() + recap.topUC.slice(1);
-      rows.push(`<div class="promo-recap-row"><span>Top use case</span><b>${escHtml(uc)}</b></div>`);
+      rows.push(`<div class="promo-recap-row"><span>Top occasion</span><b>${escHtml(uc)}</b></div>`);
     }
     slides.push(`<div class="promo-recap-slide">
       <div class="promo-recap-slide-lbl">Your rhythm</div>
@@ -21108,6 +21130,9 @@ function toastText(msg) {
 function toast(msg, type='success') {
   // A badge unlock is showing in the same spot: keep the latest message until it leaves.
   if (document.getElementById('badge-toast')?.classList.contains('show')) { toast._held = [msg, type]; return; }
+  // Shown now, so nothing older is still owed: a message held during a badge
+  // (replayed 350ms after it leaves) must not overwrite this one.
+  toast._held = null;
   const el = document.getElementById('toast');
   el.textContent = toastText(msg);
   el.className = `toast ${type} show`;
@@ -27822,7 +27847,9 @@ function deleteLog(id, btn) {
   renderTrack();
 }
 
-function openEditLog(id) {
+// title: the modal's heading when it is not the plain editor ('Wear details',
+// from the strip after a one-tap wear).
+function openEditLog(id, title) {
   const log = logs.find(l => l.id === id);
   if (!log) return;
   editingLogId   = id;
@@ -27831,7 +27858,7 @@ function openEditLog(id) {
   // A no-watch note is date-only: everything else on this modal is about a
   // watch that wasn't worn.
   if (log.useCase === 'no_watch') { _openDateOnlyLogModal('Edit Log Entry', log.date); return; }
-  document.getElementById('edit-log-modal-title-text').textContent = tx('Edit Log Entry');
+  document.getElementById('edit-log-modal-title-text').textContent = tx(title || 'Edit Log Entry');
   const dateInput = document.getElementById('edit-log-date');
   dateInput.value = log.date;
   dateInput.max = todayStr();
@@ -28737,7 +28764,7 @@ function renderCollection(force) {
       </div>`;
       const tileWorn = wearOn && !!todayWearFor(logs, w.id, today);
       const tileMark = wearOn
-        ? `<button class="wear-mark${tileWorn ? ' on' : ''}" onclick="event.stopPropagation();collWearTap('${w.id}')" aria-pressed="${tileWorn}" aria-label="${escAttr(tx(tileWorn ? 'Worn today' : 'Wear today') + ': ' + fullName)}" title="${escAttr(tx(tileWorn ? 'Worn today' : 'Wear today'))}"><span aria-hidden="true">✓</span></button>`
+        ? `<button class="wear-mark${tileWorn ? ' on' : ''}" onclick="event.stopPropagation();collWearTap('${w.id}', 'tile')" aria-pressed="${tileWorn}" aria-label="${escAttr(tx(tileWorn ? 'Worn today' : 'Wear today') + ': ' + fullName)}" title="${escAttr(tx(tileWorn ? 'Worn today' : 'Wear today'))}"><span aria-hidden="true">✓</span></button>`
         : '';
       return `<div class="wl-tile${tileWorn ? ' worn-today' : ''}" data-id="${w.id}">
         ${tileBox}${tileMark}
@@ -28759,7 +28786,7 @@ function renderCollection(force) {
       const cpu   = w.price && wears ? fmtMoney(Math.round(w.price/wears)) : '—';
       const wornToday = !!todayWearFor(logs, w.id, today);
       const wearRow = wearOn
-        ? `<button class="btn-quicklog coll-wear-row${wornToday ? ' logged' : ''}" onclick="collWearTap('${w.id}')" aria-pressed="${wornToday}">${wornToday ? '<span aria-hidden="true">✓</span>' + tx('Worn today') : tx('Wear today')}</button>`
+        ? `<button class="btn-quicklog coll-wear-row${wornToday ? ' logged' : ''}" onclick="collWearTap('${w.id}', 'card')" aria-pressed="${wornToday}">${wornToday ? '<span aria-hidden="true">✓</span>' + tx('Worn today') : tx('Wear today')}</button>`
         : '';
       const rankBadge = isRanking && (eloRatings[w.id] != null)
         ? `<span class="rank-badge-card" title="${eloRatings[w.id]} pts">${medals[idx] || '#'+(idx+1)}</span>` : '';
@@ -30264,8 +30291,19 @@ let _wearStripTimer = null;
 // one tap: an older wear may already have likes or comments on the feed.
 const _wearSessionIds = new Set();
 
-function collWearTap(watchId) {
+// surface: where the tap was ('card' the Collection list, 'tile' the gallery,
+// 'watch' a watch's own screen). It rides on the three events below, which are
+// the only record of how a wear was logged: a one-tap wear and a Track quick
+// log are the same row in `logs`.
+let _wearStripSurface = null;
+function wearQuickEvent(event) {
+  if (!currentUser || _isDemoMode) return;
+  db.from('feature_events').insert({ user_id: currentUser.id, event, meta: { surface: _wearStripSurface || 'unknown' } })
+    .then(() => {}, () => {});
+}
+function collWearTap(watchId, surface) {
   if (demoGuard()) return;
+  _wearStripSurface = surface || null;
   const existing = todayWearFor(logs, watchId, todayStr());
   if (existing) { showWearStrip(existing.id, true); return; }
   const id = quickLog(watchId, true);
@@ -30273,6 +30311,7 @@ function collWearTap(watchId) {
   _wearSessionIds.add(id);
   refreshWearSurfaces();
   showWearStrip(id, false);
+  wearQuickEvent('wear_quick_logged');
 }
 
 function showWearStrip(logId, again) {
@@ -30281,8 +30320,11 @@ function showWearStrip(logId, again) {
   if (!el || !log) return;
   const w = watches.find(x => x.id === log.watchId);
   const name = w ? (w.name || w.brand || '') : '';
+  // Short on purpose: the two buttons do not shrink, and in German they left
+  // the long sentence a third of the strip (four or five lines, gone in six
+  // seconds). The strip is the success colour and sits over the card just tapped.
   document.getElementById('wear-strip-msg').textContent =
-    again ? tx('Already logged today: {name}', { name }) : tx('Logged for today: {name}', { name });
+    again ? tx('✓ Already logged: {name}', { name }) : '✓ ' + name;
   document.getElementById('wear-strip-undo').classList.toggle('hidden', !(_wearSessionIds.has(logId) && wearUndoAllowed(log)));
   _wearStripLogId = logId;
   el.inert = false;
@@ -30316,13 +30358,14 @@ function undoWearLog(logId) {
   cloudSync();
   updateStreakChip();
   refreshWearSurfaces();
+  wearQuickEvent('wear_quick_undone');
   toast('Wear removed');
 }
 
 function wearStripDetails() {
   const id = _wearStripLogId;
   hideWearStrip();
-  if (id && logs.some(l => l.id === id)) openEditLog(id);
+  if (id && logs.some(l => l.id === id)) { wearQuickEvent('wear_quick_details'); openEditLog(id, 'Wear details'); }
 }
 
 // The "Wear today" button on a watch's own screen (edit mode only).
@@ -30865,7 +30908,7 @@ function renderYearInReview() {
         <div class="yir-hl-sub">${topWatch ? topWatch.brand + (topWatchId ? ' · ' + wearMap[topWatchId] + ' wears' : '') : ''}</div>
       </div>
       <div class="yir-hl">
-        <div class="yir-hl-lbl">Top Use Case</div>
+        <div class="yir-hl-lbl">Top Occasion</div>
         <div class="yir-hl-val">${topUC ? topUC.charAt(0).toUpperCase()+topUC.slice(1) : na}</div>
         <div class="yir-hl-sub">${topUC ? ucMap[topUC] + ' wear' + (ucMap[topUC]!==1?'s':'') : ''}</div>
       </div>
@@ -30933,7 +30976,7 @@ function renderMonthlyReview() {
       <div class="yir-hl"><div class="yir-hl-lbl">Most Worn</div>
         <div class="yir-hl-val">${topW ? topW.name : '—'}</div>
         <div class="yir-hl-sub">${topW ? topW.brand+' · '+wm[topWId]+' wear'+(wm[topWId]!==1?'s':'') : ''}</div></div>
-      <div class="yir-hl"><div class="yir-hl-lbl">Top Use Case</div>
+      <div class="yir-hl"><div class="yir-hl-lbl">Top Occasion</div>
         <div class="yir-hl-val">${topUC ? topUC.charAt(0).toUpperCase()+topUC.slice(1) : '—'}</div>
         <div class="yir-hl-sub">${topUC ? ucm[topUC]+' wear'+(ucm[topUC]!==1?'s':'') : ''}</div></div>
       <div class="yir-hl"><div class="yir-hl-lbl">Most Active Day</div>
@@ -31388,6 +31431,7 @@ async function renderStats(force) {
   renderDowReport(fl);
   renderYearInReview();
   renderMonthlyReview();
+  renderProInterest();
   try { await loadChartJs(); }
   catch (_) {
     _lastRenderedGen.stats = null;   // charts not drawn — the next visit retries
@@ -31396,6 +31440,60 @@ async function renderStats(force) {
   }
   renderChUsecase(fl);
   renderChCollectionValue();
+}
+
+// ── Pro demand test (experiment pro_interest, weekly report 2026-12-06) ──────
+// Would members want a paid tier? Before building one, half of the members who
+// have kept two or more readings see one row in Stats with a "Tell me when"
+// button. Nothing is sold and nothing else changes. The answer is the share of
+// members shown the row who tap it (feature_events pro_interest_shown /
+// pro_interest_tapped, one of each per member); the control arm is there to
+// see whether the row costs any visits. Started and stopped in Admin →
+// Experiments; see sql/2026-12-10-pro-interest.sql for why its target metric
+// is not the tap.
+const PRO_INTEREST_MIN_READINGS = 2;
+function proInterestEligible(readings) { return Number(readings) >= PRO_INTEREST_MIN_READINGS; }
+let _proInterestCount = null;   // { uid, n }: kept readings, read once per session
+function proInterestFlag(name, set) {
+  const key = 'wr_pro_interest_' + name + '_' + (currentUser ? currentUser.id : '');
+  if (set) safeLS.set(key, '1');
+  return safeLS.get(key) === '1';
+}
+function proInterestEvent(event) {
+  if (!currentUser || _isDemoMode) return;
+  db.from('feature_events').insert({ user_id: currentUser.id, event }).then(() => {}, () => {});
+}
+function proInterestSyncBtn() {
+  const btn = document.getElementById('pro-interest-btn');
+  if (!btn) return;
+  const asked = proInterestFlag('asked');
+  btn.disabled = asked;
+  btn.textContent = asked ? tx('We will tell you') : tx('Tell me when');
+}
+async function renderProInterest() {
+  const row = document.getElementById('pro-interest-row');
+  if (!row) return;
+  let show = !!currentUser && !_isDemoMode && experiment('pro_interest');
+  if (show) {
+    const uid = currentUser.id;
+    if (!_proInterestCount || _proInterestCount.uid !== uid) {
+      const { count, error } = await db.from('timegrapher_results')
+        .select('id', { count: 'exact', head: true }).eq('user_id', uid);
+      if (!error) _proInterestCount = { uid, n: count || 0 };
+    }
+    show = !!_proInterestCount && _proInterestCount.uid === uid && proInterestEligible(_proInterestCount.n);
+  }
+  row.classList.toggle('hidden', !show);
+  if (!show) return;
+  proInterestSyncBtn();
+  if (!proInterestFlag('shown')) { proInterestFlag('shown', true); proInterestEvent('pro_interest_shown'); }
+}
+function proInterestTap() {
+  if (demoGuard() || proInterestFlag('asked')) return;
+  proInterestFlag('asked', true);
+  proInterestEvent('pro_interest_tapped');
+  proInterestSyncBtn();
+  toast(tx('Thanks. We will tell you when Pro is ready.'));
 }
 
 // "Most Worn" card. Ranked by wears in the selected period so a recently
@@ -36256,6 +36354,7 @@ function resetFeedbackModalMode() {
   if (p) p.style.display = 'flex';
   _feedbackPrompt = null;
   _feedbackPromoSlotId = null;
+  _feedbackBrandRequest = null;
   setFeedbackType('bug');
 }
 
@@ -36293,6 +36392,10 @@ function openPromoFeedback(slot, override) {
 // isValidBrandName() rejects (';'), silently dropping the request.
 // Must stay in sync with parseBrandRequest() in
 // supabase/functions/auto-add-brand/lib.ts.
+// The brand being asked for while the feedback modal is in its "Request a
+// brand" mode (requestBrand), else null. auto-add-brand answers a request with
+// an in-app notification, which is what the toast promises.
+let _feedbackBrandRequest = null;
 function brandRequestTitle(name) {
   return `Please add "${String(name || '').trim()}" to the WRotate brand list.`;
 }
@@ -36308,6 +36411,9 @@ function requestBrand(name) {
   document.getElementById('fb-desc').value = brandRequestTitle(name);
   document.getElementById('fb-type-picker').style.display = 'none';
   setFeedbackType('feature');
+  _feedbackBrandRequest = String(name || '').trim() || null;
+  const _b = document.getElementById('fb-submit-btn');
+  if (_b) _b.textContent = tx('Request brand');
   document.getElementById('feedback-modal').classList.remove('hidden');
 }
 
@@ -36411,6 +36517,7 @@ function closeFeedback() {
   // these before it calls this.
   _feedbackPrompt = null;
   _feedbackPromoSlotId = null;
+  _feedbackBrandRequest = null;
 }
 
 function scrollToPost(postId) {
@@ -36528,8 +36635,10 @@ async function submitFeedback() {
   // Read before closeFeedback(), which clears the variant state.
   if (_feedbackPromoSlotId) logPromoEvent(_feedbackPromoSlotId, 'submit');
 
+  const brand = _feedbackBrandRequest;      // read before closeFeedback() clears it
   closeFeedback();
-  toast('Thanks! Your feedback has been submitted.');
+  if (brand) toast(tx('Requested. We will notify you when {brand} is added.', { brand }));
+  else toast('Thanks! Your feedback has been submitted.');
 }
 
 // ══════════════════════════════════════════
@@ -36599,7 +36708,10 @@ function _syncInert() {
   for (const el of document.body.children) {
     const tag = el.tagName;
     if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LINK') continue;
-    if (el.id === 'toast' || el.id === 'badge-toast' || el.id === 'offline-banner' || el.id === 'mention-ac') continue;
+    // wear-strip: it sets its own inert (showWearStrip / hideWearStrip). Left to this
+    // loop it was dead over the watch screen (an open overlay) and, once hidden on a
+    // page with no overlay, still reachable by keyboard.
+    if (el.id === 'toast' || el.id === 'badge-toast' || el.id === 'offline-banner' || el.id === 'mention-ac' || el.id === 'wear-strip') continue;
     let makeInert;
     if (el.classList.contains('overlay') || el.classList.contains('img-viewer-overlay')) {
       // Open overlays stay interactive; hidden ones are display:none. The
@@ -37840,9 +37952,10 @@ window._tgNativeCallback = function(data) {
         const sec = Math.floor(displayElapsed);
         const mm = Math.floor(sec / 60);
         const ss = sec % 60;
-        // Experiment msr_stop_hint: say how long a reading takes while it is still short of that.
+        // Says how long a reading takes while it is still short of that (experiment
+        // msr_stop_hint, won 2026-12-06: 54% saved a reading against 23%).
         const timeStr = (mm > 0 ? mm + ':' + String(ss).padStart(2, '0') : ss + 's')
-          + (sec < MSR_TYPICAL_SEC && _msrPhase !== 'converged' && experiment('msr_stop_hint') ? ' \u00b7 ' + tx('takes about {n}s', { n: MSR_TYPICAL_SEC }) : '');
+          + (sec < MSR_TYPICAL_SEC && _msrPhase !== 'converged' ? ' \u00b7 ' + tx('takes about {n}s', { n: MSR_TYPICAL_SEC }) : '');
 
         // Display phase (skip if weak signal warning is active — don't overwrite it)
         if (!_msrShown.weak || _msrPhase === 'measuring' || _msrPhase === 'converged') {
@@ -38629,7 +38742,7 @@ function msrCoachTips({ manualBph, noise, stopReason }) {
   if (manualBph) tips.push('auto_bph');
   return tips.slice(0, 3);
 }
-// How long a reading usually takes, for the msr_stop_hint experiment. Converged
+// How long a reading usually takes, for the hint beside the timer and after a stop. Converged
 // sessions over the 30 days to 2026-11-29: median 17 s, three in four within 22 s.
 const MSR_TYPICAL_SEC = 20;
 const MSR_COACH_TEXT = {
@@ -39968,12 +40081,11 @@ function stopMsrListen(reason) {
     }
   } else if (statusText) {
     statusText.textContent = '';
-    // Experiment msr_stop_hint (2026-11-29): "stopped by the member" is the most common
-    // way a run ends without a reading, and the screen used to reset to READY in silence.
-    if ((stopReason === 'user_stopped' || stopReason === 'user_quit_early') && experiment('msr_stop_hint')) {
+    // "Stopped by the member" is the most common way a run ends without a reading,
+    // and the screen used to reset to READY in silence (experiment msr_stop_hint, won 2026-12-06).
+    if (stopReason === 'user_stopped' || stopReason === 'user_quit_early') {
       statusText.textContent = tx('Stopped before a reading. Keep the watch on the microphone for about {n} seconds.', { n: MSR_TYPICAL_SEC });
       statusText.style.color = ''; statusText.style.fontWeight = '';
-      if (currentUser && !_isDemoMode) db.from('feature_events').insert({ user_id: currentUser.id, event: 'msr_stop_hint_shown', meta: { reason: stopReason } }).then(() => {}, () => {});
     }
     const idleOv = document.getElementById('msr-idle-overlay');
     if (idleOv) idleOv.style.display = 'flex';

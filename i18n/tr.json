@@ -3124,5 +3124,19 @@
  "Your year is in Stats whenever you want it.": "Yılın, istediğin zaman İstatistik’te.",
  "Open": "Aç",
  "Your 2026 as a story: tap the right side for the next slide, the left to go back. It opens by itself once; after that it is in <strong>Stats</strong>, above Year in Review. <strong>Share</strong> on the last slide sends a picture and a link anyone can open — a private watch is counted but never named or pictured, and <strong>Stop sharing</strong> turns the link off.": "2026’n bir hikâye olarak: sonraki slayt için sağ tarafa, geri dönmek için sol tarafa dokun. Bir kez kendiliğinden açılır; sonrasında <strong>İstatistik</strong>’te, Yılın özeti’nin üstünde durur. Son slayttaki <strong>Paylaş</strong>, bir resim ve herkesin açabileceği bir bağlantı gönderir — gizli bir saat sayılır ama adı asla verilmez, resmi gösterilmez; <strong>Paylaşımı durdur</strong> bağlantıyı kapatır.",
- "Your 2026 on WRotate as a story you tap through: your numbers, your most-worn watches, your busiest month, the timegrapher, and the type your year made you. It counts the year up to the day before it arrived, and only shows the slides you have something for. Find it any time in <strong>Stats</strong>. On the last slide, <strong>Share</strong> sends a picture of your year and a link anyone can open — a private watch is never named or pictured there.": "WRotate’teki 2026’n, dokunarak ilerlediğin bir hikâye olarak: rakamların, en çok taktığın saatler, en yoğun ayın, timegrapher ve yılın seni hangi tipe soktuğu. Yılı, gelişinden önceki güne kadar sayar ve yalnızca gösterecek bir şeyin olan slaytları gösterir. İstediğin zaman <strong>İstatistik</strong> sayfasında bulabilirsin. Son slayttaki <strong>Paylaş</strong>, yılının bir görselini ve herkesin açabileceği bir bağlantıyı gönderir — gizli bir saatin orada adı ve fotoğrafı asla gösterilmez."
+ "Your 2026 on WRotate as a story you tap through: your numbers, your most-worn watches, your busiest month, the timegrapher, and the type your year made you. It counts the year up to the day before it arrived, and only shows the slides you have something for. Find it any time in <strong>Stats</strong>. On the last slide, <strong>Share</strong> sends a picture of your year and a link anyone can open — a private watch is never named or pictured there.": "WRotate’teki 2026’n, dokunarak ilerlediğin bir hikâye olarak: rakamların, en çok taktığın saatler, en yoğun ayın, timegrapher ve yılın seni hangi tipe soktuğu. Yılı, gelişinden önceki güne kadar sayar ve yalnızca gösterecek bir şeyin olan slaytları gösterir. İstediğin zaman <strong>İstatistik</strong> sayfasında bulabilirsin. Son slayttaki <strong>Paylaş</strong>, yılının bir görselini ve herkesin açabileceği bir bağlantıyı gönderir — gizli bir saatin orada adı ve fotoğrafı asla gösterilmez.",
+ "Choose an occasion and add notes (optional)": "Bir ortam seç ve not ekle (isteğe bağlı)",
+ "Top occasion": "En sık ortam",
+ "Top Occasion": "En sık ortam",
+ "Wears by Occasion": "Ortama göre kullanım",
+ "Work, Leisure, Dinner, or Travel — occasions power the wear-pattern charts in Stats. Notes are great for occasion details, outfit pairings, or quick impressions.": "İş, Günlük, Akşam yemeği veya Seyahat — ortamlar İstatistikler'deki kullanım alışkanlığı grafiklerini besler. Notlar; ortam ayrıntıları, kıyafet eşleşmeleri veya kısa izlenimler için idealdir.",
+ "✓ Already logged: {name}": "✓ Zaten kaydedildi: {name}",
+ "Wear details": "Kullanım ayrıntıları",
+ "Requested. We will notify you when {brand} is added.": "İstek gönderildi. {brand} eklendiğinde sana haber vereceğiz.",
+ "This name is reserved. Try a different one.": "Bu ad ayrılmış. Başka bir ad dene.",
+ "WRotate Pro": "WRotate Pro",
+ "Extra tools for collectors who measure. Coming later.": "Ölçüm yapan koleksiyoncular için ek araçlar. Yakında.",
+ "Tell me when": "Haber ver",
+ "We will tell you": "Haber vereceğiz",
+ "Thanks. We will tell you when Pro is ready.": "Teşekkürler. Pro hazır olduğunda haber vereceğiz."
 }

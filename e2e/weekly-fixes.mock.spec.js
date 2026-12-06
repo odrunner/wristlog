@@ -51,18 +51,11 @@ test('the restored destination opens its screen after boot', async ({ page }) =>
   expect(await page.evaluate(() => location.search)).not.toContain('go=');
 });
 
-test('msr_stop_hint treatment: stopping with no reading says how long to wait', async ({ page }) => {
-  await boot(page, [{ key: 'msr_stop_hint', variant: 'treatment' }]);
-  await expect.poll(() => page.evaluate(() => typeof EXPERIMENTS === 'object' && 'msr_stop_hint' in EXPERIMENTS)).toBe(true);
+// msr_stop_hint won on 2026-12-06 (54% vs 23% kept a reading): the line is for everyone.
+test('stopping with no reading says how long to wait', async ({ page }) => {
+  await boot(page);
   await page.evaluate(() => stopMsrListen('user_stopped'));
   await expect(page.locator('#msr-status-text')).toHaveText('Stopped before a reading. Keep the watch on the microphone for about 20 seconds.', { useInnerText: false });
-});
-
-test('msr_stop_hint control: stopping with no reading stays silent', async ({ page }) => {
-  await boot(page, [{ key: 'msr_stop_hint', variant: 'control' }]);
-  await expect.poll(() => page.evaluate(() => typeof EXPERIMENTS === 'object' && 'msr_stop_hint' in EXPERIMENTS)).toBe(true);
-  await page.evaluate(() => stopMsrListen('user_stopped'));
-  expect(await page.locator('#msr-status-text').evaluate(el => el.textContent)).toBe('');
 });
 
 test('open_my_model opens the page of the newest watch that has one, else the Watches tab', async ({ page }) => {

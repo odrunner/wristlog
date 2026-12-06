@@ -3121,5 +3121,19 @@
  "Your year is in Stats whenever you want it.": "Dein Jahr findest du jederzeit in der Statistik.",
  "Open": "Öffnen",
  "Your 2026 as a story: tap the right side for the next slide, the left to go back. It opens by itself once; after that it is in <strong>Stats</strong>, above Year in Review. <strong>Share</strong> on the last slide sends a picture and a link anyone can open — a private watch is counted but never named or pictured, and <strong>Stop sharing</strong> turns the link off.": "Dein 2026 als Story: Tippe rechts für die nächste Folie, links, um zurückzugehen. Sie öffnet sich einmal von selbst; danach findest du sie in der <strong>Statistik</strong>, über dem Jahresrückblick. <strong>Teilen</strong> auf der letzten Folie verschickt ein Bild und einen Link, den jeder öffnen kann — eine private Uhr wird gezählt, aber nie genannt oder gezeigt, und <strong>Teilen beenden</strong> schaltet den Link ab.",
- "Your 2026 on WRotate as a story you tap through: your numbers, your most-worn watches, your busiest month, the timegrapher, and the type your year made you. It counts the year up to the day before it arrived, and only shows the slides you have something for. Find it any time in <strong>Stats</strong>. On the last slide, <strong>Share</strong> sends a picture of your year and a link anyone can open — a private watch is never named or pictured there.": "Dein 2026 auf WRotate als Story zum Durchtippen: deine Zahlen, deine meistgetragenen Uhren, dein aktivster Monat, die Zeitwaage und der Typ, zu dem dich dein Jahr gemacht hat. Sie zählt das Jahr bis zum Tag vor ihrem Erscheinen und zeigt nur die Folien, für die du etwas hast. Du findest sie jederzeit in der <strong>Statistik</strong>. Auf der letzten Folie verschickt <strong>Teilen</strong> ein Bild deines Jahres und einen Link, den jeder öffnen kann — eine private Uhr wird dort nie genannt oder gezeigt."
+ "Your 2026 on WRotate as a story you tap through: your numbers, your most-worn watches, your busiest month, the timegrapher, and the type your year made you. It counts the year up to the day before it arrived, and only shows the slides you have something for. Find it any time in <strong>Stats</strong>. On the last slide, <strong>Share</strong> sends a picture of your year and a link anyone can open — a private watch is never named or pictured there.": "Dein 2026 auf WRotate als Story zum Durchtippen: deine Zahlen, deine meistgetragenen Uhren, dein aktivster Monat, die Zeitwaage und der Typ, zu dem dich dein Jahr gemacht hat. Sie zählt das Jahr bis zum Tag vor ihrem Erscheinen und zeigt nur die Folien, für die du etwas hast. Du findest sie jederzeit in der <strong>Statistik</strong>. Auf der letzten Folie verschickt <strong>Teilen</strong> ein Bild deines Jahres und einen Link, den jeder öffnen kann — eine private Uhr wird dort nie genannt oder gezeigt.",
+ "Choose an occasion and add notes (optional)": "Wähle einen Anlass und füge Notizen hinzu (optional)",
+ "Top occasion": "Häufigster Anlass",
+ "Top Occasion": "Häufigster Anlass",
+ "Wears by Occasion": "Trageeinträge nach Anlass",
+ "Work, Leisure, Dinner, or Travel — occasions power the wear-pattern charts in Stats. Notes are great for occasion details, outfit pairings, or quick impressions.": "Arbeit, Freizeit, Abendessen oder Reise — Anlässe speisen die Tragemuster-Diagramme in den Statistiken. Notizen eignen sich für Details zum Anlass, Outfit-Kombinationen oder kurze Eindrücke.",
+ "✓ Already logged: {name}": "✓ Bereits erfasst: {name}",
+ "Wear details": "Details zum Tragen",
+ "Requested. We will notify you when {brand} is added.": "Angefragt. Wir sagen dir Bescheid, sobald {brand} hinzugefügt ist.",
+ "This name is reserved. Try a different one.": "Dieser Name ist reserviert. Probiere einen anderen.",
+ "WRotate Pro": "WRotate Pro",
+ "Extra tools for collectors who measure. Coming later.": "Zusätzliche Werkzeuge für Sammler, die messen. Kommt später.",
+ "Tell me when": "Sag mir Bescheid",
+ "We will tell you": "Wir sagen Bescheid",
+ "Thanks. We will tell you when Pro is ready.": "Danke. Wir sagen dir Bescheid, sobald Pro fertig ist."
 }

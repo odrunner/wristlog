@@ -1989,7 +1989,8 @@ test.describe('Username prompt modal (mocked)', () => {
     });
     await expect(page.locator('#username-prompt-modal')).toBeVisible();
     await expect(page.locator('#up-display-name')).toHaveValue('Test User');
-    await expect(page.locator('#up-username')).toHaveValue('');
+    // The username box is offered a start made from that name (2026-12-06), checked like typed text.
+    await expect(page.locator('#up-username')).toHaveValue('testuser');
 
     // A name the member picked themselves wins over the provider's.
     await page.evaluate(() => {

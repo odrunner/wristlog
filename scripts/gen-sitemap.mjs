@@ -46,6 +46,7 @@ import { writeFileSync, mkdirSync, readFileSync, readdirSync, rmSync, existsSync
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dsHash, mpHash } from './ds-stamp.mjs';
+import { buildAccuracyPage } from './gen-accuracy-page.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -92,6 +93,7 @@ const xml = [
   url('https://wrotate.com/privacy.html', 'yearly', '0.3'),
   url('https://wrotate.com/terms.html', 'yearly', '0.3'),
   url('https://wrotate.com/w/all/', 'weekly', '0.7'),
+  url('https://wrotate.com/accuracy/', 'weekly', '0.7'),
   ...brandRows.map(r => url(`https://wrotate.com/b/${r.slug}/`, 'monthly', '0.6', r.lastmod)),
   ...bySlug.map(r => url(`https://wrotate.com/w/${r.slug}/`, 'monthly', '0.6', r.lastmod)),
   '</urlset>',
@@ -163,7 +165,7 @@ const hub = `<!DOCTYPE html>
     <main>
 ${sections}
     </main>
-    <footer><a href="https://wrotate.com">WRotate</a> — track your watch collection and measure its accuracy.</footer>
+    <footer><a href="/accuracy/">Which watches keep time?</a> · <a href="https://wrotate.com">WRotate</a> — track your watch collection and measure its accuracy.</footer>
   </div>
 </body>
 </html>
@@ -338,7 +340,7 @@ function snapshotHtml(slug, ctx, baked) {
 <body>
   <div id="page">
     <div id="model-page-content">${shim.innerHTML}</div>
-    <footer id="site-footer"><a href="/w/all/">Browse all watch models</a> · <a href="https://wrotate.com">WRotate</a></footer>
+    <footer id="site-footer"><a href="/w/all/">Browse all watch models</a> · <a href="/accuracy/">Which watches keep time?</a> · <a href="https://wrotate.com">WRotate</a></footer>
   </div>
   <script id="mp-data" type="application/json">${json}</script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.98.0/dist/umd/supabase.js" integrity="sha384-NRo2jhGGHu91p1IOcVC3UWI5Vnd+xGXfD/8N7Hr9+aGTK0d/Pl0i+kUZsB/zIlrK" crossorigin="anonymous"></script>
@@ -373,6 +375,7 @@ if (REBAKE) {
       if (dir === 'w') nw++; else nb++;
     }
   }
+  buildAccuracyPage();   // reads the snapshots just written
   console.log(`re-baked from embedded data: ${nw} model pages, ${nb} brand pages (sitemap, hub and page set untouched)`);
   process.exit(0);
 }
@@ -519,7 +522,7 @@ function brandSnapshotHtml(slug, ctx, baked) {
 <body>
   <div id="page">
     <div id="brand-page-content">${shim.innerHTML}</div>
-    <footer id="site-footer"><a href="/w/all/">Browse all watch models</a> · <a href="https://wrotate.com">WRotate</a></footer>
+    <footer id="site-footer"><a href="/w/all/">Browse all watch models</a> · <a href="/accuracy/">Which watches keep time?</a> · <a href="https://wrotate.com">WRotate</a></footer>
   </div>
   <script id="bp-data" type="application/json">${json}</script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.98.0/dist/umd/supabase.js" integrity="sha384-NRo2jhGGHu91p1IOcVC3UWI5Vnd+xGXfD/8N7Hr9+aGTK0d/Pl0i+kUZsB/zIlrK" crossorigin="anonymous"></script>
@@ -609,5 +612,7 @@ for (const d of readdirSync(join(root, 'w'), { withFileTypes: true })) {
   }
 }
 
+const accuracy = buildAccuracyPage();   // after the snapshots and the stale-page sweep: it reads what is on disk
+console.log(`accuracy/index.html written: ${accuracy.modelRows.length} models, ${accuracy.brandRows.length} brands`);
 console.log(`brand pages: ${brandsBuilt} built`);
-console.log(`sitemap.xml written: 5 static pages + ${brandRows.length} brand pages + ${rows.length} model pages · w/all/index.html written (${brands.size} brands) · ${built} snapshots built${skipped ? `, ${skipped} skipped (no longer resolve)` : ''}${moved ? `, ${moved} forwarding to a merged model` : ''}${removed ? `, ${removed} stale removed` : ''}`);
+console.log(`sitemap.xml written: 6 static pages + ${brandRows.length} brand pages + ${rows.length} model pages · w/all/index.html written (${brands.size} brands) · ${built} snapshots built${skipped ? `, ${skipped} skipped (no longer resolve)` : ''}${moved ? `, ${moved} forwarding to a merged model` : ''}${removed ? `, ${removed} stale removed` : ''}`);

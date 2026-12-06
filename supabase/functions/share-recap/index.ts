@@ -46,6 +46,7 @@ import {
 import type { YearRecap } from "../_shared/year-recap-types.ts";
 import { serviceKey } from "../_shared/keys.ts";
 import { pageLang, VARY_LANG } from "../_shared/lang.ts";
+import { PAGE_SECURITY_HEADERS } from "../_shared/page-headers.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -267,7 +268,7 @@ serve(async (req) => {
         headers: { ...CORS_HEADERS, "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=300", "Vary": VARY_LANG },
       });
     }
-    const HTML_HEADERS = { ...CORS_HEADERS, "Content-Type": "text/html; charset=utf-8", "Vary": VARY_LANG };
+    const HTML_HEADERS = { ...CORS_HEADERS, ...PAGE_SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Vary": VARY_LANG };
     if (!year) {
       return new Response(recapStatePage("bad", supabaseUrl, lang), { status: 400, headers: HTML_HEADERS });
     }
@@ -322,7 +323,7 @@ serve(async (req) => {
   // English. Every HTML answer says so in Vary, since the 200 is cacheable.
   // (The SVG above is always English: only preview fetchers ask for it.)
   const lang = pageLang(url.searchParams.get("lang"), req.headers.get("accept-language"), req.headers.get("user-agent"));
-  const HTML_HEADERS = { ...CORS_HEADERS, "Content-Type": "text/html; charset=utf-8", "Vary": VARY_LANG };
+  const HTML_HEADERS = { ...CORS_HEADERS, ...PAGE_SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Vary": VARY_LANG };
 
   if (!ok) {
     return new Response(recapStatePage("bad", supabaseUrl, lang), { status: 400, headers: HTML_HEADERS });

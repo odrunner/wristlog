@@ -38,7 +38,7 @@ test.describe('one-tap wear log on Collection', () => {
     await expect(wears(card)).toHaveText(String(before + 1));
     const strip = page.locator('#wear-strip');
     await expect(strip).toHaveClass(/show/);
-    await expect(strip.locator('#wear-strip-msg')).toHaveText('Logged for today: Submariner Date');
+    await expect(strip.locator('#wear-strip-msg')).toHaveText('✓ Submariner Date');
     await expect(page.locator('#watch-modal')).not.toBeVisible();
 
     await strip.locator('#wear-strip-undo').click();
@@ -54,7 +54,7 @@ test.describe('one-tap wear log on Collection', () => {
     await card.locator('.coll-wear-row').dblclick();
     await expect(wears(card)).toHaveText(String(before + 1));
     await expect(card.locator('.coll-wear-row')).toHaveText(/Worn today/);
-    await expect(page.locator('#wear-strip-msg')).toHaveText('Already logged today: Submariner Date');
+    await expect(page.locator('#wear-strip-msg')).toHaveText('✓ Already logged: Submariner Date');
   });
 
   test('gallery: the corner mark logs without opening the watch, and cards agree', async ({ page }) => {
@@ -83,6 +83,7 @@ test.describe('one-tap wear log on Collection', () => {
     await page.locator('#wear-strip button', { hasText: 'Add details' }).click();
     await expect(page.locator('#edit-log-modal')).toBeVisible();
     await expect(page.locator('#edit-log-date')).toHaveValue(today());
+    await expect(page.locator('#edit-log-modal .modal-title')).toHaveText('Wear details');
     await expect(page.locator('#wear-strip')).not.toHaveClass(/show/);
   });
 
@@ -116,6 +117,40 @@ test.describe('one-tap wear log on Collection', () => {
     await expect(btn).toHaveText(/Worn today/);
     await page.locator('#watch-modal [aria-label="Close"]').click();
     await expect(page.locator('#watches-grid .watch-card[data-id="watch-001"] .coll-wear-row')).toHaveText(/Worn today/);
+  });
+
+  // Weekly report 2026-12-06: with the watch's screen open, everything outside
+  // it is made inert, and the strip was too: Undo and Add details did nothing.
+  test("Undo works on the strip while the watch's own screen is open, and each step is counted", async ({ page }) => {
+    const events = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().includes('/rest/v1/feature_events')) { try { events.push(r.postDataJSON()); } catch (_) {} }
+    });
+    await openCollection(page);
+    await page.locator('#watches-grid .watch-card[data-id="watch-001"] .watch-card-name').click();
+    const btn = page.locator('#watch-modal-wear');
+    await btn.click();
+    await expect(btn).toHaveText(/Worn today/);
+    const strip = page.locator('#wear-strip');
+    await expect(strip).toHaveClass(/show/);
+    expect(await strip.evaluate(el => el.inert)).toBe(false);
+    await strip.locator('#wear-strip-undo').click();
+    await expect(btn).toHaveText('Wear today');
+    await expect(strip).not.toHaveClass(/show/);
+    await expect.poll(() => events.map(e => e.event + ':' + e.meta.surface).join(','))
+      .toBe('wear_quick_logged:watch,wear_quick_undone:watch');
+  });
+
+  test('a wear logged from a card or the gallery is counted with its surface', async ({ page }) => {
+    const events = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().includes('/rest/v1/feature_events')) { try { events.push(r.postDataJSON()); } catch (_) {} }
+    });
+    await openCollection(page);
+    await page.locator('#watches-grid .watch-card[data-id="watch-001"] .coll-wear-row').click();
+    await page.locator('#wear-strip button', { hasText: 'Add details' }).click();
+    await expect.poll(() => events.map(e => e.event + ':' + e.meta.surface).join(','))
+      .toBe('wear_quick_logged:card,wear_quick_details:card');
   });
 
   test('a bare wear from an earlier session offers no Undo either', async ({ page }) => {
