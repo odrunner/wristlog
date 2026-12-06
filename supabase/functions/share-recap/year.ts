@@ -13,9 +13,24 @@ import { count, fill, LOCALES, num } from "../_shared/lang.ts";
 import type { Lang } from "../_shared/lang.ts";
 import { SHARE_STRINGS } from "../_shared/share-strings.ts";
 import type { CardNumber, Slide, WatchRef, YearRecap } from "../_shared/year-recap-types.ts";
-import { esc, htmlPage, initials, isYearPeriod, monthLabel } from "./lib.ts";
+import { esc, htmlPage, initials, monthLabel } from "./lib.ts";
 
-export { isYearPeriod };
+// Whether a stored year may be shown on its public link: the member's row is
+// eligible and well-formed, and the year is live, or the member is an internal
+// account (so the owner can check a real link from a test account before
+// launch, as year_recap_get allows in the app). Everyone else waits for live.
+export function yearViewable(
+  row: { payload?: unknown; eligible?: unknown } | null | undefined,
+  meta: { live?: unknown } | null | undefined,
+  isInternal: boolean,
+): boolean {
+  if (!row || row.eligible !== true || !meta) return false;
+  if (meta.live !== true && !isInternal) return false;
+  const recap = row.payload as YearRecap | null | undefined;
+  return !!recap && typeof recap === "object" && !!recap.pub && typeof recap.pub === "object" &&
+    Array.isArray(recap.pub.numbers) && Array.isArray(recap.pub.slides) &&
+    typeof recap.year === "number" && typeof recap.type === "string";
+}
 
 // The one button on the page. utm_source is how page_visits counts sign-ups
 // that came from a year page (trackVisit in index.html stores it as it is).
@@ -243,12 +258,22 @@ export function generateYearSvg(recap: YearRecap, typeShare: number | null, lang
   const colW = nums.length ? (X1 - X0) / nums.length : 0;
   const numbersSvg = nums.map((n, i) => {
     const x = Math.round(X0 + i * colW);
-    const value = n.key === "best_rate"
-      ? `${esc(rateText(n.value, lang))}<tspan font-size="22" font-weight="700" fill="${muted}"> s/d</tspan>`
-      : esc(num(lang, n.value));
+    // A label is never cut: a long one ("NOUVELLES MONTRES") gets a smaller
+    // size so it fits its column (about 0.7em a capital plus the 1px spacing).
+    const label = up(Y.stat[n.key] || "");
+    const room = colW - 12;
+    const labelSize = Math.max(10, Math.min(15, Math.floor((room - label.length) / (label.length * 0.7))));
+    // The value too: a rate with its unit ("-12,4 s/d", the unit about 50px)
+    // or a long count shrinks from 52px (about 0.6em a digit) to fit.
+    const isRate = n.key === "best_rate";
+    const digits = isRate ? rateText(n.value, lang) : num(lang, n.value);
+    const valueSize = Math.min(52, Math.floor((room - (isRate ? 50 : 0)) / (digits.length * 0.6)));
+    const value = isRate
+      ? `${esc(digits)}<tspan font-size="22" font-weight="700" fill="${muted}"> s/d</tspan>`
+      : esc(digits);
     return `
-  <text x="${x}" y="440" font-size="52" font-weight="800" fill="${text}" ${font}>${value}</text>
-  <text x="${x}" y="474" font-size="15" font-weight="600" fill="${muted}" ${font} letter-spacing="1">${esc(cut(up(Y.stat[n.key] || ""), 14))}</text>`;
+  <text x="${x}" y="440" font-size="${valueSize}" font-weight="800" fill="${text}" ${font}>${value}</text>
+  <text x="${x}" y="474" font-size="${labelSize}" font-weight="600" fill="${muted}" ${font} letter-spacing="1">${esc(label)}</text>`;
   }).join("");
 
   const shareSvg = isNumber(typeShare)

@@ -24,7 +24,7 @@ import {
   recapStatePage,
   renderRecapPage,
 } from "./lib.ts";
-import { generateYearSvg, renderYearPage, yearSignupUrl } from "./year.ts";
+import { generateYearSvg, renderYearPage, yearSignupUrl, yearViewable } from "./year.ts";
 import type { YearRecap } from "../_shared/year-recap-types.ts";
 import { serviceKey } from "../_shared/keys.ts";
 import { pageLang, VARY_LANG } from "../_shared/lang.ts";
@@ -105,19 +105,21 @@ async function fetchRecapData(
   return { profile, recap, watchById };
 }
 
-// A stored "Year on the wrist", only while that year is live and the member's
-// row is eligible. Reads the frozen row as build-year-recap wrote it; the page
-// itself reads only its public part (year.ts). The type share is the one frozen
-// for everyone at the cutoff; a missing share leaves the "% of members" line out.
+// A stored "Year on the wrist", when yearViewable allows it: an eligible row,
+// and the year live or the member an internal account (pre-launch checks).
+// Reads the frozen row as build-year-recap wrote it; the page itself reads only
+// its public part (year.ts). The type share is the one frozen for everyone at
+// the cutoff; a missing share leaves the "% of members" line out. A failed
+// internal-account lookup counts as not internal.
 // deno-lint-ignore no-explicit-any
 async function fetchYearData(db: any, userId: string, year: number) {
-  const [{ data: row, error: rowErr }, { data: meta, error: metaErr }] = await Promise.all([
+  const [{ data: row, error: rowErr }, { data: meta, error: metaErr }, { data: internal, error: intErr }] = await Promise.all([
     db.from("year_recaps").select("payload, eligible").eq("user_id", userId).eq("year", year).maybeSingle(),
     db.from("year_recap_meta").select("type_shares, live").eq("year", year).maybeSingle(),
+    db.from("internal_accounts").select("user_id").eq("user_id", userId).maybeSingle(),
   ]);
-  if (rowErr || metaErr || !row || !row.eligible || !meta || meta.live !== true) return null;
-  const recap = row.payload as YearRecap | null;
-  if (!recap || !recap.pub || !Array.isArray(recap.pub.numbers) || !Array.isArray(recap.pub.slides)) return null;
+  if (rowErr || metaErr || !yearViewable(row, meta, !intErr && !!internal)) return null;
+  const recap = row.payload as YearRecap;
   const share = meta.type_shares ? meta.type_shares[recap.type] : null;
   return { recap, typeShare: typeof share === "number" && Number.isFinite(share) ? share : null };
 }

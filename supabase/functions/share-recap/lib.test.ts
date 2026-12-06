@@ -1,4 +1,4 @@
-import { assertEquals, assertNotMatch, assertStringIncludes } from "jsr:@std/assert";
+import { assert, assertEquals, assertNotMatch, assertStringIncludes } from "jsr:@std/assert";
 import {
   buildRecapOg,
   computeRecap,
@@ -303,7 +303,8 @@ Deno.test("monthLabel — the locale's own month; English and the og:image uncha
 // and the type share. The in-app slides below carry what the public view must
 // never show (a private watch's name and photo, the biggest fan), so a page
 // that reads past pub gives itself away in these tests.
-import { generateYearSvg, isYearPeriod, renderYearPage, yearSignupUrl } from "./year.ts";
+import { isYearPeriod } from "./lib.ts";
+import { generateYearSvg, renderYearPage, yearSignupUrl, yearViewable } from "./year.ts";
 import type { WatchRef, YearRecap } from "../_shared/year-recap-types.ts";
 
 const YW = (id: string, brand: string, name: string, image: string | null = null, priv = false): WatchRef =>
@@ -482,4 +483,108 @@ Deno.test("generateYearSvg: no hero, no share, private fixture, every language",
   assertStringIncludes(generateYearSvg(YEAR_FULL, 12, "de"), "2026 AM HANDGELENK");
   const hostile = generateYearSvg({ ...YEAR_FULL, displayName: "</text><script>alert(1)</script>" }, 12);
   assertNotMatch(hostile, /<script>/);
+});
+
+// The public link serves a year only when it is live, except for internal
+// accounts (so the owner can check a real link before launch), and never a
+// row that is missing, not eligible or not the stored shape.
+Deno.test("yearViewable: live, or internal before launch; never a bad row", () => {
+  const row = { payload: YEAR_FULL, eligible: true };
+  const live = { live: true }, dark = { live: false };
+  assertEquals(yearViewable(null, live, false), false, "no row");
+  assertEquals(yearViewable(null, live, true), false, "no row, even internal");
+  assertEquals(yearViewable({ ...row, eligible: false }, live, true), false, "not eligible");
+  assertEquals(yearViewable(row, null, true), false, "no meta");
+  assertEquals(yearViewable(row, dark, false), false, "not live, not internal");
+  assertEquals(yearViewable(row, {}, false), false, "live missing counts as not live");
+  assertEquals(yearViewable(row, dark, true), true, "not live, internal");
+  assertEquals(yearViewable(row, live, false), true, "live");
+  for (const payload of [null, "x", {}, { ...YEAR_FULL, pub: null }, { ...YEAR_FULL, pub: { ...YEAR_FULL.pub, slides: null } }, { ...YEAR_FULL, pub: { ...YEAR_FULL.pub, numbers: undefined } }]) {
+    assertEquals(yearViewable({ payload, eligible: true }, live, true), false, `malformed ${JSON.stringify(payload)?.slice(0, 40)}`);
+  }
+});
+
+// build-year-recap blanks private watches and strips non-public photos; the
+// page checks again, so a pub written wrong still names and pictures nothing.
+Deno.test("renderYearPage: an un-blanked private watch in pub is never named or pictured", () => {
+  const leaky: YearRecap = {
+    ...YEAR_FULL,
+    pub: {
+      hero: SECRET,
+      numbers: YEAR_FULL.pub.numbers,
+      slides: [
+        { kind: "top", top: [{ watch: SECRET, days: 60 }, { watch: SUB, days: 30 }] },
+        { kind: "comeback", watch: SECRET, gapDays: 90 },
+        { kind: "accurate", watch: SECRET, rate: 1 },
+        { kind: "kudos", received: 5, given: 1, post: { logId: "l9", watch: SECRET, likes: 4, photoUrl: "https://x/secret-post.jpg", public: true } },
+      ],
+    },
+  };
+  const html = renderYearPage({ recap: leaky, typeShare: 12, ...YEAR_PAGE });
+  const svg = generateYearSvg(leaky, 12);
+  for (const leak of ["Secret", "Nautilus", "Patek", "secret.jpg", "secret-post.jpg"]) {
+    assertEquals(html.includes(leak), false, `page: ${leak}`);
+    assertEquals(svg.includes(leak), false, `svg: ${leak}`);
+  }
+  assertStringIncludes(html, "A private watch");
+  assertStringIncludes(html, "Rolex Submariner");
+});
+
+Deno.test("renderYearPage: a post that was not public shows no photo, even with a photoUrl", () => {
+  const leaky: YearRecap = {
+    ...YEAR_FULL,
+    pub: {
+      ...YEAR_FULL.pub,
+      slides: [{ kind: "kudos", received: 5, given: 1, post: { logId: "l1", watch: SUB, likes: 4, photoUrl: "https://x/post.jpg", public: false } }],
+    },
+  };
+  const html = renderYearPage({ recap: leaky, typeShare: 12, ...YEAR_PAGE });
+  assertEquals(html.includes("post.jpg"), false);
+  assertEquals(html.includes("yr-photo\""), false);
+  assertStringIncludes(html, "4 kudos on the most-liked post", "the post is still counted");
+});
+
+// The longest labels (new watches, best rate) beside a hero, four to a row:
+// every language fits them whole, with no ellipsis.
+Deno.test("generateYearSvg: number labels are never cut, in any language", () => {
+  const long: YearRecap = {
+    ...YEAR_FULL,
+    displayName: "Al",
+    pub: {
+      ...YEAR_FULL.pub,
+      hero: YW("w1", "Rolex", "Sub"),
+      numbers: [{ key: "arrivals", value: 3 }, { key: "best_rate", value: 1.5 }, { key: "readings", value: 31 }, { key: "watches", value: 9 }],
+    },
+  };
+  for (const lang of LANGS) {
+    const svg = generateYearSvg(long, 12, lang);
+    assertEquals(svg.includes("…"), false, lang);
+    for (const m of svg.matchAll(/font-size="(\d+)"[^>]*letter-spacing="1">([^<]*)</g)) {
+      const size = Number(m[1]), label = m[2];
+      // the same estimate the layout uses: 0.7em a capital plus 1px spacing, in a
+      // (1110 - 460) / 4 = 162.5px column less 12
+      assert(label.length * (0.7 * size + 1) <= 150.5, `${lang} ${label} at ${size}px`);
+      assert(size >= 10, `${lang} ${label} readable`);
+    }
+  }
+});
+
+// A value never runs into the next column: the widest rate ("-59.9 s/d") and a
+// five-digit count shrink to fit, by the layout's estimate (0.6em a digit, ~50px unit).
+Deno.test("generateYearSvg: number values fit their column, in any language", () => {
+  const wide: YearRecap = {
+    ...YEAR_FULL,
+    pub: {
+      ...YEAR_FULL.pub,
+      numbers: [{ key: "best_rate", value: -59.9 }, { key: "wears", value: 12345 }, { key: "readings", value: 31 }, { key: "watches", value: 9 }],
+    },
+  };
+  for (const lang of LANGS) {
+    const values = [...generateYearSvg(wide, 12, lang).matchAll(/y="440" font-size="(\d+)"[^>]*>([^<]*)(<tspan)?/g)];
+    assertEquals(values.length, 4, lang);
+    for (const [, size, text, unit] of values) {
+      assert(text.length * 0.6 * Number(size) + (unit ? 50 : 0) <= 150.5, `${lang} ${text} at ${size}px`);
+    }
+    assertEquals(values[2][1], "52", `${lang}: a short value keeps the full size`);
+  }
 });

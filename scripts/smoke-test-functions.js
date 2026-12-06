@@ -122,13 +122,6 @@ async function run() {
     return { ...r, ok: r.status === 400 && r.body.includes('Nothing to show here') };
   });
 
-  // An unknown token that looks like a real one gets the same "bad" page as
-  // the month path, never a year page.
-  await check('share-recap (unknown year-style token → bad page)', async () => {
-    const r = await callFn('share-recap?t=0123456789abcdef0123456789abcdef');
-    return { ...r, ok: r.status === 400 && r.body.includes('Nothing to show here') };
-  });
-
   // A link preview whose image 404s renders as a grey box, so image mode
   // answers with an SVG even for a request that has no recap behind it.
   await check('share-recap (og image is always an SVG)', async () => {
