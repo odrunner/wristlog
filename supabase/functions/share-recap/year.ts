@@ -1,0 +1,293 @@
+// share-recap, year mode: the public face of a member's "Year on the wrist".
+// Pure, like lib.ts: index.ts loads the stored year and calls these.
+//
+// A stranger opens the link the member shared; the link preview is the same
+// summary as the picture in the app. Both read ONLY recap.pub, the display
+// name, the type and its share. The stored recap also carries the member's own
+// in-app slides (private watches named, the biggest fan), which never leave
+// here: pub is the privacy boundary build-year-recap drew, and this file stays
+// inside it. A blanked watch is shown as "A private watch" and still counted.
+// Every string a member wrote (display name, watch, brand, photo URL) is escaped.
+import { LIGHT_COLOURS } from "../_shared/page-tokens.ts";
+import { count, fill, LOCALES, num } from "../_shared/lang.ts";
+import type { Lang } from "../_shared/lang.ts";
+import { SHARE_STRINGS } from "../_shared/share-strings.ts";
+import type { CardNumber, Slide, WatchRef, YearRecap } from "../_shared/year-recap-types.ts";
+import { esc, htmlPage, initials, monthLabel } from "./lib.ts";
+
+// Whether a stored year may be shown on its public link: the member's row is
+// eligible and well-formed, and the year is live, or the member is an internal
+// account (so the owner can check a real link from a test account before
+// launch, as year_recap_get allows in the app). Everyone else waits for live.
+export function yearViewable(
+  row: { payload?: unknown; eligible?: unknown } | null | undefined,
+  meta: { live?: unknown } | null | undefined,
+  isInternal: boolean,
+): boolean {
+  if (!row || row.eligible !== true || !meta) return false;
+  if (meta.live !== true && !isInternal) return false;
+  const recap = row.payload as YearRecap | null | undefined;
+  return !!recap && typeof recap === "object" && !!recap.pub && typeof recap.pub === "object" &&
+    Array.isArray(recap.pub.numbers) && Array.isArray(recap.pub.slides) &&
+    typeof recap.year === "number" && typeof recap.type === "string";
+}
+
+// The one button on the page. utm_source is how page_visits counts sign-ups
+// that came from a year page (trackVisit in index.html stores it as it is).
+export function yearSignupUrl(year: number): string {
+  return `https://wrotate.com/?utm_source=year_recap&utm_campaign=${year}`;
+}
+
+type YS = typeof SHARE_STRINGS["en"]["year"];
+
+// A rate as the app writes it (_fmtRateSigned in index.html): one decimal, a
+// sign unless it rounds to zero, the locale's decimal mark. The unit is added
+// by the caller.
+function rateText(rate: number, lang: Lang): string {
+  const mag = Math.abs(rate);
+  const digits = lang === "en"
+    ? mag.toFixed(1)
+    : mag.toLocaleString(LOCALES[lang], { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return (mag.toFixed(1) === "0.0" ? "" : rate > 0 ? "+" : "-") + digits;
+}
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+// dow 0 = Sunday. In another language the locale writes it, with a capital as
+// a heading (monthLabel does the same for months).
+function weekdayName(dow: number, lang: Lang): string {
+  if (!WEEKDAYS[dow]) return "";
+  if (lang === "en") return WEEKDAYS[dow];
+  // 2026-01-04 was a Sunday.
+  const name = new Intl.DateTimeFormat(LOCALES[lang], { weekday: "long", timeZone: "UTC" })
+    .format(new Date(Date.UTC(2026, 0, 4 + dow)));
+  return name.charAt(0).toLocaleUpperCase(LOCALES[lang]) + name.slice(1);
+}
+
+// A blanked (or any private) watch is never named or pictured, whatever it carries.
+const isHidden = (w: WatchRef | null | undefined) => !w || w.private || (!w.brand && !w.name);
+const watchLabel = (w: WatchRef | null | undefined, Y: YS) =>
+  isHidden(w) ? Y.privateWatch : `${w!.brand || ""} ${w!.name || ""}`.trim();
+
+// A number on the summary, for the og:description: "214 wears", "best rate -2.4 s/d".
+function numberPhrase(n: CardNumber, lang: Lang): string {
+  const S = SHARE_STRINGS[lang], Y = S.year;
+  switch (n.key) {
+    case "wears": return count(lang, n.value, S.wears);
+    case "watches": return count(lang, n.value, S.watches);
+    case "days": return count(lang, n.value, S.recap.daysLogged);
+    case "arrivals": return count(lang, n.value, Y.arrivalsCount);
+    case "readings": return count(lang, n.value, Y.readingsCount);
+    case "kudos": return count(lang, n.value, Y.kudosCount);
+    case "best_rate": return fill(Y.bestRate, { n: `${rateText(n.value, lang)} s/d` });
+    default: return "";
+  }
+}
+
+const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+function typeCopy(recap: YearRecap, lang: Lang): { name: string; why: string } {
+  const T = SHARE_STRINGS[lang].year.types;
+  return T[recap.type] || T.newcomer;
+}
+
+// ── The page ────────────────────────────────────────────────────────────────
+
+// The year page's own rules, on top of the month page's (lib.ts htmlPage),
+// whose classes it reuses. Tokens only (tests/share-page-tokens.test.js).
+const YEAR_STYLE = `  <style>
+    .yr-stats { display: flex; gap: var(--space-2-5); margin-top: var(--space-5); }
+    .yr-stats .rc-stat { flex: 1 1 0; min-width: 0; }
+    .yr-unit { font-size: var(--fs-sm); font-weight: var(--fw-bold); }
+    .yr-watch { margin-top: var(--space-4); }
+    .yr-share { margin-top: var(--space-2); }
+    .yr-note { text-align: center; font-size: var(--fs-md); color: var(--muted); margin-bottom: var(--space-3); }
+    .yr-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4); }
+    .yr-photo { display: block; width: 100%; border-radius: var(--radius); margin-bottom: var(--space-3); }
+    .yr-slide { margin-top: var(--space-8); }
+  </style>
+`;
+
+export type YearPageData = {
+  recap: YearRecap;
+  typeShare: number | null; // year_recap_meta.type_shares[recap.type]; null leaves the line out
+  canonicalUrl: string;
+  imageUrl: string;
+  signupUrl: string;
+};
+
+export function renderYearPage(d: YearPageData, lang: Lang = "en"): string {
+  const S = SHARE_STRINGS[lang], Y = S.year;
+  const { recap, typeShare } = d;
+  const pub = recap.pub;
+  const name = recap.displayName || S.someone;
+  const type = typeCopy(recap, lang);
+  const shareLine = isNumber(typeShare) ? fill(Y.ofMembers, { n: num(lang, typeShare) }) : "";
+
+  const title = fill(Y.title, { n: name, y: String(recap.year) });
+  const description = [type.name, shareLine, ...pub.numbers.map((n) => numberPhrase(n, lang))]
+    .filter(Boolean).join(" · ");
+
+  const thumb = (w: WatchRef | null) => {
+    if (isHidden(w)) return `<div class="rc-thumb"></div>`;
+    const art = w!.image ? `<img src="${esc(w!.image)}" alt="" loading="lazy">` : esc(initials(w!.brand || "", w!.name || ""));
+    return `<div class="rc-thumb">${art}</div>`;
+  };
+  const item = (w: WatchRef | null, sub: string) => `<div class="rc-item">
+        ${thumb(w)}
+        <div class="rc-name">${esc(watchLabel(w, Y))}</div>${sub ? `
+        <div class="rc-count">${sub}</div>` : ""}
+      </div>`;
+  const oneWatch = (w: WatchRef | null, sub: string) => `<div class="rc-podium yr-watch">${item(w, sub)}</div>`;
+  const panel = (val: string, lbl: string) => `<div class="rc-streak">
+        <div class="rc-streak-val">${val}</div>
+        <div class="rc-streak-lbl">${lbl}</div>
+      </div>`;
+  const stat = (val: string, lbl: string) =>
+    `<div class="rc-stat"><div class="rc-stat-val">${val}</div><div class="rc-stat-lbl">${lbl}</div></div>`;
+  const stats = (cells: string[]) => `<div class="yr-stats">${cells.join("")}</div>`;
+  const rateVal = (rate: number) => `${rateText(rate, lang)}<span class="yr-unit"> s/d</span>`;
+  const section = (heading: string, inner: string) => `
+    <section class="yr-slide">
+      <div class="rc-sect">${heading}</div>
+      ${inner}
+    </section>`;
+
+  const numberCell = (n: CardNumber) =>
+    stat(n.key === "best_rate" ? rateVal(n.value) : num(lang, n.value), Y.stat[n.key] || "");
+
+  // One short section per public slide, in the stored order. Anything this
+  // page does not know (and "fan", which pub never carries) is left out.
+  const slideHtml = (s: Slide): string => {
+    switch (s.kind) {
+      case "numbers":
+        return section(Y.numbersTitle, stats([
+          stat(num(lang, s.wears), Y.stat.wears), stat(num(lang, s.days), Y.stat.days), stat(num(lang, s.watches), Y.stat.watches),
+        ]));
+      case "top":
+        return section(Y.topTitle, `<div class="rc-podium">${s.top.map((t) => item(t.watch, count(lang, t.days, Y.daysWorn))).join("")}</div>`);
+      case "day": {
+        const day = weekdayName(s.dow, lang);
+        if (!day) return "";
+        return section(Y.dayTitle, panel(esc(day), count(lang, s.wears, S.wears)) + (s.watch ? oneWatch(s.watch, "") : ""));
+      }
+      case "month": {
+        if (!(s.month >= 1 && s.month <= 12)) return "";
+        const m = monthLabel(`${recap.year}-${String(s.month).padStart(2, "0")}`, false, lang);
+        return section(Y.monthTitle, panel(esc(m), count(lang, s.wears, S.wears)) +
+          (s.streak ? panel(num(lang, s.streak.days), S.recap.streak) : ""));
+      }
+      case "comeback":
+        return section(Y.comebackTitle, oneWatch(s.watch, count(lang, s.gapDays, Y.comebackSub)));
+      case "arrivals":
+        return section(Y.arrivalsTitle, `<div class="yr-note">${count(lang, s.count, Y.arrivalsCount)}</div>
+      <div class="yr-grid">${s.watches.map((w) => item(w, "")).join("")}</div>`);
+      case "brands":
+        return section(Y.brandsTitle, panel(esc(s.brand), fill(s.basis === "wears" ? Y.brandWears : Y.brandCollection, { n: num(lang, s.share) })));
+      case "bench":
+        return section(Y.benchTitle, stats([
+          stat(num(lang, s.readings), Y.stat.readings), stat(num(lang, s.watches), Y.benchWatches), stat(num(lang, s.ticks), Y.benchTicks),
+        ]));
+      case "accurate":
+        return section(Y.accurateTitle, oneWatch(s.watch, `${rateText(s.rate, lang)} s/d`));
+      case "kudos": {
+        const post = s.post;
+        // A photo only from a public post of a nameable watch; build-year-recap
+        // already removed the rest, and a hidden watch is checked again here.
+        const photo = post && post.photoUrl && post.public && !isHidden(post.watch)
+          ? `<img class="yr-photo" src="${esc(post.photoUrl)}" alt="" loading="lazy">` : "";
+        return section(Y.kudosTitle, stats([stat(num(lang, s.received), Y.received), stat(num(lang, s.given), Y.given)]) +
+          (post ? `
+      <div class="yr-watch">${photo}<div class="rc-podium">${item(post.watch, count(lang, post.likes, Y.postKudos))}</div></div>` : ""));
+      }
+      default:
+        return "";
+    }
+  };
+
+  const hero = isHidden(pub.hero) ? null : pub.hero;
+  const bodyHtml = `
+    <div class="rc-eyebrow">${esc(fill(Y.headline, { y: String(recap.year) }))}</div>
+    <div class="rc-month">${esc(name)}</div>
+    ${hero ? oneWatch(hero, "") : ""}
+    <div class="rc-streak">
+      <div class="rc-streak-val">${type.name}</div>
+      <div class="rc-streak-lbl">${fill(type.why, { n: esc(name) })}</div>${shareLine ? `
+      <div class="rc-count yr-share">${shareLine}</div>` : ""}
+    </div>
+    ${stats(pub.numbers.map(numberCell))}
+    ${pub.slides.map(slideHtml).join("")}
+    <div class="cta-wrap"><a href="${esc(d.signupUrl)}" class="btn-cta">${Y.cta}</a></div>`;
+
+  return htmlPage(title, description, d.imageUrl, d.canonicalUrl, bodyHtml, lang, YEAR_STYLE);
+}
+
+// ── The link preview ────────────────────────────────────────────────────────
+
+// 1200x630 og:image: the summary the app's picture carries (year, hero watch,
+// type and share, the numbers, the display name, WRotate), laid out wide.
+// Like the month's, the palette is the light token copy: an image cannot read
+// a CSS variable.
+export function generateYearSvg(recap: YearRecap, typeShare: number | null, lang: Lang = "en"): string {
+  const W = 1200, H = 630;
+  const { "--bg": bg, "--surface": surface, "--surface2": ph, "--gold": gold, "--text": text, "--muted": muted, "--border": border } = LIGHT_COLOURS;
+  const font = `font-family="Arial, Helvetica, sans-serif"`;
+  const S = SHARE_STRINGS[lang], Y = S.year;
+  const up = (s: string) => s.toLocaleUpperCase(LOCALES[lang]);
+  const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+  const pub = recap.pub;
+  const hero = isHidden(pub.hero) ? null : pub.hero!;
+  const type = typeCopy(recap, lang);
+
+  // SVG text has no flow: baselines are hand-set. With a hero the text column
+  // starts right of it; without one it takes the card.
+  const X0 = hero ? 460 : 110, X1 = 1110;
+  let heroArt = "";
+  if (hero) {
+    const cx = 260, cy = 270, r = 130;
+    heroArt = (hero.image
+      ? `<clipPath id="yh"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath>
+  <image href="${esc(hero.image)}" x="${cx - r}" y="${cy - r}" width="${r * 2}" height="${r * 2}" preserveAspectRatio="xMidYMid slice" clip-path="url(#yh)"/>`
+      : `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${ph}"/>
+  <text x="${cx}" y="${cy + 22}" text-anchor="middle" font-size="64" font-weight="700" fill="${gold}" ${font}>${esc(initials(hero.brand || "", hero.name || ""))}</text>`) +
+      `
+  <text x="${cx}" y="${cy + r + 50}" text-anchor="middle" font-size="24" font-weight="700" fill="${text}" ${font}>${esc(cut(watchLabel(hero, Y), 24))}</text>`;
+  }
+
+  const nums = pub.numbers;
+  const colW = nums.length ? (X1 - X0) / nums.length : 0;
+  const numbersSvg = nums.map((n, i) => {
+    const x = Math.round(X0 + i * colW);
+    // A label is never cut: a long one ("NOUVELLES MONTRES") gets a smaller
+    // size so it fits its column (about 0.7em a capital plus the 1px spacing).
+    const label = up(Y.stat[n.key] || "");
+    const room = colW - 12;
+    const labelSize = Math.max(10, Math.min(15, Math.floor((room - label.length) / (label.length * 0.7))));
+    // The value too: a rate with its unit ("-12,4 s/d", the unit about 50px)
+    // or a long count shrinks from 52px (about 0.6em a digit) to fit.
+    const isRate = n.key === "best_rate";
+    const digits = isRate ? rateText(n.value, lang) : num(lang, n.value);
+    const valueSize = Math.min(52, Math.floor((room - (isRate ? 50 : 0)) / (digits.length * 0.6)));
+    const value = isRate
+      ? `${esc(digits)}<tspan font-size="22" font-weight="700" fill="${muted}"> s/d</tspan>`
+      : esc(digits);
+    return `
+  <text x="${x}" y="440" font-size="${valueSize}" font-weight="800" fill="${text}" ${font}>${value}</text>
+  <text x="${x}" y="474" font-size="${labelSize}" font-weight="600" fill="${muted}" ${font} letter-spacing="1">${esc(label)}</text>`;
+  }).join("");
+
+  const shareSvg = isNumber(typeShare)
+    ? `
+  <text x="${X0}" y="318" font-size="24" fill="${muted}" ${font}>${esc(fill(Y.ofMembers, { n: num(lang, typeShare) }))}</text>`
+    : "";
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${bg}"/>
+  <rect x="40" y="40" width="${W - 80}" height="${H - 80}" rx="24" fill="${surface}" stroke="${border}" stroke-width="2"/>
+  ${heroArt}
+  <text x="${X0}" y="130" font-size="22" font-weight="700" fill="${gold}" ${font} letter-spacing="6">${esc(up(fill(Y.headline, { y: String(recap.year) })))}</text>
+  <text x="${X0}" y="185" font-size="34" font-weight="700" fill="${text}" ${font}>${esc(cut(recap.displayName || S.someone, 28))}</text>
+  <text x="${X0}" y="275" font-size="52" font-weight="800" fill="${gold}" ${font}>${esc(cut(type.name, 20))}</text>${shareSvg}${numbersSvg}
+  <text x="${X0}" y="545" font-size="20" font-weight="600" fill="${muted}" ${font}>WRotate · wrotate.com</text>
+</svg>`;
+}

@@ -1,4 +1,4 @@
-import { assertEquals, assertNotMatch, assertStringIncludes } from "jsr:@std/assert";
+import { assert, assertEquals, assertNotMatch, assertStringIncludes } from "jsr:@std/assert";
 import {
   buildRecapOg,
   computeRecap,
@@ -296,4 +296,295 @@ Deno.test("monthLabel — the locale's own month; English and the og:image uncha
   assertEquals(monthLabel("2026-01", true, "pt"), "janeiro de 2026");
   assertEquals(monthLabel("2026-13", true, "de"), " 2026", "a month that does not exist behaves as it does in English");
   assertStringIncludes(generateRecapSvg("Ozgur", RECAP.recap, BY_ID), "MONTH IN REVIEW");
+});
+
+// ── Year on the wrist: the public year page (year.ts) ───────────────────────
+// The page and its picture read only recap.pub, recap.displayName, recap.type
+// and the type share. The in-app slides below carry what the public view must
+// never show (a private watch's name and photo, the biggest fan), so a page
+// that reads past pub gives itself away in these tests.
+import { isYearPeriod } from "./lib.ts";
+import { generateYearSvg, renderYearPage, yearSignupUrl, yearViewable } from "./year.ts";
+import type { WatchRef, YearRecap } from "../_shared/year-recap-types.ts";
+
+const YW = (id: string, brand: string, name: string, image: string | null = null, priv = false): WatchRef =>
+  ({ id, brand, name, image, private: priv });
+const BLANK: WatchRef = { id: "", brand: "", name: "", image: null, private: true };
+const SUB = YW("w1", "Rolex", "Submariner", "https://x/sub.jpg");
+const SPEEDY = YW("w2", "Omega", "Speedmaster");
+const SECRET = YW("w9", "Patek", "Secret Nautilus", "https://x/secret.jpg", true);
+const FAN = { kind: "fan" as const, name: "Fanny Fan", avatar: "https://x/fan.jpg", kudos: 6 };
+
+const YEAR_FULL: YearRecap = {
+  year: 2026, cutoff: "2026-12-11", displayName: "Alice <B> & Co", eligible: true, type: "rotator",
+  slides: [
+    { kind: "top", top: [{ watch: SUB, days: 90 }, { watch: SECRET, days: 60 }] },
+    { kind: "comeback", watch: SECRET, gapDays: 75 },
+    FAN,
+  ],
+  pub: {
+    hero: SUB,
+    numbers: [
+      { key: "wears", value: 214 }, { key: "watches", value: 9 },
+      { key: "readings", value: 31 }, { key: "best_rate", value: -2.4 },
+    ],
+    slides: [
+      { kind: "numbers", wears: 214, days: 180, watches: 9 },
+      { kind: "top", top: [{ watch: SUB, days: 90 }, { watch: BLANK, days: 60 }, { watch: SPEEDY, days: 30 }] },
+      { kind: "day", dow: 3, wears: 40, watch: SUB },
+      { kind: "month", month: 7, wears: 30, streak: { days: 21, start: "2026-07-01", end: "2026-07-21" } },
+      { kind: "comeback", watch: BLANK, gapDays: 75 },
+      { kind: "arrivals", count: 3, watches: [SPEEDY, BLANK] },
+      { kind: "brands", brand: "Rolex", share: 42, basis: "wears" },
+      { kind: "bench", readings: 31, watches: 4, ticks: 12345 },
+      { kind: "accurate", watch: SPEEDY, rate: -2.4 },
+      { kind: "kudos", received: 12, given: 7, post: { logId: "l1", watch: SUB, likes: 5, photoUrl: "https://x/post.jpg", public: true } },
+    ],
+  },
+};
+
+// Every watch private: nothing nameable, no hero, no brand slide, a kudos post
+// that was not public (photo and log id removed).
+const YEAR_PRIVATE: YearRecap = {
+  year: 2026, cutoff: "2026-12-11", displayName: "Sam", eligible: true, type: "newcomer",
+  slides: [
+    { kind: "arrivals", count: 2, watches: [SECRET, SECRET] },
+    { kind: "brands", brand: "Patek", share: 100, basis: "collection" },
+    { kind: "kudos", received: 4, given: 0, post: { logId: "l9", watch: SECRET, likes: 3, photoUrl: "https://x/secret-post.jpg", public: false } },
+    FAN,
+  ],
+  pub: {
+    hero: null,
+    numbers: [{ key: "arrivals", value: 2 }, { key: "kudos", value: 4 }],
+    slides: [
+      { kind: "arrivals", count: 2, watches: [BLANK, BLANK] },
+      { kind: "kudos", received: 4, given: 0, post: { logId: "", watch: BLANK, likes: 3, photoUrl: null, public: false } },
+    ],
+  },
+};
+
+const YEAR_PAGE = {
+  canonicalUrl: `${API}/functions/v1/share-recap?t=tok`,
+  imageUrl: `${API}/functions/v1/share-recap?img=1&t=tok`,
+  signupUrl: yearSignupUrl(2026),
+};
+const withoutStyle = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, "");
+
+Deno.test("isYearPeriod: exactly four digits, in range; a month is not a year", () => {
+  assertEquals(isYearPeriod("2026"), true);
+  assertEquals(isYearPeriod("2020"), true);
+  for (const bad of [null, undefined, "", "2026-07", "26", "20266", " 2026", "2026 ", "abcd", "1999", "2101", "2O26"]) {
+    assertEquals(isYearPeriod(bad as string), false, `should reject ${bad}`);
+  }
+});
+
+Deno.test("yearSignupUrl is the one Make yours link", () => {
+  assertEquals(yearSignupUrl(2026), "https://wrotate.com/?utm_source=year_recap&utm_campaign=2026");
+});
+
+Deno.test("renderYearPage: English page equals golden/year.html", () => {
+  assertEquals(renderYearPage({ recap: YEAR_FULL, typeShare: 12, ...YEAR_PAGE }), golden("year"));
+  assertEquals(renderYearPage({ recap: YEAR_FULL, typeShare: 12, ...YEAR_PAGE }, "en"), golden("year"));
+});
+
+Deno.test("renderYearPage: every watch private equals golden/year-private.html and names none of them", () => {
+  const html = renderYearPage({ recap: YEAR_PRIVATE, typeShare: 9, ...YEAR_PAGE });
+  assertEquals(html, golden("year-private"));
+  for (const leak of ["Secret", "Nautilus", "Patek", "secret.jpg", "secret-post.jpg", "l9"]) {
+    assertEquals(html.includes(leak), false, leak);
+  }
+  assertStringIncludes(html, "A private watch");
+  assertStringIncludes(html, "2 watches added this year", "a private watch is still counted");
+});
+
+Deno.test("renderYearPage: no @username, no price, not the fan, nothing from the in-app slides", () => {
+  for (const html of [
+    renderYearPage({ recap: YEAR_FULL, typeShare: 12, ...YEAR_PAGE }),
+    renderYearPage({ recap: YEAR_PRIVATE, typeShare: 9, ...YEAR_PAGE }),
+  ]) {
+    const body = withoutStyle(html);
+    assertEquals(body.includes("@"), false, "no @");
+    assertNotMatch(body, /[$€£]|price|value/i);
+    for (const leak of ["Fanny", "fan.jpg", "Secret", "Patek"]) assertEquals(html.includes(leak), false, leak);
+  }
+});
+
+Deno.test("renderYearPage: the member's words are escaped, the type and its share are shown", () => {
+  const html = renderYearPage({ recap: YEAR_FULL, typeShare: 12, ...YEAR_PAGE });
+  assertEquals(html.includes("Alice <B>"), false);
+  assertStringIncludes(html, "Alice &lt;B&gt; &amp; Co");
+  assertStringIncludes(html, ">The Rotator<");
+  assertStringIncludes(html, "12% of members");
+  assertStringIncludes(html, `href="https://wrotate.com/?utm_source=year_recap&amp;utm_campaign=2026" class="btn-cta">Make yours</a>`);
+  assertStringIncludes(html, "-2.4");
+});
+
+Deno.test("renderYearPage: no type share means no % of members line", () => {
+  const html = renderYearPage({ recap: YEAR_FULL, typeShare: null, ...YEAR_PAGE });
+  assertEquals(html.includes("of members"), false);
+  assertStringIncludes(html, ">The Rotator<");
+});
+
+Deno.test("renderYearPage: a fan slide that reached pub is still never shown", () => {
+  const leaky = { ...YEAR_FULL, pub: { ...YEAR_FULL.pub, slides: [...YEAR_FULL.pub.slides, FAN] } };
+  assertEquals(renderYearPage({ recap: leaky, typeShare: 12, ...YEAR_PAGE }).includes("Fanny"), false);
+});
+
+Deno.test("renderYearPage: every language and type renders with its lang and no leftover hole", () => {
+  const types = ["daily", "loyalist", "weekender", "rotator", "regulator", "collector", "newcomer"] as const;
+  for (const lang of LANGS) {
+    for (const type of types) {
+      for (const recap of [YEAR_FULL, YEAR_PRIVATE]) {
+        const html = renderYearPage({ recap: { ...recap, type }, typeShare: 12, ...YEAR_PAGE }, lang);
+        assertStringIncludes(html, `<html lang="${lang}">`);
+        assertEquals(/\{[a-z]\}|undefined|NaN/.test(withoutStyle(html)), false, `${lang} ${type}`);
+      }
+    }
+  }
+  const de = renderYearPage({ recap: YEAR_FULL, typeShare: 12, ...YEAR_PAGE }, "de");
+  assertStringIncludes(de, "Mittwoch");
+  assertStringIncludes(de, "-2,4");
+  assertEquals(de.includes("Make yours"), false);
+});
+
+// A link preview is the payload most recipients see: it must parse as XML.
+function assertWellFormed(svg: string) {
+  const stack: string[] = [];
+  for (const m of svg.matchAll(/<(\/?)([a-zA-Z][\w:-]*)\b[^>]*?(\/?)>/g)) {
+    if (m[3]) continue;
+    if (m[1]) assertEquals(stack.pop(), m[2], "closing tag matches");
+    else stack.push(m[2]);
+  }
+  assertEquals(stack, [], "every tag is closed");
+  assertNotMatch(svg, /&(?!amp;|lt;|gt;|quot;|#\d+;)/, "every & is an entity");
+}
+
+Deno.test("generateYearSvg: well-formed 1200x630 with the type, numbers and hero", () => {
+  const svg = generateYearSvg(YEAR_FULL, 12);
+  assertWellFormed(svg);
+  assertStringIncludes(svg, `width="1200" height="630"`);
+  assertStringIncludes(svg, "2026 ON THE WRIST");
+  assertStringIncludes(svg, "The Rotator");
+  assertStringIncludes(svg, "12% of members");
+  assertStringIncludes(svg, ">214<");
+  assertStringIncludes(svg, "-2.4");
+  assertStringIncludes(svg, "https://x/sub.jpg");
+  assertStringIncludes(svg, "Alice &lt;B&gt; &amp; Co");
+  assertStringIncludes(svg, "wrotate.com");
+});
+
+Deno.test("generateYearSvg: no hero, no share, private fixture, every language", () => {
+  const svg = generateYearSvg(YEAR_PRIVATE, null);
+  assertWellFormed(svg);
+  assertStringIncludes(svg, "The Newcomer");
+  assertEquals(svg.includes("of members"), false);
+  for (const leak of ["Secret", "Patek", "Fanny", "<image"]) assertEquals(svg.includes(leak), false, leak);
+  for (const lang of LANGS) assertWellFormed(generateYearSvg(YEAR_FULL, 12, lang));
+  assertStringIncludes(generateYearSvg(YEAR_FULL, 12, "de"), "2026 AM HANDGELENK");
+  const hostile = generateYearSvg({ ...YEAR_FULL, displayName: "</text><script>alert(1)</script>" }, 12);
+  assertNotMatch(hostile, /<script>/);
+});
+
+// The public link serves a year only when it is live, except for internal
+// accounts (so the owner can check a real link before launch), and never a
+// row that is missing, not eligible or not the stored shape.
+Deno.test("yearViewable: live, or internal before launch; never a bad row", () => {
+  const row = { payload: YEAR_FULL, eligible: true };
+  const live = { live: true }, dark = { live: false };
+  assertEquals(yearViewable(null, live, false), false, "no row");
+  assertEquals(yearViewable(null, live, true), false, "no row, even internal");
+  assertEquals(yearViewable({ ...row, eligible: false }, live, true), false, "not eligible");
+  assertEquals(yearViewable(row, null, true), false, "no meta");
+  assertEquals(yearViewable(row, dark, false), false, "not live, not internal");
+  assertEquals(yearViewable(row, {}, false), false, "live missing counts as not live");
+  assertEquals(yearViewable(row, dark, true), true, "not live, internal");
+  assertEquals(yearViewable(row, live, false), true, "live");
+  for (const payload of [null, "x", {}, { ...YEAR_FULL, pub: null }, { ...YEAR_FULL, pub: { ...YEAR_FULL.pub, slides: null } }, { ...YEAR_FULL, pub: { ...YEAR_FULL.pub, numbers: undefined } }]) {
+    assertEquals(yearViewable({ payload, eligible: true }, live, true), false, `malformed ${JSON.stringify(payload)?.slice(0, 40)}`);
+  }
+});
+
+// build-year-recap blanks private watches and strips non-public photos; the
+// page checks again, so a pub written wrong still names and pictures nothing.
+Deno.test("renderYearPage: an un-blanked private watch in pub is never named or pictured", () => {
+  const leaky: YearRecap = {
+    ...YEAR_FULL,
+    pub: {
+      hero: SECRET,
+      numbers: YEAR_FULL.pub.numbers,
+      slides: [
+        { kind: "top", top: [{ watch: SECRET, days: 60 }, { watch: SUB, days: 30 }] },
+        { kind: "comeback", watch: SECRET, gapDays: 90 },
+        { kind: "accurate", watch: SECRET, rate: 1 },
+        { kind: "kudos", received: 5, given: 1, post: { logId: "l9", watch: SECRET, likes: 4, photoUrl: "https://x/secret-post.jpg", public: true } },
+      ],
+    },
+  };
+  const html = renderYearPage({ recap: leaky, typeShare: 12, ...YEAR_PAGE });
+  const svg = generateYearSvg(leaky, 12);
+  for (const leak of ["Secret", "Nautilus", "Patek", "secret.jpg", "secret-post.jpg"]) {
+    assertEquals(html.includes(leak), false, `page: ${leak}`);
+    assertEquals(svg.includes(leak), false, `svg: ${leak}`);
+  }
+  assertStringIncludes(html, "A private watch");
+  assertStringIncludes(html, "Rolex Submariner");
+});
+
+Deno.test("renderYearPage: a post that was not public shows no photo, even with a photoUrl", () => {
+  const leaky: YearRecap = {
+    ...YEAR_FULL,
+    pub: {
+      ...YEAR_FULL.pub,
+      slides: [{ kind: "kudos", received: 5, given: 1, post: { logId: "l1", watch: SUB, likes: 4, photoUrl: "https://x/post.jpg", public: false } }],
+    },
+  };
+  const html = renderYearPage({ recap: leaky, typeShare: 12, ...YEAR_PAGE });
+  assertEquals(html.includes("post.jpg"), false);
+  assertEquals(html.includes("yr-photo\""), false);
+  assertStringIncludes(html, "4 kudos on the most-liked post", "the post is still counted");
+});
+
+// The longest labels (new watches, best rate) beside a hero, four to a row:
+// every language fits them whole, with no ellipsis.
+Deno.test("generateYearSvg: number labels are never cut, in any language", () => {
+  const long: YearRecap = {
+    ...YEAR_FULL,
+    displayName: "Al",
+    pub: {
+      ...YEAR_FULL.pub,
+      hero: YW("w1", "Rolex", "Sub"),
+      numbers: [{ key: "arrivals", value: 3 }, { key: "best_rate", value: 1.5 }, { key: "readings", value: 31 }, { key: "watches", value: 9 }],
+    },
+  };
+  for (const lang of LANGS) {
+    const svg = generateYearSvg(long, 12, lang);
+    assertEquals(svg.includes("…"), false, lang);
+    for (const m of svg.matchAll(/font-size="(\d+)"[^>]*letter-spacing="1">([^<]*)</g)) {
+      const size = Number(m[1]), label = m[2];
+      // the same estimate the layout uses: 0.7em a capital plus 1px spacing, in a
+      // (1110 - 460) / 4 = 162.5px column less 12
+      assert(label.length * (0.7 * size + 1) <= 150.5, `${lang} ${label} at ${size}px`);
+      assert(size >= 10, `${lang} ${label} readable`);
+    }
+  }
+});
+
+// A value never runs into the next column: the widest rate ("-59.9 s/d") and a
+// five-digit count shrink to fit, by the layout's estimate (0.6em a digit, ~50px unit).
+Deno.test("generateYearSvg: number values fit their column, in any language", () => {
+  const wide: YearRecap = {
+    ...YEAR_FULL,
+    pub: {
+      ...YEAR_FULL.pub,
+      numbers: [{ key: "best_rate", value: -59.9 }, { key: "wears", value: 12345 }, { key: "readings", value: 31 }, { key: "watches", value: 9 }],
+    },
+  };
+  for (const lang of LANGS) {
+    const values = [...generateYearSvg(wide, 12, lang).matchAll(/y="440" font-size="(\d+)"[^>]*>([^<]*)(<tspan)?/g)];
+    assertEquals(values.length, 4, lang);
+    for (const [, size, text, unit] of values) {
+      assert(text.length * 0.6 * Number(size) + (unit ? 50 : 0) <= 150.5, `${lang} ${text} at ${size}px`);
+    }
+    assertEquals(values[2][1], "52", `${lang}: a short value keeps the full size`);
+  }
 });

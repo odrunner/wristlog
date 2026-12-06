@@ -115,6 +115,13 @@ async function run() {
     return { ...r, ok: r.status === 400 };
   });
 
+  // A year page is reachable only through a share token: the guessable
+  // ?u=<username>&m= form takes months alone.
+  await check('share-recap (year via ?u= → 400)', async () => {
+    const r = await callFn('share-recap?u=testuser2&m=2026');
+    return { ...r, ok: r.status === 400 && r.body.includes('Nothing to show here') };
+  });
+
   // A link preview whose image 404s renders as a grey box, so image mode
   // answers with an SVG even for a request that has no recap behind it.
   await check('share-recap (og image is always an SVG)', async () => {
