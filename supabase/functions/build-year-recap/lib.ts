@@ -41,8 +41,11 @@ export const YT = {
   LOYALIST_MIN_WEARS: 10, LOYALIST_TOP_SHARE: 50, // the top watch holds MORE than this
   WEEKENDER_MIN_WEARS: 10, WEEKENDER_MIN_SHARE: 60,
   ROTATOR_MIN_WEARS: 20, ROTATOR_MIN_WATCHES: 4, ROTATOR_MAX_TOP_SHARE: 35,
-  REGULATOR_MIN_READINGS: 5, REGULATOR_MIN_SPREAD_READINGS: 3, REGULATOR_MIN_SPREAD_WATCHES: 2,
-  COLLECTOR_MIN_ARRIVALS: 3,
+  // Tuned 2026-12-05 against a dry run of every member: at 5 readings (or 3
+  // across 2 watches) regulator was 54% of eligible members, and with
+  // collector at 3 arrivals newcomer would have taken what regulator lost.
+  REGULATOR_MIN_READINGS: 12, REGULATOR_MIN_SPREAD_READINGS: 6, REGULATOR_MIN_SPREAD_WATCHES: 3,
+  COLLECTOR_MIN_ARRIVALS: 2,
 } as const;
 
 // The public card's numbers (computeYearRecap pub.numbers).

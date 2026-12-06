@@ -527,8 +527,8 @@ Deno.test("YT and CARD hold the type ladder's and the card's thresholds", () => 
     LOYALIST_MIN_WEARS: 10, LOYALIST_TOP_SHARE: 50,
     WEEKENDER_MIN_WEARS: 10, WEEKENDER_MIN_SHARE: 60,
     ROTATOR_MIN_WEARS: 20, ROTATOR_MIN_WATCHES: 4, ROTATOR_MAX_TOP_SHARE: 35,
-    REGULATOR_MIN_READINGS: 5, REGULATOR_MIN_SPREAD_READINGS: 3, REGULATOR_MIN_SPREAD_WATCHES: 2,
-    COLLECTOR_MIN_ARRIVALS: 3,
+    REGULATOR_MIN_READINGS: 12, REGULATOR_MIN_SPREAD_READINGS: 6, REGULATOR_MIN_SPREAD_WATCHES: 3,
+    COLLECTOR_MIN_ARRIVALS: 2,
   });
   assertEquals(CARD, { MAX_NUMBERS: 4, MIN_WEARS: 10, MIN_WATCHES: 2 });
 });
@@ -587,12 +587,13 @@ Deno.test("type rotator: twenty wears over four watches, top watch at most 35%",
   assertEquals(pickType(mk({ wears: { a: 7, b: 7, c: 6 } })), "newcomer"); // three watches
 });
 
-Deno.test("type regulator: five readings, or three across two watches", () => {
-  assertEquals(pickType(mk({ readings: [["a", 1], ["a", 2], ["a", 3], ["a", 4], ["a", 5]] })), "regulator");
-  assertEquals(pickType(mk({ readings: [["a", 1], ["a", 2], ["a", 3], ["a", 4]] })), "newcomer");
-  assertEquals(pickType(mk({ readings: [["a", 1], ["a", 2], ["b", 3]] })), "regulator");
-  assertEquals(pickType(mk({ readings: [["a", 1], ["a", 2], ["a", 3]] })), "newcomer");
-  assertEquals(pickType(mk({ readings: [["a", 1], ["b", 2]] })), "newcomer");
+Deno.test("type regulator: twelve readings, or six across three watches", () => {
+  const of = (ids: string[]) => ids.map((id, i): [string, number] => [id, i + 1]);
+  assertEquals(pickType(mk({ readings: of(Array(12).fill("a")) })), "regulator");
+  assertEquals(pickType(mk({ readings: of(Array(11).fill("a")) })), "newcomer");
+  assertEquals(pickType(mk({ readings: of(["a", "a", "a", "a", "b", "c"]) })), "regulator");
+  assertEquals(pickType(mk({ readings: of(["a", "a", "a", "b", "c"]) })), "newcomer"); // five across three
+  assertEquals(pickType(mk({ readings: of(["a", "a", "a", "b", "b", "b"]) })), "newcomer"); // six across two
   // A reading of an unowned watch, or before the year, does not count.
   const outside = mk({
     watches: [W("a"), W("b")],
@@ -602,17 +603,18 @@ Deno.test("type regulator: five readings, or three across two watches", () => {
   assertEquals(pickType(outside), "newcomer");
 });
 
-Deno.test("type collector: three watches added in the year", () => {
+Deno.test("type collector: two watches added in the year", () => {
   const added = (id: string, at: string) => W(id, "B", { created_at: at });
-  const three = [added("a", "2026-02-01T00:00:00Z"), added("b", "2026-05-01T00:00:00Z"), added("c", "2026-12-11T12:00:00Z")];
-  assertEquals(pickType(mk({ watches: three })), "collector");
-  const late = [...three.slice(0, 2), added("c", "2026-12-12T00:00:00Z"), added("d", "2025-12-31T00:00:00Z")];
+  const two = [added("a", "2026-02-01T00:00:00Z"), added("b", "2026-12-11T12:00:00Z")];
+  assertEquals(pickType(mk({ watches: two })), "collector");
+  // One in the year; one after the cutoff and one before the year do not count.
+  const late = [two[0], added("c", "2026-12-12T00:00:00Z"), added("d", "2025-12-31T00:00:00Z")];
   assertEquals(pickType(mk({ watches: late })), "newcomer");
 });
 
 Deno.test("type: the ladder's first match wins; nothing at all is a newcomer", () => {
   // Loyalist and regulator both match.
-  const both = mk({ wears: { a: 10 }, readings: [["a", 1], ["a", 2], ["a", 3], ["a", 4], ["a", 5]] });
+  const both = mk({ wears: { a: 10 }, readings: Array.from({ length: 12 }, (_, i): [string, number] => ["a", i + 1]) });
   assertEquals(pickType(both), "loyalist");
   assertEquals(computeYearRecap(both).type, "loyalist");
   assertEquals(pickType(mk()), "newcomer");
@@ -644,7 +646,7 @@ Deno.test("readings only: short story, hero is the measured watch", () => {
   const r = computeYearRecap(mk({ readings: [["a", 2], ["a", 4], ["b", -1], ["b", 3], ["a", 5]] }));
   assertEquals(r.slides.map((s) => s.kind), ["bench", "accurate"]);
   assertEquals(r.eligible, true);
-  assertEquals(r.type, "regulator");
+  assertEquals(r.type, "newcomer"); // five readings are short of a regulator
   assertEquals(r.pub.hero?.id, "b");
   // Fewer than three numbers available: the card holds what there is.
   assertEquals(r.pub.numbers, [{ key: "readings", value: 5 }, { key: "best_rate", value: 3 }]);
