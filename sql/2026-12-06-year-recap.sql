@@ -164,10 +164,12 @@ begin
        and not exists (select 1 from public.internal_accounts ia where ia.user_id = l.user_id)
   )
   select jsonb_build_object(
-    'top_brand', (select brand from wears
+    -- Brands grouped ignoring case and spaces, as the builder groups them
+    -- ("Seiko" and "seiko " are one brand), shown in one stored spelling.
+    'top_brand', (select min(btrim(brand)) from wears
                    where nullif(btrim(brand), '') is not null
-                   group by brand
-                   order by count(*) desc, brand asc
+                   group by lower(btrim(brand))
+                   order by count(*) desc, lower(btrim(brand)) asc
                    limit 1),
     'wears',     (select count(*) from wears)::int,
     'readings',  (select count(*)
