@@ -309,7 +309,15 @@ describe('Help and What\'s New', () => {
   });
   it('a hidden note does not light the What\'s New dot', () => {
     const v = idx.slice(idx.indexOf('function wnVersion('), idx.indexOf('function updateWnBadge('));
-    expect(v).toMatch(/querySelectorAll\('\.hidden'\)\.forEach\(\(n\) => n\.remove\(\)\)/);
+    expect(v).toMatch(/if \(!withHidden\) copy\.querySelectorAll\('\.hidden'\)\.forEach\(\(n\) => n\.remove\(\)\)/);
+  });
+  it('a member who read every note, hidden ones too, stays read while the year loads or fails to', () => {
+    const seen = idx.slice(idx.indexOf('function wnSeen('), idx.indexOf('function updateWnBadge('));
+    expect(seen).toMatch(/return seen === wnVersion\(\) \|\| seen === wnVersion\(true\);/);
+    expect(idx.slice(idx.indexOf('function updateWnBadge('), idx.indexOf("document.addEventListener('experiments:loaded', updateWnBadge)"))).toMatch(/!wnSeen\(\)/);
+    // Opening What's New while the note is hidden keeps the mark that covers it.
+    const open = idx.slice(idx.indexOf('function openWhatsNew('), idx.indexOf('function closeWhatsNew('));
+    expect(open).toMatch(/if \(safeLS\.get\('wristlog_wn_seen'\) !== wnVersion\(true\)\) safeLS\.set\('wristlog_wn_seen', wnVersion\(\)\);/);
   });
 });
 

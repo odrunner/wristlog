@@ -8516,7 +8516,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.18.49';
+const APP_VERSION = '05.18.58';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -20793,8 +20793,11 @@ function showHelpPage() {
 
 function openWhatsNew() {
   document.getElementById('whats-new-modal').classList.remove('hidden');
-  const unseen = safeLS.get('wristlog_wn_seen') !== wnVersion();
-  safeLS.set('wristlog_wn_seen', wnVersion());
+  const unseen = !wnSeen();
+  // Someone who has read every note, the hidden ones too, keeps that mark: opening
+  // What's New while their year has not loaded (yet, or at all) must not
+  // un-read the year's note for the next load.
+  if (safeLS.get('wristlog_wn_seen') !== wnVersion(true)) safeLS.set('wristlog_wn_seen', wnVersion());
   updateWnBadge();
   if (currentUser && !_isDemoMode) {
     db.from('feature_events').insert({ user_id: currentUser.id, event: 'whats_new_opened', meta: { unseen } }).then(() => {});
@@ -20808,20 +20811,29 @@ function closeWhatsNew() {
 // lights the dot with no release constant to remember to bump. A note that is
 // hidden for this member (the year recap's, until their year loads) is not
 // counted, so it lights the dot only for those who can read it.
-function wnVersion() {
+// withHidden: the hash of every note, hidden ones included.
+function wnVersion(withHidden) {
   const el = document.getElementById('whats-new-modal');
   let s = '';
   if (el) {
     const copy = el.cloneNode(true);
-    copy.querySelectorAll('.hidden').forEach((n) => n.remove());
+    if (!withHidden) copy.querySelectorAll('.hidden').forEach((n) => n.remove());
     s = copy.textContent.replace(/\s+/g, ' ').trim();
   }
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
   return h.toString(36);
 }
+// Read: the mark matches the notes on show, or every note including the
+// hidden ones. The second is a member who read the year's note on an earlier
+// load while, on this one, their year is still loading or failed to load:
+// the note being hidden for now is not news.
+function wnSeen() {
+  const seen = safeLS.get('wristlog_wn_seen');
+  return seen === wnVersion() || seen === wnVersion(true);
+}
 function updateWnBadge() {
-  const show = !!currentUser && safeLS.get('wristlog_wn_seen') !== wnVersion();
+  const show = !!currentUser && !wnSeen();
   // Header ? dot + the matching dot on the Help page's What's New button.
   ['wn-dot', 'wn-dot-help'].forEach(id => {
     const dot = document.getElementById(id);

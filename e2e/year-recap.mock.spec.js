@@ -62,7 +62,8 @@ const FULL_KINDS = ['cover', ...FULL.recap.slides.map(s => s.kind), 'community',
 // expDelay: [ms for the first get_experiments, ms for the next ...]; seenFails: how many mark_seen calls fail first.
 // slots: promo_slots rows the feed is handed (with an always-on promo_config).
 async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDelay = [], seenFails = 0, slots = null } = {}) {
-  const calls = { get: 0, seen: 0, seenOk: 0, exp: 0, events: [], tokenReads: [] };
+  // getDelay / getFails: set by a test between loads, to slow or fail the year's read on the next one.
+  const calls = { get: 0, seen: 0, seenOk: 0, exp: 0, events: [], tokenReads: [], getDelay: 0, getFails: false };
   await page.clock.setFixedTime(new Date(2026, 11, 14, 12));
   await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: [] });
   // The year's share link already exists for this member (one token per member and period).
@@ -80,9 +81,11 @@ async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDel
     }).catch(() => {});
   });
   // Like the server: seen once mark_seen has gone through.
-  await page.route('**/rest/v1/rpc/year_recap_get*', r => {
+  await page.route('**/rest/v1/rpc/year_recap_get*', async r => {
     calls.get++;
-    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...recap, seen: recap.seen || calls.seenOk > 0 }) });
+    if (calls.getDelay) await new Promise(res => setTimeout(res, calls.getDelay));
+    if (calls.getFails) return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' }).catch(() => {});
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...recap, seen: recap.seen || calls.seenOk > 0 }) }).catch(() => {});
   });
   await page.route('**/rest/v1/rpc/year_recap_mark_seen*', r => {
     calls.seen++;
@@ -606,6 +609,61 @@ test('Help and What\'s New: the story\'s entries arrive with the year, and the n
   await page.evaluate(() => showHelpPage());
   await expect(page.locator('#help-year-recap')).toBeVisible();
   await expect(page.locator('#help-year-recap')).toContainText('Year on the Wrist');
+});
+
+// The dot for a member who already read the year's note: on the next loads the
+// note is hidden until the year arrives (or for good, if the read fails), and
+// that is not news. Watched by sampling while the year's read is out.
+async function dotNeverShows(page, until) {
+  const shown = [];
+  while (!(await until())) {
+    shown.push(await page.evaluate(() => !document.getElementById('wn-dot').classList.contains('hidden')));
+    await page.waitForTimeout(100);
+  }
+  return shown.filter(Boolean).length;
+}
+async function readEveryNote(page) {
+  await expect(page.locator('#wn-year-recap')).not.toHaveClass(/\bhidden\b/);
+  await page.evaluate(() => openWhatsNew());
+  await page.evaluate(() => closeWhatsNew());
+  await expect(page.locator('#wn-dot')).toBeHidden();
+}
+
+test('What\'s New: a member who read the year\'s note sees no dot while the year loads', async ({ page }) => {
+  const calls = await boot(page, { recap: { ...RECAP, seen: true } });
+  await expect.poll(() => calls.get).toBe(1);
+  await readEveryNote(page);
+  calls.getDelay = 3000;
+  await page.reload();
+  await waitForAppBoot(page);
+  expect(await dotNeverShows(page, async () => calls.get >= 2 && await page.evaluate(() => _yearRecapLoaded))).toBe(0);
+  await expect(page.locator('#wn-year-recap')).not.toHaveClass(/\bhidden\b/);
+  await page.waitForTimeout(300);
+  await expect(page.locator('#wn-dot')).toBeHidden();
+});
+
+test('What\'s New: a failed year read leaves no dot, and opening What\'s New then does not un-read the note', async ({ page }) => {
+  const calls = await boot(page, { recap: { ...RECAP, seen: true } });
+  await expect.poll(() => calls.get).toBe(1);
+  await readEveryNote(page);
+  // Next load: the year's read fails.
+  calls.getFails = true;
+  await page.reload();
+  await waitForAppBoot(page);
+  await expect.poll(() => calls.get).toBeGreaterThanOrEqual(2);
+  await page.waitForTimeout(800);
+  await expect(page.locator('#wn-year-recap')).toHaveClass(/\bhidden\b/);
+  await expect(page.locator('#wn-dot')).toBeHidden();
+  await page.evaluate(() => { openWhatsNew(); closeWhatsNew(); });
+  // The load after: the year is back, and so is the note they had read.
+  calls.getFails = false;
+  const before = calls.get;
+  await page.reload();
+  await waitForAppBoot(page);
+  expect(await dotNeverShows(page, async () => calls.get > before && await page.evaluate(() => _yearRecapLoaded))).toBe(0);
+  await expect(page.locator('#wn-year-recap')).not.toHaveClass(/\bhidden\b/);
+  await page.waitForTimeout(300);
+  await expect(page.locator('#wn-dot')).toBeHidden();
 });
 
 test('feed: the year card waits for the year, then its button opens the story', async ({ page }) => {
