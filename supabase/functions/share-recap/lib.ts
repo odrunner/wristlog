@@ -231,7 +231,18 @@ export function generateRecapSvg(
 
 // `extraHead` is markup added just before </head> (the year page's own styles);
 // empty, the page is exactly what it always was.
-export function htmlPage(title: string, description: string, imageUrl: string, canonicalUrl: string, bodyHtml: string, lang: Lang = "en", extraHead = ""): string {
+// `imageSize`, when given, adds og:image:width / height / type under og:image
+// (the year page's uploaded JPEG); without it the head is as it always was.
+export function htmlPage(
+  title: string, description: string, imageUrl: string, canonicalUrl: string, bodyHtml: string, lang: Lang = "en", extraHead = "",
+  imageSize?: { width: number; height: number; type: string },
+): string {
+  const imageMeta = imageSize
+    ? `  <meta property="og:image:width" content="${imageSize.width}">
+  <meta property="og:image:height" content="${imageSize.height}">
+  <meta property="og:image:type" content="${esc(imageSize.type)}">
+`
+    : "";
   return `<!DOCTYPE html>
 <html lang="${lang}">
 <head>
@@ -244,7 +255,7 @@ export function htmlPage(title: string, description: string, imageUrl: string, c
   <meta property="og:title" content="${esc(title)}">
   <meta property="og:description" content="${esc(description)}">
   <meta property="og:image" content="${esc(imageUrl)}">
-  <meta property="og:url" content="${esc(canonicalUrl)}">
+${imageMeta}  <meta property="og:url" content="${esc(canonicalUrl)}">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${esc(title)}">
   <meta name="twitter:description" content="${esc(description)}">

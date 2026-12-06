@@ -247,6 +247,7 @@ export type YearPageData = {
   typeShare: number | null; // year_recap_meta.type_shares[recap.type]; null leaves the line out
   canonicalUrl: string;
   imageUrl: string;
+  imageSize?: typeof YEAR_CARD_SIZE; // given with the uploaded JPEG (yearPreviewImage); the SVG has none
   signupUrl: string;
 };
 
@@ -363,7 +364,45 @@ export function renderYearPage(d: YearPageData, lang: Lang = "en"): string {
     ${pub.slides.map(slideHtml).join("")}
     <div class="cta-wrap"><a href="${esc(d.signupUrl)}" class="btn-cta">${Y.cta}</a></div>`;
 
-  return htmlPage(title, description, d.imageUrl, d.canonicalUrl, bodyHtml, lang, YEAR_STYLE);
+  return htmlPage(title, description, d.imageUrl, d.canonicalUrl, bodyHtml, lang, YEAR_STYLE, d.imageSize);
+}
+
+// ── The link preview as a picture ───────────────────────────────────────────
+// Most apps (iMessage, WhatsApp, X, Facebook, Slack, Discord) show no SVG, so
+// the app draws generateYearSvg's summary on a canvas, from pub alone, and
+// uploads it as year-cards/<token>.jpg (sql/2026-12-08-year-cards-bucket.sql).
+// The page points at it only when it is there AND today's privacy removed
+// nothing from the frozen year: the picture was drawn from the stored pub, so
+// once redactYear has blanked a watch, a photo or the brand, it may show what
+// the page no longer does, and the SVG (drawn from the redacted year) is used.
+
+export const YEAR_CARD_SIZE = { width: 1200, height: 630, type: "image/jpeg" } as const;
+
+// Where the uploaded picture is read, on the host every other public image uses.
+export function yearCardUrl(token: string): string {
+  return `https://api.wrotate.com/storage/v1/object/public/year-cards/${encodeURIComponent(token)}.jpg`;
+}
+
+// Whether redactYear left pub exactly as it was stored.
+export function redactionRemovedNothing(stored: YearRecap, shown: YearRecap): boolean {
+  return JSON.stringify(stored.pub) === JSON.stringify(shown.pub);
+}
+
+// One cheap check that the picture is there: `head` asks for it (index.ts, a
+// HEAD with a short timeout). Any error, miss or throw counts as not there.
+export async function yearCardExists(head: () => Promise<{ ok: boolean }>): Promise<boolean> {
+  try {
+    return (await head()).ok === true;
+  } catch {
+    return false;
+  }
+}
+
+// The page's og:image: the JPEG with its size and type, or the SVG as before.
+export function yearPreviewImage(
+  svgUrl: string, cardUrl: string, unchanged: boolean, cardExists: boolean,
+): { url: string; size?: typeof YEAR_CARD_SIZE } {
+  return unchanged && cardExists ? { url: cardUrl, size: YEAR_CARD_SIZE } : { url: svgUrl };
 }
 
 // ── The link preview ────────────────────────────────────────────────────────

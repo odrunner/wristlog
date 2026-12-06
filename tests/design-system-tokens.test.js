@@ -87,6 +87,10 @@ export const SHARED_LIGHT = {
   // The year picture (the yearly recap's share picture): a fixed 1080 x 1920 bitmap, px for the same reason.
   '--card-yr-fs-label': '30px', '--card-yr-fs-sub': '38px', '--card-yr-fs-name': '54px', '--card-yr-fs-num': '88px',
   '--card-yr-fs-type': '100px', '--card-yr-fs-initials': '170px', '--card-yr-hero': '480px',
+  // The year link preview (the public year page's og:image, drawn in the app): a fixed 1200 x 630 bitmap.
+  '--card-yp-fs-label': '22px', '--card-yp-fs-name': '34px', '--card-yp-fs-type': '52px', '--card-yp-fs-num': '52px',
+  '--card-yp-fs-sub': '24px', '--card-yp-fs-stat': '15px', '--card-yp-fs-foot': '20px', '--card-yp-fs-initials': '64px',
+  '--card-yp-hero': '260px',
   '--lh-none': '1',
   '--ls-tight': '.04em',
   '--ls-snug': '.02em',

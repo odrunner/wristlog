@@ -158,7 +158,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=bd1e02e3">
+  <link rel="stylesheet" href="/design-system.css?v=8ecda99b">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -8536,7 +8536,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.23.42';
+const APP_VERSION = '06.00.01';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -15673,7 +15673,7 @@ let _yearRecapStory = null;       // the open story: { deck, index, done, card }
 let _yearRecapCountGen = 0;       // a newer slide cancels the count-up of the one before
 let _yearRecapOpenWanted = null;  // the source of an open asked for before the year loaded (a go link), or null
 
-// VERBATIM mirrors of wrotate_test.js (the next five functions) — keep
+// VERBATIM mirrors of wrotate_test.js (the next six functions) — keep
 // byte-identical (see mirror-drift.test.js). Plain English on purpose: the
 // type copy is translated where it is shown.
 // The deck the story plays: the stored slides (earned ones only, already in
@@ -15754,6 +15754,42 @@ function yearCardLines(pub, type, typeShare, tx, locale) {
     type: { name: tx(yearRecapTypeCopy(type).name), share: share > 0 ? share : null },
     numbers,
   };
+}
+
+// The link preview of the public year page as a picture (1200 x 630), for the
+// apps that show no SVG: the same words in the same places as generateYearSvg
+// in share-recap/year.ts. Like the tall picture it reads only the public part
+// of the stored year, through yearCardLines, so it names nothing the page does
+// not; the hero's photo is pub's own. It returns what gets drawn: the hero (or
+// null) and each line of text with where it sits (x and a baseline y, left or
+// centred, how wide it may get and how far it may shrink before it is cut).
+// Sizes and weights are token names; a colour is one of the picture's three
+// inks: 'gold', 'ink', 'soft'.
+function yearPreviewPlan(data, tx, locale) {
+  const r = data && data.recap;
+  if (!r || !r.pub) return null;
+  if (typeof tx !== 'function') tx = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]);
+  const L = yearCardLines(r.pub, r.type, data.type_share, tx, locale);
+  // With a hero the text column starts right of it; without one it takes the card.
+  const hero = L.hero ? { brand: L.hero.brand, name: L.hero.name, image: r.pub.hero.image || null, cx: 260, cy: 270 } : null;
+  const X0 = hero ? 460 : 110, X1 = 1110;
+  const texts = [];
+  const add = (text, x, y, size, weight, color, more) =>
+    texts.push({ text: String(text), x, y, size, weight, color, align: 'left', maxW: X1 - X0, shrink: 0.7, ...more });
+  if (hero) add((hero.brand + ' ' + hero.name).trim(), hero.cx, 450, '--card-yp-fs-sub', '--fw-bold', 'ink', { align: 'center', maxW: 340 });
+  add(L.title, X0, 130, '--card-yp-fs-label', '--fw-bold', 'gold');
+  if (r.displayName) add(r.displayName, X0, 185, '--card-yp-fs-name', '--fw-bold', 'ink');
+  add(L.type.name, X0, 275, '--card-yp-fs-type', '--fw-heavy', 'gold', { shrink: 0.6 });
+  if (L.type.share) add(tx('{0}% of members', { 0: L.type.share }), X0, 318, '--card-yp-fs-sub', '--fw-medium', 'soft');
+  // The numbers share the column equally, each with its label under it.
+  const colW = L.numbers.length ? (X1 - X0) / L.numbers.length : 0;
+  L.numbers.forEach((n, i) => {
+    const x = Math.round(X0 + i * colW);
+    add(n.value, x, 440, '--card-yp-fs-num', '--fw-heavy', 'ink', { maxW: colW - 12, shrink: 0.4 });
+    add(n.label.toLocaleUpperCase(locale), x, 474, '--card-yp-fs-stat', '--fw-semibold', 'soft', { maxW: colW - 12, shrink: 0.65 });
+  });
+  add('WRotate · wrotate.com', X0, 545, '--card-yp-fs-foot', '--fw-semibold', 'soft');
+  return { hero, texts };
 }
 
 // The public year page. The token is what authorises it (a year link works
@@ -16385,7 +16421,9 @@ async function renderYearShareCard(data) {
 // the story, so a closed story takes them with it.
 function yearRecapPrepareShare(st) {
   const data = _yearRecap;
-  ensureRecapShareToken(String(YEAR_RECAP_YEAR));
+  // Once the link has its token, the link preview picture is made and sent
+  // in the background (yearRecapUploadPreview); nothing here waits for it.
+  ensureRecapShareToken(String(YEAR_RECAP_YEAR)).then((token) => yearRecapUploadPreview(data, token));
   renderYearShareCard(data)
     .then((canvas) => new Promise((resolve) => canvas.toBlob((blob) => resolve({ canvas, blob }), 'image/jpeg', 0.9)))
     .then(({ canvas, blob }) => {
@@ -16403,6 +16441,106 @@ function yearRecapShowCard() {
   if (!st || !st.card || !box || box.firstChild === st.card.canvas) return;
   box.replaceChildren(st.card.canvas);
 }
+
+// ── The link preview picture (the public year page's og:image) ──
+// Most apps show no SVG preview, so the page's own (generateYearSvg) is drawn
+// here as a 1200 x 630 JPEG from yearPreviewPlan (pub only, like the tall
+// picture), in the member's language, and uploaded to year-cards/<token>.jpg.
+// share-recap points og:image at it while nothing on the year has been made
+// private since; otherwise it keeps the SVG. A fixed bitmap: sizes are the px
+// tokens --card-yp-*, colours the tall picture's fixed ones.
+const YEAR_PREVIEW_W = 1200, YEAR_PREVIEW_H = 630;
+const YEAR_PREVIEW_QUALITY = 0.8;           // keeps the file far under the bucket's 400 KB
+const yearPreviewSentKey = (token) => 'wr_year_card_' + token;
+let _yearPreviewSending = null;             // the token being sent, so a quick reopen does not send it twice
+
+// data: what year_recap_get() returned. Null when there is nothing to draw.
+async function renderYearPreviewCard(data) {
+  const plan = yearPreviewPlan(data, tx, I18N_LOCALE);
+  if (!plan) return null;
+  const h = plan.hero;
+  const photo = h ? await yearCardImage(h.image) : null;
+  const W = YEAR_PREVIEW_W, H = YEAR_PREVIEW_H;
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const sans = dsFamily('--font-sans');
+  const inks = { gold: dsColor('--gold-deep-fixed'), ink: dsColor('--black'), soft: dsColor('--black', dsNum('--tint-60')) };
+  ctx.textBaseline = 'alphabetic';
+
+  // The sheet: a fixed off-white page with a white card on it, as on the tall picture.
+  const inset = 40;
+  ctx.fillStyle = dsColor('--paper');
+  ctx.fillRect(0, 0, W, H);
+  _roundRectPath(ctx, inset, inset, W - 2 * inset, H - 2 * inset, dsNum('--card-radius'));
+  ctx.fillStyle = dsColor('--white');
+  ctx.fill();
+  ctx.strokeStyle = dsColor('--black', dsNum('--tint-10'));
+  ctx.lineWidth = dsNum('--bw-2');
+  ctx.stroke();
+
+  // One line of the plan: too wide, it first gets smaller (down to `shrink`
+  // of its size), then is cut with an ellipsis.
+  const draw = (t) => {
+    let size = dsNum(t.size), s = t.text;
+    const smallest = Math.ceil(size * t.shrink);
+    const font = () => { ctx.font = dsNum(t.weight) + ' ' + size + 'px ' + sans; };
+    font();
+    while (size > smallest && ctx.measureText(s).width > t.maxW) { size -= 1; font(); }
+    if (ctx.measureText(s).width > t.maxW) {
+      while (s.length > 1 && ctx.measureText(s + '…').width > t.maxW) s = s.slice(0, -1);
+      s = s.trimEnd() + '…';
+    }
+    ctx.textAlign = t.align;
+    ctx.fillStyle = inks[t.color];
+    ctx.fillText(s, t.x, t.y);
+  };
+
+  if (h) {
+    const R = dsNum('--card-yp-hero') / 2;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(h.cx, h.cy, R, 0, Math.PI * 2); ctx.closePath();
+    ctx.clip();
+    ctx.fillStyle = dsColor('--watch-default');
+    ctx.fillRect(h.cx - R, h.cy - R, R * 2, R * 2);
+    if (photo) {
+      // Fill the circle, cropping the longer side (object-fit: cover).
+      const k = Math.max(R * 2 / photo.naturalWidth, R * 2 / photo.naturalHeight);
+      const w = photo.naturalWidth * k, ph = photo.naturalHeight * k;
+      ctx.drawImage(photo, h.cx - w / 2, h.cy - ph / 2, w, ph);
+    } else {
+      const fs = dsNum('--card-yp-fs-initials');
+      draw({ text: initials(h.brand, h.name), x: h.cx, y: h.cy + fs * 0.35, size: '--card-yp-fs-initials',
+        weight: '--fw-bold', color: 'ink', align: 'center', maxW: R * 2, shrink: 1 });
+    }
+    ctx.restore();
+  }
+  plan.texts.forEach(draw);
+  return canvas;
+}
+
+// Sends the picture once per device per token, in the background: it never
+// delays or blocks the story or Share, and a failure is only logged (no
+// toast); the next story open tries again. Only for a member the story is
+// for (the same gate as loadYearRecap) and only while they are signed in.
+function yearRecapUploadPreview(data, token) {
+  if (!token || !data || _yearPreviewSending === token || safeLS.get(yearPreviewSentKey(token))) return;
+  if (!currentUser || _isDemoMode || !(experiment('year_recap') || _promoIsInternal)) return;
+  const uid = currentUser.id;
+  _yearPreviewSending = token;
+  renderYearPreviewCard(data)
+    .then((canvas) => canvas && new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', YEAR_PREVIEW_QUALITY)))
+    .then(async (blob) => {
+      if (!blob || currentUser?.id !== uid || _yearRecap !== data) return;   // signed out or switched while drawing
+      const { error } = await db.storage.from('year-cards')
+        .upload(token + '.jpg', blob, { upsert: true, contentType: 'image/jpeg' });
+      if (error) throw error;
+      safeLS.set(yearPreviewSentKey(token), '1');
+    })
+    .catch((e) => console.warn('[year recap] link preview upload failed:', e && e.message))
+    .finally(() => { if (_yearPreviewSending === token) _yearPreviewSending = null; });
+}
+
 function yearRecapShareToken() {
   const period = String(YEAR_RECAP_YEAR);
   return _yearRecapShareLink && _yearRecapShareLink.period === period ? _yearRecapShareLink.token : null;

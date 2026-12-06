@@ -846,3 +846,63 @@ Deno.test("renderYearPage + generateYearSvg: a 0% type share is not shown", () =
   assertEquals(generateYearSvg(YEAR_FULL, 0).includes("of members"), false);
   assertStringIncludes(generateYearSvg(YEAR_FULL, 12), "12% of members");
 });
+
+// ── The link preview as a picture (year-cards/<token>.jpg) ──────────────────
+// The app uploads a 1200x630 JPEG of the same summary. The page points
+// og:image at it only when it exists and today's redaction removed nothing;
+// otherwise the SVG, exactly as before (the golden still holds).
+import { redactionRemovedNothing, YEAR_CARD_SIZE, yearCardExists, yearCardUrl, yearPreviewImage } from "./year.ts";
+
+const SVG_URL = YEAR_PAGE.imageUrl;
+const CARD_URL = "https://api.wrotate.com/storage/v1/object/public/year-cards/tok.jpg";
+
+Deno.test("yearCardUrl: the public storage URL on api.wrotate.com, token escaped", () => {
+  assertEquals(yearCardUrl("tok"), CARD_URL);
+  assertEquals(yearCardUrl("a/b c"), "https://api.wrotate.com/storage/v1/object/public/year-cards/a%2Fb%20c.jpg");
+});
+
+Deno.test("redactionRemovedNothing: true only when today's privacy left pub as it was frozen", () => {
+  const still = redactYear(YEAR_FULL, new Set(["w1", "w2"]), true, ROLEX);
+  assertEquals(redactionRemovedNothing(YEAR_FULL, still), true);
+  assertEquals(redactionRemovedNothing(YEAR_PRIVATE, redactYear(YEAR_PRIVATE, new Set(), false, new Set())), true, "nothing was nameable to begin with");
+  // A watch made private, a post no longer public, a brand no longer carried, a failed lookup.
+  assertEquals(redactionRemovedNothing(YEAR_FULL, redactYear(YEAR_FULL, new Set(["w2"]), true, ROLEX)), false);
+  assertEquals(redactionRemovedNothing(YEAR_FULL, redactYear(YEAR_FULL, new Set(["w1", "w2"]), false, ROLEX)), false);
+  assertEquals(redactionRemovedNothing(YEAR_FULL, redactYear(YEAR_FULL, new Set(["w1", "w2"]), true, new Set())), false);
+  assertEquals(redactionRemovedNothing(YEAR_FULL, redactYear(YEAR_FULL, new Set(), false, new Set())), false);
+});
+
+Deno.test("yearCardExists: a 2xx answer is a picture; a miss, an error or a throw is not", async () => {
+  assertEquals(await yearCardExists(() => Promise.resolve({ ok: true })), true);
+  assertEquals(await yearCardExists(() => Promise.resolve({ ok: false })), false);
+  assertEquals(await yearCardExists(() => Promise.reject(new Error("timeout"))), false);
+  assertEquals(await yearCardExists(() => { throw new Error("sync"); }), false);
+});
+
+Deno.test("yearPreviewImage: the JPEG only when it exists and nothing was redacted; else the SVG", () => {
+  assertEquals(yearPreviewImage(SVG_URL, CARD_URL, true, true), { url: CARD_URL, size: YEAR_CARD_SIZE });
+  assertEquals(yearPreviewImage(SVG_URL, CARD_URL, true, false), { url: SVG_URL }, "no picture uploaded");
+  assertEquals(yearPreviewImage(SVG_URL, CARD_URL, false, true), { url: SVG_URL }, "redacted since the upload");
+  assertEquals(yearPreviewImage(SVG_URL, CARD_URL, false, false), { url: SVG_URL });
+  assertEquals(YEAR_CARD_SIZE, { width: 1200, height: 630, type: "image/jpeg" });
+});
+
+Deno.test("renderYearPage: with the JPEG, og:image and twitter:image point at it with its size and type; nothing else moves", () => {
+  const html = renderYearPage({ recap: YEAR_FULL, typeShare: 12, ...YEAR_PAGE, imageUrl: CARD_URL, imageSize: YEAR_CARD_SIZE });
+  const head = html.slice(0, html.indexOf("<style>"));
+  assertStringIncludes(head, `<meta property="og:image" content="${CARD_URL}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:url"`);
+  assertStringIncludes(head, `<meta name="twitter:card" content="summary_large_image">`);
+  assertStringIncludes(head, `<meta name="twitter:image" content="${CARD_URL}">`);
+  assertEquals(head.includes("img=1"), false);
+  // The same page as the golden once the image lines are put back.
+  const back = html
+    .replace(/\n  <meta property="og:image:(width|height|type)" content="[^"]*">/g, "")
+    .replaceAll(CARD_URL, SVG_URL.replaceAll("&", "&amp;"));
+  assertEquals(back, golden("year"));
+  // Without a size the SVG page is byte for byte as before.
+  assertEquals(renderYearPage({ recap: YEAR_FULL, typeShare: 12, ...YEAR_PAGE, imageSize: undefined }), golden("year"));
+});

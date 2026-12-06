@@ -151,6 +151,17 @@
   --card-yr-fs-type: 100px;    /* year picture: the type name */
   --card-yr-fs-initials: 170px; /* year picture: the initials on the hero tile when there is no photo */
   --card-yr-hero: 480px;       /* year picture: the hero watch's circle (diameter) */
+  /* Year link preview (the public year page's og:image, drawn in the app and uploaded): a FIXED 1200 x 630 bitmap,
+     px for the same reason. The raster of generateYearSvg (share-recap/year.ts), so the same sizes. */
+  --card-yp-fs-label: 22px;    /* year preview: the "2026 ON THE WRIST" line */
+  --card-yp-fs-name: 34px;     /* year preview: the member's name */
+  --card-yp-fs-type: 52px;     /* year preview: the type name */
+  --card-yp-fs-num: 52px;      /* year preview: the numbers (a long one shrinks to fit its column) */
+  --card-yp-fs-sub: 24px;      /* year preview: "% of members" and the hero watch's name */
+  --card-yp-fs-stat: 15px;     /* year preview: the labels under the numbers */
+  --card-yp-fs-foot: 20px;     /* year preview: the wrotate.com line */
+  --card-yp-fs-initials: 64px; /* year preview: the initials on the hero circle when there is no photo */
+  --card-yp-hero: 260px;       /* year preview: the hero watch's circle (diameter) */
   /* Breakpoints. A media query cannot read a CSS variable, so these are the ONLY widths any @media may use
      (tests/design-system-tokens.test.js enforces it). The variables are here to name them and for JS.
        xs ≤375 tiny phones · sm ≤420 phones · md ≤640 / ≥641 phone vs tablet+ · lg ≤760 · xl ≤1060 */

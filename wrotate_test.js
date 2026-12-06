@@ -4625,7 +4625,7 @@ export function fullAuditEarned(watches, measuredIds) {
 }
 
 // ── Year on the Wrist (the yearly recap story) ──────────────────────────────
-// Mirror-drift guards the five functions VERBATIM against index.html;
+// Mirror-drift guards the six functions VERBATIM against index.html;
 // tests/year-recap.test.js pins the two constants in both files.
 export const YEAR_RECAP_YEAR = 2026;
 export const YEAR_RECAP_TAKEOVER_UNTIL = '2027-01-10';     // local date, inclusive
@@ -4708,6 +4708,42 @@ export function yearCardLines(pub, type, typeShare, tx, locale) {
     type: { name: tx(yearRecapTypeCopy(type).name), share: share > 0 ? share : null },
     numbers,
   };
+}
+
+// The link preview of the public year page as a picture (1200 x 630), for the
+// apps that show no SVG: the same words in the same places as generateYearSvg
+// in share-recap/year.ts. Like the tall picture it reads only the public part
+// of the stored year, through yearCardLines, so it names nothing the page does
+// not; the hero's photo is pub's own. It returns what gets drawn: the hero (or
+// null) and each line of text with where it sits (x and a baseline y, left or
+// centred, how wide it may get and how far it may shrink before it is cut).
+// Sizes and weights are token names; a colour is one of the picture's three
+// inks: 'gold', 'ink', 'soft'.
+export function yearPreviewPlan(data, tx, locale) {
+  const r = data && data.recap;
+  if (!r || !r.pub) return null;
+  if (typeof tx !== 'function') tx = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]);
+  const L = yearCardLines(r.pub, r.type, data.type_share, tx, locale);
+  // With a hero the text column starts right of it; without one it takes the card.
+  const hero = L.hero ? { brand: L.hero.brand, name: L.hero.name, image: r.pub.hero.image || null, cx: 260, cy: 270 } : null;
+  const X0 = hero ? 460 : 110, X1 = 1110;
+  const texts = [];
+  const add = (text, x, y, size, weight, color, more) =>
+    texts.push({ text: String(text), x, y, size, weight, color, align: 'left', maxW: X1 - X0, shrink: 0.7, ...more });
+  if (hero) add((hero.brand + ' ' + hero.name).trim(), hero.cx, 450, '--card-yp-fs-sub', '--fw-bold', 'ink', { align: 'center', maxW: 340 });
+  add(L.title, X0, 130, '--card-yp-fs-label', '--fw-bold', 'gold');
+  if (r.displayName) add(r.displayName, X0, 185, '--card-yp-fs-name', '--fw-bold', 'ink');
+  add(L.type.name, X0, 275, '--card-yp-fs-type', '--fw-heavy', 'gold', { shrink: 0.6 });
+  if (L.type.share) add(tx('{0}% of members', { 0: L.type.share }), X0, 318, '--card-yp-fs-sub', '--fw-medium', 'soft');
+  // The numbers share the column equally, each with its label under it.
+  const colW = L.numbers.length ? (X1 - X0) / L.numbers.length : 0;
+  L.numbers.forEach((n, i) => {
+    const x = Math.round(X0 + i * colW);
+    add(n.value, x, 440, '--card-yp-fs-num', '--fw-heavy', 'ink', { maxW: colW - 12, shrink: 0.4 });
+    add(n.label.toLocaleUpperCase(locale), x, 474, '--card-yp-fs-stat', '--fw-semibold', 'soft', { maxW: colW - 12, shrink: 0.65 });
+  });
+  add('WRotate · wrotate.com', X0, 545, '--card-yp-fs-foot', '--fw-semibold', 'soft');
+  return { hero, texts };
 }
 
 // The public year page. The token is what authorises it (a year link works

@@ -6,7 +6,7 @@ import { scriptStrings, languages } from '../scripts/i18n.mjs';
 import {
   YEAR_RECAP_YEAR, YEAR_RECAP_TAKEOVER_UNTIL,
   yearRecapDeck, yearRecapShouldAutoOpen, yearRecapTypeCopy,
-  yearCardLines, yearRecapShareUrl,
+  yearCardLines, yearRecapShareUrl, yearPreviewPlan,
 } from '../wrotate_test.js';
 
 // "Year on the Wrist": the full-screen story (Task 5).
@@ -423,4 +423,89 @@ describe('year recap: every label is in every language', () => {
       expect(dict['On the timegrapher'].toLowerCase()).toContain(word);
     });
   }
+});
+
+// ── The link preview picture (Task 12) ──────────────────────────────────────
+// The public year page's og:image as a 1200 x 630 JPEG the app draws and
+// uploads: generateYearSvg's summary, built from recap.pub alone. The plan is
+// everything drawn on it; the canvas only paints it.
+describe('yearPreviewPlan', () => {
+  const SECRET = { id: 'p', brand: 'Patek', name: 'Secret Nautilus', image: 'https://x.test/secret.jpg', private: true };
+  // The member's own slides name a private watch and the fan; pub does not.
+  const yearData = (pub, over = {}) => ({
+    recap: {
+      year: 2026, type: 'rotator', displayName: 'Test User',
+      slides: [{ kind: 'top', top: [{ watch: SECRET, days: 80 }] }, { kind: 'fan', name: 'Fanny Fan', avatar: null, kudos: 3 }],
+      pub, ...over,
+    },
+    type_share: 12,
+  });
+  const texts = (plan) => plan.texts.map((t) => t.text);
+
+  it('a full public year: hero on the left, the words in the SVG\'s places', () => {
+    const plan = yearPreviewPlan(yearData(PUB), null, 'en-US');
+    expect(plan.hero).toEqual({ brand: 'Omega', name: 'Speedmaster', image: 'https://x.test/a.jpg', cx: 260, cy: 270 });
+    expect(texts(plan)).toEqual([
+      'Omega Speedmaster', '2026 ON THE WRIST', 'Test User', 'The Rotator', '12% of members',
+      '1,214', 'WEARS', '198', 'DAYS', '7', 'WATCHES', '+1.4 s/d', 'BEST RATE', 'WRotate · wrotate.com',
+    ]);
+    const at = (text) => plan.texts.find((t) => t.text === text);
+    expect(at('Omega Speedmaster')).toMatchObject({ x: 260, y: 450, align: 'center', size: '--card-yp-fs-sub', color: 'ink' });
+    expect(at('2026 ON THE WRIST')).toMatchObject({ x: 460, y: 130, align: 'left', size: '--card-yp-fs-label', weight: '--fw-bold', color: 'gold', maxW: 650 });
+    expect(at('The Rotator')).toMatchObject({ x: 460, y: 275, size: '--card-yp-fs-type', weight: '--fw-heavy', color: 'gold' });
+    expect(at('12% of members')).toMatchObject({ y: 318, color: 'soft' });
+    // Four numbers share the column in four.
+    expect(['1,214', '198', '7', '+1.4 s/d'].map((v) => at(v).x)).toEqual([460, 623, 785, 948]);
+    expect(at('1,214')).toMatchObject({ y: 440, size: '--card-yp-fs-num', maxW: 650 / 4 - 12 });
+    expect(at('WEARS')).toMatchObject({ y: 474, size: '--card-yp-fs-stat', color: 'soft' });
+    expect(at('WRotate · wrotate.com')).toMatchObject({ x: 460, y: 545 });
+    for (const t of plan.texts) {
+      expect(t.size).toMatch(/^--card-yp-/);
+      expect(t.weight).toMatch(/^--fw-/);
+      expect(['gold', 'ink', 'soft']).toContain(t.color);
+    }
+  });
+
+  it('reads pub only: a private watch, its photo and the fan never reach it', () => {
+    // pub's hero is a different, public watch than the private one the slides name.
+    const json = JSON.stringify(yearPreviewPlan(yearData(PUB), null, 'en-US'));
+    for (const leak of ['Patek', 'Secret', 'Nautilus', 'secret.jpg', 'Fanny']) expect(json).not.toContain(leak);
+    // A hero that is private (or blanked) is not drawn, its photo with it, even if pub carried one.
+    for (const hero of [SECRET, BLANK, null]) {
+      const plan = yearPreviewPlan(yearData({ ...PUB, hero }), null, 'en-US');
+      expect(plan.hero).toBeNull();
+      expect(JSON.stringify(plan)).not.toMatch(/Patek|Secret|secret\.jpg/);
+    }
+  });
+
+  it('no hero: the text column takes the card', () => {
+    const plan = yearPreviewPlan(yearData({ ...PUB, hero: null }), null, 'en-US');
+    expect(plan.hero).toBeNull();
+    expect(plan.texts[0]).toMatchObject({ text: '2026 ON THE WRIST', x: 110, maxW: 1000 });
+    expect(plan.texts.find((t) => t.text === '1,214').x).toBe(110);
+  });
+
+  it('a hero with no photo has a null image (the initials are drawn)', () => {
+    expect(yearPreviewPlan(yearData({ ...PUB, hero: { ...HERO, image: '' } }), null, 'en-US').hero.image).toBeNull();
+    expect(yearPreviewPlan(yearData({ ...PUB, hero: { ...HERO, brand: '' } }), null, 'en-US').texts[0].text).toBe('Speedmaster');
+  });
+
+  it('no display name, no type share, no numbers: those lines are left out', () => {
+    const d = { ...yearData({ hero: null, numbers: [], slides: [] }, { displayName: '' }), type_share: null };
+    expect(texts(yearPreviewPlan(d, null, 'en-US'))).toEqual(['2026 ON THE WRIST', 'The Rotator', 'WRotate · wrotate.com']);
+  });
+
+  it('nothing to draw from: null', () => {
+    expect(yearPreviewPlan(null)).toBeNull();
+    expect(yearPreviewPlan({})).toBeNull();
+    expect(yearPreviewPlan({ recap: { year: 2026 } })).toBeNull();
+  });
+
+  it('the words go through the translator', () => {
+    const seen = [];
+    const plan = yearPreviewPlan(yearData(PUB), (s, v) => { seen.push(s); return '~' + (v ? s.replace(/\{(\w+)\}/g, (m, k) => v[k]) : s); }, 'en-US');
+    expect(seen).toContain('{0}% of members');
+    expect(seen).toContain('The Rotator');
+    expect(texts(plan)).toContain('~12% of members');
+  });
 });

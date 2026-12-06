@@ -62,9 +62,10 @@ const FULL_KINDS = ['cover', ...FULL.recap.slides.map(s => s.kind), 'community',
 // expDelay: [ms for the first get_experiments, ms for the next ...]; seenFails: how many mark_seen calls fail first.
 // slots: promo_slots rows the feed is handed (with an always-on promo_config).
 // internal: the member is in internal_accounts (the test accounts, before launch).
-async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDelay = [], seenFails = 0, slots = null, internal = false } = {}) {
+// uploadFails: the link preview picture's upload (year-cards/<token>.jpg) answers 500.
+async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDelay = [], seenFails = 0, slots = null, internal = false, uploadFails = false } = {}) {
   // getDelay / getFails: set by a test between loads, to slow or fail the year's read on the next one.
-  const calls = { get: 0, seen: 0, seenOk: 0, exp: 0, events: [], tokenReads: [], getDelay: 0, getFails: false };
+  const calls = { get: 0, seen: 0, seenOk: 0, exp: 0, events: [], tokenReads: [], getDelay: 0, getFails: false, uploads: [] };
   await page.clock.setFixedTime(new Date(2026, 11, 14, 12));
   await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: [] });
   // The year's share link already exists for this member (one token per member and period).
@@ -72,6 +73,14 @@ async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDel
     if (r.request().method() !== 'GET') return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' });
     calls.tokenReads.push(new URL(r.request().url()).searchParams.get('period'));
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ token: TOKEN }]) });
+  });
+  // The link preview picture the story sends in the background (storage upload).
+  await page.route('**/storage/v1/object/year-cards/**', r => {
+    const req = r.request();
+    calls.uploads.push({ method: req.method(), url: req.url(), headers: req.headers(), body: req.postDataBuffer() });
+    return uploadFails
+      ? r.fulfill({ status: 500, contentType: 'application/json', body: '{"statusCode":"500","error":"boom","message":"boom"}' })
+      : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ Key: 'year-cards/' + TOKEN + '.jpg' }) });
   });
   await page.route('**/rest/v1/rpc/get_experiments*', async r => {
     const wait = expDelay[calls.exp++] || 0;
@@ -395,12 +404,14 @@ const SHARED = {
 };
 // share: 'files' (a share sheet that takes a picture), 'link' (one that does not), 'none' (no share sheet).
 // hero: 'ok' (the photo loads, readable by the canvas) or 'missing' (404).
-async function bootShare(page, { share = 'files', hero = 'ok', recap = SHARED } = {}) {
+// uploadFails: see boot(). The link preview picture's words (1200 x 630) land in __yrPreviewText.
+async function bootShare(page, { share = 'files', hero = 'ok', recap = SHARED, uploadFails = false } = {}) {
   await page.addInitScript((mode) => {
-    window.__yrText = []; window.__yrShared = []; window.__yrCopied = [];
+    window.__yrText = []; window.__yrShared = []; window.__yrCopied = []; window.__yrPreviewText = [];
     const fill = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (t, ...rest) {
       if (this.canvas.height === 1920) window.__yrText.push(String(t));
+      if (this.canvas.height === 630) window.__yrPreviewText.push(String(t));
       return fill.call(this, t, ...rest);
     };
     const rec = (d) => window.__yrShared.push({
@@ -419,7 +430,7 @@ async function bootShare(page, { share = 'files', hero = 'ok', recap = SHARED } 
   await page.route('https://x.test/**', r => hero === 'ok'
     ? r.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: RED_PNG })
     : r.fulfill({ status: 404, body: '' }));
-  const calls = await boot(page, { recap });
+  const calls = await boot(page, { recap, uploadFails });
   await expect(story(page)).toBeVisible();
   const kinds = ['cover', ...recap.recap.slides.map(s => s.kind), 'community', 'type', 'summary'];
   for (const kind of kinds.slice(1)) {
@@ -539,6 +550,57 @@ test('no public hero and no type share yet: no tile, no "% of members" line, sti
   expect(texts).toContain('READINGS');
   expect(texts.join(' | ')).not.toMatch(/of members|Omega|Speedmaster/);
   expect(await columnCount(page, TILE)).toBe(0);
+});
+
+// ── The link preview picture (the public year page's og:image) ─────────────
+const CARD_KEY = 'wr_year_card_' + TOKEN;
+const JPEG_SOI = Buffer.from([0xff, 0xd8, 0xff]);
+
+test('opening the story sends the link preview picture once: a JPEG named for the token, from pub only', async ({ page }) => {
+  const calls = await bootShare(page);
+  await expect.poll(() => calls.uploads.length).toBe(1);
+  const up = calls.uploads[0];
+  expect(up.method).toBe('POST');
+  expect(new URL(up.url).pathname).toBe(`/storage/v1/object/year-cards/${TOKEN}.jpg`);
+  expect(up.headers['x-upsert']).toBe('true');
+  // supabase-js sends a Blob as multipart form data: the one part is the JPEG.
+  expect(up.body.includes(Buffer.from('Content-Type: image/jpeg'))).toBe(true);
+  expect(up.body.includes(JPEG_SOI)).toBe(true);
+  expect(up.body.length).toBeGreaterThan(5000);
+  expect(up.body.length).toBeLessThan(400 * 1024);
+  await expect.poll(() => page.evaluate((k) => localStorage.getItem(k), CARD_KEY)).toBe('1');
+  // What is written on it: the public year, never the private watch the member's own slides name.
+  const texts = await page.evaluate(() => window.__yrPreviewText);
+  for (const t of ['2026 ON THE WRIST', 'Test User', 'Omega Speedmaster', 'The Rotator', '12% of members',
+    '1,214', 'WEARS', '-1.4 s/d', 'BEST RATE', 'WRotate · wrotate.com']) expect(texts, t).toContain(t);
+  expect(texts.join(' | ')).not.toMatch(/Secret|Nautilus|Patek/);
+  // Closing and opening again on this device does not send it again.
+  await page.locator('#year-recap-close').click();
+  expect(await page.evaluate(() => openYearRecap('stats'))).toBe(true);
+  await expect(story(page)).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(calls.uploads).toHaveLength(1);
+});
+
+test('a failing upload is silent: the story and Share still work, and the next open tries again', async ({ page }) => {
+  const warnings = [];
+  page.on('console', m => { if (/link preview upload failed/.test(m.text())) warnings.push(m.text()); });
+  const calls = await bootShare(page, { uploadFails: true });
+  await expect.poll(() => calls.uploads.length).toBe(1);
+  await expect.poll(() => warnings.length).toBe(1);
+  expect(await page.evaluate((k) => localStorage.getItem(k), CARD_KEY)).toBeNull();
+  await expect(page.locator('#toast')).not.toHaveClass(/\bshow\b/);
+  await expect(story(page)).toBeVisible();
+  await expect(slide(page)).toHaveAttribute('data-kind', 'summary');
+  await expect(picture(page)).toBeVisible();
+  await page.locator('#year-recap-share button', { hasText: 'Share' }).click();
+  await expect.poll(() => page.evaluate(() => window.__yrShared.length)).toBe(1);
+  expect((await page.evaluate(() => window.__yrShared[0])).url).toBe(LINK);
+  await expect.poll(() => shareEvents(calls)).toEqual(['image']);
+  // Tried again the next time the story opens.
+  await page.locator('#year-recap-close').click();
+  expect(await page.evaluate(() => openYearRecap('stats'))).toBe(true);
+  await expect.poll(() => calls.uploads.length).toBe(2);
 });
 
 test('a go link that arrives while the story is open closes it first', async ({ page }) => {

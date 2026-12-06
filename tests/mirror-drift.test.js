@@ -65,7 +65,7 @@ const VERBATIM = [
   'userFeedStrip', 'feedFilterLabel', 'modelFeedLabel', 'scopeChipLabel', 'fullAuditEarned',
   'experimentInfoSections', 'EXP_OWNER_AUDIENCE', 'EXP_STATUS_AUDIENCE',
   'yearRecapDeck', 'yearRecapShouldAutoOpen', 'yearRecapTypeCopy',
-  'yearCardLines', 'yearRecapShareUrl',
+  'yearCardLines', 'yearRecapShareUrl', 'yearPreviewPlan',
 ];
 
 const ADAPTED = [

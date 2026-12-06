@@ -2,7 +2,9 @@
 // GET /share-recap?u=<username>&m=YYYY-MM       → HTML page with OG tags
 // GET /share-recap?u=<username>&m=YYYY-MM&img=1 → SVG og:image
 // GET /share-recap?t=<token>[&img=1]            → the month or the YEAR the token
-//                                                  was minted for (year.ts)
+//                                                  was minted for (year.ts); a
+//                                                  year's og:image is the app's
+//                                                  uploaded JPEG when it may be
 //
 // The public face of the in-app "month in review" card. A sharer taps Share on
 // their own recap; this is what the recipient's messaging app renders, and what
@@ -27,10 +29,14 @@ import {
 import {
   generateYearSvg,
   postStillPublic,
+  redactionRemovedNothing,
   publicBrandSet,
   publicWatchIdSet,
   redactYear,
   renderYearPage,
+  yearCardExists,
+  yearCardUrl,
+  yearPreviewImage,
   yearRefs,
   yearSignupUrl,
   yearViewable,
@@ -121,7 +127,8 @@ async function fetchRecapData(
 // member has since made private (asPublicNow); the page itself reads only its
 // public part (year.ts). The type share is the one frozen for everyone at
 // the cutoff; a missing share leaves the "% of members" line out. A failed
-// internal-account lookup counts as not internal.
+// internal-account lookup counts as not internal. `unchanged` says today's
+// privacy removed nothing, so the picture the app uploaded may be shown.
 // deno-lint-ignore no-explicit-any
 async function fetchYearData(db: any, userId: string, year: number) {
   const [{ data: row, error: rowErr }, { data: meta, error: metaErr }, { data: internal, error: intErr }] = await Promise.all([
@@ -133,7 +140,11 @@ async function fetchYearData(db: any, userId: string, year: number) {
   const stored = row.payload as YearRecap;
   const recap = await asPublicNow(db, userId, stored);
   const share = meta.type_shares ? meta.type_shares[recap.type] : null;
-  return { recap, typeShare: typeof share === "number" && Number.isFinite(share) ? share : null };
+  return {
+    recap,
+    typeShare: typeof share === "number" && Number.isFinite(share) ? share : null,
+    unchanged: redactionRemovedNothing(stored, recap),
+  };
 }
 
 // The frozen year with today's privacy applied (year.ts redactYear): the
@@ -229,11 +240,18 @@ serve(async (req) => {
       return new Response(recapStatePage("bad", supabaseUrl, lang), { status: 400, headers: HTML_HEADERS });
     }
     const q = `t=${encodeURIComponent(token as string)}`;
+    // The picture the app uploaded (year.ts yearPreviewImage), when it is there
+    // and nothing was redacted since; else the SVG. A slow check gives up.
+    const cardUrl = yearCardUrl(token as string);
+    const cardThere = year.unchanged &&
+      await yearCardExists(() => fetch(cardUrl, { method: "HEAD", signal: AbortSignal.timeout(1500) }));
+    const image = yearPreviewImage(`${supabaseUrl}/functions/v1/share-recap?img=1&${q}`, cardUrl, year.unchanged, cardThere);
     const html = renderYearPage({
       recap: year.recap,
       typeShare: year.typeShare,
       canonicalUrl: `${supabaseUrl}/functions/v1/share-recap?${q}`,
-      imageUrl: `${supabaseUrl}/functions/v1/share-recap?img=1&${q}`,
+      imageUrl: image.url,
+      imageSize: image.size,
       signupUrl: yearSignupUrl(year.recap.year),
     }, lang);
     return new Response(html, { status: 200, headers: { ...HTML_HEADERS, "Cache-Control": "public, max-age=300" } });
