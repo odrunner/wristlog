@@ -47,7 +47,7 @@ export type YearRecap = {
   type: YearType;
   pub: { // the ONLY part the picture and the public page may read
     hero: WatchRef | null; // never a private (not publicly nameable) watch
-    numbers: CardNumber[]; // 3 or 4
+    numbers: CardNumber[]; // up to 4; as few as 1 (a year of arrivals and brands only)
     slides: Slide[]; // same order; private watches blanked, non-public post photo and log id removed, no "fan", no brand only private watches carry
   };
 };

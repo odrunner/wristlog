@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { CARD, computeSlides, computeYearRecap, kudosLogIds, PAGE, parseBuildRequest, pickType, tallyKudos, YR, YT } from "./lib.ts";
+import { buildCutoffError, CARD, computeSlides, computeYearRecap, kudosLogIds, PAGE, parseBuildRequest, pickType, tallyKudos, YR, YT } from "./lib.ts";
 import type { Slide, YearInput } from "./lib.ts";
 
 type Log = YearInput["logs"][number];
@@ -11,7 +11,7 @@ const W = (id: string, brand = "Brand " + id.toUpperCase(), extra: Partial<Watch
 });
 let logSeq = 0;
 const L = (watch_id: string | null, date: string, extra: Partial<Log> = {}): Log => ({
-  id: "l" + (++logSeq), watch_id, date, use_case: "work", visibility: "private", photo_url: null, ...extra,
+  id: "l" + (++logSeq), watch_id, date, use_case: "work", visibility: "private", photo_url: null, moderation_status: null, ...extra,
 });
 const R = (watch_id: string, rate: number | null, created_at: string, tick_count: number | null = 100): Reading => ({
   watch_id, rate, created_at, tick_count,
@@ -479,6 +479,28 @@ Deno.test("kudos: no post when no liked wear log of the year remains", () => {
   assertEquals(slide(s, "kudos"), { kind: "kudos", received: 4, given: 0, post: null });
 });
 
+// A moderated post is never served (share-post: visibility public AND
+// moderation_status null), so it is never the most-liked post; its kudos are
+// still the member's.
+Deno.test("kudos: a moderated post is never the post, its kudos still count", () => {
+  const flagged = L("a", "2026-03-01", { visibility: "public", photo_url: "https://x/flagged.jpg", moderation_status: "hidden" });
+  const plain = L("a", "2026-02-01", { visibility: "public", photo_url: "https://x/plain.jpg" });
+  const input = mk({ watches: [W("a")], logs: [flagged, plain], likesByLog: { [flagged.id]: 9, [plain.id]: 2 } });
+  const s = slide(computeSlides(input), "kudos");
+  assertEquals(s?.received, 11);
+  assertEquals(s?.post?.logId, plain.id);
+  assertEquals(s?.post?.likes, 2);
+  const pub = computeYearRecap(input).pub.slides.find((x) => x.kind === "kudos") as Extract<Slide, { kind: "kudos" }>;
+  assertEquals(pub.post?.photoUrl, "https://x/plain.jpg");
+  assertEquals(JSON.stringify(computeYearRecap(input)).includes("flagged.jpg"), false);
+});
+
+Deno.test("kudos: when the only liked post is moderated there is no post, and the slide stays", () => {
+  const flagged = L("a", "2026-03-01", { visibility: "public", photo_url: "https://x/flagged.jpg", moderation_status: "pending" });
+  const s = slide(computeSlides(mk({ watches: [W("a")], logs: [flagged], likesByLog: { [flagged.id]: 5 } })), "kudos");
+  assertEquals(s, { kind: "kudos", received: 5, given: 0, post: null });
+});
+
 // ── fan ────────────────────────────────────────────────────────────────────
 
 Deno.test("fan: passes the top fan through at three kudos", () => {
@@ -926,4 +948,16 @@ Deno.test("parseBuildRequest: refuses what would reach a filter malformed", () =
   assertEquals(bad({ dry_run: null }), true); // nor a null one
   assertEquals(bad({ dry_run: 1 }), true);
   assertEquals(bad({ dry_run: false }), false);
+});
+
+// A real build writes rows that are frozen at once, and year_recap_finalize
+// counts the community up to year_recap_meta.cutoff: the two must agree, so a
+// real run needs the meta row first and the same cutoff.
+Deno.test("buildCutoffError: a real run needs year_recap_meta with the same cutoff", () => {
+  assertEquals(buildCutoffError({ cutoff: "2026-12-11" }, "2026-12-11"), null);
+  assertEquals(typeof buildCutoffError(null, "2026-12-11"), "string", "no meta row for the year");
+  assertEquals(typeof buildCutoffError(undefined, "2026-12-11"), "string");
+  assertEquals(typeof buildCutoffError({ cutoff: "2026-12-10" }, "2026-12-11"), "string", "another cutoff");
+  assertEquals(typeof buildCutoffError({ cutoff: null }, "2026-12-11"), "string");
+  assertEquals(buildCutoffError({ cutoff: "2026-12-10" }, "2026-12-11"), "cutoff 2026-12-11 does not match year_recap_meta (2026-12-10)");
 });

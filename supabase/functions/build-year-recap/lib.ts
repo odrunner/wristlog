@@ -20,8 +20,12 @@ export type YearInput = {
   cutoff: string;
   displayName: string;
   watches: { id: string; brand: string; name: string; image: string | null; watch_privacy: string | null; created_at: string }[];
-  // ALL of the member's logs, any year (comeback needs the past)
-  logs: { id: string; watch_id: string | null; date: string; use_case: string | null; visibility: string | null; photo_url: string | null }[];
+  // ALL of the member's logs, any year (comeback needs the past). moderation_status
+  // is null unless moderation acted on the post (share-post serves only null).
+  logs: {
+    id: string; watch_id: string | null; date: string; use_case: string | null;
+    visibility: string | null; photo_url: string | null; moderation_status: string | null;
+  }[];
   readings: { watch_id: string; rate: number | null; created_at: string; tick_count: number | null }[]; // this year only
   likesByLog: Record<string, number>; // kudos received this year, per log id, excluding the member's own
   kudosGiven: number;
@@ -275,7 +279,8 @@ export function computeSlides(input: YearInput): Slide[] {
   }
 
   // kudos: the post is the most-liked wear log of the year; ties go to the
-  // later date, then the lower log id.
+  // later date, then the lower log id. A moderated post is never the post (it
+  // is not served anywhere), but its kudos are counted in received.
   {
     const likes = input.likesByLog || {};
     const received = Object.values(likes).reduce((s, n) => s + (Number(n) || 0), 0);
@@ -284,7 +289,7 @@ export function computeSlides(input: YearInput): Slide[] {
       let postDate = "";
       for (const l of input.logs || []) {
         const n = Number(likes[l.id]) || 0;
-        if (n <= 0 || !isWearLog(l) || !inYear(l.date.slice(0, 10))) continue;
+        if (n <= 0 || l.moderation_status != null || !isWearLog(l) || !inYear(l.date.slice(0, 10))) continue;
         const date = l.date.slice(0, 10);
         if (
           !post || n > post.likes ||
@@ -521,4 +526,14 @@ export function parseBuildRequest(body: any): BuildRequest | { error: string } {
   const dryRun = body?.dry_run === undefined ? false : body.dry_run;
   if (typeof dryRun !== "boolean") return { error: "dry_run must be true or false" };
   return { year, cutoff, after, limit, only, dryRun };
+}
+
+// A real (not dry) run writes rows that are frozen at once, and
+// year_recap_finalize counts the community up to year_recap_meta.cutoff, so a
+// real run needs that row first and the same cutoff. null means go ahead;
+// otherwise the 400 message. `meta` is the year's row, null when there is none.
+export function buildCutoffError(meta: { cutoff: string | null } | null | undefined, cutoff: string): string | null {
+  if (!meta) return "insert year_recap_meta for the year before a real run";
+  if (meta.cutoff !== cutoff) return `cutoff ${cutoff} does not match year_recap_meta (${meta.cutoff})`;
+  return null;
 }

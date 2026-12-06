@@ -14,6 +14,8 @@
 //   next       pass as `after` for the next page; null when this was the last
 //   types      eligible members per type; slides: eligible members per earned slide
 // dry_run computes and counts but writes nothing. `only` takes just those members.
+// A real run answers 400 unless year_recap_meta has a row for the year with
+// the same cutoff (insert it first, Task 10 Step 2).
 //
 // Every read is one member's rows with an explicit column list. Never
 // timegrapher_results.tick_data: bulk reads through PostgREST took production
@@ -24,7 +26,7 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.117.2";
 import { serviceKey } from "../_shared/keys.ts";
 import { dataSecretOk } from "../_shared/trigger-auth.ts";
-import { computeYearRecap, kudosLogIds, parseBuildRequest, tallyKudos, YR } from "./lib.ts";
+import { buildCutoffError, computeYearRecap, kudosLogIds, parseBuildRequest, tallyKudos, YR } from "./lib.ts";
 import type { YearInput, YearRecap } from "./lib.ts";
 
 const ROWS = 1000;         // rows per read, PostgREST's own cap
@@ -64,7 +66,7 @@ async function buildMember(supabase: any, member: { id: string; display_name: st
 
   const [logs, readings, given] = await Promise.all([
     readAll<YearInput["logs"][number]>((a, b) =>
-      supabase.from("logs").select("id, watch_id, date, use_case, visibility, photo_url")
+      supabase.from("logs").select("id, watch_id, date, use_case, visibility, photo_url, moderation_status")
         .eq("user_id", uid).order("id", { ascending: true }).range(a, b)
     ),
     readAll<YearInput["readings"][number]>((a, b) =>
@@ -125,6 +127,15 @@ serve(async (req) => {
     if ("error" in parsed) return json({ error: parsed.error }, 400);
     const { year, cutoff, after, limit, only, dryRun } = parsed;
     const supabase = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey());
+
+    // A real run's rows are frozen: they must count up to the same day as
+    // year_recap_finalize, which reads year_recap_meta.cutoff.
+    if (!dryRun) {
+      const { data: meta, error: metaErr } = await supabase.from("year_recap_meta").select("cutoff").eq("year", year).maybeSingle();
+      if (metaErr) throw metaErr;
+      const cutoffErr = buildCutoffError(meta, cutoff);
+      if (cutoffErr) return json({ error: cutoffErr }, 400);
+    }
 
     let q = supabase.from("profiles").select("id, display_name").order("id", { ascending: true });
     if (only) q = q.in("id", only);
