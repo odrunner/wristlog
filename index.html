@@ -2063,6 +2063,9 @@
     .yr-card:empty { display: none; }
     .yr-card canvas { display: block; width: 100%; height: 100%; }
     .yr-share-actions { flex-shrink: 0; gap: var(--space-2); flex-wrap: wrap; }
+    /* No rows under it: the wrapper adds no box, so the slide's last-child margin
+       lands nowhere; the buttons carry it, and the slide stays centred. */
+    .yr-share:last-child > .yr-share-actions { margin-bottom: auto; }
     .yr-rows > .promo-recap-row { padding: var(--space-1-5) 0; }
 
     /* Admin composer preview. --page-gutter: 0 keeps a band inside the preview
@@ -7013,14 +7016,16 @@ function badgeRefLabel(ref) {
 let _badgeToastQueue = [];
 let _badgeToastActive = false;
 
+// While the year story is open an unlock waits (tapped, it would open the
+// badge wall underneath); closeYearRecap() shows what is waiting.
 function showBadgeToast(badges) {
   if (!Array.isArray(badges)) badges = [badges];
   _badgeToastQueue.push(...badges);
-  if (!_badgeToastActive) _drainBadgeToast();
+  if (!_badgeToastActive && !_yearRecapStory) _drainBadgeToast();
 }
 
 function _drainBadgeToast() {
-  if (_badgeToastQueue.length === 0) {
+  if (_badgeToastQueue.length === 0 || _yearRecapStory) {
     _badgeToastActive = false;
     if (toast._held) { const held = toast._held; toast._held = null; toast(...held); }
     return;
@@ -8531,7 +8536,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.19.45';
+const APP_VERSION = '05.20.17';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -15760,8 +15765,11 @@ function yearRecapShareUrl(token) {
 // Called from bootApp() once the collection is in, and again when the
 // experiment arms land if they were not there yet (bootApp() clears them and
 // get_experiments() is not awaited). One small read, the member's own row.
+// An internal account reads it without the arm: internal accounts get control
+// while an experiment runs, and the test accounts must play the real story
+// before launch (year_recap_get answers them before live, nobody else).
 function loadYearRecap() {
-  if (!currentUser || _isDemoMode || !experiment('year_recap')) return Promise.resolve();
+  if (!currentUser || _isDemoMode || !(experiment('year_recap') || _promoIsInternal)) return Promise.resolve();
   if (_yearRecapLoaded) return Promise.resolve();
   if (_yearRecapLoading) return _yearRecapLoading;
   const uid = currentUser.id;
@@ -15787,7 +15795,8 @@ function loadYearRecap() {
   return _yearRecapLoading;
 }
 function resetYearRecap() {
-  if (_yearRecapStory) { document.getElementById('year-recap').classList.add('hidden'); _yearRecapStory = null; }
+  // Unlocks held behind an open story were this member's, not the next one's.
+  if (_yearRecapStory) { document.getElementById('year-recap').classList.add('hidden'); _yearRecapStory = null; _badgeToastQueue = []; }
   _yearRecap = null; _yearRecapLoaded = false; _yearRecapLoading = null;
   _yearRecapAutoChecked = false; _yearRecapBootAt = null; _yearRecapSeenSent = false;
   _yearRecapOpenWanted = null;
@@ -15865,10 +15874,15 @@ function maybeAutoOpenYearRecap() {
   if (_yearRecapAutoChecked || !_yearRecap || _yearRecapBootAt === null) return;
   _yearRecapAutoChecked = true;
   const late = performance.now() - _yearRecapBootAt > YEAR_RECAP_AUTO_OPEN_MS;
-  if (!yearRecapShouldAutoOpen({
+  const ask = {
     today: todayStr(), data: _yearRecap,
-    seenLocal: safeLS.get(yearRecapSeenKey()) === '1', blocked: late || yearRecapBlocked(),
-  })) return;
+    seenLocal: safeLS.get(yearRecapSeenKey()) === '1', blocked: yearRecapBlocked(),
+  };
+  if (!yearRecapShouldAutoOpen({ ...ask, blocked: late || ask.blocked })) {
+    // Counted when the deadline alone kept it closed, so the deadline can be judged.
+    if (late && yearRecapShouldAutoOpen(ask)) yearRecapEvent('year_recap_late');
+    return;
+  }
   openYearRecap('auto');
 }
 
@@ -16211,6 +16225,8 @@ function closeYearRecap() {
   _yearRecapCountGen++;
   document.getElementById('year-recap').classList.add('hidden');
   yearRecapEvent('year_recap_close', { index: st.index, kind: st.deck[st.index].kind, of: st.deck.length });
+  // Badges unlocked while it was open (showBadgeToast held them).
+  if (_badgeToastQueue.length && !_badgeToastActive) _drainBadgeToast();
 }
 // ── The picture and the share (the last slide) ──
 // One tall picture (1080 x 1920, the story format) a member posts outside the
@@ -16451,6 +16467,9 @@ async function loadPromoSlots() {
     _promoSlots  = slotRes?.data || [];
     _promoEvents = evRes?.data || [];
     _promoIsInternal = !!intRes?.data;
+    // An internal account reads the year without the experiment arm; if the
+    // boot check already ran (and was turned away), run it again.
+    if (_promoIsInternal && _yearRecapBootAt !== null) yearRecapBootCheck();
   } catch (e) {
     console.warn('[promo] load failed:', e.message);
     _promoConfig = null; _promoSlots = []; _promoEvents = [];

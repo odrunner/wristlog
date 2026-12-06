@@ -61,7 +61,8 @@ const FULL_KINDS = ['cover', ...FULL.recap.slides.map(s => s.kind), 'community',
 
 // expDelay: [ms for the first get_experiments, ms for the next ...]; seenFails: how many mark_seen calls fail first.
 // slots: promo_slots rows the feed is handed (with an always-on promo_config).
-async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDelay = [], seenFails = 0, slots = null } = {}) {
+// internal: the member is in internal_accounts (the test accounts, before launch).
+async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDelay = [], seenFails = 0, slots = null, internal = false } = {}) {
   // getDelay / getFails: set by a test between loads, to slow or fail the year's read on the next one.
   const calls = { get: 0, seen: 0, seenOk: 0, exp: 0, events: [], tokenReads: [], getDelay: 0, getFails: false };
   await page.clock.setFixedTime(new Date(2026, 11, 14, 12));
@@ -97,6 +98,10 @@ async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDel
     try { const b = r.request().postDataJSON(); if (b && /^year_recap/.test(b.event)) calls.events.push(b); } catch (_) {}
     return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' });
   });
+  if (internal) {
+    await page.route('**/rest/v1/internal_accounts*', r =>
+      r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ user_id: FAKE_USER.id }]) }));
+  }
   if (slots) {
     await page.route('**/rest/v1/promo_config*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([PROMO_CFG]) }));
     await page.route('**/rest/v1/promo_slots*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(slots) }));
@@ -230,6 +235,18 @@ test('without the experiment arm nothing is fetched and nothing opens', async ({
   expect(calls.get).toBe(0);
 });
 
+// The test accounts check the real story before launch: year_recap_get
+// already answers internal accounts while the year is not live, and the page
+// lets them through without the arm (internal accounts get control while an
+// experiment runs, so the arm alone would shut them out).
+for (const arm of [null, 'control']) {
+  test(`an internal account gets the year with ${arm ? 'the control arm' : 'no arm'}`, async ({ page }) => {
+    const calls = await boot(page, { arm, internal: true });
+    await expect(story(page)).toBeVisible();
+    expect(calls.get).toBe(1);
+  });
+}
+
 test('no community numbers yet: that slide is left out', async ({ page }) => {
   await boot(page, { recap: { ...RECAP, community: {} } });
   await expect(story(page)).toBeVisible();
@@ -277,9 +294,19 @@ test('arms that land after the deadline: no takeover on this load, takeover on t
   await expect(story(page)).toBeHidden();
   expect(calls.seen).toBe(0);
   expect(await seenLocal(page)).toBeNull();
+  // Lateness was the only reason: that is counted, so the deadline can be judged.
+  await expect.poll(() => calls.events.map(e => e.event)).toEqual(['year_recap_late']);
   await page.reload();
   await waitForAppBoot(page);
   await expect(story(page)).toBeVisible();
+});
+
+test('late, and through a link as well: no takeover and no "late" count (lateness was not the only reason)', async ({ page }) => {
+  const calls = await boot(page, { query: '?go=open_measure', expDelay: [5000] });
+  await expect.poll(() => calls.get, { timeout: 9000 }).toBe(1);
+  await page.waitForTimeout(600);
+  await expect(story(page)).toBeHidden();
+  expect(calls.events.map(e => e.event)).toEqual([]);
 });
 
 test('a go key from the native shell (no URL parameter) keeps it closed, late arms or not', async ({ page }) => {
@@ -320,6 +347,28 @@ test('arrow keys on a control inside a slide are left to that control', async ({
   await page.locator('#year-recap-close').focus();
   await page.keyboard.press('ArrowRight');
   await expect(slide(page)).toHaveAttribute('data-kind', 'numbers');
+});
+
+// A badge unlocked while the story is open would sit over it and, tapped,
+// open the badge wall underneath: it waits for the story to close. An ordinary
+// toast ("Link copied!") still shows over the story.
+test('a badge unlocked while the story is open waits for it to close; an ordinary toast still shows', async ({ page }) => {
+  await boot(page);
+  await expect(story(page)).toBeVisible();
+  const badgeToast = page.locator('#badge-toast');
+  await expect(badgeToast).not.toHaveClass(/\bshow\b/, { timeout: 6000 });   // anything from boot has gone
+  await page.evaluate(() => showBadgeToast(BADGE_REGISTRY[0]));
+  await page.waitForTimeout(400);
+  expect(await badgeToast.getAttribute('class') || '').not.toMatch(/\bshow\b/);   // read once: no waiting for it to go
+  await page.evaluate(() => toast('Link copied!'));
+  await expect(page.locator('#toast')).toHaveClass(/\bshow\b/);
+  await expect(page.locator('#toast')).toHaveText('Link copied!');
+  await page.locator('#year-recap-close').click();
+  await expect(story(page)).toBeHidden();
+  await expect(badgeToast).toHaveClass(/\bshow\b/);
+  // Alone it is named; with any unlocked at boot behind it, they come as one ("2 badges unlocked").
+  const name = await page.evaluate(() => BADGE_REGISTRY[0].name);
+  await expect(badgeToast).toContainText(new RegExp(`${name}|\\d+ badges unlocked`));
 });
 
 // ── The picture and the share (the last slide) ──────────────────────────────
@@ -846,9 +895,11 @@ const summaryBoxes = (page) => page.evaluate(() => {
     kids: [...s.children].flatMap((c) => (getComputedStyle(c).display === 'contents' ? [...c.children] : [c])).map(r), rows: [...s.querySelectorAll('.promo-recap-row')].map(r), buttons: btns.map(r),
   };
 });
-for (const [w, h] of [[390, 844], [375, 667]]) {
-  test(`the six-row summary fits a ${w}x${h} screen: nothing scrolls, overlaps or hides under the bars`, async ({ page }) => {
+// German and Turkish carry the longest row labels and button words.
+for (const [w, h, lang] of [[390, 844, 'en'], [375, 667, 'en'], [375, 667, 'de'], [375, 667, 'tr']]) {
+  test(`the six-row summary fits a ${w}x${h} screen in ${lang}: nothing scrolls, overlaps or hides under the bars`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
+    if (lang !== 'en') await page.addInitScript((l) => localStorage.setItem('wr_lang', l), lang);
     await bootShare(page, { recap: SIX });
     await expect(picture(page)).toBeVisible();
     await expect(slide(page).locator('.promo-recap-row')).toHaveCount(6);
@@ -882,4 +933,21 @@ test('a summary too tall for the screen scrolls inside its box, from its first l
   const last = m.kids[m.kids.length - 1];
   expect(last.bottom).toBeLessThanOrEqual(m.slide.bottom + 1);         // nor the last row at the bottom
   expect(m.slide.bottom).toBeLessThanOrEqual(m.vh + 1);
+});
+
+// A year with no summary rows (no numbers, arrivals, readings or kudos slide):
+// the heading, the picture and the buttons sit in the middle, not at the foot.
+test('a summary with no rows is centred in its box', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const recap = { ...SHARED, recap: { ...SHARED.recap, slides: [
+    { kind: 'comeback', watch: W('c', 'Rolex', 'Explorer'), gapDays: 143 },
+    { kind: 'brands', brand: 'Rolex', share: 46, basis: 'collection' },
+  ] } };
+  await bootShare(page, { recap });
+  await expect(picture(page)).toBeVisible();
+  await expect(slide(page).locator('.promo-recap-row')).toHaveCount(0);
+  const m = await summaryBoxes(page);
+  expect(m.scroll).toBeLessThanOrEqual(m.client + 1);
+  const above = m.kids[0].top - m.slide.top, below = m.slide.bottom - m.kids[m.kids.length - 1].bottom;
+  expect(Math.abs(above - below), `space above ${above}px, below ${below}px`).toBeLessThanOrEqual(2);
 });
