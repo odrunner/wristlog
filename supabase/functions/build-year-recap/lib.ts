@@ -443,3 +443,72 @@ function utcDate(ts: string): string {
   const t = Date.parse(ts);
   return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : "";
 }
+
+// ── What index.ts reads kudos for ───────────────────────────────────────────
+
+// The logs whose kudos count: the year's wear logs, by the same rules as every
+// other count (owned watch, not a measurement share, not no_watch, January 1
+// up to and including the cutoff). Every log of a day counts here, not one per
+// watch per day: kudos belong to the post.
+export function kudosLogIds(
+  watches: { id: string }[],
+  logs: Pick<YearInput["logs"][number], "id" | "watch_id" | "date" | "use_case">[],
+  year: number,
+  cutoff: string,
+): string[] {
+  const owned = new Set(watches.map((w) => w.id));
+  const start = `${year}-01-01`;
+  return (logs || [])
+    .filter((l) =>
+      !!l.watch_id && owned.has(l.watch_id) && l.use_case !== "measurement" && l.use_case !== "no_watch" &&
+      typeof l.date === "string" && l.date.slice(0, 10) >= start && l.date.slice(0, 10) <= cutoff
+    )
+    .map((l) => l.id);
+}
+
+// Kudos per log and the member who gave the most, from the raw likes on the
+// member's logs. The member's own likes never count. Ties for the top fan go
+// to the lower user id.
+export function tallyKudos(
+  likes: { log_id: string; user_id: string }[],
+  ownerId: string,
+): { likesByLog: Record<string, number>; top: { userId: string; kudos: number } | null } {
+  const likesByLog: Record<string, number> = {};
+  const byFan = new Map<string, number>();
+  for (const k of likes || []) {
+    if (!k.user_id || k.user_id === ownerId) continue;
+    likesByLog[k.log_id] = (likesByLog[k.log_id] || 0) + 1;
+    byFan.set(k.user_id, (byFan.get(k.user_id) || 0) + 1);
+  }
+  const lead = [...byFan.entries()].sort((a, b) => b[1] - a[1] || cmp(a[0], b[0]))[0];
+  return { likesByLog, top: lead ? { userId: lead[0], kudos: lead[1] } : null };
+}
+
+// The request body of build-year-recap, checked. An error is the 400 message.
+export type BuildRequest = { year: number; cutoff: string; after: string | null; limit: number; only: string[] | null; dryRun: boolean };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const PAGE = { DEFAULT: 40, MAX: 100 } as const;
+
+// deno-lint-ignore no-explicit-any
+export function parseBuildRequest(body: any): BuildRequest | { error: string } {
+  const year = body?.year;
+  if (!Number.isInteger(year) || year < 2020 || year > 2100) return { error: "year must be a whole number" };
+  const cutoff = body?.cutoff;
+  if (
+    typeof cutoff !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(cutoff) || utcDate(cutoff + "T00:00:00Z") !== cutoff ||
+    !cutoff.startsWith(year + "-")
+  ) return { error: "cutoff must be a YYYY-MM-DD date inside the year" };
+  const after = body?.after ?? null;
+  if (after !== null && (typeof after !== "string" || !UUID.test(after))) return { error: "after must be a uuid" };
+  const limit = body?.limit ?? PAGE.DEFAULT;
+  if (!Number.isInteger(limit) || limit < 1 || limit > PAGE.MAX) return { error: `limit must be 1 to ${PAGE.MAX}` };
+  const only = body?.only ?? null;
+  if (
+    only !== null &&
+    (!Array.isArray(only) || !only.length || only.length > PAGE.MAX || only.some((id) => typeof id !== "string" || !UUID.test(id)))
+  ) return { error: `only must be 1 to ${PAGE.MAX} uuids` };
+  // A dry run that was mistyped must not turn into a real one.
+  const dryRun = body?.dry_run ?? false;
+  if (typeof dryRun !== "boolean") return { error: "dry_run must be true or false" };
+  return { year, cutoff, after, limit, only, dryRun };
+}

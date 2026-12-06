@@ -282,6 +282,33 @@ async function run() {
     );
   }
 
+  // build-year-recap: no secret must answer 401 before any read. With the data
+  // jobs' secret (DATA_TRIGGER_SECRET=… npm run test:smoke) a one-member dry
+  // run computes and counts but stores nothing.
+  await check('build-year-recap (no secret → 401)', () =>
+    callFn('build-year-recap', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ year: 2026, cutoff: new Date().toISOString().slice(0, 10), dry_run: true, limit: 1 }),
+    }, 401)
+  );
+  const dataSecret = process.env.DATA_TRIGGER_SECRET;
+  if (dataSecret) {
+    await check('build-year-recap (dry_run → counts)', async () => {
+      const r = await callFn('build-year-recap', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-campaign-secret': dataSecret },
+        body: JSON.stringify({ year: 2026, cutoff: new Date().toISOString().slice(0, 10), dry_run: true, limit: 1 }),
+      });
+      if (!r.ok) return r;
+      let n = null;
+      try { n = JSON.parse(r.body).processed; } catch { /* fall through */ }
+      return { ...r, ok: Number.isInteger(n), body: `processed=${n}` };
+    });
+  } else {
+    console.log('    ↳ set DATA_TRIGGER_SECRET to also run the build-year-recap dry run');
+  }
+
   // --- Summary ---
   console.log(`\n  ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);

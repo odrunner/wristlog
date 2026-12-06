@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { CARD, computeSlides, computeYearRecap, pickType, YR, YT } from "./lib.ts";
+import { CARD, computeSlides, computeYearRecap, kudosLogIds, PAGE, parseBuildRequest, pickType, tallyKudos, YR, YT } from "./lib.ts";
 import type { Slide, YearInput } from "./lib.ts";
 
 type Log = YearInput["logs"][number];
@@ -858,4 +858,67 @@ Deno.test("numbers: best_rate only with an accurate slide; kudos counts below th
   const r = computeYearRecap(input);
   assertEquals(has(r.slides, "accurate"), false);
   assertEquals(r.pub.numbers, [{ key: "readings", value: 1 }, { key: "kudos", value: 1 }, { key: "days", value: 5 }]);
+});
+
+// ── index.ts helpers ────────────────────────────────────────────────────────
+
+Deno.test("kudosLogIds: the year's wear logs of owned watches, every post of a day", () => {
+  const logs = [
+    { id: "a", watch_id: "w1", date: "2026-01-01", use_case: "work" },
+    { id: "b", watch_id: "w1", date: "2026-01-01", use_case: "casual" }, // a second post the same day still counts
+    { id: "c", watch_id: "w1", date: "2025-12-31", use_case: "work" }, // before the year
+    { id: "d", watch_id: "w1", date: "2026-12-12", use_case: "work" }, // after the cutoff
+    { id: "e", watch_id: "w1", date: "2026-12-11", use_case: "work" }, // the cutoff day counts
+    { id: "f", watch_id: "w1", date: "2026-03-01", use_case: "measurement" },
+    { id: "g", watch_id: null, date: "2026-03-01", use_case: "no_watch" },
+    { id: "h", watch_id: "gone", date: "2026-03-01", use_case: "work" }, // a watch no longer owned
+  ];
+  assertEquals(kudosLogIds([{ id: "w1" }], logs, 2026, "2026-12-11"), ["a", "b", "e"]);
+  assertEquals(kudosLogIds([], logs, 2026, "2026-12-11"), []);
+});
+
+Deno.test("tallyKudos: per-log counts and the top fan, the owner's own likes left out", () => {
+  const t = tallyKudos([
+    { log_id: "a", user_id: "me" },
+    { log_id: "a", user_id: "u2" },
+    { log_id: "a", user_id: "u1" },
+    { log_id: "b", user_id: "u2" },
+    { log_id: "b", user_id: "u1" },
+    { log_id: "c", user_id: "u3" },
+  ], "me");
+  assertEquals(t.likesByLog, { a: 2, b: 2, c: 1 });
+  assertEquals(t.top, { userId: "u1", kudos: 2 }); // u1 and u2 tie: the lower id
+});
+
+Deno.test("tallyKudos: nothing, or only the owner's own likes, means no fan", () => {
+  assertEquals(tallyKudos([], "me"), { likesByLog: {}, top: null });
+  assertEquals(tallyKudos([{ log_id: "a", user_id: "me" }], "me"), { likesByLog: {}, top: null });
+});
+
+Deno.test("parseBuildRequest: defaults and a full request", () => {
+  assertEquals(parseBuildRequest({ year: 2026, cutoff: "2026-12-11" }), {
+    year: 2026, cutoff: "2026-12-11", after: null, limit: PAGE.DEFAULT, only: null, dryRun: false,
+  });
+  const id = "00000000-0000-4000-8000-000000000001";
+  assertEquals(parseBuildRequest({ year: 2026, cutoff: "2026-12-11", after: id, limit: 100, only: [id], dry_run: true }), {
+    year: 2026, cutoff: "2026-12-11", after: id, limit: 100, only: [id], dryRun: true,
+  });
+});
+
+Deno.test("parseBuildRequest: refuses what would reach a filter malformed", () => {
+  const ok = { year: 2026, cutoff: "2026-12-11" };
+  const bad = (extra: Record<string, unknown>) => "error" in parseBuildRequest({ ...ok, ...extra });
+  assertEquals("error" in parseBuildRequest(null), true);
+  assertEquals(bad({ year: "2026" }), true);
+  assertEquals(bad({ cutoff: "2026-13-40" }), true);
+  assertEquals(bad({ cutoff: "2025-12-11" }), true); // outside the year
+  assertEquals(bad({ cutoff: "2026-12-11T00:00:00Z" }), true);
+  assertEquals(bad({ after: "x" }), true);
+  assertEquals(bad({ limit: 0 }), true);
+  assertEquals(bad({ limit: 101 }), true);
+  assertEquals(bad({ limit: 1.5 }), true);
+  assertEquals(bad({ only: [] }), true);
+  assertEquals(bad({ only: ["nope"] }), true);
+  assertEquals(bad({ only: "00000000-0000-4000-8000-000000000001" }), true);
+  assertEquals(bad({ dry_run: "yes" }), true); // a mistyped dry run must not write
 });
