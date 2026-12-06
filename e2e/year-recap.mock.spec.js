@@ -573,6 +573,21 @@ test('Android app: when the app refuses the picture, Share copies the link as be
   await expect.poll(() => shareEvents(calls)).toEqual(['copy']);
 });
 
+test('Android app: a second tap while the link is still being fetched does not start a second share', async ({ page }) => {
+  const calls = await bootShare(page, { share: 'none', bridge: 'ok' });
+  await expect(picture(page)).toBeVisible();
+  // A cold link: the cached token is gone and the read of it is slow.
+  await page.route('**/rest/v1/recap_shares*', async r => {
+    await new Promise(res => setTimeout(res, 500));
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ token: TOKEN }]) });
+  });
+  await page.evaluate(() => { _yearRecapShareLink = null; shareYearRecap(); shareYearRecap(); });
+  await expect.poll(() => shareEvents(calls)).toEqual(['app_image']);
+  await page.waitForTimeout(300);
+  expect(await bridgeShares(page)).toHaveLength(1);
+  expect(await page.evaluate(() => window.__yrCopied)).toEqual([]);
+});
+
 test('Android app without the share method (an older build): Share copies the link as before', async ({ page }) => {
   const calls = await bootShare(page, { share: 'none', bridge: 'old' });
   await expect(picture(page)).toBeVisible();

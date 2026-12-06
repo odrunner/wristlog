@@ -55,6 +55,19 @@ class ImageShareTest {
         assertEquals(2 * 1024 * 1024, ImageShare.MAX_BYTES)
     }
 
+    // The raw message is measured before it is parsed: an oversized string never reaches
+    // JSONObject (an OutOfMemoryError there would get past `catch (e: Exception)`).
+    @Test
+    fun refusesAnOversizedMessageBeforeParsingIt() {
+        assertEquals(ImageShare.MAX_B64 + ImageShare.MAX_TEXT + 256, ImageShare.MAX_JSON)
+        val small = msg(b64(jpeg))
+        assertNotNull(ImageShare.parse(small + " ".repeat(ImageShare.MAX_JSON - small.length)), "at the limit")
+        assertNull(ImageShare.parse(small + " ".repeat(ImageShare.MAX_JSON - small.length + 1)), "one over")
+        // The largest message that passes the other checks still fits under the limit.
+        val atCap = ByteArray(ImageShare.MAX_BYTES).also { jpeg.copyInto(it) }
+        assertNotNull(ImageShare.parse(msg(b64(atCap), "a".repeat(ImageShare.MAX_TEXT))), "biggest valid message")
+    }
+
     @Test
     fun capsTheText() {
         assertNotNull(ImageShare.parse(msg(b64(jpeg), "a".repeat(ImageShare.MAX_TEXT))))

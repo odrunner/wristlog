@@ -8536,7 +8536,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '06.00.26';
+const APP_VERSION = '06.00.35';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -16629,6 +16629,13 @@ async function yearRecapAppShare(file, text) {
 let _yearAppSharing = false;
 async function shareYearRecap() {
   if (!_yearRecap || _yearAppSharing) return;
+  // In the Android app the tap is held from here, before the token's await,
+  // so a second tap cannot start a second share; elsewhere nothing changes.
+  const app = !!yearAppShareBridge();
+  if (app) _yearAppSharing = true;
+  try { await shareYearRecapNow(); } finally { if (app) _yearAppSharing = false; }
+}
+async function shareYearRecapNow() {
   // A cache read in the normal case (see yearRecapPrepareShare). The await is
   // the last resort; if it costs the gesture, the link is copied instead.
   const token = yearRecapShareToken() || await ensureRecapShareToken(String(YEAR_RECAP_YEAR));
@@ -16642,10 +16649,7 @@ async function shareYearRecap() {
   }
   const route = yearShareRoute({ hasFile: !!file, share: !!navigator.share, canShareFile, appShare: !!yearAppShareBridge() });
   if (route === 'app') {
-    _yearAppSharing = true;
-    try {
-      if (await yearRecapAppShare(file, title + ' ' + url)) { yearRecapEvent('year_recap_share', { how: 'app_image' }); return; }
-    } finally { _yearAppSharing = false; }
+    if (await yearRecapAppShare(file, title + ' ' + url)) { yearRecapEvent('year_recap_share', { how: 'app_image' }); return; }
     await yearRecapCopy(url);
     return;
   }

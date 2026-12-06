@@ -22,13 +22,17 @@ object ImageShare {
     const val FILE_NAME = "wrotate.jpg"
 
     /** Longest base64 that can decode to [MAX_BYTES]: checked before decoding anything. */
-    private const val MAX_B64 = (MAX_BYTES + 2) / 3 * 4
+    const val MAX_B64 = (MAX_BYTES + 2) / 3 * 4
+
+    /** Longest raw message: the image, the text and room for the JSON around them. Checked
+     *  before parsing, since an OutOfMemoryError in JSONObject is not an Exception. */
+    const val MAX_JSON = MAX_B64 + MAX_TEXT + 256
 
     class Request(val jpeg: ByteArray, val text: String)
 
     /** The validated request, or null for anything that is not a JPEG of at most [MAX_BYTES]
      *  with at most [MAX_TEXT] characters of text. */
-    fun parse(json: String): Request? = try {
+    fun parse(json: String): Request? = if (json.length > MAX_JSON) null else try {
         val o = org.json.JSONObject(json)
         val b64 = o.optString("image", "")
         val text = o.optString("text", "")
