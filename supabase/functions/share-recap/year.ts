@@ -39,19 +39,21 @@ export function yearViewable(
 // The stored numbers are frozen; who and what may be named is not. A watch the
 // member made private or deleted after the build, or a post they made
 // non-public or deleted (or that was moderated), stops being named or pictured
-// on the link they shared. index.ts reads the rows named here and hands the
+// on the link they shared, and a top brand that no public watch carries any
+// more stops being shown. index.ts reads the rows named here and hands the
 // answer to redactYear; when it cannot tell, it hands empty sets, and every
-// watch and the photo are blanked.
+// watch, the photo and the brand are left out.
 
 const BLANK: WatchRef = { id: "", brand: "", name: "", image: null, private: true };
 
-// The watch ids pub names (hero and every slide, once each, in order) and the
+// The watch ids pub names (hero and every slide, once each, in order), the
 // log id of the kudos post whose photo it shows (pub keeps that id only when
-// it may show the photo).
-export function yearRefs(recap: YearRecap): { watchIds: string[]; postLogId: string | null } {
+// it may show the photo) and the top brand it shows.
+export function yearRefs(recap: YearRecap): { watchIds: string[]; postLogId: string | null; brand: string | null } {
   const ids = new Set<string>();
   const add = (w: WatchRef | null | undefined) => { if (w && w.id) ids.add(w.id); };
   let postLogId: string | null = null;
+  let brand: string | null = null;
   add(recap.pub.hero);
   for (const s of recap.pub.slides) {
     switch (s.kind) {
@@ -62,9 +64,10 @@ export function yearRefs(recap: YearRecap): { watchIds: string[]; postLogId: str
       case "kudos":
         if (s.post) { add(s.post.watch); if (s.post.logId) postLogId = s.post.logId; }
         break;
+      case "brands": brand = s.brand; break;
     }
   }
-  return { watchIds: [...ids], postLogId };
+  return { watchIds: [...ids], postLogId, brand };
 }
 
 // The monthly page's rule: only a watch with no privacy setting or "public"
@@ -73,19 +76,34 @@ export function publicWatchIdSet(rows: { id: string; watch_privacy: string | nul
   return new Set((rows || []).filter((w) => !w.watch_privacy || w.watch_privacy === "public").map((w) => w.id));
 }
 
+// The brands the member's public watches carry now, as build-year-recap groups
+// them: trimmed, case ignored. A watch with no brand carries none.
+const brandKey = (b: string | null | undefined) => (b || "").trim().toLowerCase();
+export function publicBrandSet(
+  rows: { watch_privacy: string | null; brand: string | null }[] | null | undefined,
+): Set<string> {
+  return new Set(
+    (rows || []).filter((w) => !w.watch_privacy || w.watch_privacy === "public").map((w) => brandKey(w.brand)).filter(Boolean),
+  );
+}
+
 // share-post's rule: public and never moderated. A deleted post is null.
 export function postStillPublic(row: { visibility: string | null; moderation_status: string | null } | null | undefined): boolean {
   return !!row && row.visibility === "public" && row.moderation_status == null;
 }
 
 // pub with every watch that is not in publicWatchIds blanked (a hero that is
-// no longer public is dropped) and the post's photo removed unless the post
-// is still public and its watch still nameable. Numbers, counts and the order
-// of the slides are untouched; so is the stored recap.
-export function redactYear(recap: YearRecap, publicWatchIds: Set<string>, postIsPublic: boolean): YearRecap {
+// no longer public is dropped), the post's photo removed unless the post is
+// still public and its watch still nameable, and the brands slide left out
+// unless its brand is in publicBrands. Numbers, counts and the order of the
+// other slides are untouched; so is the stored recap.
+export function redactYear(
+  recap: YearRecap, publicWatchIds: Set<string>, postIsPublic: boolean, publicBrands: Set<string>,
+): YearRecap {
   const ok = (w: WatchRef) => !!w.id && publicWatchIds.has(w.id);
   const ref = (w: WatchRef): WatchRef => (ok(w) ? w : { ...BLANK });
-  const slides = recap.pub.slides.map((s): Slide => {
+  const shown = recap.pub.slides.filter((s) => s.kind !== "brands" || publicBrands.has(brandKey(s.brand)));
+  const slides = shown.map((s): Slide => {
     switch (s.kind) {
       case "top": return { ...s, top: s.top.map((t) => ({ ...t, watch: ref(t.watch) })) };
       case "day": return { ...s, watch: s.watch ? ref(s.watch) : null };
@@ -385,11 +403,14 @@ export function generateYearSvg(recap: YearRecap, typeShare: number | null, lang
   const colW = nums.length ? (X1 - X0) / nums.length : 0;
   const numbersSvg = nums.map((n, i) => {
     const x = Math.round(X0 + i * colW);
-    // A label is never cut: a long one ("NOUVELLES MONTRES") gets a smaller
-    // size so it fits its column (about 0.7em a capital plus the 1px spacing).
+    // A label is never cut: a long one ("MONTRES AJOUTÉES") gets a smaller
+    // size so it fits its column (about 0.7em a capital plus the 1px spacing);
+    // one still too long at 10px ("RELÓGIOS ADICIONADOS") drops the spacing.
     const label = up(statLabel(lang, n.value, Y.stat[n.key]));
     const room = colW - 12;
-    const labelSize = Math.max(10, Math.min(15, Math.floor((room - label.length) / (label.length * 0.7))));
+    const spaced = Math.floor((room - label.length) / (label.length * 0.7));
+    const spacing = spaced >= 10 ? 1 : 0;
+    const labelSize = Math.max(10, Math.min(15, spacing ? spaced : Math.floor(room / (label.length * 0.7))));
     // The value too: a rate with its unit ("-12,4 s/d", the unit about 50px)
     // or a long count shrinks from 52px (about 0.6em a digit) to fit.
     const isRate = n.key === "best_rate";
@@ -400,7 +421,7 @@ export function generateYearSvg(recap: YearRecap, typeShare: number | null, lang
       : esc(digits);
     return `
   <text x="${x}" y="440" font-size="${valueSize}" font-weight="800" fill="${text}" ${font}>${value}</text>
-  <text x="${x}" y="474" font-size="${labelSize}" font-weight="600" fill="${muted}" ${font} letter-spacing="1">${esc(label)}</text>`;
+  <text x="${x}" y="474" font-size="${labelSize}" font-weight="600" fill="${muted}" ${font} letter-spacing="${spacing}">${esc(label)}</text>`;
   }).join("");
 
   const shareSvg = isShare(typeShare)

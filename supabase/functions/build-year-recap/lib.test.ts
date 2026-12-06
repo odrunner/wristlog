@@ -7,7 +7,7 @@ type Watch = YearInput["watches"][number];
 type Reading = YearInput["readings"][number];
 
 const W = (id: string, brand = "Brand " + id.toUpperCase(), extra: Partial<Watch> = {}): Watch => ({
-  id, brand, name: "Model " + id, image: null, watch_privacy: null, created_at: "2024-06-01T12:00:00Z", ...extra,
+  id, brand, name: "Model " + id, image: null, watch_privacy: null, created_at: "2024-06-01T12:00:00Z", purchase_date: null, ...extra,
 });
 let logSeq = 0;
 const L = (watch_id: string | null, date: string, extra: Partial<Log> = {}): Log => ({
@@ -347,6 +347,29 @@ Deno.test("arrivals: counts every watch added in the year, shows the first six b
   assertEquals(has(computeSlides(mk({ watches: [added("old", "2025-06-01T00:00:00Z")] })), "arrivals"), false);
 });
 
+Deno.test("arrivals: a watch bought before the year is not counted as added; no, empty, bad, in-year or later dates are", () => {
+  const at = "2026-03-01T00:00:00Z";
+  const input = mk({
+    watches: [
+      W("before", "B", { created_at: at, purchase_date: "2025-12-31" }),
+      W("long", "B", { created_at: at, purchase_date: "1998-05-20" }),
+      W("none", "B", { created_at: at, purchase_date: null }),
+      W("empty", "B", { created_at: at, purchase_date: "" }),
+      W("bad", "B", { created_at: at, purchase_date: "2025-02-30" }),
+      W("text", "B", { created_at: at, purchase_date: "last spring" }),
+      W("first", "B", { created_at: at, purchase_date: "2026-01-01" }),
+      W("later", "B", { created_at: at, purchase_date: "2027-02-01" }),
+    ],
+  });
+  const a = slide(computeSlides(input), "arrivals")!;
+  assertEquals(a.count, 6);
+  assertEquals(a.watches.map((w) => w.id).sort(), ["bad", "empty", "first", "later", "none", "text"]);
+  // Only watches bought before the year: no arrivals slide at all.
+  const old = mk({ watches: [W("before", "B", { created_at: at, purchase_date: "2025-12-31" })] });
+  assertEquals(has(computeSlides(old), "arrivals"), false);
+  assertEquals(computeYearRecap(old).pub.slides.some((s) => s.kind === "arrivals"), false);
+});
+
 // ── brands ─────────────────────────────────────────────────────────────────
 
 Deno.test("brands: by wears when there are ten, share rounded", () => {
@@ -634,6 +657,15 @@ Deno.test("type collector: two watches added in the year", () => {
   assertEquals(pickType(mk({ watches: late })), "newcomer");
 });
 
+Deno.test("type collector: a watch bought before the year is not an arrival", () => {
+  const two = [
+    W("a", "B", { created_at: "2026-02-01T00:00:00Z", purchase_date: "2026-01-20" }),
+    W("b", "B", { created_at: "2026-03-01T00:00:00Z", purchase_date: "2019-07-01" }),
+  ];
+  assertEquals(pickType(mk({ watches: two })), "newcomer");
+  assertEquals(pickType(mk({ watches: [two[0], { ...two[1], purchase_date: null }] })), "collector");
+});
+
 Deno.test("type: the ladder's first match wins; nothing at all is a newcomer", () => {
   // Loyalist and regulator both match.
   const both = mk({ wears: { a: 10 }, readings: Array.from({ length: 12 }, (_, i): [string, number] => ["a", i + 1]) });
@@ -862,6 +894,26 @@ Deno.test("numbers: the first four available, zeros skipped, best_rate kept at z
   assertEquals(computeYearRecap(input).pub.numbers, [
     { key: "readings", value: 2 }, { key: "best_rate", value: 0 }, { key: "arrivals", value: 1 }, { key: "kudos", value: 3 },
   ]);
+});
+
+Deno.test("numbers and hero: a watch bought before the year is neither an arrival nor the newest arrival", () => {
+  const input = mk({
+    watches: [
+      W("a"), W("b", "B", { created_at: "2026-04-01T00:00:00Z" }),
+      W("c", "C", { created_at: "2026-09-01T00:00:00Z", purchase_date: "2024-11-02" }),
+    ],
+    readings: [R("a", 1, "2026-03-01T00:00:00Z")],
+  });
+  const r = computeYearRecap(input);
+  assertEquals(r.pub.hero?.id, "b");
+  assertEquals(r.pub.numbers.find((n) => n.key === "arrivals"), { key: "arrivals", value: 1 });
+  // Every arrival bought earlier: no arrivals number at all.
+  const none = computeYearRecap(mk({
+    watches: [W("a"), W("c", "C", { created_at: "2026-09-01T00:00:00Z", purchase_date: "2024-11-02" })],
+    readings: [R("a", 1, "2026-03-01T00:00:00Z")],
+  }));
+  assertEquals(none.pub.numbers.some((n) => n.key === "arrivals"), false);
+  assertEquals(none.pub.hero?.id, "a");
 });
 
 Deno.test("numbers: wears and watches lead when earned; best_rate may be negative", () => {

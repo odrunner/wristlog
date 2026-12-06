@@ -468,15 +468,15 @@ const cells = (html: string) =>
 
 Deno.test("renderYearPage: one is singular, in every stat and every language", () => {
   assertEquals(cells(renderYearPage({ recap: YEAR_ONES, typeShare: 12, ...YEAR_PAGE })), [
-    "12 Wears", "1 New watch", "1 Reading", "1 Day",           // the summary numbers
+    "12 Wears", "1 Watch added", "1 Reading", "1 Day",           // the summary numbers
     "12 Wears", "1 Day", "1 Watch",                            // the year in numbers
     "2 Readings", "1 Watch measured",                          // the timegrapher, no ticks
     "3 Received", "1 Given",
   ]);
   const de = cells(renderYearPage({ recap: YEAR_ONES, typeShare: 12, ...YEAR_PAGE }, "de"));
-  for (const c of ["1 Neue Uhr", "1 Messung", "1 Tag", "1 Uhr", "1 Uhr gemessen"]) assert(de.includes(c), `de ${c}: ${de}`);
+  for (const c of ["1 Hinzugefügte Uhr", "1 Messung", "1 Tag", "1 Uhr", "1 Uhr gemessen"]) assert(de.includes(c), `de ${c}: ${de}`);
   const es = cells(renderYearPage({ recap: YEAR_ONES, typeShare: 12, ...YEAR_PAGE }, "es"));
-  for (const c of ["1 Reloj nuevo", "1 Reloj medido", "1 Dado"]) assert(es.includes(c), `es ${c}: ${es}`);
+  for (const c of ["1 Reloj añadido", "1 Reloj medido", "1 Dado"]) assert(es.includes(c), `es ${c}: ${es}`);
   // More than one stays plural.
   assertStringIncludes(renderYearPage({ recap: YEAR_FULL, typeShare: 12, ...YEAR_PAGE }), "Watches measured");
   // Turkish never puts a plural noun after a number: one form for every count.
@@ -504,8 +504,8 @@ Deno.test("renderYearPage: a stat that is 0 is left out (no ticks, no kudos give
 
 Deno.test("generateYearSvg: a label under a 1 is singular", () => {
   const svg = generateYearSvg(YEAR_ONES, 12);
-  for (const l of ["NEW WATCH<", "READING<", "DAY<", "WEARS<"]) assertStringIncludes(svg, l);
-  assertEquals(svg.includes("NEW WATCHES"), false);
+  for (const l of ["WATCH ADDED<", "READING<", "DAY<", "WEARS<"]) assertStringIncludes(svg, l);
+  assertEquals(svg.includes("WATCHES ADDED"), false);
 });
 
 // The initials disc for a watch with no photo is the app's: the watch gold with
@@ -646,7 +646,7 @@ Deno.test("renderYearPage: a post that was not public shows no photo, even with 
   assertStringIncludes(html, "4 kudos on the most-liked post", "the post is still counted");
 });
 
-// The longest labels (new watches, best rate) beside a hero, four to a row:
+// The longest labels (watches added, best rate) beside a hero, four to a row:
 // every language fits them whole, with no ellipsis.
 Deno.test("generateYearSvg: number labels are never cut, in any language", () => {
   const long: YearRecap = {
@@ -661,14 +661,20 @@ Deno.test("generateYearSvg: number labels are never cut, in any language", () =>
   for (const lang of LANGS) {
     const svg = generateYearSvg(long, 12, lang);
     assertEquals(svg.includes("…"), false, lang);
-    for (const m of svg.matchAll(/font-size="(\d+)"[^>]*letter-spacing="1">([^<]*)</g)) {
-      const size = Number(m[1]), label = m[2];
-      // the same estimate the layout uses: 0.7em a capital plus 1px spacing, in a
+    let labels = 0;
+    for (const m of svg.matchAll(/y="474" font-size="(\d+)"[^>]*letter-spacing="(\d)">([^<]*)</g)) {
+      const size = Number(m[1]), spacing = Number(m[2]), label = m[3];
+      labels++;
+      // the same estimate the layout uses: 0.7em a capital plus the spacing, in a
       // (1110 - 460) / 4 = 162.5px column less 12
-      assert(label.length * (0.7 * size + 1) <= 150.5, `${lang} ${label} at ${size}px`);
+      assert(label.length * (0.7 * size + spacing) <= 150.5, `${lang} ${label} at ${size}px`);
       assert(size >= 10, `${lang} ${label} readable`);
     }
+    assertEquals(labels, 4, lang);
   }
+  // Spacing is dropped only where the spaced label cannot fit at 10px.
+  assertStringIncludes(generateYearSvg(long, 12, "pt"), `letter-spacing="0">RELÓGIOS ADICIONADOS<`);
+  assertStringIncludes(generateYearSvg(long, 12, "en"), `letter-spacing="1">WATCHES ADDED<`);
 });
 
 // A value never runs into the next column: the widest rate ("-59.9 s/d") and a
@@ -694,7 +700,7 @@ Deno.test("generateYearSvg: number values fit their column, in any language", ()
 // ── A post's photo_url is a URL or a JSON array of URLs, videos among them ──
 // (parsePhotoUrl in index.html). The page shows one still: the first entry
 // that is not a video, or nothing.
-import { postStillPublic, publicWatchIdSet, redactYear, stillPhoto, yearRefs } from "./year.ts";
+import { postStillPublic, publicBrandSet, publicWatchIdSet, redactYear, stillPhoto, yearRefs } from "./year.ts";
 
 Deno.test("stillPhoto: a plain image URL is itself", () => {
   assertEquals(stillPhoto("https://x/post.jpg"), "https://x/post.jpg");
@@ -739,9 +745,11 @@ Deno.test("renderYearPage: a multi-photo post shows its first still, never the r
 // The numbers are frozen; who may be named is not. index.ts reads the watches
 // and the post the page would show, as they are now, and redactYear blanks
 // whatever is no longer public.
-Deno.test("yearRefs: every watch id pub names, once, and the kudos post's log id", () => {
-  assertEquals(yearRefs(YEAR_FULL), { watchIds: ["w1", "w2"], postLogId: "l1" });
-  assertEquals(yearRefs(YEAR_PRIVATE), { watchIds: [], postLogId: null });
+const ROLEX = new Set(["rolex"]);
+
+Deno.test("yearRefs: every watch id pub names, once, the kudos post's log id and the brand", () => {
+  assertEquals(yearRefs(YEAR_FULL), { watchIds: ["w1", "w2"], postLogId: "l1", brand: "Rolex" });
+  assertEquals(yearRefs(YEAR_PRIVATE), { watchIds: [], postLogId: null, brand: null });
 });
 
 Deno.test("publicWatchIdSet and postStillPublic: the monthly page's rules, as the rows stand now", () => {
@@ -760,7 +768,7 @@ Deno.test("publicWatchIdSet and postStillPublic: the monthly page's rules, as th
 });
 
 Deno.test("redactYear: a watch made private or deleted after the freeze is blanked everywhere; numbers stay", () => {
-  const out = redactYear(YEAR_FULL, new Set(["w2"]), true);   // w1 (Submariner) is no longer public
+  const out = redactYear(YEAR_FULL, new Set(["w2"]), true, ROLEX);   // w1 (Submariner) is no longer public
   const html = renderYearPage({ recap: out, typeShare: 12, ...YEAR_PAGE });
   const svg = generateYearSvg(out, 12);
   for (const leak of ["Submariner", "sub.jpg", "post.jpg"]) {
@@ -780,7 +788,7 @@ Deno.test("redactYear: a watch made private or deleted after the freeze is blank
 });
 
 Deno.test("redactYear: a post no longer public loses its photo, its watch stays named", () => {
-  const out = redactYear(YEAR_FULL, new Set(["w1", "w2"]), false);
+  const out = redactYear(YEAR_FULL, new Set(["w1", "w2"]), false, ROLEX);
   const html = renderYearPage({ recap: out, typeShare: 12, ...YEAR_PAGE });
   assertEquals(html.includes("post.jpg"), false);
   assertStringIncludes(html, "sub.jpg", "the hero is still public");
@@ -789,9 +797,9 @@ Deno.test("redactYear: a post no longer public loses its photo, its watch stays 
 });
 
 Deno.test("redactYear: nothing still public (or a failed lookup) blanks every watch and the photo", () => {
-  const out = redactYear(YEAR_FULL, new Set(), false);
+  const out = redactYear(YEAR_FULL, new Set(), false, new Set());
   const html = renderYearPage({ recap: out, typeShare: 12, ...YEAR_PAGE });
-  for (const leak of ["Submariner", "Speedmaster", "yr-brand\">Rolex", "sub.jpg", "post.jpg"]) {
+  for (const leak of ["Submariner", "Speedmaster", "Rolex", "sub.jpg", "post.jpg"]) {
     assertEquals(html.includes(leak), false, leak);
   }
   assertStringIncludes(html, "A private watch");
@@ -799,8 +807,37 @@ Deno.test("redactYear: nothing still public (or a failed lookup) blanks every wa
 });
 
 Deno.test("redactYear: everything still public changes nothing", () => {
-  assertEquals(redactYear(YEAR_FULL, new Set(["w1", "w2"]), true), YEAR_FULL);
-  assertEquals(renderYearPage({ recap: redactYear(YEAR_FULL, new Set(["w1", "w2"]), true), typeShare: 12, ...YEAR_PAGE }), golden("year"));
+  assertEquals(redactYear(YEAR_FULL, new Set(["w1", "w2"]), true, ROLEX), YEAR_FULL);
+  assertEquals(renderYearPage({ recap: redactYear(YEAR_FULL, new Set(["w1", "w2"]), true, ROLEX), typeShare: 12, ...YEAR_PAGE }), golden("year"));
+});
+
+Deno.test("publicBrandSet: the brands public watches carry now, trimmed and lower-cased", () => {
+  assertEquals(
+    [...publicBrandSet([
+      { watch_privacy: null, brand: " Rolex " }, { watch_privacy: "public", brand: "OMEGA" }, { watch_privacy: "", brand: "Seiko" },
+      { watch_privacy: "private", brand: "Patek" }, { watch_privacy: "followers", brand: "Tudor" },
+      { watch_privacy: null, brand: null }, { watch_privacy: null, brand: "  " },
+    ])].sort(),
+    ["omega", "rolex", "seiko"],
+  );
+  assertEquals(publicBrandSet(null).size, 0);
+});
+
+Deno.test("redactYear: a brand no public watch carries now is left out; one that is still carried stays", () => {
+  // Every Rolex made private after the freeze: the brand and its share go, the rest stays.
+  const out = redactYear(YEAR_FULL, new Set(["w1", "w2"]), true, new Set(["omega"]));
+  assertEquals(out.pub.slides.some((s) => s.kind === "brands"), false);
+  assertEquals(out.pub.slides.length, YEAR_FULL.pub.slides.length - 1);
+  assertEquals(out.pub.numbers, YEAR_FULL.pub.numbers);
+  const html = renderYearPage({ recap: out, typeShare: 12, ...YEAR_PAGE });
+  assertEquals(html.includes("42%"), false);
+  assertEquals(html.includes(SHARE_STRINGS.en.year.brandsTitle), false);
+  assertStringIncludes(html, "Submariner", "the watches still public are still named");
+  // Compared ignoring case and the spaces around it.
+  const spaced = { ...YEAR_FULL, pub: { ...YEAR_FULL.pub, slides: [{ kind: "brands" as const, brand: " rolex", share: 42, basis: "wears" as const }] } };
+  assertEquals(redactYear(spaced, new Set(), true, ROLEX).pub.slides.length, 1);
+  // A failed lookup hands an empty set: the brand is not shown.
+  assertEquals(redactYear(YEAR_FULL, new Set(["w1", "w2"]), true, new Set()).pub.slides.some((s) => s.kind === "brands"), false);
 });
 
 // A type held by almost nobody rounds to 0%: the line is left out, as in the app.

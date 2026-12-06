@@ -58,7 +58,7 @@ async function buildMember(supabase: any, member: { id: string; display_name: st
   const until = new Date(Date.parse(cutoff + "T00:00:00Z") + 86_400_000).toISOString();
 
   const watches = await readAll<YearInput["watches"][number]>((a, b) =>
-    supabase.from("watches").select("id, brand, name, image, watch_privacy, created_at")
+    supabase.from("watches").select("id, brand, name, image, watch_privacy, created_at, purchase_date")
       .eq("user_id", uid).order("id", { ascending: true }).range(a, b)
   );
   // Only a watch still in the collection can be counted, worn or measured.

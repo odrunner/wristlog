@@ -166,7 +166,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=8718f06b', it: 'i18n/it.js?v=4b8554aa', fr: 'i18n/fr.js?v=2771049a', tr: 'i18n/tr.js?v=02deeaa1', de: 'i18n/de.js?v=69dd2490', pt: 'i18n/pt.js?v=de709dfc' };
+      var FILES = { es: 'i18n/es.js?v=6c774f30', it: 'i18n/it.js?v=3bb1602d', fr: 'i18n/fr.js?v=4f2d8777', tr: 'i18n/tr.js?v=70e732a7', de: 'i18n/de.js?v=69c9defe', pt: 'i18n/pt.js?v=6f6340ad' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -4405,7 +4405,7 @@
             <div class="help-step-num">&#8212;</div>
             <div class="help-step-body">
               <div class="help-step-title">Year on the Wrist</div>
-              <div class="help-step-desc">Your 2026 on WRotate as a story you tap through: tap the right side for the next slide, the left side to go back. It counts from January 1 up to the day before it launched, and a slide only appears when there&#8217;s something to show on it &#8212; your numbers, most-worn watches, busiest month, new arrivals, the timegrapher, kudos, and the type your year made you. It opens by itself once; after that it stays in <strong>Stats</strong>, above Year in Review &#8212; tap <strong>Play</strong>. The last slide has <strong>Share</strong>, which sends a picture of your year and a link anyone can open without an account; a watch you&#8217;ve marked private still counts in the totals but is never named or pictured there.</div>
+              <div class="help-step-desc">Your 2026 on WRotate as a story you tap through: tap the right side for the next slide, the left side to go back. It counts from January 1 up to the day before it launched, and a slide only appears when there&#8217;s something to show on it &#8212; your numbers, most-worn watches, busiest month, watches you added, the timegrapher, kudos, and the type your year made you. It opens by itself once; after that it stays in <strong>Stats</strong>, above Year in Review &#8212; tap <strong>Play</strong>. The last slide has <strong>Share</strong>, which sends a picture of your year and a link anyone can open without an account; a watch you&#8217;ve marked private still counts in the totals but is never named or pictured there.</div>
             </div>
           </div>
         </div>
@@ -8536,7 +8536,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.20.17';
+const APP_VERSION = '05.23.42';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -15725,7 +15725,7 @@ function yearCardLines(pub, type, typeShare, tx, locale) {
     // 'count': the word after a number, where a language differs from the plain
     // heading (tr '@count' entries keep the noun singular: "12 Saat", not "12 Saatler").
     wears: [tx('Wear'), tx('Wears')], days: [tx('Day'), tx('Days')], watches: [tx('Watch'), tx('Watches', null, 'count')],
-    arrivals: [tx('New watch'), tx('New watches', null, 'count')], readings: [tx('Reading'), tx('Readings', null, 'count')],
+    arrivals: [tx('Watch added'), tx('Watches added', null, 'count')], readings: [tx('Reading'), tx('Readings', null, 'count')],
     best_rate: [tx('Best rate'), tx('Best rate')], kudos: [tx('Kudos', null, 'one'), tx('Kudos')],   // 'Kudos@one': de Like, pt Gosto
   };
   const h = pub && pub.hero;
@@ -16012,7 +16012,7 @@ const YEAR_RECAP_SLIDES = {
   arrivals(s) {
     const shown = (s.watches || []).slice(0, 6);
     const more = (Number(s.count) || 0) - shown.length;
-    return `<div class="promo-recap-slide-lbl">${escHtml(tx('New arrivals'))}</div>
+    return `<div class="promo-recap-slide-lbl">${escHtml(tx('Added this year'))}</div>
       <div class="promo-recap-streak">${yearRecapNum(s.count)}</div>
       <div class="promo-recap-cover-line">${escHtml(YEAR_RECAP_CAPTIONS.added(Number(s.count) || 0))}</div>
       ${shown.length ? `<div class="yr-grid">${shown.map((w) => `

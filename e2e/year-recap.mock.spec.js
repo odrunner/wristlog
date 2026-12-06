@@ -821,6 +821,7 @@ test('tr: a number is followed by a singular noun on the arrivals slide', async 
   ] } };
   await boot(page, { recap });
   await goTo(page, 'arrivals');
+  await expect(slide(page).locator('.promo-recap-slide-lbl')).toHaveText('Bu yıl eklenenler');
   await expect(slide(page).locator(':scope > .promo-recap-cover-line')).toHaveText('Bu yıl eklediğin saat');
 });
 
@@ -895,14 +896,19 @@ const summaryBoxes = (page) => page.evaluate(() => {
     kids: [...s.children].flatMap((c) => (getComputedStyle(c).display === 'contents' ? [...c.children] : [c])).map(r), rows: [...s.querySelectorAll('.promo-recap-row')].map(r), buttons: btns.map(r),
   };
 });
-// German and Turkish carry the longest row labels and button words.
-for (const [w, h, lang] of [[390, 844, 'en'], [375, 667, 'en'], [375, 667, 'de'], [375, 667, 'tr']]) {
+// German and Turkish carry the longest row labels and button words. The
+// arrivals row's label proves the language loaded before anything is measured.
+for (const [w, h, lang, added] of [
+  [390, 844, 'en', 'Watches added'], [375, 667, 'en', 'Watches added'],
+  [375, 667, 'de', 'Hinzugefügte Uhren'], [375, 667, 'tr', 'Eklenen saat'],
+]) {
   test(`the six-row summary fits a ${w}x${h} screen in ${lang}: nothing scrolls, overlaps or hides under the bars`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
     if (lang !== 'en') await page.addInitScript((l) => localStorage.setItem('wr_lang', l), lang);
     await bootShare(page, { recap: SIX });
     await expect(picture(page)).toBeVisible();
     await expect(slide(page).locator('.promo-recap-row')).toHaveCount(6);
+    await expect(slide(page).locator('.promo-recap-row > span', { hasText: added })).toHaveText(added);
     const m = await summaryBoxes(page);
     expect(m.scroll, `content ${m.scroll}px in a ${m.client}px box`).toBeLessThanOrEqual(m.client + 1);
     expect(m.slide.top).toBeGreaterThanOrEqual(m.close.bottom - 1);

@@ -11,7 +11,8 @@
 // one day counts once. A reading past MAX_SANE_RATE s/day is counted but never
 // quoted. The year runs from January 1 up to and including `cutoff`; for logs
 // that is the local date the member logged, for readings and new watches the
-// UTC date of the timestamp.
+// UTC date of the timestamp. A watch entered in the year counts as added unless
+// its purchase date is before the year.
 export * from "../_shared/year-recap-types.ts";
 import type { CardNumber, Slide, WatchRef, YearRecap, YearType } from "../_shared/year-recap-types.ts";
 
@@ -19,7 +20,11 @@ export type YearInput = {
   year: number;
   cutoff: string;
   displayName: string;
-  watches: { id: string; brand: string; name: string; image: string | null; watch_privacy: string | null; created_at: string }[];
+  // purchase_date is the member's own "YYYY-MM-DD" text, often null.
+  watches: {
+    id: string; brand: string; name: string; image: string | null; watch_privacy: string | null; created_at: string;
+    purchase_date: string | null;
+  }[];
   // ALL of the member's logs, any year (comeback needs the past). moderation_status
   // is null unless moderation acted on the post (share-post serves only null).
   logs: {
@@ -78,7 +83,7 @@ type YearCounts = {
   perWatch: Map<string, number>; // wears per watch in the year
   days: Set<string>; // distinct wear days in the year
   topWorn: [string, number][]; // perWatch by wears desc, then watch id
-  added: YearInput["watches"]; // watches added in the year, by created_at then watch id
+  added: YearInput["watches"]; // watches added in the year (not bought before it), by created_at then watch id
   readings: Reading[]; // the year's readings of watches still owned
 };
 
@@ -125,8 +130,12 @@ function countYear(input: YearInput): YearCounts {
   }
   const topWorn = [...perWatch.entries()].sort((a, b) => b[1] - a[1] || cmp(a[0], b[0]));
 
+  // Added in the year: entered in the app in the year, unless the member gave
+  // a real purchase date before it (a watch already owned, entered late). No,
+  // empty or unreadable purchase date keeps the watch.
   const added = input.watches
     .filter((w) => typeof w.created_at === "string" && inYear(utcDate(w.created_at)))
+    .filter((w) => !(isDate(w.purchase_date) && w.purchase_date < start))
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || cmp(a.id, b.id));
 
   const readings = (input.readings || []).filter((r) =>
@@ -453,6 +462,11 @@ function publicSlide(s: Slide, publicBrands: Set<string>): Slide | null {
       return null;
     }
   }
+}
+
+// A real "YYYY-MM-DD" calendar date (2025-02-30 is not).
+function isDate(d: string | null | undefined): d is string {
+  return typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && utcDate(d + "T00:00:00Z") === d;
 }
 
 // The UTC calendar date of a timestamp, "" when it does not parse.

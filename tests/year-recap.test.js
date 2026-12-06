@@ -184,10 +184,10 @@ describe('yearCardLines', () => {
   it('every number key has the label the public page uses', () => {
     const keys = ['wears', 'days', 'watches', 'arrivals', 'readings', 'best_rate', 'kudos'];
     const labels = keys.map((key) => yearCardLines({ hero: null, numbers: [{ key, value: 3 }] }, 'daily', 0).numbers[0].label);
-    expect(labels).toEqual(['Wears', 'Days', 'Watches', 'New watches', 'Readings', 'Best rate', 'Kudos']);
+    expect(labels).toEqual(['Wears', 'Days', 'Watches', 'Watches added', 'Readings', 'Best rate', 'Kudos']);
     // Same words as the page the link opens (share-strings.ts, English: [one, many]).
     const strings = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'supabase/functions/_shared/share-strings.ts'), 'utf8');
-    expect(strings).toContain('wears: ["Wear", "Wears"], days: ["Day", "Days"], watches: ["Watch", "Watches"], arrivals: ["New watch", "New watches"],');
+    expect(strings).toContain('wears: ["Wear", "Wears"], days: ["Day", "Days"], watches: ["Watch", "Watches"], arrivals: ["Watch added", "Watches added"],');
     expect(strings).toContain('readings: ["Reading", "Readings"], best_rate: ["Best rate", "Best rate"], kudos: ["Kudos", "Kudos"],');
     expect(strings).toContain('headline: "{y} on the wrist"');
   });
@@ -197,7 +197,7 @@ describe('yearCardLines', () => {
     const one = keys.map((key) => yearCardLines({ hero: null, numbers: [{ key, value: 1 }] }, 'daily', 0).numbers[0]);
     expect(one).toEqual([
       { label: 'Wear', value: '1' }, { label: 'Day', value: '1' }, { label: 'Watch', value: '1' },
-      { label: 'New watch', value: '1' }, { label: 'Reading', value: '1' }, { label: 'Kudos', value: '1' },
+      { label: 'Watch added', value: '1' }, { label: 'Reading', value: '1' }, { label: 'Kudos', value: '1' },
     ]);
     // What is drawn decides: 1.2 is drawn as 1, 0.6 as 1, 1.6 as 2.
     const label = (value) => yearCardLines({ hero: null, numbers: [{ key: 'watches', value }] }, 'daily', 0).numbers[0].label;
@@ -205,18 +205,28 @@ describe('yearCardLines', () => {
     // The singular goes through the translator too.
     const seen = [];
     yearCardLines({ hero: null, numbers: [{ key: 'arrivals', value: 1 }] }, 'daily', 0, (s) => { seen.push(s); return s; });
-    expect(seen).toContain('New watch');
+    expect(seen).toContain('Watch added');
+  });
+
+  it('the arrivals label on the picture is the public page\'s in every language', () => {
+    const strings = readFileSync(join(root, 'supabase/functions/_shared/share-strings.ts'), 'utf8');
+    for (const lang of ['es', 'it', 'fr', 'tr', 'de', 'pt']) {
+      const d = JSON.parse(readFileSync(join(root, `i18n/${lang}.json`), 'utf8'));
+      expect(strings, lang).toContain(`arrivals: [${JSON.stringify(d['Watch added'])}, ${JSON.stringify(d['Watches added'])}],`);
+    }
   });
 
   it('a plural label is asked for as a count label, so Turkish can keep its noun singular after a number', () => {
     const t = (s, v, ctx) => (ctx ? s + '@' + ctx : s);
     const label = (key) => yearCardLines({ hero: null, numbers: [{ key, value: 12 }] }, 'daily', 0, t).numbers[0].label;
-    expect(['watches', 'arrivals', 'readings'].map(label)).toEqual(['Watches@count', 'New watches@count', 'Readings@count']);
+    expect(['watches', 'arrivals', 'readings'].map(label)).toEqual(['Watches@count', 'Watches added@count', 'Readings@count']);
     // Turkish: the picture says what the public page says (share-strings.ts tr year.stat), "12 Saat", never "12 Saatler".
     const tr = JSON.parse(readFileSync(join(root, 'i18n/tr.json'), 'utf8'));
-    expect([tr['Watches@count'], tr['New watches@count'], tr['Readings@count']]).toEqual(['Saat', 'Yeni saat', 'Ölçüm']);
+    // 'Watches added' is already singular in Turkish, so it needs no '@count' entry.
+    expect([tr['Watches@count'], tr['Watches added'], tr['Readings@count']]).toEqual(['Saat', 'Eklenen saat', 'Ölçüm']);
+    expect(tr).not.toHaveProperty(['Watches added@count']);
     const strings = readFileSync(join(root, 'supabase/functions/_shared/share-strings.ts'), 'utf8');
-    expect(strings).toContain('watches: ["Saat", "Saat"], arrivals: ["Yeni saat", "Yeni saat"],');
+    expect(strings).toContain('watches: ["Saat", "Saat"], arrivals: ["Eklenen saat", "Eklenen saat"],');
     expect(strings).toContain('readings: ["Ölçüm", "Ölçüm"],');
     // The app-wide headings keep their plural.
     expect(tr['Watches']).toBe('Saatler');

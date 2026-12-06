@@ -27,6 +27,7 @@ import {
 import {
   generateYearSvg,
   postStillPublic,
+  publicBrandSet,
   publicWatchIdSet,
   redactYear,
   renderYearPage,
@@ -137,15 +138,20 @@ async function fetchYearData(db: any, userId: string, year: number) {
 
 // The frozen year with today's privacy applied (year.ts redactYear): the
 // watches it names and the post it pictures, read as they are now, the
-// member's own rows only. A watch or post that is gone counts as not public;
-// a failed read blanks every watch and the photo.
+// member's own rows only. With a top brand on the page the watches read is the
+// member's whole collection, so a public watch of that brand the page does not
+// name still counts. A watch or post that is gone counts as not public; a
+// failed read blanks every watch and the photo and leaves out the brand.
 // deno-lint-ignore no-explicit-any
 async function asPublicNow(db: any, userId: string, recap: YearRecap): Promise<YearRecap> {
-  const { watchIds, postLogId } = yearRefs(recap);
+  const { watchIds, postLogId, brand } = yearRefs(recap);
   try {
+    const own = () => db.from("watches").select("id, watch_privacy, brand").eq("user_id", userId);
     const [watches, post] = await Promise.all([
-      watchIds.length
-        ? db.from("watches").select("id, watch_privacy").eq("user_id", userId).in("id", watchIds)
+      brand !== null
+        ? own()
+        : watchIds.length
+        ? own().in("id", watchIds)
         : Promise.resolve({ data: [], error: null }),
       postLogId
         ? db.from("logs").select("id, visibility, moderation_status").eq("user_id", userId).eq("id", postLogId).maybeSingle()
@@ -153,12 +159,12 @@ async function asPublicNow(db: any, userId: string, recap: YearRecap): Promise<Y
     ]);
     if (watches.error || post.error) {
       console.error("[share-recap] year privacy read failed", watches.error?.code ?? "", post.error?.code ?? "");
-      return redactYear(recap, new Set(), false);
+      return redactYear(recap, new Set(), false, new Set());
     }
-    return redactYear(recap, publicWatchIdSet(watches.data), postStillPublic(post.data));
+    return redactYear(recap, publicWatchIdSet(watches.data), postStillPublic(post.data), publicBrandSet(watches.data));
   } catch (e) {
     console.error("[share-recap] year privacy read failed", (e as Error)?.message ?? String(e));
-    return redactYear(recap, new Set(), false);
+    return redactYear(recap, new Set(), false, new Set());
   }
 }
 
