@@ -306,6 +306,7 @@ Deno.test("monthLabel — the locale's own month; English and the og:image uncha
 import { isYearPeriod } from "./lib.ts";
 import { generateYearSvg, renderYearPage, yearSignupUrl, yearViewable } from "./year.ts";
 import type { WatchRef, YearRecap } from "../_shared/year-recap-types.ts";
+import { FIXED_COLOURS, FIXED_TOKENS } from "../_shared/page-tokens.ts";
 
 const YW = (id: string, brand: string, name: string, image: string | null = null, priv = false): WatchRef =>
   ({ id, brand, name, image, private: priv });
@@ -445,6 +446,85 @@ Deno.test("renderYearPage: every language and type renders with its lang and no 
   assertStringIncludes(de, "Mittwoch");
   assertStringIncludes(de, "-2,4");
   assertEquals(de.includes("Make yours"), false);
+});
+
+// A count of one is singular wherever a label sits under it (2026-12-05 look
+// pass: "1 WATCHES MEASURED"), and a count that came out 0 is not a stat.
+const YEAR_ONES: YearRecap = {
+  ...YEAR_FULL,
+  pub: {
+    hero: SPEEDY,
+    numbers: [{ key: "wears", value: 12 }, { key: "arrivals", value: 1 }, { key: "readings", value: 1 }, { key: "days", value: 1 }],
+    slides: [
+      { kind: "numbers", wears: 12, days: 1, watches: 1 },
+      { kind: "bench", readings: 2, watches: 1, ticks: 0 },
+      { kind: "kudos", received: 3, given: 1, post: null },
+    ],
+  },
+};
+const cells = (html: string) =>
+  [...html.matchAll(/<div class="rc-stat-val">([^<]*)<\/div><div class="rc-stat-lbl">([^<]*)<\/div>/g)].map((m) => `${m[1]} ${m[2]}`);
+
+Deno.test("renderYearPage: one is singular, in every stat and every language", () => {
+  assertEquals(cells(renderYearPage({ recap: YEAR_ONES, typeShare: 12, ...YEAR_PAGE })), [
+    "12 Wears", "1 New watch", "1 Reading", "1 Day",           // the summary numbers
+    "12 Wears", "1 Day", "1 Watch",                            // the year in numbers
+    "2 Readings", "1 Watch measured",                          // the timegrapher, no ticks
+    "3 Received", "1 Given",
+  ]);
+  const de = cells(renderYearPage({ recap: YEAR_ONES, typeShare: 12, ...YEAR_PAGE }, "de"));
+  for (const c of ["1 Neue Uhr", "1 Messung", "1 Tag", "1 Uhr", "1 Uhr gemessen"]) assert(de.includes(c), `de ${c}: ${de}`);
+  const es = cells(renderYearPage({ recap: YEAR_ONES, typeShare: 12, ...YEAR_PAGE }, "es"));
+  for (const c of ["1 Reloj nuevo", "1 Reloj medido", "1 Dado"]) assert(es.includes(c), `es ${c}: ${es}`);
+  // More than one stays plural.
+  assertStringIncludes(renderYearPage({ recap: YEAR_FULL, typeShare: 12, ...YEAR_PAGE }), "Watches measured");
+});
+
+Deno.test("renderYearPage: a stat that is 0 is left out (no ticks, no kudos given)", () => {
+  const html = renderYearPage({ recap: YEAR_ONES, typeShare: 12, ...YEAR_PAGE });
+  assertEquals(html.includes("Ticks heard") || html.includes("Tick heard"), false);
+  const priv = renderYearPage({ recap: YEAR_PRIVATE, typeShare: 9, ...YEAR_PAGE });
+  assertEquals(priv.includes(">Given<"), false, "given 0 is not shown");
+  assertStringIncludes(priv, ">Received<");
+  for (const lang of LANGS) {
+    const page = renderYearPage({ recap: YEAR_ONES, typeShare: 12, ...YEAR_PAGE }, lang);
+    assertEquals(cells(page).some((c) => c.startsWith("0 ")), false, lang);
+  }
+  // Ticks there: shown, and one tick is one.
+  const tick = { ...YEAR_ONES, pub: { ...YEAR_ONES.pub, slides: [{ kind: "bench" as const, readings: 2, watches: 2, ticks: 1 }] } };
+  assert(cells(renderYearPage({ recap: tick, typeShare: 12, ...YEAR_PAGE })).includes("1 Tick heard"));
+});
+
+Deno.test("generateYearSvg: a label under a 1 is singular", () => {
+  const svg = generateYearSvg(YEAR_ONES, 12);
+  for (const l of ["NEW WATCH<", "READING<", "DAY<", "WEARS<"]) assertStringIncludes(svg, l);
+  assertEquals(svg.includes("NEW WATCHES"), false);
+});
+
+// The initials disc for a watch with no photo is the app's: the watch gold with
+// black initials, not a pale grey that reads as a missing picture.
+Deno.test("renderYearPage + generateYearSvg: a watch with no photo gets the gold initials disc", () => {
+  const html = renderYearPage({ recap: YEAR_FULL, typeShare: 12, ...YEAR_PAGE });
+  assertStringIncludes(html, `<div class="rc-thumb yr-ini">OS</div>`);
+  assertStringIncludes(html, `:root { ${FIXED_TOKENS} }`);
+  assertStringIncludes(html, ".yr-ini { background: var(--watch-default); color: var(--black); }");
+  // A private watch is not an initials fallback: its disc stays empty and plain.
+  assertStringIncludes(html, `<div class="rc-thumb"></div>`);
+  // A photo is a photo.
+  assertStringIncludes(html, `<div class="rc-thumb"><img src="https://x/sub.jpg"`);
+  const svg = generateYearSvg(YEAR_ONES, 12);
+  assertStringIncludes(svg, `fill="${FIXED_COLOURS["--watch-default"]}"/>`);
+  assertStringIncludes(svg, `fill="${FIXED_COLOURS["--black"]}" font-family="Arial, Helvetica, sans-serif">OS</text>`);
+  // The month page keeps its own look (golden/recap.html above) and never carries the year's tokens.
+  assertEquals(renderRecapPage(RECAP).includes("--watch-default"), false);
+});
+
+// A long name wraps to a second line before it is cut; the line under it stays level with its neighbours'.
+Deno.test("renderYearPage: watch names wrap to two lines, then ellipsis", () => {
+  const html = renderYearPage({ recap: YEAR_FULL, typeShare: 12, ...YEAR_PAGE });
+  assertStringIncludes(html, ".rc-name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;");
+  assertStringIncludes(html, ".rc-item { display: flex; flex-direction: column; }");
+  assertStringIncludes(html, ".rc-count { margin-top: auto; }");
 });
 
 // A link preview is the payload most recipients see: it must parse as XML.

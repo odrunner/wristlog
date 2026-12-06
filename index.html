@@ -166,7 +166,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=ec86fb09', it: 'i18n/it.js?v=738e2556', fr: 'i18n/fr.js?v=e1ef9efc', tr: 'i18n/tr.js?v=a0672c87', de: 'i18n/de.js?v=87141d02', pt: 'i18n/pt.js?v=a2bbe663' };
+      var FILES = { es: 'i18n/es.js?v=cffb99a8', it: 'i18n/it.js?v=d7ead07b', fr: 'i18n/fr.js?v=a4789f03', tr: 'i18n/tr.js?v=1c26aed6', de: 'i18n/de.js?v=2535448b', pt: 'i18n/pt.js?v=dec46b07' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -2014,6 +2014,8 @@
     .yr-top { display: flex; justify-content: flex-end; }
     /* A full-size touch target, pulled back so the glyph lines up with the bars' edge. */
     .yr-close { width: var(--size-11); height: var(--size-11); margin-right: calc(-1 * var(--space-3)); font-size: var(--fs-icon); }
+    /* The ring is drawn inside the button: outside, it ran over the progress bars just above. */
+    .yr-close:focus-visible { outline-offset: calc(-2 * var(--bw-2)); }
     .yr-slide {
       flex: 1 1 auto; min-height: 0; overflow-y: auto;
       display: flex; flex-direction: column; align-items: center; text-align: center;
@@ -2033,7 +2035,11 @@
     .yr-stats { display: flex; flex-direction: column; gap: var(--space-5); margin-top: var(--space-2); }
     .yr-stat { display: flex; flex-direction: column; align-items: center; gap: var(--space-1-5); }
     .yr-gap-top { margin-top: var(--space-5); }
-    .yr-podium { max-width: var(--size-65); margin-top: var(--space-4); }
+    .yr-podium { max-width: var(--size-65); margin-top: var(--space-4); align-items: stretch; }
+    /* A watch name wraps to a second line before it is cut (the monthly card keeps
+       one line); the line under it sits at the item's foot, level with its neighbours'. */
+    .yr-name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: var(--lh-tight); overflow-wrap: anywhere; }
+    .yr-foot { margin-top: auto; }
     .yr-grid {
       display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4) var(--space-3);
       width: 100%; max-width: var(--size-80); margin-top: var(--space-3);
@@ -8516,7 +8522,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.18.58';
+const APP_VERSION = '05.19.16';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -15700,9 +15706,11 @@ function yearRecapTypeCopy(type) {
 // stay English); `locale` groups the digits.
 function yearCardLines(pub, type, typeShare, tx, locale) {
   if (typeof tx !== 'function') tx = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]);
+  // [under a 1, under any other number], as on the page (a glued-on "s" cannot be translated).
   const labels = {
-    wears: tx('Wears'), days: tx('Days'), watches: tx('Watches'), arrivals: tx('New watches'),
-    readings: tx('Readings'), best_rate: tx('Best rate'), kudos: tx('Kudos'),
+    wears: [tx('Wear'), tx('Wears')], days: [tx('Day'), tx('Days')], watches: [tx('Watch'), tx('Watches')],
+    arrivals: [tx('New watch'), tx('New watches')], readings: [tx('Reading'), tx('Readings')],
+    best_rate: [tx('Best rate'), tx('Best rate')], kudos: [tx('Kudos', null, 'one'), tx('Kudos')],   // 'Kudos@one': de Like, pt Gosto
   };
   const h = pub && pub.hero;
   const hero = h && !h.private && (h.brand || h.name) ? { brand: h.brand || '', name: h.name || '' } : null;
@@ -15715,9 +15723,10 @@ function yearCardLines(pub, type, typeShare, tx, locale) {
       if (typeof r !== 'number' || !Number.isFinite(r) || Math.abs(r) > RECAP_MAX_SANE_RATE) continue;
       const mag = Math.abs(r);
       const sign = mag.toFixed(1) === '0.0' ? '' : r > 0 ? '+' : '-';
-      numbers.push({ label: labels.best_rate, value: sign + mag.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' s/d' });
+      numbers.push({ label: labels.best_rate[1], value: sign + mag.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' s/d' });
     } else {
-      numbers.push({ label: labels[n.key], value: Math.max(0, Math.round(Number(n.value) || 0)).toLocaleString(locale) });
+      const v = Math.max(0, Math.round(Number(n.value) || 0));
+      numbers.push({ label: labels[n.key][v === 1 ? 0 : 1], value: v.toLocaleString(locale) });
     }
   }
   // The share of members with this type is worked out just before launch;
@@ -15881,7 +15890,23 @@ const YEAR_RECAP_COUNTS = {
   wear: (n) => n === 1 ? tx('1 wear') : tx('{n} wears', { n }),
   day: (n) => n === 1 ? tx('1 day') : tx('{n} days', { n }),
   like: (n) => n === 1 ? tx('1 like') : tx('{n} likes', { n }),
+  given: (n) => n === 1 ? tx('1 kudos given') : tx('{n} kudos given', { n }),
 };
+// The caption under a big number, in the form that number takes. Counts the
+// stored year never holds at 1 (wears from 10, readings from 2, kudos from 3,
+// a run from 5 days, a comeback from 60) keep their one form.
+const YEAR_RECAP_CAPTIONS = {
+  days: (n) => n === 1 ? tx('day logged') : tx('days logged'),
+  watchesWorn: (n) => n === 1 ? tx('watch worn') : tx('watches worn'),
+  watchesMeasured: (n) => n === 1 ? tx('watch measured') : tx('watches measured'),
+  ticks: (n) => n === 1 ? tx('tick listened to') : tx('ticks listened to'),
+  added: (n) => n === 1 ? tx('Watch you added this year') : tx('Watches you added this year'),
+};
+// A share as the reader's language writes it ("31%", "%31", "31 %"), with the
+// number counting up inside it.
+function yearRecapPercent(n) {
+  return escHtml(tx('{n}%', { n: '{n}' })).replace('{n}', yearRecapNum(n));
+}
 function yearRecapTitle(year) {
   return tx('Your {year} on the wrist', { year });
 }
@@ -15903,8 +15928,8 @@ const YEAR_RECAP_SLIDES = {
     return `<div class="promo-recap-slide-lbl">${escHtml(tx('The year in numbers'))}</div>
       <div class="yr-stats">
         ${yearRecapStat(yearRecapNum(s.wears), tx('wears'))}
-        ${yearRecapStat(yearRecapNum(s.days), tx('days logged'))}
-        ${yearRecapStat(yearRecapNum(s.watches), tx('watches worn'))}
+        ${s.days > 0 ? yearRecapStat(yearRecapNum(s.days), YEAR_RECAP_CAPTIONS.days(s.days)) : ''}
+        ${s.watches > 0 ? yearRecapStat(yearRecapNum(s.watches), YEAR_RECAP_CAPTIONS.watchesWorn(s.watches)) : ''}
       </div>`;
   },
   top(s) {
@@ -15920,8 +15945,8 @@ const YEAR_RECAP_SLIDES = {
         <div class="promo-recap-podium-item">
           <div class="promo-recap-rank">${i + 2}</div>
           ${yearRecapThumb(t.watch, 'promo-recap-thumb--podium')}
-          <div class="promo-recap-podium-name">${escUser(t.watch.name || '')}</div>
-          <div class="promo-recap-podium-count">${escHtml(YEAR_RECAP_COUNTS.day(t.days))}</div>
+          <div class="promo-recap-podium-name yr-name">${escUser(t.watch.name || '')}</div>
+          <div class="promo-recap-podium-count yr-foot">${escHtml(YEAR_RECAP_COUNTS.day(t.days))}</div>
         </div>`).join('')}</div>` : ''}`;
   },
   day(s) {
@@ -15964,26 +15989,26 @@ const YEAR_RECAP_SLIDES = {
     const more = (Number(s.count) || 0) - shown.length;
     return `<div class="promo-recap-slide-lbl">${escHtml(tx('New arrivals'))}</div>
       <div class="promo-recap-streak">${yearRecapNum(s.count)}</div>
-      <div class="promo-recap-cover-line">${escHtml(tx('Watches you added this year'))}</div>
+      <div class="promo-recap-cover-line">${escHtml(YEAR_RECAP_CAPTIONS.added(Number(s.count) || 0))}</div>
       ${shown.length ? `<div class="yr-grid">${shown.map((w) => `
         <div class="promo-recap-podium-item">
           ${yearRecapThumb(w, 'promo-recap-thumb--podium')}
-          <div class="promo-recap-podium-name">${escUser(w.name || '')}</div>
-          <div class="promo-recap-podium-count">${escUser(w.brand || '')}</div>
+          <div class="promo-recap-podium-name yr-name">${escUser(w.name || '')}</div>
+          <div class="promo-recap-podium-count yr-foot">${escUser(w.brand || '')}</div>
         </div>`).join('')}</div>` : ''}
       ${more > 0 ? `<div class="promo-recap-hero-sub">${escHtml(tx('and {n} more', { n: more }))}</div>` : ''}`;
   },
   brands(s) {
     return `<div class="promo-recap-slide-lbl">${escHtml(tx('Your top brand'))}</div>
       <div class="yr-big">${escUser(s.brand || '')}</div>
-      ${yearRecapStat(yearRecapNum(s.share) + '%', s.basis === 'collection' ? tx('of your collection') : tx('of your wears'))}`;
+      ${yearRecapStat(yearRecapPercent(s.share), s.basis === 'collection' ? tx('of your collection') : tx('of your wears'))}`;
   },
   bench(s) {
     return `<div class="promo-recap-slide-lbl">${escHtml(tx('On the timegrapher'))}</div>
       <div class="yr-stats">
         ${yearRecapStat(yearRecapNum(s.readings), tx('readings saved'))}
-        ${yearRecapStat(yearRecapNum(s.watches), tx('watches measured'))}
-        ${yearRecapStat(yearRecapNum(s.ticks), tx('ticks listened to'))}
+        ${s.watches > 0 ? yearRecapStat(yearRecapNum(s.watches), YEAR_RECAP_CAPTIONS.watchesMeasured(s.watches)) : ''}
+        ${s.ticks > 0 ? yearRecapStat(yearRecapNum(s.ticks), YEAR_RECAP_CAPTIONS.ticks(s.ticks)) : ''}
       </div>`;
   },
   accurate(s) {
@@ -16006,7 +16031,7 @@ const YEAR_RECAP_SLIDES = {
     const photo = p ? parsePhotoUrl(p.photoUrl).filter((u) => u && !isVideoUrl(u))[0] : null;
     return `<div class="promo-recap-slide-lbl">${escHtml(tx('Kudos'))}</div>
       ${yearRecapStat(yearRecapNum(s.received), tx('kudos received'))}
-      ${s.given > 0 ? `<div class="promo-recap-hero-sub">${escHtml(tx('{n} kudos given', { n: s.given }))}</div>` : ''}
+      ${s.given > 0 ? `<div class="promo-recap-hero-sub">${escHtml(YEAR_RECAP_COUNTS.given(s.given))}</div>` : ''}
       ${p ? `<div class="yr-stat yr-gap-top">
         <div class="promo-recap-slide-lbl">${escHtml(tx('Your most-liked post'))}</div>
         <div class="promo-recap-shot" data-i18n-skip>

@@ -688,3 +688,120 @@ test('feed: without a year the card never shows; the other card does', async ({ 
   await page.waitForTimeout(800);
   await expect(page.locator('#promocard-yr-card')).toHaveCount(0);
 });
+
+// ── The look pass (2026-12-05) ──────────────────────────────────────────────
+// Screenshots of the finished story showed "1 watches measured", "0 ticks
+// listened to", "31%" in Turkish word order and watch names cut to one line.
+async function goTo(page, kind) {
+  for (let i = 0; i < 20 && (await slide(page).getAttribute('data-kind')) !== kind; i++) await page.keyboard.press('ArrowRight');
+  await expect(slide(page)).toHaveAttribute('data-kind', kind);
+}
+const captions = (page) => slide(page).locator('.yr-stat .promo-recap-cover-line').allInnerTexts();
+
+test('a count of one reads singular, and a count of 0 is not shown', async ({ page }) => {
+  const recap = { ...RECAP, recap: { ...RECAP.recap, slides: [
+    { kind: 'numbers', wears: 12, days: 1, watches: 1 },
+    { kind: 'arrivals', count: 1, watches: [W('d', 'Tudor', 'Black Bay 58')] },
+    { kind: 'bench', readings: 2, watches: 1, ticks: 0 },
+    { kind: 'kudos', received: 3, given: 1, post: null },
+  ] } };
+  await boot(page, { recap });
+  await expect(story(page)).toBeVisible();
+  await goTo(page, 'numbers');
+  expect(await captions(page)).toEqual(['wears', 'day logged', 'watch worn']);
+  await goTo(page, 'arrivals');
+  await expect(slide(page)).toContainText('Watch you added this year');
+  await goTo(page, 'bench');
+  expect(await captions(page)).toEqual(['readings saved', 'watch measured']);
+  await expect(slide(page).locator('[data-yr-count="0"]')).toHaveCount(0);
+  await goTo(page, 'kudos');
+  await expect(slide(page)).toContainText('1 kudos given');
+});
+
+test('more than one stays plural; one tick is one tick', async ({ page }) => {
+  const recap = { ...RECAP, recap: { ...RECAP.recap, slides: [
+    { kind: 'numbers', wears: 214, days: 198, watches: 7 },
+    { kind: 'bench', readings: 31, watches: 5, ticks: 1 },
+  ] } };
+  await boot(page, { recap });
+  await goTo(page, 'numbers');
+  expect(await captions(page)).toEqual(['wears', 'days logged', 'watches worn']);
+  await goTo(page, 'bench');
+  expect(await captions(page)).toEqual(['readings saved', 'watches measured', 'tick listened to']);
+});
+
+for (const [lang, share, caption, type] of [
+  ['tr', '%31', 'kullanımlarındaki payı', 'Üyelerin %12 kadarı'],
+  ['fr', '31 %', 'de vos ports', '12 % des membres'],
+  ['de', '31 %', 'deiner Trageeinträge', '12 % der Mitglieder'],
+  ['es', '31%', 'de tus usos', '12% de los miembros'],
+]) {
+  test(`${lang}: the top brand's share is written the language's way, like its type line`, async ({ page }) => {
+    await page.addInitScript((l) => localStorage.setItem('wr_lang', l), lang);
+    const recap = { ...RECAP, recap: { ...RECAP.recap, slides: [
+      { kind: 'numbers', wears: 214, days: 198, watches: 7 },
+      { kind: 'brands', brand: 'Rolex', share: 31, basis: 'wears' },
+    ] } };
+    await boot(page, { recap });
+    await goTo(page, 'brands');
+    await expect(slide(page).locator('.yr-stat .promo-recap-streak')).toHaveText(share);
+    await expect(slide(page).locator('.yr-stat .promo-recap-cover-line')).toHaveText(caption);
+    await goTo(page, 'type');
+    await expect(slide(page).locator('.promo-recap-hero-sub')).toHaveText(type);
+  });
+}
+
+test('tr: the numbers slide and the summary rows name the watches the same way', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('wr_lang', 'tr'));
+  await boot(page);
+  await goTo(page, 'numbers');
+  expect((await captions(page))[2]).toBe('takılan saat');
+  await goTo(page, 'summary');
+  await expect(slide(page).locator('.promo-recap-row > span').nth(2)).toHaveText('Takılan saat');
+});
+
+test('a long watch name wraps to two lines, and the lines under the names stay level', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const long = (id, brand, name) => W(id, brand, name);
+  const recap = { ...RECAP, recap: { ...RECAP.recap, slides: [
+    { kind: 'numbers', wears: 214, days: 198, watches: 7 },
+    { kind: 'top', top: [
+      { watch: long('a', 'Rolex', 'Submariner Date'), days: 9 },
+      { watch: long('b', 'Rolex', 'GMT-Master II'), days: 8 },
+      { watch: long('c', 'Tudor', 'Black Bay Fifty-Eight Navy Blue Edition Extra Long Name'), days: 7 },
+    ] },
+    { kind: 'arrivals', count: 6, watches: [
+      long('d', 'Tudor', 'Black Bay Fifty-Eight'), long('e', 'Omega', 'Speedmaster Professional'), long('f', 'Casio', 'G-Shock'),
+      long('g', 'Cartier', 'Santos de Cartier'), long('h', 'Zenith', 'Chronomaster Sport'), long('i', 'Rolex', 'Submariner Date'),
+    ] },
+  ] } };
+  await boot(page, { recap });
+  for (const kind of ['top', 'arrivals']) {
+    await goTo(page, kind);
+    const m = await slide(page).evaluate((el) => [...el.querySelectorAll('.promo-recap-podium-item')].map((it) => {
+      const name = it.querySelector('.promo-recap-podium-name'), foot = it.querySelector('.promo-recap-podium-count');
+      const lh = parseFloat(getComputedStyle(name).lineHeight);
+      return { lines: Math.round(name.getBoundingClientRect().height / lh), cut: name.scrollHeight > name.clientHeight + 1, footTop: Math.round(foot.getBoundingClientRect().top), text: name.textContent };
+    }));
+    // "Black Bay Fifty-Eight" wraps whole; the name too long for two lines is cut after the second.
+    const bb = m.find((x) => x.text === 'Black Bay Fifty-Eight');
+    if (bb) { expect(bb.lines, kind).toBe(2); expect(bb.cut, kind).toBe(false); }
+    expect(Math.max(...m.map((x) => x.lines)), kind).toBe(2);
+    const rows = kind === 'top' ? [m] : [m.slice(0, 3), m.slice(3)];
+    for (const row of rows) expect(new Set(row.map((x) => x.footTop)).size, `${kind} foot lines level`).toBe(1);
+  }
+});
+
+test('the close button\'s keyboard focus ring stays clear of the progress bars', async ({ page }) => {
+  await boot(page);
+  await expect(story(page)).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#year-recap-close')).toBeFocused();
+  const gap = await page.evaluate(() => {
+    const btn = document.getElementById('year-recap-close'), bars = document.getElementById('year-recap-bars');
+    const cs = getComputedStyle(btn);
+    const ring = parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset);   // how far the ring reaches past the button
+    return btn.getBoundingClientRect().top - ring - bars.getBoundingClientRect().bottom;
+  });
+  expect(gap).toBeGreaterThan(0);
+});

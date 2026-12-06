@@ -185,11 +185,27 @@ describe('yearCardLines', () => {
     const keys = ['wears', 'days', 'watches', 'arrivals', 'readings', 'best_rate', 'kudos'];
     const labels = keys.map((key) => yearCardLines({ hero: null, numbers: [{ key, value: 3 }] }, 'daily', 0).numbers[0].label);
     expect(labels).toEqual(['Wears', 'Days', 'Watches', 'New watches', 'Readings', 'Best rate', 'Kudos']);
-    // Same words as the page the link opens (share-strings.ts, English).
+    // Same words as the page the link opens (share-strings.ts, English: [one, many]).
     const strings = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'supabase/functions/_shared/share-strings.ts'), 'utf8');
-    expect(strings).toContain('wears: "Wears", days: "Days", watches: "Watches", arrivals: "New watches",');
-    expect(strings).toContain('readings: "Readings", best_rate: "Best rate", kudos: "Kudos",');
+    expect(strings).toContain('wears: ["Wear", "Wears"], days: ["Day", "Days"], watches: ["Watch", "Watches"], arrivals: ["New watch", "New watches"],');
+    expect(strings).toContain('readings: ["Reading", "Readings"], best_rate: ["Best rate", "Best rate"], kudos: ["Kudos", "Kudos"],');
     expect(strings).toContain('headline: "{y} on the wrist"');
+  });
+
+  it('a count of one takes the singular label, like the public page', () => {
+    const keys = ['wears', 'days', 'watches', 'arrivals', 'readings', 'kudos'];
+    const one = keys.map((key) => yearCardLines({ hero: null, numbers: [{ key, value: 1 }] }, 'daily', 0).numbers[0]);
+    expect(one).toEqual([
+      { label: 'Wear', value: '1' }, { label: 'Day', value: '1' }, { label: 'Watch', value: '1' },
+      { label: 'New watch', value: '1' }, { label: 'Reading', value: '1' }, { label: 'Kudos', value: '1' },
+    ]);
+    // What is drawn decides: 1.2 is drawn as 1, 0.6 as 1, 1.6 as 2.
+    const label = (value) => yearCardLines({ hero: null, numbers: [{ key: 'watches', value }] }, 'daily', 0).numbers[0].label;
+    expect([label(1.2), label(0.6), label(1.6), label(0), label(2)]).toEqual(['Watch', 'Watch', 'Watches', 'Watches', 'Watches']);
+    // The singular goes through the translator too.
+    const seen = [];
+    yearCardLines({ hero: null, numbers: [{ key: 'arrivals', value: 1 }] }, 'daily', 0, (s) => { seen.push(s); return s; });
+    expect(seen).toContain('New watch');
   });
 
   it('an unknown key is dropped, a fifth number is not drawn, counts are whole and never negative', () => {

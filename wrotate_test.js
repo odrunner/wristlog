@@ -4674,9 +4674,11 @@ export function yearRecapTypeCopy(type) {
 // stay English); `locale` groups the digits.
 export function yearCardLines(pub, type, typeShare, tx, locale) {
   if (typeof tx !== 'function') tx = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]);
+  // [under a 1, under any other number], as on the page (a glued-on "s" cannot be translated).
   const labels = {
-    wears: tx('Wears'), days: tx('Days'), watches: tx('Watches'), arrivals: tx('New watches'),
-    readings: tx('Readings'), best_rate: tx('Best rate'), kudos: tx('Kudos'),
+    wears: [tx('Wear'), tx('Wears')], days: [tx('Day'), tx('Days')], watches: [tx('Watch'), tx('Watches')],
+    arrivals: [tx('New watch'), tx('New watches')], readings: [tx('Reading'), tx('Readings')],
+    best_rate: [tx('Best rate'), tx('Best rate')], kudos: [tx('Kudos', null, 'one'), tx('Kudos')],   // 'Kudos@one': de Like, pt Gosto
   };
   const h = pub && pub.hero;
   const hero = h && !h.private && (h.brand || h.name) ? { brand: h.brand || '', name: h.name || '' } : null;
@@ -4689,9 +4691,10 @@ export function yearCardLines(pub, type, typeShare, tx, locale) {
       if (typeof r !== 'number' || !Number.isFinite(r) || Math.abs(r) > RECAP_MAX_SANE_RATE) continue;
       const mag = Math.abs(r);
       const sign = mag.toFixed(1) === '0.0' ? '' : r > 0 ? '+' : '-';
-      numbers.push({ label: labels.best_rate, value: sign + mag.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' s/d' });
+      numbers.push({ label: labels.best_rate[1], value: sign + mag.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' s/d' });
     } else {
-      numbers.push({ label: labels[n.key], value: Math.max(0, Math.round(Number(n.value) || 0)).toLocaleString(locale) });
+      const v = Math.max(0, Math.round(Number(n.value) || 0));
+      numbers.push({ label: labels[n.key][v === 1 ? 0 : 1], value: v.toLocaleString(locale) });
     }
   }
   // The share of members with this type is worked out just before launch;

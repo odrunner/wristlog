@@ -10,6 +10,12 @@ export const TOKENS_DARK = `--bg: #0b0b10; --surface: #141419; --surface2: #1c1c
  *  (the link-preview images: an SVG handed to a crawler). */
 export const LIGHT_COLOURS = { "--bg": "#e9edf1", "--surface": "#ffffff", "--surface2": "#f1f4f7", "--border": "#d3d9e1", "--gold": "#87661a", "--gold-lt": "#c9a84c", "--text": "#141a24", "--muted": "#566070", "--danger-text": "#b03636", "--on-gold": "#fff" } as const;
 
+/** Tokens only some pages read, the same in both themes (FIXED in the export script). */
+export const FIXED_TOKENS = `--watch-default: #c9a84c; --black: #000; --lh-tight: 1.2;`;
+
+/** The FIXED colours as plain values, for the link-preview images. */
+export const FIXED_COLOURS = { "--watch-default": "#c9a84c", "--black": "#000" } as const;
+
 /** Both themes, for a page that follows the reader's light/dark setting. */
 export const PAGE_TOKENS_CSS = `:root { ${TOKENS_LIGHT} }
     @media (prefers-color-scheme: dark) { :root { ${TOKENS_DARK} } }`;

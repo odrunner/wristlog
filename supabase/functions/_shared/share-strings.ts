@@ -45,13 +45,14 @@ export interface ShareStrings {
   // page does ("{n} didn't log any wears"); the app's own slide says "you".
   year: {
     title: string; headline: string; ofMembers: string; cta: string; privateWatch: string;
-    stat: { wears: string; days: string; watches: string; arrivals: string; readings: string; best_rate: string; kudos: string };
+    // A label under a number: [under one, under any other] (count() picks; French counts 0 as one).
+    stat: { wears: Plural; days: Plural; watches: Plural; arrivals: Plural; readings: Plural; best_rate: Plural; kudos: Plural };
     readingsCount: Plural; kudosCount: Plural; arrivalsCount: Plural; bestRate: string;
     numbersTitle: string; topTitle: string; daysWorn: Plural; dayTitle: string; monthTitle: string;
     comebackTitle: string; comebackSub: Plural; arrivalsTitle: string;
     brandsTitle: string; brandWears: string; brandCollection: string;
-    benchTitle: string; benchWatches: string; benchTicks: string;
-    accurateTitle: string; kudosTitle: string; received: string; given: string; postKudos: Plural;
+    benchTitle: string; benchWatches: Plural; benchTicks: Plural;
+    accurateTitle: string; kudosTitle: string; received: string; given: Plural; postKudos: Plural;
     types: Record<"daily" | "loyalist" | "weekender" | "rotator" | "regulator" | "collector" | "newcomer", { name: string; why: string }>;
   };
   comments: {
@@ -120,8 +121,8 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       title: "{n}'s {y} on the wrist — WRotate", headline: "{y} on the wrist",
       ofMembers: "{n}% of members", cta: "Make yours", privateWatch: "A private watch",
       stat: {
-        wears: "Wears", days: "Days", watches: "Watches", arrivals: "New watches",
-        readings: "Readings", best_rate: "Best rate", kudos: "Kudos",
+        wears: ["Wear", "Wears"], days: ["Day", "Days"], watches: ["Watch", "Watches"], arrivals: ["New watch", "New watches"],
+        readings: ["Reading", "Readings"], best_rate: ["Best rate", "Best rate"], kudos: ["Kudos", "Kudos"],
       },
       readingsCount: ["{n} reading", "{n} readings"], kudosCount: ["{n} kudos", "{n} kudos"],
       arrivalsCount: ["{n} watch added this year", "{n} watches added this year"], bestRate: "best rate {n}",
@@ -130,8 +131,8 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       comebackTitle: "The comeback", comebackSub: ["Back after {n} day", "Back after {n} days"],
       arrivalsTitle: "New arrivals",
       brandsTitle: "Top brand", brandWears: "{n}% of wears", brandCollection: "{n}% of the collection",
-      benchTitle: "On the timegrapher", benchWatches: "Watches measured", benchTicks: "Ticks heard",
-      accurateTitle: "Most accurate", kudosTitle: "Kudos", received: "Received", given: "Given",
+      benchTitle: "On the timegrapher", benchWatches: ["Watch measured", "Watches measured"], benchTicks: ["Tick heard", "Ticks heard"],
+      accurateTitle: "Most accurate", kudosTitle: "Kudos", received: "Received", given: ["Given", "Given"],
       postKudos: ["{n} kudos on the most-liked post", "{n} kudos on the most-liked post"],
       types: {
         daily: { name: "The Daily", why: "{n} logged a watch most days of the year." },
@@ -213,8 +214,8 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       title: "{n} · {y} en la muñeca — WRotate", headline: "{y} en la muñeca",
       ofMembers: "{n}% de los miembros", cta: "Crea el tuyo", privateWatch: "Un reloj privado",
       stat: {
-        wears: "Usos", days: "Días", watches: "Relojes", arrivals: "Relojes nuevos",
-        readings: "Lecturas", best_rate: "Mejor marcha", kudos: "Me gusta",
+        wears: ["Uso", "Usos"], days: ["Día", "Días"], watches: ["Reloj", "Relojes"], arrivals: ["Reloj nuevo", "Relojes nuevos"],
+        readings: ["Lectura", "Lecturas"], best_rate: ["Mejor marcha", "Mejor marcha"], kudos: ["Me gusta", "Me gusta"],
       },
       readingsCount: ["{n} lectura", "{n} lecturas"], kudosCount: ["{n} me gusta", "{n} me gusta"],
       arrivalsCount: ["{n} reloj añadido este año", "{n} relojes añadidos este año"], bestRate: "mejor marcha {n}",
@@ -223,8 +224,8 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       comebackTitle: "El regreso", comebackSub: ["De vuelta tras {n} día", "De vuelta tras {n} días"],
       arrivalsTitle: "Nuevas llegadas",
       brandsTitle: "Marca principal", brandWears: "{n}% de los usos", brandCollection: "{n}% de la colección",
-      benchTitle: "En el cronocomparador", benchWatches: "Relojes medidos", benchTicks: "Tics escuchados",
-      accurateTitle: "El más preciso", kudosTitle: "Me gusta", received: "Recibidos", given: "Dados",
+      benchTitle: "En el cronocomparador", benchWatches: ["Reloj medido", "Relojes medidos"], benchTicks: ["Tic escuchado", "Tics escuchados"],
+      accurateTitle: "El más preciso", kudosTitle: "Me gusta", received: "Recibidos", given: ["Dado", "Dados"],
       postKudos: ["{n} me gusta en la publicación más valorada", "{n} me gusta en la publicación más valorada"],
       types: {
         daily: { name: "El Constante", why: "{n} registró un reloj casi todos los días del año." },
@@ -306,8 +307,8 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       title: "{n} · {y} al polso — WRotate", headline: "{y} al polso",
       ofMembers: "{n}% dei membri", cta: "Crea il tuo", privateWatch: "Un orologio privato",
       stat: {
-        wears: "Utilizzi", days: "Giorni", watches: "Orologi", arrivals: "Orologi nuovi",
-        readings: "Letture", best_rate: "Marcia migliore", kudos: "Mi piace",
+        wears: ["Utilizzo", "Utilizzi"], days: ["Giorno", "Giorni"], watches: ["Orologio", "Orologi"], arrivals: ["Orologio nuovo", "Orologi nuovi"],
+        readings: ["Lettura", "Letture"], best_rate: ["Marcia migliore", "Marcia migliore"], kudos: ["Mi piace", "Mi piace"],
       },
       readingsCount: ["{n} lettura", "{n} letture"], kudosCount: ["{n} mi piace", "{n} mi piace"],
       arrivalsCount: ["{n} orologio aggiunto quest'anno", "{n} orologi aggiunti quest'anno"], bestRate: "marcia migliore {n}",
@@ -316,8 +317,8 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       comebackTitle: "Il ritorno", comebackSub: ["Di nuovo al polso dopo {n} giorno", "Di nuovo al polso dopo {n} giorni"],
       arrivalsTitle: "Nuovi arrivi",
       brandsTitle: "Marca preferita", brandWears: "{n}% degli utilizzi", brandCollection: "{n}% della collezione",
-      benchTitle: "Sul cronocomparatore", benchWatches: "Orologi misurati", benchTicks: "Tic ascoltati",
-      accurateTitle: "Il più preciso", kudosTitle: "Mi piace", received: "Ricevuti", given: "Dati",
+      benchTitle: "Sul cronocomparatore", benchWatches: ["Orologio misurato", "Orologi misurati"], benchTicks: ["Tic ascoltato", "Tic ascoltati"],
+      accurateTitle: "Il più preciso", kudosTitle: "Mi piace", received: "Ricevuti", given: ["Dato", "Dati"],
       postKudos: ["{n} mi piace sul post più apprezzato", "{n} mi piace sul post più apprezzato"],
       types: {
         daily: { name: "Il Quotidiano", why: "{n} ha registrato un orologio quasi ogni giorno dell'anno." },
@@ -399,8 +400,8 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       title: "{n} · {y} au poignet — WRotate", headline: "{y} au poignet",
       ofMembers: "{n} % des membres", cta: "Créez le vôtre", privateWatch: "Une montre privée",
       stat: {
-        wears: "Ports", days: "Jours", watches: "Montres", arrivals: "Nouvelles montres",
-        readings: "Mesures", best_rate: "Meilleure marche", kudos: "J'aime",
+        wears: ["Port", "Ports"], days: ["Jour", "Jours"], watches: ["Montre", "Montres"], arrivals: ["Nouvelle montre", "Nouvelles montres"],
+        readings: ["Mesure", "Mesures"], best_rate: ["Meilleure marche", "Meilleure marche"], kudos: ["J'aime", "J'aime"],
       },
       readingsCount: ["{n} mesure", "{n} mesures"], kudosCount: ["{n} j'aime", "{n} j'aime"],
       arrivalsCount: ["{n} montre ajoutée cette année", "{n} montres ajoutées cette année"], bestRate: "meilleure marche {n}",
@@ -409,8 +410,8 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       comebackTitle: "Le retour", comebackSub: ["De retour après {n} jour", "De retour après {n} jours"],
       arrivalsTitle: "Nouvelles arrivées",
       brandsTitle: "Marque phare", brandWears: "{n} % des ports", brandCollection: "{n} % de la collection",
-      benchTitle: "Au chronocomparateur", benchWatches: "Montres mesurées", benchTicks: "Tics écoutés",
-      accurateTitle: "La plus précise", kudosTitle: "J'aime", received: "Reçus", given: "Donnés",
+      benchTitle: "Au chronocomparateur", benchWatches: ["Montre mesurée", "Montres mesurées"], benchTicks: ["Tic écouté", "Tics écoutés"],
+      accurateTitle: "La plus précise", kudosTitle: "J'aime", received: "Reçus", given: ["Donné", "Donnés"],
       postKudos: ["{n} j'aime sur la publication la plus aimée", "{n} j'aime sur la publication la plus aimée"],
       types: {
         daily: { name: "L'Assidu", why: "{n} a enregistré une montre presque chaque jour de l'année." },
@@ -492,8 +493,8 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       title: "{n} · Bilekte {y} — WRotate", headline: "Bilekte {y}",
       ofMembers: "Üyelerin %{n} kadarı", cta: "Seninkini oluştur", privateWatch: "Gizli bir saat",
       stat: {
-        wears: "Kullanım", days: "Gün", watches: "Saatler", arrivals: "Yeni saatler",
-        readings: "Ölçümler", best_rate: "En iyi sapma", kudos: "Beğeni",
+        wears: ["Kullanım", "Kullanım"], days: ["Gün", "Gün"], watches: ["Saat", "Saatler"], arrivals: ["Yeni saat", "Yeni saatler"],
+        readings: ["Ölçüm", "Ölçümler"], best_rate: ["En iyi sapma", "En iyi sapma"], kudos: ["Beğeni", "Beğeni"],
       },
       readingsCount: ["{n} ölçüm", "{n} ölçüm"], kudosCount: ["{n} beğeni", "{n} beğeni"],
       arrivalsCount: ["Bu yıl {n} saat eklendi", "Bu yıl {n} saat eklendi"], bestRate: "en iyi sapma {n}",
@@ -502,8 +503,8 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       comebackTitle: "Geri dönüş", comebackSub: ["{n} gün aradan sonra geri döndü", "{n} gün aradan sonra geri döndü"],
       arrivalsTitle: "Yeni gelenler",
       brandsTitle: "Öne çıkan marka", brandWears: "Kullanımların %{n} kadarı", brandCollection: "Koleksiyonun %{n} kadarı",
-      benchTitle: "Timegrapher başında", benchWatches: "Ölçülen saatler", benchTicks: "Dinlenen tikler",
-      accurateTitle: "En doğru", kudosTitle: "Beğeniler", received: "Alınan", given: "Verilen",
+      benchTitle: "Timegrapher başında", benchWatches: ["Ölçülen saat", "Ölçülen saatler"], benchTicks: ["Dinlenen tik", "Dinlenen tikler"],
+      accurateTitle: "En doğru", kudosTitle: "Beğeniler", received: "Alınan", given: ["Verilen", "Verilen"],
       postKudos: ["En beğenilen gönderide {n} beğeni", "En beğenilen gönderide {n} beğeni"],
       types: {
         daily: { name: "Her Gün Takan", why: "{n} yılın çoğu gününde bir saat kaydetti." },
@@ -585,8 +586,8 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       title: "{n} · {y} am Handgelenk — WRotate", headline: "{y} am Handgelenk",
       ofMembers: "{n} % der Mitglieder", cta: "Mach deinen eigenen", privateWatch: "Eine private Uhr",
       stat: {
-        wears: "Trageeinträge", days: "Tage", watches: "Uhren", arrivals: "Neue Uhren",
-        readings: "Messungen", best_rate: "Beste Gangrate", kudos: "Likes",
+        wears: ["Trageeintrag", "Trageeinträge"], days: ["Tag", "Tage"], watches: ["Uhr", "Uhren"], arrivals: ["Neue Uhr", "Neue Uhren"],
+        readings: ["Messung", "Messungen"], best_rate: ["Beste Gangrate", "Beste Gangrate"], kudos: ["Like", "Likes"],
       },
       readingsCount: ["{n} Messung", "{n} Messungen"], kudosCount: ["{n} Like", "{n} Likes"],
       arrivalsCount: ["{n} Uhr in diesem Jahr hinzugefügt", "{n} Uhren in diesem Jahr hinzugefügt"], bestRate: "beste Gangrate {n}",
@@ -595,8 +596,8 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       comebackTitle: "Das Comeback", comebackSub: ["Zurück nach {n} Tag", "Zurück nach {n} Tagen"],
       arrivalsTitle: "Neuzugänge",
       brandsTitle: "Top-Marke", brandWears: "{n} % der Trageeinträge", brandCollection: "{n} % der Sammlung",
-      benchTitle: "Auf der Zeitwaage", benchWatches: "Uhren gemessen", benchTicks: "Ticks gehört",
-      accurateTitle: "Die Genaueste", kudosTitle: "Likes", received: "Erhalten", given: "Vergeben",
+      benchTitle: "Auf der Zeitwaage", benchWatches: ["Uhr gemessen", "Uhren gemessen"], benchTicks: ["Tick gehört", "Ticks gehört"],
+      accurateTitle: "Die Genaueste", kudosTitle: "Likes", received: "Erhalten", given: ["Vergeben", "Vergeben"],
       postKudos: ["{n} Like für den beliebtesten Beitrag", "{n} Likes für den beliebtesten Beitrag"],
       types: {
         daily: { name: "Der Alltagsträger", why: "{n} hat an den meisten Tagen des Jahres eine Uhr eingetragen." },
@@ -678,8 +679,8 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       title: "{n} · {y} no pulso — WRotate", headline: "{y} no pulso",
       ofMembers: "{n}% dos membros", cta: "Cria o teu", privateWatch: "Um relógio privado",
       stat: {
-        wears: "Usos", days: "Dias", watches: "Relógios", arrivals: "Relógios novos",
-        readings: "Leituras", best_rate: "Melhor marcha", kudos: "Gostos",
+        wears: ["Uso", "Usos"], days: ["Dia", "Dias"], watches: ["Relógio", "Relógios"], arrivals: ["Relógio novo", "Relógios novos"],
+        readings: ["Leitura", "Leituras"], best_rate: ["Melhor marcha", "Melhor marcha"], kudos: ["Gosto", "Gostos"],
       },
       readingsCount: ["{n} leitura", "{n} leituras"], kudosCount: ["{n} gosto", "{n} gostos"],
       arrivalsCount: ["{n} relógio adicionado este ano", "{n} relógios adicionados este ano"], bestRate: "melhor marcha {n}",
@@ -688,8 +689,8 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       comebackTitle: "O regresso", comebackSub: ["De volta após {n} dia", "De volta após {n} dias"],
       arrivalsTitle: "Novas chegadas",
       brandsTitle: "Marca principal", brandWears: "{n}% dos usos", brandCollection: "{n}% da coleção",
-      benchTitle: "No cronocomparador", benchWatches: "Relógios medidos", benchTicks: "Tiques ouvidos",
-      accurateTitle: "O mais preciso", kudosTitle: "Gostos", received: "Recebidos", given: "Dados",
+      benchTitle: "No cronocomparador", benchWatches: ["Relógio medido", "Relógios medidos"], benchTicks: ["Tique ouvido", "Tiques ouvidos"],
+      accurateTitle: "O mais preciso", kudosTitle: "Gostos", received: "Recebidos", given: ["Dado", "Dados"],
       postKudos: ["{n} gosto na publicação mais apreciada", "{n} gostos na publicação mais apreciada"],
       types: {
         daily: { name: "O Assíduo", why: "{n} registou um relógio na maioria dos dias do ano." },

@@ -51,6 +51,7 @@
     .btn-cta { display: inline-block; background: var(--gold); color: var(--on-gold); border-radius: var(--radius-btn); padding: var(--space-3) var(--space-6); font-size: var(--fs-body); font-weight: var(--fw-bold); }
   </style>
   <style>
+    :root { --watch-default: #c9a84c; --black: #000; --lh-tight: 1.2; }
     .yr-stats { display: flex; gap: var(--space-2-5); margin-top: var(--space-5); }
     .yr-stats .rc-stat { flex: 1 1 0; min-width: 0; }
     .yr-unit { font-size: var(--fs-sm); font-weight: var(--fw-bold); }
@@ -60,6 +61,13 @@
     .yr-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4); }
     .yr-photo { display: block; width: 100%; border-radius: var(--radius); margin-bottom: var(--space-3); }
     .yr-slide { margin-top: var(--space-8); }
+    /* A watch with no photo: the app's initials disc (watch gold, black initials). */
+    .yr-ini { background: var(--watch-default); color: var(--black); }
+    /* A watch name wraps to a second line before it is cut; the line under it
+       sits at the item's foot, level with its neighbours'. */
+    .rc-item { display: flex; flex-direction: column; }
+    .rc-name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: var(--lh-tight); overflow-wrap: anywhere; }
+    .rc-count { margin-top: auto; }
   </style>
 </head>
 <body>
@@ -96,7 +104,7 @@
         <div class="rc-name">A private watch</div>
         <div class="rc-count">60 days worn</div>
       </div><div class="rc-item">
-        <div class="rc-thumb">OS</div>
+        <div class="rc-thumb yr-ini">OS</div>
         <div class="rc-name">Omega Speedmaster</div>
         <div class="rc-count">30 days worn</div>
       </div></div>
@@ -133,7 +141,7 @@
       <div class="rc-sect">New arrivals</div>
       <div class="yr-note">3 watches added this year</div>
       <div class="yr-grid"><div class="rc-item">
-        <div class="rc-thumb">OS</div>
+        <div class="rc-thumb yr-ini">OS</div>
         <div class="rc-name">Omega Speedmaster</div>
       </div><div class="rc-item">
         <div class="rc-thumb"></div>
@@ -154,7 +162,7 @@
     <section class="yr-slide">
       <div class="rc-sect">Most accurate</div>
       <div class="rc-podium yr-watch"><div class="rc-item">
-        <div class="rc-thumb">OS</div>
+        <div class="rc-thumb yr-ini">OS</div>
         <div class="rc-name">Omega Speedmaster</div>
         <div class="rc-count">-2.4 s/d</div>
       </div></div>
