@@ -402,5 +402,15 @@ describe('year recap: every label is in every language', () => {
       const dict = JSON.parse(readFileSync(join(root, `i18n/${lang}.json`), 'utf8'));
       expect(labels.filter((k) => typeof dict[k] !== 'string' || !dict[k].trim())).toEqual([]);
     });
+
+    it(`${lang}: the story's timegrapher heading is the public page's, in the app's word for it`, () => {
+      const dict = JSON.parse(readFileSync(join(root, `i18n/${lang}.json`), 'utf8'));
+      const strings = readFileSync(join(root, 'supabase/functions/_shared/share-strings.ts'), 'utf8');
+      const block = strings.split(new RegExp(`\\n  ${lang}: \\{`))[1].split(/\n  [a-z]{2}: \{/)[0];
+      expect(block.match(/benchTitle: "([^"]+)"/)[1]).toBe(dict['On the timegrapher']);
+      // The heading names the feature the way the tab does (Turkish keeps "Timegrapher").
+      const word = dict['Timegrapher'].toLowerCase();
+      expect(dict['On the timegrapher'].toLowerCase()).toContain(word);
+    });
   }
 });

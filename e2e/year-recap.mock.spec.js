@@ -820,3 +820,66 @@ test('the close button\'s keyboard focus ring stays clear of the progress bars',
   });
   expect(gap).toBeGreaterThan(0);
 });
+
+// The last slide with everything on it (six rows, the picture, both buttons)
+// fits a phone without scrolling; on a very short screen it scrolls inside its
+// own box, below the bars and the close button, with nothing cut off at either end.
+const SIX = {
+  ...SHARED,
+  recap: {
+    ...SHARED.recap,
+    slides: [
+      { kind: 'numbers', wears: 214, days: 198, watches: 7 },
+      { kind: 'arrivals', count: 3, watches: [W('d', 'Tudor', 'Black Bay 58')] },
+      { kind: 'bench', readings: 31, watches: 5, ticks: 412345 },
+      { kind: 'kudos', received: 88, given: 120, post: null },
+    ],
+  },
+};
+const summaryBoxes = (page) => page.evaluate(() => {
+  const r = (el) => { const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right }; };
+  const s = document.getElementById('year-recap-slide');
+  const btns = [...document.querySelectorAll('#year-recap-share button')];
+  return {
+    slide: r(s), scroll: s.scrollHeight, client: s.clientHeight, vh: innerHeight, vw: innerWidth,
+    close: r(document.getElementById('year-recap-close')), bars: r(document.getElementById('year-recap-bars')),
+    kids: [...s.children].flatMap((c) => (getComputedStyle(c).display === 'contents' ? [...c.children] : [c])).map(r), rows: [...s.querySelectorAll('.promo-recap-row')].map(r), buttons: btns.map(r),
+  };
+});
+for (const [w, h] of [[390, 844], [375, 667]]) {
+  test(`the six-row summary fits a ${w}x${h} screen: nothing scrolls, overlaps or hides under the bars`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await bootShare(page, { recap: SIX });
+    await expect(picture(page)).toBeVisible();
+    await expect(slide(page).locator('.promo-recap-row')).toHaveCount(6);
+    const m = await summaryBoxes(page);
+    expect(m.scroll, `content ${m.scroll}px in a ${m.client}px box`).toBeLessThanOrEqual(m.client + 1);
+    expect(m.slide.top).toBeGreaterThanOrEqual(m.close.bottom - 1);
+    for (const [i, k] of m.kids.entries()) {
+      expect(k.top, `child ${i} top`).toBeGreaterThanOrEqual(m.slide.top - 1);
+      expect(k.bottom, `child ${i} bottom`).toBeLessThanOrEqual(m.slide.bottom + 1);
+      if (i) expect(m.kids[i - 1].bottom, `child ${i - 1} runs into ${i}`).toBeLessThanOrEqual(k.top + 1);
+    }
+    for (const b of [...m.rows, ...m.buttons]) {
+      expect(b.top).toBeGreaterThanOrEqual(m.slide.top - 1);
+      expect(b.bottom).toBeLessThanOrEqual(Math.min(m.slide.bottom, m.vh) + 1);
+      expect(b.left).toBeGreaterThanOrEqual(0);
+      expect(b.right).toBeLessThanOrEqual(m.vw);
+    }
+  });
+}
+
+test('a summary too tall for the screen scrolls inside its box, from its first line to its last', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 480 });
+  await bootShare(page, { recap: SIX });
+  await expect(picture(page)).toBeVisible();
+  let m = await summaryBoxes(page);
+  expect(m.scroll).toBeGreaterThan(m.client);                         // it really does not fit
+  expect(m.slide.top).toBeGreaterThanOrEqual(m.close.bottom - 1);      // the box starts below the close button
+  expect(m.kids[0].top).toBeGreaterThanOrEqual(m.slide.top - 1);       // the heading is not cut at the top
+  await slide(page).evaluate((s) => { s.scrollTop = s.scrollHeight; });
+  m = await summaryBoxes(page);
+  const last = m.kids[m.kids.length - 1];
+  expect(last.bottom).toBeLessThanOrEqual(m.slide.bottom + 1);         // nor the last row at the bottom
+  expect(m.slide.bottom).toBeLessThanOrEqual(m.vh + 1);
+});

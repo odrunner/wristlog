@@ -166,7 +166,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=8718f06b', it: 'i18n/it.js?v=f7eca0dd', fr: 'i18n/fr.js?v=2771049a', tr: 'i18n/tr.js?v=2f47623d', de: 'i18n/de.js?v=69dd2490', pt: 'i18n/pt.js?v=de709dfc' };
+      var FILES = { es: 'i18n/es.js?v=8718f06b', it: 'i18n/it.js?v=4b8554aa', fr: 'i18n/fr.js?v=2771049a', tr: 'i18n/tr.js?v=02deeaa1', de: 'i18n/de.js?v=69dd2490', pt: 'i18n/pt.js?v=de709dfc' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -2049,12 +2049,21 @@
     .yr-photo img { position: absolute; inset: 0; }
     .yr-watch { background: var(--watch-default); color: var(--black); }
     .yr-thumb--hero { width: var(--size-35); height: var(--size-35); font-size: var(--fs-display); }
-    /* The share picture (a small view of the 1080 x 1920 canvas) and its two buttons. */
-    .yr-share { width: 100%; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); margin: var(--space-2) 0; cursor: default; }
-    .yr-card { width: var(--size-45); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow-2); }
+    /* The share picture (a small view of the 1080 x 1920 canvas) and its two buttons.
+       The last slide fits a phone without scrolling: the picture is the part that
+       gives way (from --size-45 wide down to --size-30 tall), the words and the
+       buttons keep their size. Shorter still, the slide scrolls in its own box.
+       The wrapper adds no box, so the picture and the buttons are the slide's own
+       flex items: a wrapper's minimum height would be the full-size picture. */
+    .yr-share { display: contents; cursor: default; }
+    .yr-card {
+      flex: 0 1 calc(var(--size-45) * 16 / 9); min-height: var(--size-30); aspect-ratio: 9 / 16;
+      border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow-2);
+    }
     .yr-card:empty { display: none; }
-    .yr-card canvas { display: block; width: 100%; height: auto; }
-    .yr-share-actions { gap: var(--space-2); flex-wrap: wrap; }
+    .yr-card canvas { display: block; width: 100%; height: 100%; }
+    .yr-share-actions { flex-shrink: 0; gap: var(--space-2); flex-wrap: wrap; }
+    .yr-rows > .promo-recap-row { padding: var(--space-1-5) 0; }
 
     /* Admin composer preview. --page-gutter: 0 keeps a band inside the preview
        box instead of bleeding out of it (the preview is inside main, which
@@ -8522,7 +8531,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '05.19.27';
+const APP_VERSION = '05.19.45';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -16096,7 +16105,7 @@ const YEAR_RECAP_SLIDES = {
           <button type="button" class="btn btn-ghost btn-lg" onclick="copyYearRecapLink()">${escHtml(tx('Copy link'))}</button>
         </div>
       </div>
-      ${rows ? `<div class="promo-recap-rows">${rows}</div>` : ''}`;
+      ${rows ? `<div class="promo-recap-rows yr-rows">${rows}</div>` : ''}`;
   },
 };
 
