@@ -1,0 +1,263 @@
+// build-year-recap — pure logic extracted for testability (no Deno/IO/network).
+// index.ts imports these; lib.test.ts tests them.
+//
+// "Your 2026 on the wrist": one member's year turned into the slides of their
+// story. computeSlides() decides which slides the member earned and what each
+// says; the type and the public view are built on top of it.
+//
+// The counting rules match the monthly recap (share-recap/lib.ts computeRecap):
+// a measurement share is not a wear, a no_watch entry is not a wear, a log for
+// a watch no longer in the collection does not count, and a watch worn twice in
+// one day counts once. A reading past MAX_SANE_RATE s/day is counted but never
+// quoted. The year runs from January 1 up to and including `cutoff`; for logs
+// that is the local date the member logged, for readings and new watches the
+// UTC date of the timestamp.
+export * from "../_shared/year-recap-types.ts";
+import type { Slide, WatchRef } from "../_shared/year-recap-types.ts";
+
+export type YearInput = {
+  year: number;
+  cutoff: string;
+  displayName: string;
+  watches: { id: string; brand: string; name: string; image: string | null; watch_privacy: string | null; created_at: string }[];
+  // ALL of the member's logs, any year (comeback needs the past)
+  logs: { id: string; watch_id: string | null; date: string; use_case: string | null; visibility: string | null; photo_url: string | null }[];
+  readings: { watch_id: string; rate: number | null; created_at: string; tick_count: number | null }[]; // this year only
+  likesByLog: Record<string, number>; // kudos received this year, per log id, excluding the member's own
+  kudosGiven: number;
+  topFan: { name: string; avatar: string | null; kudos: number } | null;
+};
+
+// Starting thresholds, tuned against real data before launch.
+export const YR = {
+  MIN_WEARS: 10, MIN_WEARS_DEEP: 20, MIN_TOP_WATCHES: 2, MIN_STREAK: 5, COMEBACK_DAYS: 60,
+  MIN_BRAND_WATCHES: 3, MIN_READINGS: 2, MAX_SANE_RATE: 60, MIN_KUDOS: 3, MIN_FAN_KUDOS: 3, MAX_ARRIVALS_SHOWN: 6,
+} as const;
+
+const DAY_MS = 86_400_000;
+const dayNum = (date: string) => Math.round(Date.parse(date + "T00:00:00Z") / DAY_MS);
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+type Wear = { watchId: string; date: string };
+
+export function computeSlides(input: YearInput): Slide[] {
+  const start = `${input.year}-01-01`;
+  const end = input.cutoff;
+  const inYear = (date: string) => date >= start && date <= end;
+
+  const owned = new Map(input.watches.map((w) => [w.id, w]));
+  const ref = (id: string): WatchRef => {
+    const w = owned.get(id)!;
+    return { id: w.id, brand: w.brand, name: w.name, image: w.image, private: w.watch_privacy === "private" };
+  };
+  const isWearLog = (l: YearInput["logs"][number]) =>
+    !!l.watch_id && owned.has(l.watch_id) && l.use_case !== "measurement" && l.use_case !== "no_watch" &&
+    typeof l.date === "string" && l.date.slice(0, 10) <= end;
+
+  // Every wear up to the cutoff, any year, one per watch per day.
+  const allWears: Wear[] = [];
+  const seen = new Set<string>();
+  for (const l of input.logs || []) {
+    if (!isWearLog(l)) continue;
+    const date = l.date.slice(0, 10);
+    const k = l.watch_id + "|" + date;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    allWears.push({ watchId: l.watch_id!, date });
+  }
+  const wears = allWears.filter((w) => inYear(w.date));
+  const total = wears.length;
+
+  const perWatch = new Map<string, number>();
+  const days = new Set<string>();
+  for (const w of wears) {
+    perWatch.set(w.watchId, (perWatch.get(w.watchId) || 0) + 1);
+    days.add(w.date);
+  }
+
+  const slides: Slide[] = [];
+
+  // numbers
+  if (total >= YR.MIN_WEARS) {
+    slides.push({ kind: "numbers", wears: total, days: days.size, watches: perWatch.size });
+  }
+
+  // top: days desc, then watch id asc
+  if (total >= YR.MIN_WEARS && perWatch.size >= YR.MIN_TOP_WATCHES) {
+    const top = [...perWatch.entries()]
+      .sort((a, b) => b[1] - a[1] || cmp(a[0], b[0]))
+      .slice(0, 3)
+      .map(([id, n]) => ({ watch: ref(id), days: n }));
+    slides.push({ kind: "top", top });
+  }
+
+  // day: the leading weekday must be strictly ahead of every other
+  if (total >= YR.MIN_WEARS_DEEP) {
+    const byDow = new Array(7).fill(0);
+    for (const w of wears) byDow[new Date(w.date + "T00:00:00Z").getUTCDay()]++;
+    const max = Math.max(...byDow);
+    const dow = byDow.indexOf(max);
+    if (byDow.filter((n) => n === max).length === 1) {
+      // A watch owns the day when it has 3+ wears there and its share of the
+      // day is at least double its share of the year (integer form of
+      // onDay/max >= 2 * all/total). Most wears there wins, then watch id.
+      const onDay = new Map<string, number>();
+      for (const w of wears) {
+        if (new Date(w.date + "T00:00:00Z").getUTCDay() === dow) onDay.set(w.watchId, (onDay.get(w.watchId) || 0) + 1);
+      }
+      const owner = [...onDay.entries()]
+        .filter(([id, n]) => n >= 3 && n * total >= 2 * perWatch.get(id)! * max)
+        .sort((a, b) => b[1] - a[1] || cmp(a[0], b[0]))[0];
+      slides.push({ kind: "day", dow, wears: max, watch: owner ? ref(owner[0]) : null });
+    }
+  }
+
+  // month: busiest month, ties to the earlier; the longest run of logged days
+  if (total >= YR.MIN_WEARS_DEEP) {
+    const byMonth = new Array(12).fill(0);
+    for (const w of wears) byMonth[Number(w.date.slice(5, 7)) - 1]++;
+    const mWears = Math.max(...byMonth);
+    const month = byMonth.indexOf(mWears) + 1;
+    // Only in-year days are considered, so a run is cut at the year start and
+    // at the cutoff. Ties go to the earlier run.
+    const sorted = [...days].sort();
+    let best = 0, run = 0, bestEnd = "";
+    for (let i = 0; i < sorted.length; i++) {
+      run = i > 0 && dayNum(sorted[i]) - dayNum(sorted[i - 1]) === 1 ? run + 1 : 1;
+      if (run > best) { best = run; bestEnd = sorted[i]; }
+    }
+    const streak = best >= YR.MIN_STREAK
+      ? { days: best, start: sorted[sorted.indexOf(bestEnd) - best + 1], end: bestEnd }
+      : null;
+    slides.push({ kind: "month", month, wears: mWears, streak });
+  }
+
+  // comeback: a watch's first wear of the year, measured from its previous
+  // wear (which is before the year by construction). Longest gap, then watch id.
+  {
+    const firstInYear = new Map<string, string>();
+    const lastBefore = new Map<string, string>();
+    for (const w of allWears) {
+      if (inYear(w.date)) {
+        const f = firstInYear.get(w.watchId);
+        if (!f || w.date < f) firstInYear.set(w.watchId, w.date);
+      } else if (w.date < start) {
+        const p = lastBefore.get(w.watchId);
+        if (!p || w.date > p) lastBefore.set(w.watchId, w.date);
+      }
+    }
+    let best: { id: string; gap: number } | null = null;
+    for (const [id, first] of firstInYear) {
+      const prev = lastBefore.get(id);
+      if (!prev) continue;
+      const gap = dayNum(first) - dayNum(prev);
+      if (gap < YR.COMEBACK_DAYS) continue;
+      if (!best || gap > best.gap || (gap === best.gap && id < best.id)) best = { id, gap };
+    }
+    if (best) slides.push({ kind: "comeback", watch: ref(best.id), gapDays: best.gap });
+  }
+
+  // arrivals: by created_at, then watch id
+  {
+    const added = input.watches
+      .filter((w) => typeof w.created_at === "string" && inYear(utcDate(w.created_at)))
+      .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || cmp(a.id, b.id));
+    if (added.length >= 1) {
+      slides.push({ kind: "arrivals", count: added.length, watches: added.slice(0, YR.MAX_ARRIVALS_SHOWN).map((w) => ref(w.id)) });
+    }
+  }
+
+  // brands: share of wears for members with enough of them, else of the
+  // collection. A watch with no brand is ignored; ties go to the
+  // alphabetically first brand.
+  if (input.watches.length >= YR.MIN_BRAND_WATCHES) {
+    const basis: "wears" | "collection" = total >= YR.MIN_WEARS ? "wears" : "collection";
+    const counts = new Map<string, number>();
+    if (basis === "wears") {
+      for (const w of wears) {
+        const b = (owned.get(w.watchId)!.brand || "").trim();
+        if (b) counts.set(b, (counts.get(b) || 0) + 1);
+      }
+    } else {
+      for (const w of input.watches) {
+        const b = (w.brand || "").trim();
+        if (b) counts.set(b, (counts.get(b) || 0) + 1);
+      }
+    }
+    const lead = [...counts.entries()].sort((a, b) => b[1] - a[1] || cmp(a[0], b[0]))[0];
+    if (lead) {
+      const of = basis === "wears" ? total : input.watches.length;
+      slides.push({ kind: "brands", brand: lead[0], share: Math.round((lead[1] / of) * 100), basis });
+    }
+  }
+
+  // bench and accurate read the year's readings of watches still owned
+  const readings = (input.readings || []).filter((r) =>
+    owned.has(r.watch_id) && typeof r.created_at === "string" && inYear(utcDate(r.created_at))
+  );
+
+  if (readings.length >= YR.MIN_READINGS) {
+    slides.push({
+      kind: "bench",
+      readings: readings.length,
+      watches: new Set(readings.map((r) => r.watch_id)).size,
+      ticks: readings.reduce((s, r) => s + (r.tick_count || 0), 0),
+    });
+  }
+
+  // accurate: each watch speaks through its latest sane reading (an equal
+  // timestamp keeps the smaller |rate|); smallest |rate| wins, then watch id.
+  {
+    const latest = new Map<string, { rate: number; at: number }>();
+    for (const r of readings) {
+      if (typeof r.rate !== "number" || !Number.isFinite(r.rate) || Math.abs(r.rate) > YR.MAX_SANE_RATE) continue;
+      const at = Date.parse(r.created_at);
+      const cur = latest.get(r.watch_id);
+      if (!cur || at > cur.at || (at === cur.at && Math.abs(r.rate) < Math.abs(cur.rate))) {
+        latest.set(r.watch_id, { rate: r.rate, at });
+      }
+    }
+    if (latest.size >= 2) {
+      const [id, { rate }] = [...latest.entries()]
+        .sort((a, b) => Math.abs(a[1].rate) - Math.abs(b[1].rate) || cmp(a[0], b[0]))[0];
+      slides.push({ kind: "accurate", watch: ref(id), rate });
+    }
+  }
+
+  // kudos: the post is the most-liked wear log of the year; ties go to the
+  // later date, then the lower log id.
+  {
+    const likes = input.likesByLog || {};
+    const received = Object.values(likes).reduce((s, n) => s + (Number(n) || 0), 0);
+    if (received >= YR.MIN_KUDOS) {
+      let post: Extract<Slide, { kind: "kudos" }>["post"] = null;
+      let postDate = "";
+      for (const l of input.logs || []) {
+        const n = Number(likes[l.id]) || 0;
+        if (n <= 0 || !isWearLog(l) || !inYear(l.date.slice(0, 10))) continue;
+        const date = l.date.slice(0, 10);
+        if (
+          !post || n > post.likes ||
+          (n === post.likes && (date > postDate || (date === postDate && l.id < post.logId)))
+        ) {
+          post = { logId: l.id, watch: ref(l.watch_id!), likes: n, photoUrl: l.photo_url ?? null, public: l.visibility === "public" };
+          postDate = date;
+        }
+      }
+      slides.push({ kind: "kudos", received, given: input.kudosGiven || 0, post });
+    }
+  }
+
+  // fan
+  if (input.topFan && input.topFan.kudos >= YR.MIN_FAN_KUDOS) {
+    slides.push({ kind: "fan", name: input.topFan.name, avatar: input.topFan.avatar, kudos: input.topFan.kudos });
+  }
+
+  return slides;
+}
+
+// The UTC calendar date of a timestamp, "" when it does not parse.
+function utcDate(ts: string): string {
+  const t = Date.parse(ts);
+  return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : "";
+}
