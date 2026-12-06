@@ -24,7 +24,16 @@ import {
   recapStatePage,
   renderRecapPage,
 } from "./lib.ts";
-import { generateYearSvg, renderYearPage, yearSignupUrl, yearViewable } from "./year.ts";
+import {
+  generateYearSvg,
+  postStillPublic,
+  publicWatchIdSet,
+  redactYear,
+  renderYearPage,
+  yearRefs,
+  yearSignupUrl,
+  yearViewable,
+} from "./year.ts";
 import type { YearRecap } from "../_shared/year-recap-types.ts";
 import { serviceKey } from "../_shared/keys.ts";
 import { pageLang, VARY_LANG } from "../_shared/lang.ts";
@@ -107,8 +116,9 @@ async function fetchRecapData(
 
 // A stored "Year on the wrist", when yearViewable allows it: an eligible row,
 // and the year live or the member an internal account (pre-launch checks).
-// Reads the frozen row as build-year-recap wrote it; the page itself reads only
-// its public part (year.ts). The type share is the one frozen for everyone at
+// Reads the frozen row as build-year-recap wrote it, then blanks what the
+// member has since made private (asPublicNow); the page itself reads only its
+// public part (year.ts). The type share is the one frozen for everyone at
 // the cutoff; a missing share leaves the "% of members" line out. A failed
 // internal-account lookup counts as not internal.
 // deno-lint-ignore no-explicit-any
@@ -119,9 +129,37 @@ async function fetchYearData(db: any, userId: string, year: number) {
     db.from("internal_accounts").select("user_id").eq("user_id", userId).maybeSingle(),
   ]);
   if (rowErr || metaErr || !yearViewable(row, meta, !intErr && !!internal)) return null;
-  const recap = row.payload as YearRecap;
+  const stored = row.payload as YearRecap;
+  const recap = await asPublicNow(db, userId, stored);
   const share = meta.type_shares ? meta.type_shares[recap.type] : null;
   return { recap, typeShare: typeof share === "number" && Number.isFinite(share) ? share : null };
+}
+
+// The frozen year with today's privacy applied (year.ts redactYear): the
+// watches it names and the post it pictures, read as they are now, the
+// member's own rows only. A watch or post that is gone counts as not public;
+// a failed read blanks every watch and the photo.
+// deno-lint-ignore no-explicit-any
+async function asPublicNow(db: any, userId: string, recap: YearRecap): Promise<YearRecap> {
+  const { watchIds, postLogId } = yearRefs(recap);
+  try {
+    const [watches, post] = await Promise.all([
+      watchIds.length
+        ? db.from("watches").select("id, watch_privacy").eq("user_id", userId).in("id", watchIds)
+        : Promise.resolve({ data: [], error: null }),
+      postLogId
+        ? db.from("logs").select("id, visibility, moderation_status").eq("user_id", userId).eq("id", postLogId).maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+    ]);
+    if (watches.error || post.error) {
+      console.error("[share-recap] year privacy read failed", watches.error?.code ?? "", post.error?.code ?? "");
+      return redactYear(recap, new Set(), false);
+    }
+    return redactYear(recap, publicWatchIdSet(watches.data), postStillPublic(post.data));
+  } catch (e) {
+    console.error("[share-recap] year privacy read failed", (e as Error)?.message ?? String(e));
+    return redactYear(recap, new Set(), false);
+  }
 }
 
 // Fire-and-forget: a view is worth recording, never worth delaying or

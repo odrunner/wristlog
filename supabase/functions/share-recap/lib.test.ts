@@ -305,7 +305,7 @@ Deno.test("monthLabel — the locale's own month; English and the og:image uncha
 // that reads past pub gives itself away in these tests.
 import { isYearPeriod } from "./lib.ts";
 import { generateYearSvg, renderYearPage, yearSignupUrl, yearViewable } from "./year.ts";
-import type { WatchRef, YearRecap } from "../_shared/year-recap-types.ts";
+import type { Slide, WatchRef, YearRecap } from "../_shared/year-recap-types.ts";
 import { FIXED_COLOURS, FIXED_TOKENS } from "../_shared/page-tokens.ts";
 import { SHARE_STRINGS } from "../_shared/share-strings.ts";
 
@@ -689,4 +689,123 @@ Deno.test("generateYearSvg: number values fit their column, in any language", ()
     }
     assertEquals(values[2][1], "52", `${lang}: a short value keeps the full size`);
   }
+});
+
+// ── A post's photo_url is a URL or a JSON array of URLs, videos among them ──
+// (parsePhotoUrl in index.html). The page shows one still: the first entry
+// that is not a video, or nothing.
+import { postStillPublic, publicWatchIdSet, redactYear, stillPhoto, yearRefs } from "./year.ts";
+
+Deno.test("stillPhoto: a plain image URL is itself", () => {
+  assertEquals(stillPhoto("https://x/post.jpg"), "https://x/post.jpg");
+  assertEquals(stillPhoto("https://x/post.jpg?v=2"), "https://x/post.jpg?v=2");
+});
+
+Deno.test("stillPhoto: an array gives its first still, skipping videos and non-strings", () => {
+  assertEquals(stillPhoto(JSON.stringify(["https://x/clip.mp4", 7, "", "https://x/b.jpg", "https://x/c.jpg"])), "https://x/b.jpg");
+  assertEquals(stillPhoto(JSON.stringify(["https://x/a.jpg", "https://x/b.jpg"])), "https://x/a.jpg");
+});
+
+Deno.test("stillPhoto: video only, malformed JSON, empty, or not a string means no photo", () => {
+  for (const bad of [
+    JSON.stringify(["https://x/a.mp4", "https://x/b.MOV?token=1", "https://x/c.webm", "https://x/d.m3u8"]),
+    "https://x/clip.mp4", "https://x/clip.mov?x=1",
+    "[not json", "[]", JSON.stringify([null, 3]), "[{\"a\":1}]", "", null, undefined,
+  ]) {
+    assertEquals(stillPhoto(bad as string | null), null, String(bad));
+  }
+});
+
+Deno.test("renderYearPage: a multi-photo post shows its first still, never the raw array", () => {
+  const raw = JSON.stringify(["https://x/clip.mp4", "https://x/still.jpg"]);
+  const multi: YearRecap = {
+    ...YEAR_FULL,
+    pub: { ...YEAR_FULL.pub, slides: [{ kind: "kudos", received: 5, given: 1, post: { logId: "l1", watch: SUB, likes: 4, photoUrl: raw, public: true } }] },
+  };
+  const html = renderYearPage({ recap: multi, typeShare: 12, ...YEAR_PAGE });
+  assertStringIncludes(html, `<img class="yr-photo" src="https://x/still.jpg"`);
+  assertEquals(html.includes("clip.mp4"), false);
+  assertEquals(html.includes("[&quot;"), false);
+  const video: YearRecap = {
+    ...YEAR_FULL,
+    pub: { ...YEAR_FULL.pub, slides: [{ kind: "kudos", received: 5, given: 1, post: { logId: "l1", watch: SUB, likes: 4, photoUrl: JSON.stringify(["https://x/clip.mp4"]), public: true } }] },
+  };
+  const vhtml = renderYearPage({ recap: video, typeShare: 12, ...YEAR_PAGE });
+  assertEquals(vhtml.includes("yr-photo\""), false, "a video-only post shows no picture");
+  assertStringIncludes(vhtml, "4 kudos on the most-liked post", "the post is still shown");
+});
+
+// ── Privacy changed after the freeze ────────────────────────────────────────
+// The numbers are frozen; who may be named is not. index.ts reads the watches
+// and the post the page would show, as they are now, and redactYear blanks
+// whatever is no longer public.
+Deno.test("yearRefs: every watch id pub names, once, and the kudos post's log id", () => {
+  assertEquals(yearRefs(YEAR_FULL), { watchIds: ["w1", "w2"], postLogId: "l1" });
+  assertEquals(yearRefs(YEAR_PRIVATE), { watchIds: [], postLogId: null });
+});
+
+Deno.test("publicWatchIdSet and postStillPublic: the monthly page's rules, as the rows stand now", () => {
+  assertEquals(
+    [...publicWatchIdSet([
+      { id: "a", watch_privacy: null }, { id: "b", watch_privacy: "public" }, { id: "c", watch_privacy: "" },
+      { id: "d", watch_privacy: "private" }, { id: "e", watch_privacy: "followers" },
+    ])].sort(),
+    ["a", "b", "c"],
+  );
+  assertEquals(publicWatchIdSet(null).size, 0);
+  assertEquals(postStillPublic({ visibility: "public", moderation_status: null }), true);
+  assertEquals(postStillPublic({ visibility: "public", moderation_status: "flagged" }), false);
+  assertEquals(postStillPublic({ visibility: "followers", moderation_status: null }), false);
+  assertEquals(postStillPublic(null), false, "a deleted post");
+});
+
+Deno.test("redactYear: a watch made private or deleted after the freeze is blanked everywhere; numbers stay", () => {
+  const out = redactYear(YEAR_FULL, new Set(["w2"]), true);   // w1 (Submariner) is no longer public
+  const html = renderYearPage({ recap: out, typeShare: 12, ...YEAR_PAGE });
+  const svg = generateYearSvg(out, 12);
+  for (const leak of ["Submariner", "sub.jpg", "post.jpg"]) {
+    assertEquals(html.includes(leak), false, `page: ${leak}`);
+    assertEquals(svg.includes(leak), false, `svg: ${leak}`);
+  }
+  assertStringIncludes(html, "Speedmaster", "a watch still public is still named");
+  assertEquals(out.pub.hero, null);
+  assertEquals(out.pub.numbers, YEAR_FULL.pub.numbers);
+  assertEquals(out.pub.slides.length, YEAR_FULL.pub.slides.length);
+  const kudos = out.pub.slides.find((s) => s.kind === "kudos") as Extract<Slide, { kind: "kudos" }>;
+  assertEquals(kudos.post, { logId: "", watch: BLANK, likes: 5, photoUrl: null, public: false });
+  assertEquals(kudos.received, 12);
+  assertStringIncludes(html, "214");
+  // the stored recap is untouched
+  assertEquals(YEAR_FULL.pub.hero, SUB);
+});
+
+Deno.test("redactYear: a post no longer public loses its photo, its watch stays named", () => {
+  const out = redactYear(YEAR_FULL, new Set(["w1", "w2"]), false);
+  const html = renderYearPage({ recap: out, typeShare: 12, ...YEAR_PAGE });
+  assertEquals(html.includes("post.jpg"), false);
+  assertStringIncludes(html, "sub.jpg", "the hero is still public");
+  const kudos = out.pub.slides.find((s) => s.kind === "kudos") as Extract<Slide, { kind: "kudos" }>;
+  assertEquals(kudos.post, { logId: "", watch: SUB, likes: 5, photoUrl: null, public: false });
+});
+
+Deno.test("redactYear: nothing still public (or a failed lookup) blanks every watch and the photo", () => {
+  const out = redactYear(YEAR_FULL, new Set(), false);
+  const html = renderYearPage({ recap: out, typeShare: 12, ...YEAR_PAGE });
+  for (const leak of ["Submariner", "Speedmaster", "yr-brand\">Rolex", "sub.jpg", "post.jpg"]) {
+    assertEquals(html.includes(leak), false, leak);
+  }
+  assertStringIncludes(html, "A private watch");
+  assertStringIncludes(html, "3 watches added this year", "still counted");
+});
+
+Deno.test("redactYear: everything still public changes nothing", () => {
+  assertEquals(redactYear(YEAR_FULL, new Set(["w1", "w2"]), true), YEAR_FULL);
+  assertEquals(renderYearPage({ recap: redactYear(YEAR_FULL, new Set(["w1", "w2"]), true), typeShare: 12, ...YEAR_PAGE }), golden("year"));
+});
+
+// A type held by almost nobody rounds to 0%: the line is left out, as in the app.
+Deno.test("renderYearPage + generateYearSvg: a 0% type share is not shown", () => {
+  assertEquals(renderYearPage({ recap: YEAR_FULL, typeShare: 0, ...YEAR_PAGE }).includes("of members"), false);
+  assertEquals(generateYearSvg(YEAR_FULL, 0).includes("of members"), false);
+  assertStringIncludes(generateYearSvg(YEAR_FULL, 12), "12% of members");
 });

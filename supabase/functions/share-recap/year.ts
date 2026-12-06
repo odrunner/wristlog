@@ -7,6 +7,9 @@
 // in-app slides (private watches named, the biggest fan), which never leave
 // here: pub is the privacy boundary build-year-recap drew, and this file stays
 // inside it. A blanked watch is shown as "A private watch" and still counted.
+// pub is frozen like the numbers, but privacy is not: before rendering,
+// index.ts passes it through redactYear with the watches and post as they are
+// now, so what the member has since made private stops being named.
 // Every string a member wrote (display name, watch, brand, photo URL) is escaped.
 import { FIXED_COLOURS, FIXED_TOKENS, LIGHT_COLOURS } from "../_shared/page-tokens.ts";
 import { count, fill, LOCALES, num } from "../_shared/lang.ts";
@@ -30,6 +33,103 @@ export function yearViewable(
   return !!recap && typeof recap === "object" && !!recap.pub && typeof recap.pub === "object" &&
     Array.isArray(recap.pub.numbers) && Array.isArray(recap.pub.slides) &&
     typeof recap.year === "number" && typeof recap.type === "string";
+}
+
+// ── Privacy as it stands now ────────────────────────────────────────────────
+// The stored numbers are frozen; who and what may be named is not. A watch the
+// member made private or deleted after the build, or a post they made
+// non-public or deleted (or that was moderated), stops being named or pictured
+// on the link they shared. index.ts reads the rows named here and hands the
+// answer to redactYear; when it cannot tell, it hands empty sets, and every
+// watch and the photo are blanked.
+
+const BLANK: WatchRef = { id: "", brand: "", name: "", image: null, private: true };
+
+// The watch ids pub names (hero and every slide, once each, in order) and the
+// log id of the kudos post whose photo it shows (pub keeps that id only when
+// it may show the photo).
+export function yearRefs(recap: YearRecap): { watchIds: string[]; postLogId: string | null } {
+  const ids = new Set<string>();
+  const add = (w: WatchRef | null | undefined) => { if (w && w.id) ids.add(w.id); };
+  let postLogId: string | null = null;
+  add(recap.pub.hero);
+  for (const s of recap.pub.slides) {
+    switch (s.kind) {
+      case "top": s.top.forEach((t) => add(t.watch)); break;
+      case "day": add(s.watch); break;
+      case "comeback": case "accurate": add(s.watch); break;
+      case "arrivals": s.watches.forEach(add); break;
+      case "kudos":
+        if (s.post) { add(s.post.watch); if (s.post.logId) postLogId = s.post.logId; }
+        break;
+    }
+  }
+  return { watchIds: [...ids], postLogId };
+}
+
+// The monthly page's rule: only a watch with no privacy setting or "public"
+// may be named. A watch missing from the rows (deleted) is not in the set.
+export function publicWatchIdSet(rows: { id: string; watch_privacy: string | null }[] | null | undefined): Set<string> {
+  return new Set((rows || []).filter((w) => !w.watch_privacy || w.watch_privacy === "public").map((w) => w.id));
+}
+
+// share-post's rule: public and never moderated. A deleted post is null.
+export function postStillPublic(row: { visibility: string | null; moderation_status: string | null } | null | undefined): boolean {
+  return !!row && row.visibility === "public" && row.moderation_status == null;
+}
+
+// pub with every watch that is not in publicWatchIds blanked (a hero that is
+// no longer public is dropped) and the post's photo removed unless the post
+// is still public and its watch still nameable. Numbers, counts and the order
+// of the slides are untouched; so is the stored recap.
+export function redactYear(recap: YearRecap, publicWatchIds: Set<string>, postIsPublic: boolean): YearRecap {
+  const ok = (w: WatchRef) => !!w.id && publicWatchIds.has(w.id);
+  const ref = (w: WatchRef): WatchRef => (ok(w) ? w : { ...BLANK });
+  const slides = recap.pub.slides.map((s): Slide => {
+    switch (s.kind) {
+      case "top": return { ...s, top: s.top.map((t) => ({ ...t, watch: ref(t.watch) })) };
+      case "day": return { ...s, watch: s.watch ? ref(s.watch) : null };
+      case "comeback": case "accurate": return { ...s, watch: ref(s.watch) };
+      case "arrivals": return { ...s, watches: s.watches.map(ref) };
+      case "kudos": {
+        if (!s.post) return s;
+        const photo = postIsPublic && ok(s.post.watch) && s.post.public;
+        return {
+          ...s,
+          post: {
+            ...s.post,
+            logId: photo ? s.post.logId : "",
+            watch: ref(s.post.watch),
+            photoUrl: photo ? s.post.photoUrl : null,
+            public: photo ? s.post.public : false,
+          },
+        };
+      }
+      default: return s;
+    }
+  });
+  const hero = recap.pub.hero && ok(recap.pub.hero) ? recap.pub.hero : null;
+  return { ...recap, pub: { ...recap.pub, hero, slides } };
+}
+
+// A post's photo_url is one URL or a JSON array of them (a multi-photo post),
+// videos among them (parsePhotoUrl and isVideoUrl in index.html). The page
+// shows one still: the first entry that is a URL and not a video. A video-only
+// post, or a value that does not parse, shows no photo.
+const VIDEO = /\.(mp4|webm|mov|m3u8)$/i;
+export function stillPhoto(photoUrl: string | null | undefined): string | null {
+  if (typeof photoUrl !== "string" || !photoUrl) return null;
+  let urls: unknown[] = [photoUrl];
+  if (photoUrl.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(photoUrl);
+      urls = Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return null;
+    }
+  }
+  const still = urls.find((u): u is string => typeof u === "string" && !!u && !VIDEO.test(u.split("?")[0]));
+  return still ?? null;
 }
 
 // The one button on the page. utm_source is how page_visits counts sign-ups
@@ -85,6 +185,8 @@ function numberPhrase(n: CardNumber, lang: Lang): string {
 }
 
 const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+// A type share worth a line: one that rounded to 0% is left out, as in the app.
+const isShare = (v: unknown): v is number => isNumber(v) && v > 0;
 
 // The label that sits under a number, in the form that number takes (count()
 // without a {n} in the label: "1" over "Watch", "12" over "Watches").
@@ -136,7 +238,7 @@ export function renderYearPage(d: YearPageData, lang: Lang = "en"): string {
   const pub = recap.pub;
   const name = recap.displayName || S.someone;
   const type = typeCopy(recap, lang);
-  const shareLine = isNumber(typeShare) ? fill(Y.ofMembers, { n: num(lang, typeShare) }) : "";
+  const shareLine = isShare(typeShare) ? fill(Y.ofMembers, { n: num(lang, typeShare) }) : "";
 
   const title = fill(Y.title, { n: name, y: String(recap.year) });
   const description = [type.name, shareLine, ...pub.numbers.map((n) => numberPhrase(n, lang))]
@@ -218,8 +320,8 @@ export function renderYearPage(d: YearPageData, lang: Lang = "en"): string {
         const post = s.post;
         // A photo only from a public post of a nameable watch; build-year-recap
         // already removed the rest, and a hidden watch is checked again here.
-        const photo = post && post.photoUrl && post.public && !isHidden(post.watch)
-          ? `<img class="yr-photo" src="${esc(post.photoUrl)}" alt="" loading="lazy">` : "";
+        const still = post && post.public && !isHidden(post.watch) ? stillPhoto(post.photoUrl) : null;
+        const photo = still ? `<img class="yr-photo" src="${esc(still)}" alt="" loading="lazy">` : "";
         return section(Y.kudosTitle, stats([countStat(s.received, [Y.received, Y.received]), countStat(s.given, Y.given)]) +
           (post ? `
       <div class="yr-watch">${photo}<div class="rc-podium">${item(post.watch, count(lang, post.likes, Y.postKudos))}</div></div>` : ""));
@@ -301,7 +403,7 @@ export function generateYearSvg(recap: YearRecap, typeShare: number | null, lang
   <text x="${x}" y="474" font-size="${labelSize}" font-weight="600" fill="${muted}" ${font} letter-spacing="1">${esc(label)}</text>`;
   }).join("");
 
-  const shareSvg = isNumber(typeShare)
+  const shareSvg = isShare(typeShare)
     ? `
   <text x="${X0}" y="318" font-size="24" fill="${muted}" ${font}>${esc(fill(Y.ofMembers, { n: num(lang, typeShare) }))}</text>`
     : "";
