@@ -6,7 +6,7 @@ import { scriptStrings, languages } from '../scripts/i18n.mjs';
 import {
   YEAR_RECAP_YEAR, YEAR_RECAP_TAKEOVER_UNTIL,
   yearRecapDeck, yearRecapShouldAutoOpen, yearRecapTypeCopy,
-  yearCardLines, yearRecapShareUrl, yearPreviewPlan,
+  yearCardLines, yearRecapShareUrl, yearPreviewPlan, yearPreviewAllowed,
 } from '../wrotate_test.js';
 
 // "Year on the Wrist": the full-screen story (Task 5).
@@ -490,9 +490,12 @@ describe('yearPreviewPlan', () => {
     expect(yearPreviewPlan(yearData({ ...PUB, hero: { ...HERO, brand: '' } }), null, 'en-US').texts[0].text).toBe('Speedmaster');
   });
 
-  it('no display name, no type share, no numbers: those lines are left out', () => {
+  it('no type share, no numbers: those lines are left out; no display name reads "Someone", as on the SVG', () => {
     const d = { ...yearData({ hero: null, numbers: [], slides: [] }, { displayName: '' }), type_share: null };
-    expect(texts(yearPreviewPlan(d, null, 'en-US'))).toEqual(['2026 ON THE WRIST', 'The Rotator', 'WRotate · wrotate.com']);
+    expect(texts(yearPreviewPlan(d, null, 'en-US'))).toEqual(['2026 ON THE WRIST', 'Someone', 'The Rotator', 'WRotate · wrotate.com']);
+    expect(yearPreviewPlan(d, null, 'en-US').texts[1]).toMatchObject({ x: 110, y: 185, size: '--card-yp-fs-name' });
+    // In the member's language, through the translator.
+    expect(texts(yearPreviewPlan(d, (k) => (k === 'Someone' ? 'Jemand' : k), 'de-DE'))).toContain('Jemand');
   });
 
   it('nothing to draw from: null', () => {
@@ -507,5 +510,86 @@ describe('yearPreviewPlan', () => {
     expect(seen).toContain('{0}% of members');
     expect(seen).toContain('The Rotator');
     expect(texts(plan)).toContain('~12% of members');
+  });
+});
+
+// The app sends the picture only while the server would show it: share-recap
+// redacts a watch made private or gone, and a top brand no public watch
+// carries, and then keeps the SVG. A picture sent anyway would sit at a
+// public URL showing what the member has since hidden.
+describe('yearPreviewAllowed', () => {
+  const W = (id, brand, watchPrivacy = null) => ({ id, brand, name: 'x', watchPrivacy });
+  const ref = (id, brand) => ({ id, brand, name: 'x', image: null, private: false });
+  const pubOf = (slides, hero = ref('a', 'Omega')) => ({ hero, numbers: [], slides });
+  const ALL = [
+    { kind: 'top', top: [{ watch: ref('a', 'Omega'), days: 9 }, { watch: BLANK, days: 4 }] },
+    { kind: 'day', dow: 2, wears: 4, watch: ref('b', 'Seiko') },
+    { kind: 'day', dow: 3, wears: 4, watch: null },
+    { kind: 'comeback', watch: ref('c', 'Tudor'), gapDays: 40 },
+    { kind: 'accurate', watch: ref('b', 'Seiko'), rate: -1 },
+    { kind: 'arrivals', count: 2, watches: [ref('c', 'Tudor'), BLANK] },
+    { kind: 'kudos', received: 3, given: 1, post: { logId: 'l', watch: ref('a', 'Omega'), likes: 2, photoUrl: null, public: true } },
+    { kind: 'kudos', received: 3, given: 1, post: null },
+    { kind: 'brands', brand: ' omega', share: 40, basis: 'wears' },
+    { kind: 'numbers', wears: 1, days: 1, watches: 1 },
+    null,
+  ];
+  const COLL = [W('a', 'Omega', 'public'), W('b', 'Seiko', null), W('c', 'Tudor', ''), W('d', 'Patek', 'private')];
+
+  it('every named watch still public and the brand still carried: allowed', () => {
+    expect(yearPreviewAllowed(pubOf(ALL), COLL)).toBe(true);
+    expect(yearPreviewAllowed(pubOf([], null), [])).toBe(true);
+    expect(yearPreviewAllowed({ hero: null, numbers: [] }, null)).toBe(true);
+  });
+
+  it('a watch pub names that is now private, followers-only or gone: not allowed', () => {
+    for (const [id, privacy] of [['a', 'private'], ['b', 'followers'], ['c', 'private']]) {
+      const coll = COLL.map((w) => (w.id === id ? { ...w, watchPrivacy: privacy } : w));
+      expect(yearPreviewAllowed(pubOf(ALL), coll), id).toBe(false);
+    }
+    expect(yearPreviewAllowed(pubOf(ALL), COLL.filter((w) => w.id !== 'b')), 'gone').toBe(false);
+    expect(yearPreviewAllowed(pubOf([]), [W('a', 'Omega', 'private')]), 'the hero').toBe(false);
+    const kudosOnly = [{ kind: 'kudos', received: 1, given: 0, post: { logId: '', watch: ref('z', 'Z'), likes: 1, photoUrl: null, public: false } }];
+    expect(yearPreviewAllowed(pubOf(kudosOnly, null), COLL), 'the post\'s watch').toBe(false);
+  });
+
+  it('the top brand no public watch carries now: not allowed (case and spaces ignored)', () => {
+    const coll = [null, W('a', 'Omega', 'public'), W('e', 'OMEGA ', 'private'), W('b', 'Seiko'), W('c', 'Tudor'), { id: 'f', brand: null, watchPrivacy: null }];
+    expect(yearPreviewAllowed(pubOf(ALL), coll)).toBe(true);
+    expect(yearPreviewAllowed(pubOf([{ kind: 'brands', brand: 'Patek', share: 50, basis: 'collection' }], null), COLL)).toBe(false);
+    expect(yearPreviewAllowed(pubOf([{ kind: 'brands', brand: null, share: 50, basis: 'collection' }], null), COLL)).toBe(false);
+  });
+
+  it('no pub: not allowed', () => {
+    expect(yearPreviewAllowed(null, COLL)).toBe(false);
+  });
+});
+
+// The preview's sizes are generateYearSvg's (share-recap/year.ts), which the
+// page shows when there is no picture: change one and not the other and this fails.
+describe('--card-yp-* tokens and generateYearSvg', () => {
+  const css = readFileSync(join(root, 'design-system.css'), 'utf8');
+  const svg = readFileSync(join(root, 'supabase/functions/share-recap/year.ts'), 'utf8');
+  const fn = svg.slice(svg.indexOf('export function generateYearSvg'));
+  const px = (name) => { const m = css.match(new RegExp(`${name}:\\s*(\\d+)px;`)); return m ? Number(m[1]) : null; };
+  // The font size on the one <text> line of generateYearSvg that carries `marker`.
+  const sizeOn = (marker) => {
+    const lines = fn.split('\n').filter((l) => l.includes(marker) && l.includes('font-size='));
+    expect(lines, marker).toHaveLength(1);
+    return Number(lines[0].match(/font-size="(\d+)"/)[1]);
+  };
+  it('each text size equals its token', () => {
+    expect(px('--card-yp-fs-label')).toBe(sizeOn('Y.headline'));
+    expect(px('--card-yp-fs-name')).toBe(sizeOn('S.someone'));
+    expect(px('--card-yp-fs-type')).toBe(sizeOn('type.name, 20'));
+    expect(px('--card-yp-fs-sub')).toBe(sizeOn('Y.ofMembers'));
+    expect(px('--card-yp-fs-sub')).toBe(sizeOn('watchLabel(hero'));
+    expect(px('--card-yp-fs-foot')).toBe(sizeOn('wrotate.com'));
+    expect(px('--card-yp-fs-initials')).toBe(sizeOn('initials(hero.brand'));
+  });
+  it('the numbers, their labels and the hero circle match too', () => {
+    expect(px('--card-yp-fs-num')).toBe(Number(fn.match(/const valueSize = Math\.min\((\d+),/)[1]));
+    expect(px('--card-yp-fs-stat')).toBe(Number(fn.match(/Math\.min\((\d+), spacing \?/)[1]));
+    expect(px('--card-yp-hero')).toBe(2 * Number(fn.match(/const cx = \d+, cy = \d+, r = (\d+);/)[1]));
   });
 });

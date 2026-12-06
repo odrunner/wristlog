@@ -4625,7 +4625,7 @@ export function fullAuditEarned(watches, measuredIds) {
 }
 
 // ── Year on the Wrist (the yearly recap story) ──────────────────────────────
-// Mirror-drift guards the six functions VERBATIM against index.html;
+// Mirror-drift guards the seven functions VERBATIM against index.html;
 // tests/year-recap.test.js pins the two constants in both files.
 export const YEAR_RECAP_YEAR = 2026;
 export const YEAR_RECAP_TAKEOVER_UNTIL = '2027-01-10';     // local date, inclusive
@@ -4732,7 +4732,7 @@ export function yearPreviewPlan(data, tx, locale) {
     texts.push({ text: String(text), x, y, size, weight, color, align: 'left', maxW: X1 - X0, shrink: 0.7, ...more });
   if (hero) add((hero.brand + ' ' + hero.name).trim(), hero.cx, 450, '--card-yp-fs-sub', '--fw-bold', 'ink', { align: 'center', maxW: 340 });
   add(L.title, X0, 130, '--card-yp-fs-label', '--fw-bold', 'gold');
-  if (r.displayName) add(r.displayName, X0, 185, '--card-yp-fs-name', '--fw-bold', 'ink');
+  add(r.displayName || tx('Someone'), X0, 185, '--card-yp-fs-name', '--fw-bold', 'ink');   // the SVG's fallback too
   add(L.type.name, X0, 275, '--card-yp-fs-type', '--fw-heavy', 'gold', { shrink: 0.6 });
   if (L.type.share) add(tx('{0}% of members', { 0: L.type.share }), X0, 318, '--card-yp-fs-sub', '--fw-medium', 'soft');
   // The numbers share the column equally, each with its label under it.
@@ -4744,6 +4744,36 @@ export function yearPreviewPlan(data, tx, locale) {
   });
   add('WRotate · wrotate.com', X0, 545, '--card-yp-fs-foot', '--fw-semibold', 'soft');
   return { hero, texts };
+}
+
+// May the link preview be sent now? share-recap shows it only while today's
+// privacy removes nothing from pub (redactYear in share-recap/year.ts), so one
+// that would be redacted is not sent at all: it would sit at a public URL
+// showing what the member has since hidden. The server's rule, on the
+// collection this page has loaded: every watch pub names is still there and
+// public, and the top brand it shows is still carried by a public watch
+// (trimmed, case ignored).
+export function yearPreviewAllowed(pub, watches) {
+  if (!pub) return false;
+  const brandKey = (b) => String(b || '').trim().toLowerCase();
+  const publicIds = new Set(), publicBrands = new Set();
+  for (const w of (Array.isArray(watches) ? watches : [])) {
+    if (!w || (w.watchPrivacy && w.watchPrivacy !== 'public')) continue;
+    publicIds.add(w.id);
+    if (brandKey(w.brand)) publicBrands.add(brandKey(w.brand));
+  }
+  const named = [];
+  const add = (w) => { if (w && w.id) named.push(w.id); };
+  add(pub.hero);
+  for (const s of (Array.isArray(pub.slides) ? pub.slides : [])) {
+    if (!s) continue;
+    if (s.kind === 'top') s.top.forEach((t) => add(t.watch));
+    else if (s.kind === 'day' || s.kind === 'comeback' || s.kind === 'accurate') add(s.watch);
+    else if (s.kind === 'arrivals') s.watches.forEach(add);
+    else if (s.kind === 'kudos') add(s.post && s.post.watch);
+    else if (s.kind === 'brands' && !publicBrands.has(brandKey(s.brand))) return false;
+  }
+  return named.every((id) => publicIds.has(id));
 }
 
 // The public year page. The token is what authorises it (a year link works

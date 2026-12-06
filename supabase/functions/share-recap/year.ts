@@ -16,7 +16,7 @@ import { count, fill, LOCALES, num } from "../_shared/lang.ts";
 import type { Lang, Plural } from "../_shared/lang.ts";
 import { SHARE_STRINGS } from "../_shared/share-strings.ts";
 import type { CardNumber, Slide, WatchRef, YearRecap } from "../_shared/year-recap-types.ts";
-import { esc, htmlPage, initials, monthLabel } from "./lib.ts";
+import { esc, htmlPage, initials, isYearPeriod, monthLabel } from "./lib.ts";
 
 // Whether a stored year may be shown on its public link: the member's row is
 // eligible and well-formed, and the year is live, or the member is an internal
@@ -383,9 +383,18 @@ export function yearCardUrl(token: string): string {
   return `https://api.wrotate.com/storage/v1/object/public/year-cards/${encodeURIComponent(token)}.jpg`;
 }
 
-// Whether redactYear left pub exactly as it was stored.
+// Whether redactYear left pub as it was stored. Key order does not count: the
+// stored payload is jsonb, which hands keys back in Postgres's order (id, name,
+// brand, ...), while redactYear writes a blank in BLANK's; a watch already
+// blanked at the freeze is not a removal.
+const sortedKeys = (v: unknown): unknown =>
+  Array.isArray(v)
+    ? v.map(sortedKeys)
+    : v && typeof v === "object"
+    ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortedKeys((v as Record<string, unknown>)[k])]))
+    : v;
 export function redactionRemovedNothing(stored: YearRecap, shown: YearRecap): boolean {
-  return JSON.stringify(stored.pub) === JSON.stringify(shown.pub);
+  return JSON.stringify(sortedKeys(stored.pub)) === JSON.stringify(sortedKeys(shown.pub));
 }
 
 // One cheap check that the picture is there: `head` asks for it (index.ts, a
@@ -396,6 +405,16 @@ export async function yearCardExists(head: () => Promise<{ ok: boolean }>): Prom
   } catch {
     return false;
   }
+}
+
+// What share-recap does about the uploaded picture when it serves the page of
+// `period`. A year page looks for it while today's privacy removed nothing;
+// once something was removed the picture may show what the page no longer
+// does, so it is deleted (nothing else can: the member has no delete right).
+// A month page has no picture.
+export function yearCardPlan(period: string, unchanged: boolean): { check: boolean; remove: boolean } {
+  if (!isYearPeriod(period)) return { check: false, remove: false };
+  return { check: unchanged, remove: !unchanged };
 }
 
 // The page's og:image: the JPEG with its size and type, or the SVG as before.

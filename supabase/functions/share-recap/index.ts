@@ -35,6 +35,7 @@ import {
   redactYear,
   renderYearPage,
   yearCardExists,
+  yearCardPlan,
   yearCardUrl,
   yearPreviewImage,
   yearRefs,
@@ -196,6 +197,22 @@ function recordView(
   }).then(({ error }: { error: unknown }) => { if (error) console.error("recap_share_views", error); });
 }
 
+// Fire-and-forget, like recordView: deletes the year's uploaded picture once
+// the page has redacted something it may show (year.ts yearCardPlan). Never
+// delays or fails the page; a missing object is not an error to Storage.
+// deno-lint-ignore no-explicit-any
+function removeYearCard(db: any, token: string) {
+  try {
+    db.storage.from("year-cards").remove([`${token}.jpg`])
+      .then(({ error }: { error: { message?: string } | null }) => {
+        if (error) console.error("[share-recap] year card delete failed", error.message ?? "");
+      })
+      .catch((e: unknown) => console.error("[share-recap] year card delete failed", (e as Error)?.message ?? String(e)));
+  } catch (e) {
+    console.error("[share-recap] year card delete failed", (e as Error)?.message ?? String(e));
+  }
+}
+
 // The image for a request with no recap behind it: a link preview that 404s
 // the image renders as a bare grey box in the thread.
 function placeholderSvg(period: string | null): string {
@@ -242,8 +259,11 @@ serve(async (req) => {
     const q = `t=${encodeURIComponent(token as string)}`;
     // The picture the app uploaded (year.ts yearPreviewImage), when it is there
     // and nothing was redacted since; else the SVG. A slow check gives up.
+    // Once something was redacted, the picture is deleted (yearCardPlan).
+    const card = yearCardPlan(share.period, year.unchanged);
+    if (card.remove) removeYearCard(db, token as string);
     const cardUrl = yearCardUrl(token as string);
-    const cardThere = year.unchanged &&
+    const cardThere = card.check &&
       await yearCardExists(() => fetch(cardUrl, { method: "HEAD", signal: AbortSignal.timeout(1500) }));
     const image = yearPreviewImage(`${supabaseUrl}/functions/v1/share-recap?img=1&${q}`, cardUrl, year.unchanged, cardThere);
     const html = renderYearPage({

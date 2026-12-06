@@ -8536,7 +8536,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '06.00.01';
+const APP_VERSION = '06.00.11';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -15673,7 +15673,7 @@ let _yearRecapStory = null;       // the open story: { deck, index, done, card }
 let _yearRecapCountGen = 0;       // a newer slide cancels the count-up of the one before
 let _yearRecapOpenWanted = null;  // the source of an open asked for before the year loaded (a go link), or null
 
-// VERBATIM mirrors of wrotate_test.js (the next six functions) — keep
+// VERBATIM mirrors of wrotate_test.js (the next seven functions) — keep
 // byte-identical (see mirror-drift.test.js). Plain English on purpose: the
 // type copy is translated where it is shown.
 // The deck the story plays: the stored slides (earned ones only, already in
@@ -15778,7 +15778,7 @@ function yearPreviewPlan(data, tx, locale) {
     texts.push({ text: String(text), x, y, size, weight, color, align: 'left', maxW: X1 - X0, shrink: 0.7, ...more });
   if (hero) add((hero.brand + ' ' + hero.name).trim(), hero.cx, 450, '--card-yp-fs-sub', '--fw-bold', 'ink', { align: 'center', maxW: 340 });
   add(L.title, X0, 130, '--card-yp-fs-label', '--fw-bold', 'gold');
-  if (r.displayName) add(r.displayName, X0, 185, '--card-yp-fs-name', '--fw-bold', 'ink');
+  add(r.displayName || tx('Someone'), X0, 185, '--card-yp-fs-name', '--fw-bold', 'ink');   // the SVG's fallback too
   add(L.type.name, X0, 275, '--card-yp-fs-type', '--fw-heavy', 'gold', { shrink: 0.6 });
   if (L.type.share) add(tx('{0}% of members', { 0: L.type.share }), X0, 318, '--card-yp-fs-sub', '--fw-medium', 'soft');
   // The numbers share the column equally, each with its label under it.
@@ -15790,6 +15790,36 @@ function yearPreviewPlan(data, tx, locale) {
   });
   add('WRotate · wrotate.com', X0, 545, '--card-yp-fs-foot', '--fw-semibold', 'soft');
   return { hero, texts };
+}
+
+// May the link preview be sent now? share-recap shows it only while today's
+// privacy removes nothing from pub (redactYear in share-recap/year.ts), so one
+// that would be redacted is not sent at all: it would sit at a public URL
+// showing what the member has since hidden. The server's rule, on the
+// collection this page has loaded: every watch pub names is still there and
+// public, and the top brand it shows is still carried by a public watch
+// (trimmed, case ignored).
+function yearPreviewAllowed(pub, watches) {
+  if (!pub) return false;
+  const brandKey = (b) => String(b || '').trim().toLowerCase();
+  const publicIds = new Set(), publicBrands = new Set();
+  for (const w of (Array.isArray(watches) ? watches : [])) {
+    if (!w || (w.watchPrivacy && w.watchPrivacy !== 'public')) continue;
+    publicIds.add(w.id);
+    if (brandKey(w.brand)) publicBrands.add(brandKey(w.brand));
+  }
+  const named = [];
+  const add = (w) => { if (w && w.id) named.push(w.id); };
+  add(pub.hero);
+  for (const s of (Array.isArray(pub.slides) ? pub.slides : [])) {
+    if (!s) continue;
+    if (s.kind === 'top') s.top.forEach((t) => add(t.watch));
+    else if (s.kind === 'day' || s.kind === 'comeback' || s.kind === 'accurate') add(s.watch);
+    else if (s.kind === 'arrivals') s.watches.forEach(add);
+    else if (s.kind === 'kudos') add(s.post && s.post.watch);
+    else if (s.kind === 'brands' && !publicBrands.has(brandKey(s.brand))) return false;
+  }
+  return named.every((id) => publicIds.has(id));
 }
 
 // The public year page. The token is what authorises it (a year link works
@@ -16451,6 +16481,7 @@ function yearRecapShowCard() {
 // tokens --card-yp-*, colours the tall picture's fixed ones.
 const YEAR_PREVIEW_W = 1200, YEAR_PREVIEW_H = 630;
 const YEAR_PREVIEW_QUALITY = 0.8;           // keeps the file far under the bucket's 400 KB
+const YEAR_PREVIEW_CACHE_S = '300';         // seconds a cache may keep it: a re-upload shows within minutes
 const yearPreviewSentKey = (token) => 'wr_year_card_' + token;
 let _yearPreviewSending = null;             // the token being sent, so a quick reopen does not send it twice
 
@@ -16522,10 +16553,13 @@ async function renderYearPreviewCard(data) {
 // Sends the picture once per device per token, in the background: it never
 // delays or blocks the story or Share, and a failure is only logged (no
 // toast); the next story open tries again. Only for a member the story is
-// for (the same gate as loadYearRecap) and only while they are signed in.
+// for (the same gate as loadYearRecap), only while they are signed in, and
+// only while nothing on it has since been hidden (yearPreviewAllowed).
 function yearRecapUploadPreview(data, token) {
   if (!token || !data || _yearPreviewSending === token || safeLS.get(yearPreviewSentKey(token))) return;
   if (!currentUser || _isDemoMode || !(experiment('year_recap') || _promoIsInternal)) return;
+  // Not while the page would hide part of it (no mark: the next open looks again).
+  if (!yearPreviewAllowed(data.recap && data.recap.pub, watches)) return;
   const uid = currentUser.id;
   _yearPreviewSending = token;
   renderYearPreviewCard(data)
@@ -16533,7 +16567,7 @@ function yearRecapUploadPreview(data, token) {
     .then(async (blob) => {
       if (!blob || currentUser?.id !== uid || _yearRecap !== data) return;   // signed out or switched while drawing
       const { error } = await db.storage.from('year-cards')
-        .upload(token + '.jpg', blob, { upsert: true, contentType: 'image/jpeg' });
+        .upload(token + '.jpg', blob, { upsert: true, contentType: 'image/jpeg', cacheControl: YEAR_PREVIEW_CACHE_S });
       if (error) throw error;
       safeLS.set(yearPreviewSentKey(token), '1');
     })

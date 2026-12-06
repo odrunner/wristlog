@@ -396,7 +396,7 @@ const SHARED = {
       { kind: 'top', top: [{ watch: { ...W('p', 'Patek', 'Secret Nautilus'), private: true }, days: 80 }] },
     ],
     pub: {
-      hero: W('a', 'Omega', 'Speedmaster', HERO_URL),
+      hero: W('watch-002', 'Omega', 'Speedmaster', HERO_URL),   // a public watch of the mocked collection
       numbers: [{ key: 'wears', value: 1214 }, { key: 'days', value: 198 }, { key: 'watches', value: 7 }, { key: 'best_rate', value: -1.44 }],
       slides: [],
     },
@@ -563,6 +563,7 @@ test('opening the story sends the link preview picture once: a JPEG named for th
   expect(up.method).toBe('POST');
   expect(new URL(up.url).pathname).toBe(`/storage/v1/object/year-cards/${TOKEN}.jpg`);
   expect(up.headers['x-upsert']).toBe('true');
+  expect(up.body.toString('latin1')).toMatch(/name="cacheControl"\r\n\r\n300\r\n/);   // a form field beside the file
   // supabase-js sends a Blob as multipart form data: the one part is the JPEG.
   expect(up.body.includes(Buffer.from('Content-Type: image/jpeg'))).toBe(true);
   expect(up.body.includes(JPEG_SOI)).toBe(true);
@@ -601,6 +602,17 @@ test('a failing upload is silent: the story and Share still work, and the next o
   await page.locator('#year-recap-close').click();
   expect(await page.evaluate(() => openYearRecap('stats'))).toBe(true);
   await expect.poll(() => calls.uploads.length).toBe(2);
+});
+
+test('a hero no longer public in the collection: no picture is sent, and the story and Share still work', async ({ page }) => {
+  const recap = { ...SHARED, recap: { ...SHARED.recap, pub: { ...SHARED.recap.pub, hero: W('gone-1', 'Omega', 'Speedmaster', HERO_URL) } } };
+  const calls = await bootShare(page, { recap });
+  await expect(picture(page)).toBeVisible();
+  await page.locator('#year-recap-share button', { hasText: 'Share' }).click();
+  await expect.poll(() => page.evaluate(() => window.__yrShared.length)).toBe(1);
+  await page.waitForTimeout(800);
+  expect(calls.uploads).toHaveLength(0);
+  expect(await page.evaluate((k) => localStorage.getItem(k), CARD_KEY)).toBeNull();
 });
 
 test('a go link that arrives while the story is open closes it first', async ({ page }) => {

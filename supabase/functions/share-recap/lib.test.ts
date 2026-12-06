@@ -851,7 +851,7 @@ Deno.test("renderYearPage + generateYearSvg: a 0% type share is not shown", () =
 // The app uploads a 1200x630 JPEG of the same summary. The page points
 // og:image at it only when it exists and today's redaction removed nothing;
 // otherwise the SVG, exactly as before (the golden still holds).
-import { redactionRemovedNothing, YEAR_CARD_SIZE, yearCardExists, yearCardUrl, yearPreviewImage } from "./year.ts";
+import { redactionRemovedNothing, YEAR_CARD_SIZE, yearCardExists, yearCardPlan, yearCardUrl, yearPreviewImage } from "./year.ts";
 
 const SVG_URL = YEAR_PAGE.imageUrl;
 const CARD_URL = "https://api.wrotate.com/storage/v1/object/public/year-cards/tok.jpg";
@@ -905,4 +905,36 @@ Deno.test("renderYearPage: with the JPEG, og:image and twitter:image point at it
   assertEquals(back, golden("year"));
   // Without a size the SVG page is byte for byte as before.
   assertEquals(renderYearPage({ recap: YEAR_FULL, typeShare: 12, ...YEAR_PAGE, imageSize: undefined }), golden("year"));
+});
+
+// The stored payload is jsonb: Postgres hands its keys back shortest first
+// (id, name, brand, image, private), not in BLANK's order. A watch that was
+// already blanked at the freeze is not a removal.
+Deno.test("redactionRemovedNothing: key order from the database does not count as a change", () => {
+  const fromDb = JSON.parse(JSON.stringify(YEAR_FULL).replaceAll(
+    `{"id":"","brand":"","name":"","image":null,"private":true}`,
+    `{"id":"","name":"","brand":"","image":null,"private":true}`,
+  )) as YearRecap;
+  assert(JSON.stringify(fromDb).includes(`{"id":"","name":"","brand":""`), "fixture really has the database's order");
+  const shown = redactYear(fromDb, new Set(["w1", "w2"]), true, ROLEX);
+  assertEquals(redactionRemovedNothing(fromDb, shown), true);
+  const page = yearPreviewImage(SVG_URL, CARD_URL, redactionRemovedNothing(fromDb, shown), true);
+  assertEquals(page.url, CARD_URL, "the JPEG is used");
+  const privFromDb = JSON.parse(JSON.stringify(YEAR_PRIVATE).replaceAll(`"brand":"","name":""`, `"name":"","brand":""`)) as YearRecap;
+  assertEquals(redactionRemovedNothing(privFromDb, redactYear(privFromDb, new Set(), false, new Set())), true);
+  // A real removal of each kind still counts, whatever the key order.
+  assertEquals(redactionRemovedNothing(fromDb, redactYear(fromDb, new Set(["w2"]), true, ROLEX)), false, "a watch made private");
+  assertEquals(redactionRemovedNothing(fromDb, redactYear(fromDb, new Set(["w1", "w2"]), false, ROLEX)), false, "a post no longer public");
+  assertEquals(redactionRemovedNothing(fromDb, redactYear(fromDb, new Set(["w1", "w2"]), true, new Set(["omega"]))), false, "a brand hidden");
+  assertEquals(redactionRemovedNothing(fromDb, redactYear(fromDb, new Set(), false, new Set())), false, "a failed lookup");
+});
+
+Deno.test("yearCardPlan: a year page looks for the picture while nothing was redacted, deletes it once something was; a month page neither", () => {
+  assertEquals(yearCardPlan("2026", true), { check: true, remove: false });
+  assertEquals(yearCardPlan("2026", false), { check: false, remove: true });
+  for (const month of ["2026-07", "2026-12"]) {
+    assertEquals(yearCardPlan(month, true), { check: false, remove: false });
+    assertEquals(yearCardPlan(month, false), { check: false, remove: false });
+  }
+  assertEquals(yearCardPlan("", false), { check: false, remove: false });
 });
