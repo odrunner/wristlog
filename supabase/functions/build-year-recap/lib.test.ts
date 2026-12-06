@@ -923,4 +923,7 @@ Deno.test("parseBuildRequest: refuses what would reach a filter malformed", () =
   assertEquals(bad({ only: ["nope"] }), true);
   assertEquals(bad({ only: "00000000-0000-4000-8000-000000000001" }), true);
   assertEquals(bad({ dry_run: "yes" }), true); // a mistyped dry run must not write
+  assertEquals(bad({ dry_run: null }), true); // nor a null one
+  assertEquals(bad({ dry_run: 1 }), true);
+  assertEquals(bad({ dry_run: false }), false);
 });

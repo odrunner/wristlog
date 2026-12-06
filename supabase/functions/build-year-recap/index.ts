@@ -171,7 +171,11 @@ serve(async (req) => {
     const next = !only && page.length === limit ? page[page.length - 1].id : null;
     return json({ processed: built.length, skipped, eligible, next, types, slides, dry_run: dryRun });
   } catch (err) {
-    console.error("[build-year-recap]", err);
+    // Code and message only: a failed insert's `details` can carry the row,
+    // which is a member's stored recap.
+    // deno-lint-ignore no-explicit-any
+    const e = err as any;
+    console.error("[build-year-recap]", e?.code ?? "", e?.message ?? String(err));
     return json({ error: "Internal error" }, 500);
   }
 });

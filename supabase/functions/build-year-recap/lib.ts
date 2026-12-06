@@ -78,6 +78,17 @@ type YearCounts = {
   readings: Reading[]; // the year's readings of watches still owned
 };
 
+// A log that is a wear, up to the cutoff (any year): a watch still owned, not
+// a measurement share, not a no_watch entry. The one statement of the rule.
+export function isWear(
+  l: Pick<Log, "watch_id" | "date" | "use_case">,
+  owned: { has(id: string): boolean },
+  cutoff: string,
+): boolean {
+  return !!l.watch_id && owned.has(l.watch_id) && l.use_case !== "measurement" && l.use_case !== "no_watch" &&
+    typeof l.date === "string" && l.date.slice(0, 10) <= cutoff;
+}
+
 function countYear(input: YearInput): YearCounts {
   const start = `${input.year}-01-01`;
   const end = input.cutoff;
@@ -88,9 +99,7 @@ function countYear(input: YearInput): YearCounts {
     const w = owned.get(id)!;
     return { id: w.id, brand: w.brand, name: w.name, image: w.image, private: !publiclyNameable(w.watch_privacy) };
   };
-  const isWearLog = (l: Log) =>
-    !!l.watch_id && owned.has(l.watch_id) && l.use_case !== "measurement" && l.use_case !== "no_watch" &&
-    typeof l.date === "string" && l.date.slice(0, 10) <= end;
+  const isWearLog = (l: Log) => isWear(l, owned, end);
 
   const allWears: Wear[] = [];
   const seen = new Set<string>();
@@ -462,10 +471,7 @@ export function kudosLogIds(
   const owned = new Set(watches.map((w) => w.id));
   const start = `${year}-01-01`;
   return (logs || [])
-    .filter((l) =>
-      !!l.watch_id && owned.has(l.watch_id) && l.use_case !== "measurement" && l.use_case !== "no_watch" &&
-      typeof l.date === "string" && l.date.slice(0, 10) >= start && l.date.slice(0, 10) <= cutoff
-    )
+    .filter((l) => isWear(l, owned, cutoff) && l.date.slice(0, 10) >= start)
     .map((l) => l.id);
 }
 
@@ -511,7 +517,8 @@ export function parseBuildRequest(body: any): BuildRequest | { error: string } {
     (!Array.isArray(only) || !only.length || only.length > PAGE.MAX || only.some((id) => typeof id !== "string" || !UUID.test(id)))
   ) return { error: `only must be 1 to ${PAGE.MAX} uuids` };
   // A dry run that was mistyped must not turn into a real one.
-  const dryRun = body?.dry_run ?? false;
+  // Only an absent dry_run means false; null is refused like any other non-boolean.
+  const dryRun = body?.dry_run === undefined ? false : body.dry_run;
   if (typeof dryRun !== "boolean") return { error: "dry_run must be true or false" };
   return { year, cutoff, after, limit, only, dryRun };
 }

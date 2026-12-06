@@ -289,7 +289,7 @@ async function run() {
     callFn('build-year-recap', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ year: 2026, cutoff: new Date().toISOString().slice(0, 10), dry_run: true, limit: 1 }),
+      body: JSON.stringify({ year: 2026, cutoff: '2026-12-05', dry_run: true, limit: 1 }),
     }, 401)
   );
   const dataSecret = process.env.DATA_TRIGGER_SECRET;
@@ -298,7 +298,7 @@ async function run() {
       const r = await callFn('build-year-recap', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-campaign-secret': dataSecret },
-        body: JSON.stringify({ year: 2026, cutoff: new Date().toISOString().slice(0, 10), dry_run: true, limit: 1 }),
+        body: JSON.stringify({ year: 2026, cutoff: '2026-12-05', dry_run: true, limit: 1 }),
       });
       if (!r.ok) return r;
       let n = null;
