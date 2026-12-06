@@ -208,6 +208,20 @@ describe('yearCardLines', () => {
     expect(seen).toContain('New watch');
   });
 
+  it('a plural label is asked for as a count label, so Turkish can keep its noun singular after a number', () => {
+    const t = (s, v, ctx) => (ctx ? s + '@' + ctx : s);
+    const label = (key) => yearCardLines({ hero: null, numbers: [{ key, value: 12 }] }, 'daily', 0, t).numbers[0].label;
+    expect(['watches', 'arrivals', 'readings'].map(label)).toEqual(['Watches@count', 'New watches@count', 'Readings@count']);
+    // Turkish: the picture says what the public page says (share-strings.ts tr year.stat), "12 Saat", never "12 Saatler".
+    const tr = JSON.parse(readFileSync(join(root, 'i18n/tr.json'), 'utf8'));
+    expect([tr['Watches@count'], tr['New watches@count'], tr['Readings@count']]).toEqual(['Saat', 'Yeni saat', 'Ölçüm']);
+    const strings = readFileSync(join(root, 'supabase/functions/_shared/share-strings.ts'), 'utf8');
+    expect(strings).toContain('watches: ["Saat", "Saat"], arrivals: ["Yeni saat", "Yeni saat"],');
+    expect(strings).toContain('readings: ["Ölçüm", "Ölçüm"],');
+    // The app-wide headings keep their plural.
+    expect(tr['Watches']).toBe('Saatler');
+  });
+
   it('an unknown key is dropped, a fifth number is not drawn, counts are whole and never negative', () => {
     const l = yearCardLines({ hero: null, numbers: [
       { key: 'price', value: 9000 }, null, { key: 'wears', value: 10.6 }, { key: 'days', value: -4 },

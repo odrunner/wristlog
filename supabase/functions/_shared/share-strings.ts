@@ -493,8 +493,8 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       title: "{n} · Bilekte {y} — WRotate", headline: "Bilekte {y}",
       ofMembers: "Üyelerin %{n} kadarı", cta: "Seninkini oluştur", privateWatch: "Gizli bir saat",
       stat: {
-        wears: ["Kullanım", "Kullanım"], days: ["Gün", "Gün"], watches: ["Saat", "Saatler"], arrivals: ["Yeni saat", "Yeni saatler"],
-        readings: ["Ölçüm", "Ölçümler"], best_rate: ["En iyi sapma", "En iyi sapma"], kudos: ["Beğeni", "Beğeni"],
+        wears: ["Kullanım", "Kullanım"], days: ["Gün", "Gün"], watches: ["Saat", "Saat"], arrivals: ["Yeni saat", "Yeni saat"],
+        readings: ["Ölçüm", "Ölçüm"], best_rate: ["En iyi sapma", "En iyi sapma"], kudos: ["Beğeni", "Beğeni"],
       },
       readingsCount: ["{n} ölçüm", "{n} ölçüm"], kudosCount: ["{n} beğeni", "{n} beğeni"],
       arrivalsCount: ["Bu yıl {n} saat eklendi", "Bu yıl {n} saat eklendi"], bestRate: "en iyi sapma {n}",
@@ -503,7 +503,7 @@ export const SHARE_STRINGS: Record<Lang, ShareStrings> = {
       comebackTitle: "Geri dönüş", comebackSub: ["{n} gün aradan sonra geri döndü", "{n} gün aradan sonra geri döndü"],
       arrivalsTitle: "Yeni gelenler",
       brandsTitle: "Öne çıkan marka", brandWears: "Kullanımların %{n} kadarı", brandCollection: "Koleksiyonun %{n} kadarı",
-      benchTitle: "Timegrapher başında", benchWatches: ["Ölçülen saat", "Ölçülen saatler"], benchTicks: ["Dinlenen tik", "Dinlenen tikler"],
+      benchTitle: "Timegrapher başında", benchWatches: ["Ölçülen saat", "Ölçülen saat"], benchTicks: ["Dinlenen tik", "Dinlenen tik"],
       accurateTitle: "En doğru", kudosTitle: "Beğeniler", received: "Alınan", given: ["Verilen", "Verilen"],
       postKudos: ["En beğenilen gönderide {n} beğeni", "En beğenilen gönderide {n} beğeni"],
       types: {

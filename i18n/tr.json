@@ -3080,7 +3080,7 @@
  "watches measured": "ölçülen saat",
  "watches worn": "takılan saat",
  "Watches worn": "Takılan saat",
- "Watches you added this year": "Bu yıl eklediğin saatler",
+ "Watches you added this year": "Bu yıl eklediğin saat",
  "wears": "kullanım",
  "Wears logged": "Kaydedilen kullanım",
  "What everyone wore and measured": "Herkesin taktığı ve ölçtüğü",
@@ -3111,5 +3111,11 @@
  "watch measured": "ölçülen saat",
  "tick listened to": "dinlenen tik",
  "Watch you added this year": "Bu yıl eklediğin saat",
- "{n}%": "%{n}"
+ "{n}%": "%{n}",
+ "Day logged": "Kaydedilen gün",
+ "Watch worn": "Takılan saat",
+ "Watch added": "Eklenen saat",
+ "Watches@count": "Saat",
+ "New watches@count": "Yeni saat",
+ "Readings@count": "Ölçüm"
 }

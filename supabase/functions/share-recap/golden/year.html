@@ -63,11 +63,13 @@
     .yr-slide { margin-top: var(--space-8); }
     /* A watch with no photo: the app's initials disc (watch gold, black initials). */
     .yr-ini { background: var(--watch-default); color: var(--black); }
-    /* A watch name wraps to a second line before it is cut; the line under it
-       sits at the item's foot, level with its neighbours'. */
+    /* A watch is its model (wrapping to a second line before it is cut), then
+       its brand on one line, as in the app; the brand and any count sit at the
+       item's foot, level with its neighbours'. */
     .rc-item { display: flex; flex-direction: column; }
     .rc-name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: var(--lh-tight); overflow-wrap: anywhere; }
-    .rc-count { margin-top: auto; }
+    .yr-foot { margin-top: auto; }
+    .yr-brand { font-size: var(--fs-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -80,7 +82,8 @@
     <div class="rc-month">Alice &lt;B&gt; &amp; Co</div>
     <div class="rc-podium yr-watch"><div class="rc-item">
         <div class="rc-thumb"><img src="https://x/sub.jpg" alt="" loading="lazy"></div>
-        <div class="rc-name">Rolex Submariner</div>
+        <div class="rc-name">Submariner</div>
+        <div class="yr-foot"><div class="yr-brand">Rolex</div></div>
       </div></div>
     <div class="rc-streak">
       <div class="rc-streak-val">The Rotator</div>
@@ -97,16 +100,16 @@
       <div class="rc-sect">Most worn</div>
       <div class="rc-podium"><div class="rc-item">
         <div class="rc-thumb"><img src="https://x/sub.jpg" alt="" loading="lazy"></div>
-        <div class="rc-name">Rolex Submariner</div>
-        <div class="rc-count">90 days worn</div>
+        <div class="rc-name">Submariner</div>
+        <div class="yr-foot"><div class="yr-brand">Rolex</div><div class="rc-count">90 days worn</div></div>
       </div><div class="rc-item">
         <div class="rc-thumb"></div>
         <div class="rc-name">A private watch</div>
-        <div class="rc-count">60 days worn</div>
+        <div class="yr-foot"><div class="rc-count">60 days worn</div></div>
       </div><div class="rc-item">
         <div class="rc-thumb yr-ini">OS</div>
-        <div class="rc-name">Omega Speedmaster</div>
-        <div class="rc-count">30 days worn</div>
+        <div class="rc-name">Speedmaster</div>
+        <div class="yr-foot"><div class="yr-brand">Omega</div><div class="rc-count">30 days worn</div></div>
       </div></div>
     </section>
     <section class="yr-slide">
@@ -116,7 +119,8 @@
         <div class="rc-streak-lbl">40 wears</div>
       </div><div class="rc-podium yr-watch"><div class="rc-item">
         <div class="rc-thumb"><img src="https://x/sub.jpg" alt="" loading="lazy"></div>
-        <div class="rc-name">Rolex Submariner</div>
+        <div class="rc-name">Submariner</div>
+        <div class="yr-foot"><div class="yr-brand">Rolex</div></div>
       </div></div>
     </section>
     <section class="yr-slide">
@@ -134,7 +138,7 @@
       <div class="rc-podium yr-watch"><div class="rc-item">
         <div class="rc-thumb"></div>
         <div class="rc-name">A private watch</div>
-        <div class="rc-count">Back after 75 days</div>
+        <div class="yr-foot"><div class="rc-count">Back after 75 days</div></div>
       </div></div>
     </section>
     <section class="yr-slide">
@@ -142,7 +146,8 @@
       <div class="yr-note">3 watches added this year</div>
       <div class="yr-grid"><div class="rc-item">
         <div class="rc-thumb yr-ini">OS</div>
-        <div class="rc-name">Omega Speedmaster</div>
+        <div class="rc-name">Speedmaster</div>
+        <div class="yr-foot"><div class="yr-brand">Omega</div></div>
       </div><div class="rc-item">
         <div class="rc-thumb"></div>
         <div class="rc-name">A private watch</div>
@@ -163,8 +168,8 @@
       <div class="rc-sect">Most accurate</div>
       <div class="rc-podium yr-watch"><div class="rc-item">
         <div class="rc-thumb yr-ini">OS</div>
-        <div class="rc-name">Omega Speedmaster</div>
-        <div class="rc-count">-2.4 s/d</div>
+        <div class="rc-name">Speedmaster</div>
+        <div class="yr-foot"><div class="yr-brand">Omega</div><div class="rc-count">-2.4 s/d</div></div>
       </div></div>
     </section>
     <section class="yr-slide">
@@ -172,8 +177,8 @@
       <div class="yr-stats"><div class="rc-stat"><div class="rc-stat-val">12</div><div class="rc-stat-lbl">Received</div></div><div class="rc-stat"><div class="rc-stat-val">7</div><div class="rc-stat-lbl">Given</div></div></div>
       <div class="yr-watch"><img class="yr-photo" src="https://x/post.jpg" alt="" loading="lazy"><div class="rc-podium"><div class="rc-item">
         <div class="rc-thumb"><img src="https://x/sub.jpg" alt="" loading="lazy"></div>
-        <div class="rc-name">Rolex Submariner</div>
-        <div class="rc-count">5 kudos on the most-liked post</div>
+        <div class="rc-name">Submariner</div>
+        <div class="yr-foot"><div class="yr-brand">Rolex</div><div class="rc-count">5 kudos on the most-liked post</div></div>
       </div></div></div>
     </section>
     <div class="cta-wrap"><a href="https://wrotate.com/?utm_source=year_recap&amp;utm_campaign=2026" class="btn-cta">Make yours</a></div>

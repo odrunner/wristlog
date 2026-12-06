@@ -3111,5 +3111,8 @@
  "watch measured": "orologio misurato",
  "tick listened to": "tic ascoltato",
  "Watch you added this year": "Orologio che hai aggiunto quest’anno",
- "{n}%": "{n}%"
+ "{n}%": "{n}%",
+ "Day logged": "Giorno registrato",
+ "Watch worn": "Orologio indossato",
+ "Watch added": "Orologio aggiunto"
 }

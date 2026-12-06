@@ -63,11 +63,13 @@
     .yr-slide { margin-top: var(--space-8); }
     /* A watch with no photo: the app's initials disc (watch gold, black initials). */
     .yr-ini { background: var(--watch-default); color: var(--black); }
-    /* A watch name wraps to a second line before it is cut; the line under it
-       sits at the item's foot, level with its neighbours'. */
+    /* A watch is its model (wrapping to a second line before it is cut), then
+       its brand on one line, as in the app; the brand and any count sit at the
+       item's foot, level with its neighbours'. */
     .rc-item { display: flex; flex-direction: column; }
     .rc-name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: var(--lh-tight); overflow-wrap: anywhere; }
-    .rc-count { margin-top: auto; }
+    .yr-foot { margin-top: auto; }
+    .yr-brand { font-size: var(--fs-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -103,7 +105,7 @@
       <div class="yr-watch"><div class="rc-podium"><div class="rc-item">
         <div class="rc-thumb"></div>
         <div class="rc-name">A private watch</div>
-        <div class="rc-count">3 kudos on the most-liked post</div>
+        <div class="yr-foot"><div class="rc-count">3 kudos on the most-liked post</div></div>
       </div></div></div>
     </section>
     <div class="cta-wrap"><a href="https://wrotate.com/?utm_source=year_recap&amp;utm_campaign=2026" class="btn-cta">Make yours</a></div>

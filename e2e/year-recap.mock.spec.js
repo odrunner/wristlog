@@ -716,6 +716,10 @@ test('a count of one reads singular, and a count of 0 is not shown', async ({ pa
   await expect(slide(page).locator('[data-yr-count="0"]')).toHaveCount(0);
   await goTo(page, 'kudos');
   await expect(slide(page)).toContainText('1 kudos given');
+  // The summary rows follow their numbers too.
+  await goTo(page, 'summary');
+  expect(await slide(page).locator('.promo-recap-row > span').allInnerTexts())
+    .toEqual(['Wears', 'Day logged', 'Watch worn', 'Watch added', 'Readings saved', 'Kudos received']);
 });
 
 test('more than one stays plural; one tick is one tick', async ({ page }) => {
@@ -758,6 +762,17 @@ test('tr: the numbers slide and the summary rows name the watches the same way',
   expect((await captions(page))[2]).toBe('takılan saat');
   await goTo(page, 'summary');
   await expect(slide(page).locator('.promo-recap-row > span').nth(2)).toHaveText('Takılan saat');
+});
+
+test('tr: a number is followed by a singular noun on the arrivals slide', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('wr_lang', 'tr'));
+  const recap = { ...RECAP, recap: { ...RECAP.recap, slides: [
+    { kind: 'numbers', wears: 214, days: 198, watches: 7 },
+    { kind: 'arrivals', count: 3, watches: [W('d', 'Tudor', 'Black Bay 58')] },
+  ] } };
+  await boot(page, { recap });
+  await goTo(page, 'arrivals');
+  await expect(slide(page).locator(':scope > .promo-recap-cover-line')).toHaveText('Bu yıl eklediğin saat');
 });
 
 test('a long watch name wraps to two lines, and the lines under the names stay level', async ({ page }) => {

@@ -112,11 +112,13 @@ const YEAR_STYLE = `  <style>
     .yr-slide { margin-top: var(--space-8); }
     /* A watch with no photo: the app's initials disc (watch gold, black initials). */
     .yr-ini { background: var(--watch-default); color: var(--black); }
-    /* A watch name wraps to a second line before it is cut; the line under it
-       sits at the item's foot, level with its neighbours'. */
+    /* A watch is its model (wrapping to a second line before it is cut), then
+       its brand on one line, as in the app; the brand and any count sit at the
+       item's foot, level with its neighbours'. */
     .rc-item { display: flex; flex-direction: column; }
     .rc-name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: var(--lh-tight); overflow-wrap: anywhere; }
-    .rc-count { margin-top: auto; }
+    .yr-foot { margin-top: auto; }
+    .yr-brand { font-size: var(--fs-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   </style>
 `;
 
@@ -145,11 +147,19 @@ export function renderYearPage(d: YearPageData, lang: Lang = "en"): string {
     if (w!.image) return `<div class="rc-thumb"><img src="${esc(w!.image)}" alt="" loading="lazy"></div>`;
     return `<div class="rc-thumb yr-ini">${esc(initials(w!.brand || "", w!.name || ""))}</div>`;
   };
-  const item = (w: WatchRef | null, sub: string) => `<div class="rc-item">
+  // The model is the name; the brand is a line of its own under it (a brand
+  // with no model is the name). A hidden watch is one line, "A private watch".
+  const item = (w: WatchRef | null, sub: string) => {
+    const hidden = isHidden(w);
+    const name = hidden ? Y.privateWatch : (w!.name || w!.brand || "");
+    const brand = !hidden && w!.name && w!.brand ? `<div class="yr-brand">${esc(w!.brand)}</div>` : "";
+    const foot = brand + (sub ? `<div class="rc-count">${sub}</div>` : "");
+    return `<div class="rc-item">
         ${thumb(w)}
-        <div class="rc-name">${esc(watchLabel(w, Y))}</div>${sub ? `
-        <div class="rc-count">${sub}</div>` : ""}
+        <div class="rc-name">${esc(name)}</div>${foot ? `
+        <div class="yr-foot">${foot}</div>` : ""}
       </div>`;
+  };
   const oneWatch = (w: WatchRef | null, sub: string) => `<div class="rc-podium yr-watch">${item(w, sub)}</div>`;
   const panel = (val: string, lbl: string) => `<div class="rc-streak">
         <div class="rc-streak-val">${val}</div>

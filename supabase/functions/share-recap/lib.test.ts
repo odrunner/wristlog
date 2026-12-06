@@ -307,6 +307,7 @@ import { isYearPeriod } from "./lib.ts";
 import { generateYearSvg, renderYearPage, yearSignupUrl, yearViewable } from "./year.ts";
 import type { WatchRef, YearRecap } from "../_shared/year-recap-types.ts";
 import { FIXED_COLOURS, FIXED_TOKENS } from "../_shared/page-tokens.ts";
+import { SHARE_STRINGS } from "../_shared/share-strings.ts";
 
 const YW = (id: string, brand: string, name: string, image: string | null = null, priv = false): WatchRef =>
   ({ id, brand, name, image, private: priv });
@@ -478,6 +479,12 @@ Deno.test("renderYearPage: one is singular, in every stat and every language", (
   for (const c of ["1 Reloj nuevo", "1 Reloj medido", "1 Dado"]) assert(es.includes(c), `es ${c}: ${es}`);
   // More than one stays plural.
   assertStringIncludes(renderYearPage({ recap: YEAR_FULL, typeShare: 12, ...YEAR_PAGE }), "Watches measured");
+  // Turkish never puts a plural noun after a number: one form for every count.
+  const tr = cells(renderYearPage({ recap: YEAR_FULL, typeShare: 12, ...YEAR_PAGE }, "tr"));
+  for (const c of ["214 Kullanım", "9 Saat", "31 Ölçüm", "180 Gün", "4 Ölçülen saat", "12.345 Dinlenen tik"]) assert(tr.includes(c), `tr ${c}: ${tr}`);
+  assertEquals(tr.some((c) => /(ler|lar)$/.test(c)), false, `tr: ${tr}`);
+  for (const [k, v] of Object.entries(SHARE_STRINGS.tr.year.stat)) assertEquals(v[0], v[1], `tr stat.${k}`);
+  for (const k of ["benchWatches", "benchTicks", "given"] as const) assertEquals(SHARE_STRINGS.tr.year[k][0], SHARE_STRINGS.tr.year[k][1], `tr ${k}`);
 });
 
 Deno.test("renderYearPage: a stat that is 0 is left out (no ticks, no kudos given)", () => {
@@ -520,11 +527,26 @@ Deno.test("renderYearPage + generateYearSvg: a watch with no photo gets the gold
 });
 
 // A long name wraps to a second line before it is cut; the line under it stays level with its neighbours'.
+Deno.test("renderYearPage: the model is the name, the brand its own line under it", () => {
+  const html = renderYearPage({ recap: YEAR_FULL, typeShare: 12, ...YEAR_PAGE });
+  // On the podium: model, then the brand and the count together at the item's foot.
+  assertStringIncludes(html, `<div class="rc-name">Speedmaster</div>
+        <div class="yr-foot"><div class="yr-brand">Omega</div><div class="rc-count">30 days worn</div></div>`);
+  // In the arrivals grid the brand is the foot.
+  assertStringIncludes(html, `<div class="rc-name">Speedmaster</div>
+        <div class="yr-foot"><div class="yr-brand">Omega</div></div>`);
+  assertEquals(html.includes("Omega Speedmaster"), false, "never one brand + model label");
+  // A hidden watch: one line, no brand line.
+  assertStringIncludes(html, `<div class="rc-name">A private watch</div>
+        <div class="yr-foot"><div class="rc-count">60 days worn</div></div>`);
+  assertStringIncludes(html, ".yr-brand { font-size: var(--fs-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }");
+  assertStringIncludes(html, ".yr-foot { margin-top: auto; }");
+});
+
 Deno.test("renderYearPage: watch names wrap to two lines, then ellipsis", () => {
   const html = renderYearPage({ recap: YEAR_FULL, typeShare: 12, ...YEAR_PAGE });
   assertStringIncludes(html, ".rc-name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;");
   assertStringIncludes(html, ".rc-item { display: flex; flex-direction: column; }");
-  assertStringIncludes(html, ".rc-count { margin-top: auto; }");
 });
 
 // A link preview is the payload most recipients see: it must parse as XML.
@@ -607,7 +629,7 @@ Deno.test("renderYearPage: an un-blanked private watch in pub is never named or 
     assertEquals(svg.includes(leak), false, `svg: ${leak}`);
   }
   assertStringIncludes(html, "A private watch");
-  assertStringIncludes(html, "Rolex Submariner");
+  assertStringIncludes(html, `<div class="rc-name">Submariner</div>`);
 });
 
 Deno.test("renderYearPage: a post that was not public shows no photo, even with a photoUrl", () => {

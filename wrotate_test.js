@@ -4676,8 +4676,10 @@ export function yearCardLines(pub, type, typeShare, tx, locale) {
   if (typeof tx !== 'function') tx = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]);
   // [under a 1, under any other number], as on the page (a glued-on "s" cannot be translated).
   const labels = {
-    wears: [tx('Wear'), tx('Wears')], days: [tx('Day'), tx('Days')], watches: [tx('Watch'), tx('Watches')],
-    arrivals: [tx('New watch'), tx('New watches')], readings: [tx('Reading'), tx('Readings')],
+    // 'count': the word after a number, where a language differs from the plain
+    // heading (tr '@count' entries keep the noun singular: "12 Saat", not "12 Saatler").
+    wears: [tx('Wear'), tx('Wears')], days: [tx('Day'), tx('Days')], watches: [tx('Watch'), tx('Watches', null, 'count')],
+    arrivals: [tx('New watch'), tx('New watches', null, 'count')], readings: [tx('Reading'), tx('Readings', null, 'count')],
     best_rate: [tx('Best rate'), tx('Best rate')], kudos: [tx('Kudos', null, 'one'), tx('Kudos')],   // 'Kudos@one': de Like, pt Gosto
   };
   const h = pub && pub.hero;
