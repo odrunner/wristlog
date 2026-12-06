@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { computeSlides, YR } from "./lib.ts";
+import { CARD, computeSlides, computeYearRecap, pickType, YR, YT } from "./lib.ts";
 import type { Slide, YearInput } from "./lib.ts";
 
 type Log = YearInput["logs"][number];
@@ -25,13 +25,16 @@ function day(n: number, from = "2026-01-01"): string {
 }
 
 // A member. `wears: { a: 7, b: 2 }` gives watch a seven wears and b two, every
-// wear on its own day, one after another from January 1. Watches named in
-// `wears` exist unless `watches` is given; extra logs and readings go on top.
+// wear on its own day, one after another from January 1. Readings may be full
+// rows or `[watchId, rate]` pairs, one day apart from March 1 in the order
+// given. Watches named in `wears` or `readings` exist unless `watches` is
+// given; `privateIds` marks some of those private. Extra logs go on top.
 function mk(o: {
   wears?: Record<string, number>;
   watches?: Watch[];
+  privateIds?: string[];
   logs?: Log[];
-  readings?: Reading[];
+  readings?: (Reading | [string, number | null])[];
   likesByLog?: Record<string, number>;
   kudosGiven?: number;
   topFan?: YearInput["topFan"];
@@ -41,13 +44,18 @@ function mk(o: {
   for (const [id, count] of Object.entries(o.wears || {})) {
     for (let i = 0; i < count; i++) logs.push(L(id, day(n++)));
   }
+  const readings = (o.readings || []).map((r, i) =>
+    Array.isArray(r) ? R(r[0], r[1], day(i, "2026-03-01") + "T10:00:00Z") : r
+  );
+  const ids = [...new Set([...Object.keys(o.wears || {}), ...readings.map((r) => r.watch_id)])];
+  const priv = new Set(o.privateIds || []);
   return {
     year: 2026,
     cutoff: "2026-12-11",
     displayName: "Test User",
-    watches: o.watches || Object.keys(o.wears || {}).map((id) => W(id)),
+    watches: o.watches || ids.map((id) => W(id, undefined, priv.has(id) ? { watch_privacy: "private" } : {})),
     logs: [...logs, ...(o.logs || [])],
-    readings: o.readings || [],
+    readings,
     likesByLog: o.likesByLog || {},
     kudosGiven: o.kudosGiven || 0,
     topFan: o.topFan ?? null,
@@ -499,4 +507,301 @@ Deno.test("slides come out in the table's order", () => {
   assertEquals(computeSlides(input).map((s) => s.kind), [
     "numbers", "top", "day", "month", "comeback", "arrivals", "brands", "bench", "accurate", "kudos", "fan",
   ]);
+});
+
+Deno.test("brands: brands differing only in case are one brand, shown as the lowest watch id spells it", () => {
+  const input = mk({ watches: [W("b", "Omega"), W("a", " OMEGA "), W("c", "Rolex")] });
+  assertEquals(slide(computeSlides(input), "brands"), { kind: "brands", brand: "OMEGA", share: 67, basis: "collection" });
+  const worn = mk({
+    wears: { b: 4, a: 3, c: 5 },
+    watches: [W("b", "omega"), W("a", "Omega"), W("c", "Rolex")],
+  });
+  assertEquals(slide(computeSlides(worn), "brands"), { kind: "brands", brand: "Omega", share: 58, basis: "wears" });
+});
+
+// ── type ───────────────────────────────────────────────────────────────────
+
+Deno.test("YT and CARD hold the type ladder's and the card's thresholds", () => {
+  assertEquals(YT, {
+    DAILY_MIN_DAYS: 60, DAILY_MIN_SHARE: 60,
+    LOYALIST_MIN_WEARS: 10, LOYALIST_TOP_SHARE: 50,
+    WEEKENDER_MIN_WEARS: 10, WEEKENDER_MIN_SHARE: 60,
+    ROTATOR_MIN_WEARS: 20, ROTATOR_MIN_WATCHES: 4, ROTATOR_MAX_TOP_SHARE: 35,
+    REGULATOR_MIN_READINGS: 5, REGULATOR_MIN_SPREAD_READINGS: 3, REGULATOR_MIN_SPREAD_WATCHES: 2,
+    COLLECTOR_MIN_ARRIVALS: 3,
+  });
+  assertEquals(CARD, { MAX_NUMBERS: 4, MIN_WEARS: 10, MIN_WATCHES: 2 });
+});
+
+// `count` wears of watch a on consecutive days from `from`.
+const run = (count: number, from: string) => Array.from({ length: count }, (_, i) => L("a", day(i, from)));
+
+Deno.test("type daily: 60% of the days from the first 2026 wear to the cutoff, both ends counted", () => {
+  // Sep 3 to Dec 11 is 100 days; 60 of them worn is exactly 60%.
+  assertEquals(pickType(mk({ watches: [W("a")], logs: run(60, "2026-09-03") })), "daily");
+  // From Sep 2 it is 101 days, and 60 of 101 is under 60%.
+  assertEquals(pickType(mk({ watches: [W("a")], logs: run(60, "2026-09-02") })), "loyalist");
+  // A 2025 wear does not move the start.
+  assertEquals(pickType(mk({ watches: [W("a")], logs: [L("a", "2025-06-01"), ...run(60, "2026-09-03")] })), "daily");
+});
+
+Deno.test("type daily: needs 60 wear days, however dense", () => {
+  // Oct 14 to Dec 11 is 59 days, every one worn: 100%, but only 59 days.
+  assertEquals(pickType(mk({ watches: [W("a")], logs: run(59, "2026-10-14") })), "loyalist");
+  assertEquals(pickType(mk({ watches: [W("a")], logs: run(60, "2026-10-13") })), "daily");
+  // Two watches on one day are one wear day.
+  const twice = mk({ watches: [W("a"), W("b")], logs: [...run(59, "2026-10-14"), L("b", "2026-10-14")] });
+  assertEquals(pickType(twice), "loyalist");
+});
+
+Deno.test("type loyalist: the top watch holds more than half, at ten wears", () => {
+  assertEquals(pickType(mk({ wears: { a: 50, b: 50 } })), "newcomer");
+  assertEquals(pickType(mk({ wears: { a: 51, b: 49 } })), "loyalist");
+  assertEquals(pickType(mk({ wears: { a: 9 } })), "newcomer");
+  assertEquals(pickType(mk({ wears: { a: 10 } })), "loyalist");
+});
+
+// Distinct Saturdays and Sundays from Jan 3, distinct Mondays to Fridays from Jan 5.
+const weekendDates = (k: number) => Array.from({ length: k }, (_, i) => day(7 * Math.floor(i / 2) + (i % 2), "2026-01-03"));
+const weekdayDates = (k: number) => Array.from({ length: k }, (_, i) => day(7 * Math.floor(i / 5) + (i % 5), "2026-01-05"));
+// Dates worn round-robin by watches a, b and c, so no watch holds half.
+const spread = (dates: string[]) =>
+  mk({ watches: [W("a"), W("b"), W("c")], logs: dates.map((d, i) => L("abc"[i % 3], d)) });
+
+Deno.test("type weekender: Saturday and Sunday hold 60% of ten or more wears", () => {
+  assertEquals(pickType(spread([...weekendDates(6), ...weekdayDates(4)])), "weekender");
+  // 10 of 17 is 58.8%.
+  assertEquals(pickType(spread([...weekendDates(10), ...weekdayDates(7)])), "newcomer");
+  // All weekend, but nine wears.
+  assertEquals(pickType(spread(weekendDates(9))), "newcomer");
+  // A watch worn twice on a Saturday counts once.
+  const dup = spread([...weekendDates(5), ...weekdayDates(4)]);
+  dup.logs.push(L("a", weekendDates(1)[0]), L("a", weekendDates(1)[0]));
+  assertEquals(pickType(dup), "newcomer");
+});
+
+Deno.test("type rotator: twenty wears over four watches, top watch at most 35%", () => {
+  assertEquals(pickType(mk({ wears: { a: 7, b: 5, c: 4, d: 4 } })), "rotator"); // 35%
+  assertEquals(pickType(mk({ wears: { a: 9, b: 6, c: 5, d: 5 } })), "newcomer"); // 36%
+  assertEquals(pickType(mk({ wears: { a: 5, b: 5, c: 5, d: 4 } })), "newcomer"); // 19 wears
+  assertEquals(pickType(mk({ wears: { a: 7, b: 7, c: 6 } })), "newcomer"); // three watches
+});
+
+Deno.test("type regulator: five readings, or three across two watches", () => {
+  assertEquals(pickType(mk({ readings: [["a", 1], ["a", 2], ["a", 3], ["a", 4], ["a", 5]] })), "regulator");
+  assertEquals(pickType(mk({ readings: [["a", 1], ["a", 2], ["a", 3], ["a", 4]] })), "newcomer");
+  assertEquals(pickType(mk({ readings: [["a", 1], ["a", 2], ["b", 3]] })), "regulator");
+  assertEquals(pickType(mk({ readings: [["a", 1], ["a", 2], ["a", 3]] })), "newcomer");
+  assertEquals(pickType(mk({ readings: [["a", 1], ["b", 2]] })), "newcomer");
+  // A reading of an unowned watch, or before the year, does not count.
+  const outside = mk({
+    watches: [W("a"), W("b")],
+    readings: [R("a", 1, "2026-03-01T00:00:00Z"), R("b", 2, "2026-03-02T00:00:00Z"), R("gone", 3, "2026-03-03T00:00:00Z"),
+      R("a", 4, "2025-12-31T00:00:00Z")],
+  });
+  assertEquals(pickType(outside), "newcomer");
+});
+
+Deno.test("type collector: three watches added in the year", () => {
+  const added = (id: string, at: string) => W(id, "B", { created_at: at });
+  const three = [added("a", "2026-02-01T00:00:00Z"), added("b", "2026-05-01T00:00:00Z"), added("c", "2026-12-11T12:00:00Z")];
+  assertEquals(pickType(mk({ watches: three })), "collector");
+  const late = [...three.slice(0, 2), added("c", "2026-12-12T00:00:00Z"), added("d", "2025-12-31T00:00:00Z")];
+  assertEquals(pickType(mk({ watches: late })), "newcomer");
+});
+
+Deno.test("type: the ladder's first match wins; nothing at all is a newcomer", () => {
+  // Loyalist and regulator both match.
+  const both = mk({ wears: { a: 10 }, readings: [["a", 1], ["a", 2], ["a", 3], ["a", 4], ["a", 5]] });
+  assertEquals(pickType(both), "loyalist");
+  assertEquals(computeYearRecap(both).type, "loyalist");
+  assertEquals(pickType(mk()), "newcomer");
+});
+
+// ── eligibility ────────────────────────────────────────────────────────────
+
+Deno.test("eligible: false with one slide, true with two", () => {
+  const n = W("n", "B", { created_at: "2026-03-01T00:00:00Z" });
+  const one = computeYearRecap(mk({ watches: [n] }));
+  assertEquals(one.slides.map((s) => s.kind), ["arrivals"]);
+  assertEquals(one.eligible, false);
+  const two = computeYearRecap(mk({ watches: [n], readings: [R("n", 1, "2026-04-01T00:00:00Z"), R("n", 2, "2026-04-02T00:00:00Z")] }));
+  assertEquals(two.slides.map((s) => s.kind), ["arrivals", "bench"]);
+  assertEquals(two.eligible, true);
+  assertEquals(computeYearRecap(mk()).eligible, false);
+});
+
+Deno.test("computeYearRecap carries year, cutoff, display name and the in-app slides", () => {
+  const input = mk({ wears: { a: 6, b: 5 } });
+  const r = computeYearRecap(input);
+  assertEquals([r.year, r.cutoff, r.displayName], [2026, "2026-12-11", "Test User"]);
+  assertEquals(r.slides, computeSlides(input));
+});
+
+// ── the public view ────────────────────────────────────────────────────────
+
+Deno.test("readings only: short story, hero is the measured watch", () => {
+  const r = computeYearRecap(mk({ readings: [["a", 2], ["a", 4], ["b", -1], ["b", 3], ["a", 5]] }));
+  assertEquals(r.slides.map((s) => s.kind), ["bench", "accurate"]);
+  assertEquals(r.eligible, true);
+  assertEquals(r.type, "regulator");
+  assertEquals(r.pub.hero?.id, "b");
+  // Fewer than three numbers available: the card holds what there is.
+  assertEquals(r.pub.numbers, [{ key: "readings", value: 5 }, { key: "best_rate", value: 3 }]);
+});
+
+Deno.test("all watches private: public view names and pictures nothing", () => {
+  const r = computeYearRecap(mk({ wears: { a: 12, b: 9 }, privateIds: ["a", "b"] }));
+  const text = JSON.stringify(r.pub);
+  assertEquals(r.pub.hero, null);
+  assertEquals(/"name":"[^"]+"/.test(text), false);
+  assertEquals(/"image":"/.test(text), false);
+  assertEquals(r.pub.numbers.length >= 2, true);
+  assertEquals(r.pub.numbers, [{ key: "wears", value: 21 }, { key: "watches", value: 2 }, { key: "days", value: 21 }]);
+  // Counted in the public view, only unnamed.
+  const top = slide(r.pub.slides, "top")!;
+  assertEquals(top.top.map((t) => t.days), [12, 9]);
+  assertEquals(top.top[0].watch, { id: "", brand: "", name: "", image: null, private: true });
+});
+
+Deno.test("followers-only top post: counted, photo withheld in public view", () => {
+  const post = L("a", "2026-05-01", { visibility: "followers", photo_url: "https://x/p.jpg" });
+  const input = mk({ watches: [W("a"), W("b")], logs: [post], likesByLog: { [post.id]: 5 } });
+  const r = computeYearRecap(input);
+  const inApp = slide(r.slides, "kudos")!;
+  const pub = slide(r.pub.slides, "kudos")!;
+  assertEquals(inApp.received, 5);
+  assertEquals(pub.received, 5);
+  assertEquals(inApp.post?.photoUrl, "https://x/p.jpg");
+  assertEquals(pub.post?.photoUrl, null);
+  assertEquals(pub.post?.likes, 5);
+  assertEquals(pub.post?.watch.id, "a", "the watch itself is not private");
+  assertEquals(JSON.stringify(r.pub).includes("https://x/p.jpg"), false);
+  // A public post keeps its photo.
+  const open = L("a", "2026-05-01", { visibility: "public", photo_url: "https://x/q.jpg" });
+  const r2 = computeYearRecap(mk({ watches: [W("a")], logs: [open], likesByLog: { [open.id]: 5 } }));
+  assertEquals(slide(r2.pub.slides, "kudos")?.post?.photoUrl, "https://x/q.jpg");
+});
+
+Deno.test("a public post of a private watch: watch blanked and photo withheld in public view", () => {
+  const open = L("a", "2026-05-01", { visibility: "public", photo_url: "https://x/q.jpg" });
+  const r = computeYearRecap(mk({ watches: [W("a", "X", { watch_privacy: "private" })], logs: [open], likesByLog: { [open.id]: 5 } }));
+  const pub = slide(r.pub.slides, "kudos")!;
+  assertEquals(pub.post, { logId: open.id, watch: { id: "", brand: "", name: "", image: null, private: true }, likes: 5, photoUrl: null, public: true });
+  assertEquals(slide(r.slides, "kudos")?.post?.photoUrl, "https://x/q.jpg");
+});
+
+Deno.test("public view never contains the fan slide", () => {
+  const fan = { name: "Ana Fan", avatar: "https://x/ana.jpg", kudos: 4 };
+  const r = computeYearRecap(mk({ wears: { a: 6, b: 6 }, topFan: fan }));
+  assertEquals(has(r.slides, "fan"), true);
+  assertEquals(has(r.pub.slides, "fan"), false);
+  assertEquals(r.pub.slides.map((s) => s.kind), r.slides.filter((s) => s.kind !== "fan").map((s) => s.kind));
+  const text = JSON.stringify(r.pub);
+  assertEquals(text.includes("Ana Fan"), false);
+  assertEquals(text.includes("https://x/ana.jpg"), false);
+});
+
+Deno.test("public view blanks a private watch on every slide that names one, and only there", () => {
+  const added = W("n", "Omega", { created_at: "2026-03-01T00:00:00Z", watch_privacy: "private", image: "https://x/n.jpg" });
+  const liked = L("a", "2026-11-01", { visibility: "public", photo_url: "https://x/liked.jpg" });
+  const input = mk({
+    wears: { a: 15, b: 10 },
+    watches: [
+      W("a", "Omega", { watch_privacy: "private", image: "https://x/a.jpg" }),
+      W("b", "Rolex", { watch_privacy: "followers" }),
+      W("w", "Seiko", { watch_privacy: "private" }),
+      added,
+    ],
+    logs: [
+      liked, L("b", "2025-01-01"), L("a", "2026-01-01"),
+      L("w", WED(10)), L("w", WED(11)), L("w", WED(12)), L("w", WED(13)), // w owns Wednesday
+    ],
+    readings: [R("a", 3, "2026-03-01T00:00:00Z"), R("b", 4, "2026-03-01T00:00:00Z")],
+    likesByLog: { [liked.id]: 5 },
+  });
+  const r = computeYearRecap(input);
+  const blank = { id: "", brand: "", name: "", image: null, private: true };
+  assertEquals(r.slides, computeSlides(input), "the in-app slides are untouched");
+  assertEquals(slide(r.slides, "top")!.top[0].watch.name, "Model a");
+  const p = r.pub.slides;
+  assertEquals(slide(p, "top")!.top.map((t) => t.watch), [
+    blank, { id: "b", brand: "Rolex", name: "Model b", image: null, private: false }, blank,
+  ]);
+  assertEquals(slide(r.slides, "day")!.watch?.id, "w");
+  assertEquals(slide(p, "day")!.watch, blank);
+  assertEquals(slide(p, "comeback")!.watch.id, "b");
+  assertEquals(slide(p, "arrivals")!.watches, [blank]);
+  assertEquals(slide(p, "accurate"), { kind: "accurate", watch: blank, rate: 3 });
+  assertEquals(slide(p, "kudos")!.post?.watch, blank);
+  assertEquals(slide(p, "kudos")!.post?.photoUrl, null);
+  const text = JSON.stringify(r.pub);
+  for (const s of ["Model a", "Model n", "Model w", "https://x/a.jpg", "https://x/n.jpg", "https://x/liked.jpg"]) {
+    assertEquals(text.includes(s), false, s);
+  }
+  // a is the top worn and the most accurate, n the newest, all private: the
+  // hero is the lowest owned id that is not private.
+  assertEquals(r.pub.hero?.id, "b");
+});
+
+Deno.test("hero: top worn, else most accurate, else newest arrival, else the lowest owned id", () => {
+  const priv = { watch_privacy: "private" };
+  // The top worn, even when no top slide is earned.
+  assertEquals(computeYearRecap(mk({ wears: { b: 5, a: 3 } })).pub.hero,
+    { id: "b", brand: "Brand B", name: "Model b", image: null, private: false });
+  // Top worn private: the most accurate.
+  const acc = mk({
+    wears: { a: 5 },
+    watches: [W("a", "A", priv), W("b"), W("c")],
+    readings: [R("b", 4, "2026-03-01T00:00:00Z"), R("c", 1, "2026-03-01T00:00:00Z")],
+  });
+  assertEquals(computeYearRecap(acc).pub.hero?.id, "c");
+  // A single measured watch is no accurate slide: the newest arrival.
+  const arr = mk({
+    watches: [
+      W("a"), W("b", "B", { created_at: "2026-04-01T00:00:00Z" }), W("c", "C", { created_at: "2026-09-01T00:00:00Z" }),
+      W("d", "D", { created_at: "2026-12-20T00:00:00Z" }), // after the cutoff
+    ],
+    readings: [R("a", 1, "2026-03-01T00:00:00Z")],
+  });
+  assertEquals(computeYearRecap(arr).pub.hero?.id, "c");
+  // Newest arrival private, nothing worn or measured: the lowest owned id that is not private.
+  const any = mk({ watches: [W("d"), W("a", "A", priv), W("c", "C", { ...priv, created_at: "2026-09-01T00:00:00Z" }), W("b")] });
+  assertEquals(computeYearRecap(any).pub.hero?.id, "b");
+  assertEquals(computeYearRecap(mk()).pub.hero, null);
+});
+
+Deno.test("numbers: the first four available, zeros skipped, best_rate kept at zero", () => {
+  const liked = L("a", "2026-06-01");
+  const input = mk({
+    wears: { a: 5 },
+    watches: [W("a"), W("b"), W("n", "N", { created_at: "2026-02-01T00:00:00Z" })],
+    logs: [liked],
+    readings: [R("a", 0, "2026-03-01T00:00:00Z"), R("b", 2, "2026-03-01T00:00:00Z")],
+    likesByLog: { [liked.id]: 3 },
+  });
+  // wears (6, under ten) and watches (1 worn) are skipped; days comes fifth and is cut.
+  assertEquals(computeYearRecap(input).pub.numbers, [
+    { key: "readings", value: 2 }, { key: "best_rate", value: 0 }, { key: "arrivals", value: 1 }, { key: "kudos", value: 3 },
+  ]);
+});
+
+Deno.test("numbers: wears and watches lead when earned; best_rate may be negative", () => {
+  const input = mk({ wears: { a: 6, b: 4 }, readings: [R("a", -2, "2026-03-01T00:00:00Z"), R("b", 5, "2026-03-01T00:00:00Z")] });
+  assertEquals(computeYearRecap(input).pub.numbers, [
+    { key: "wears", value: 10 }, { key: "watches", value: 2 }, { key: "readings", value: 2 }, { key: "best_rate", value: -2 },
+  ]);
+});
+
+Deno.test("numbers: best_rate only with an accurate slide; kudos counts below the slide's minimum; days without the numbers slide", () => {
+  const liked = L("a", "2026-06-01");
+  const input = mk({
+    wears: { a: 4 },
+    logs: [liked],
+    readings: [R("a", 1, "2026-03-01T00:00:00Z")],
+    likesByLog: { [liked.id]: 1 },
+  });
+  const r = computeYearRecap(input);
+  assertEquals(has(r.slides, "accurate"), false);
+  assertEquals(r.pub.numbers, [{ key: "readings", value: 1 }, { key: "kudos", value: 1 }, { key: "days", value: 5 }]);
 });

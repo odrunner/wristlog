@@ -13,7 +13,7 @@
 // that is the local date the member logged, for readings and new watches the
 // UTC date of the timestamp.
 export * from "../_shared/year-recap-types.ts";
-import type { Slide, WatchRef } from "../_shared/year-recap-types.ts";
+import type { CardNumber, Slide, WatchRef, YearRecap, YearType } from "../_shared/year-recap-types.ts";
 
 export type YearInput = {
   year: number;
@@ -35,13 +35,47 @@ export const YR = {
   MIN_ACCURATE_WATCHES: 2, MIN_DAY_OWNER_WEARS: 3,
 } as const;
 
+// The type ladder's thresholds (pickType). Shares are whole percentages.
+export const YT = {
+  DAILY_MIN_DAYS: 60, DAILY_MIN_SHARE: 60, // of the days from the first wear of the year to the cutoff
+  LOYALIST_MIN_WEARS: 10, LOYALIST_TOP_SHARE: 50, // the top watch holds MORE than this
+  WEEKENDER_MIN_WEARS: 10, WEEKENDER_MIN_SHARE: 60,
+  ROTATOR_MIN_WEARS: 20, ROTATOR_MIN_WATCHES: 4, ROTATOR_MAX_TOP_SHARE: 35,
+  REGULATOR_MIN_READINGS: 5, REGULATOR_MIN_SPREAD_READINGS: 3, REGULATOR_MIN_SPREAD_WATCHES: 2,
+  COLLECTOR_MIN_ARRIVALS: 3,
+} as const;
+
+// The public card's numbers (computeYearRecap pub.numbers).
+export const CARD = { MAX_NUMBERS: 4, MIN_WEARS: 10, MIN_WATCHES: 2 } as const;
+
+// The public view of a private watch.
+const BLANK: WatchRef = { id: "", brand: "", name: "", image: null, private: true };
+
 const DAY_MS = 86_400_000;
 const dayNum = (date: string) => Math.round(Date.parse(date + "T00:00:00Z") / DAY_MS);
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 type Wear = { watchId: string; date: string };
+type Log = YearInput["logs"][number];
+type Reading = YearInput["readings"][number];
 
-export function computeSlides(input: YearInput): Slide[] {
+// What computeSlides, pickType and computeYearRecap all count, counted once
+// with the rules in the header.
+type YearCounts = {
+  inYear: (date: string) => boolean;
+  owned: Map<string, YearInput["watches"][number]>;
+  ref: (id: string) => WatchRef;
+  isWearLog: (l: Log) => boolean;
+  allWears: Wear[]; // up to the cutoff, any year, one per watch per day
+  wears: Wear[]; // the same, in the year only
+  perWatch: Map<string, number>; // wears per watch in the year
+  days: Set<string>; // distinct wear days in the year
+  topWorn: [string, number][]; // perWatch by wears desc, then watch id
+  added: YearInput["watches"]; // watches added in the year, by created_at then watch id
+  readings: Reading[]; // the year's readings of watches still owned
+};
+
+function countYear(input: YearInput): YearCounts {
   const start = `${input.year}-01-01`;
   const end = input.cutoff;
   const inYear = (date: string) => date >= start && date <= end;
@@ -51,11 +85,10 @@ export function computeSlides(input: YearInput): Slide[] {
     const w = owned.get(id)!;
     return { id: w.id, brand: w.brand, name: w.name, image: w.image, private: w.watch_privacy === "private" };
   };
-  const isWearLog = (l: YearInput["logs"][number]) =>
+  const isWearLog = (l: Log) =>
     !!l.watch_id && owned.has(l.watch_id) && l.use_case !== "measurement" && l.use_case !== "no_watch" &&
     typeof l.date === "string" && l.date.slice(0, 10) <= end;
 
-  // Every wear up to the cutoff, any year, one per watch per day.
   const allWears: Wear[] = [];
   const seen = new Set<string>();
   for (const l of input.logs || []) {
@@ -67,7 +100,6 @@ export function computeSlides(input: YearInput): Slide[] {
     allWears.push({ watchId: l.watch_id!, date });
   }
   const wears = allWears.filter((w) => inYear(w.date));
-  const total = wears.length;
 
   const perWatch = new Map<string, number>();
   const days = new Set<string>();
@@ -75,6 +107,22 @@ export function computeSlides(input: YearInput): Slide[] {
     perWatch.set(w.watchId, (perWatch.get(w.watchId) || 0) + 1);
     days.add(w.date);
   }
+  const topWorn = [...perWatch.entries()].sort((a, b) => b[1] - a[1] || cmp(a[0], b[0]));
+
+  const added = input.watches
+    .filter((w) => typeof w.created_at === "string" && inYear(utcDate(w.created_at)))
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || cmp(a.id, b.id));
+
+  const readings = (input.readings || []).filter((r) =>
+    owned.has(r.watch_id) && typeof r.created_at === "string" && inYear(utcDate(r.created_at))
+  );
+
+  return { inYear, owned, ref, isWearLog, allWears, wears, perWatch, days, topWorn, added, readings };
+}
+
+export function computeSlides(input: YearInput): Slide[] {
+  const { inYear, owned, ref, isWearLog, allWears, wears, perWatch, days, topWorn, added, readings } = countYear(input);
+  const total = wears.length;
 
   const slides: Slide[] = [];
 
@@ -85,8 +133,7 @@ export function computeSlides(input: YearInput): Slide[] {
 
   // top: days desc, then watch id asc
   if (total >= YR.MIN_WEARS && perWatch.size >= YR.MIN_TOP_WATCHES) {
-    const top = [...perWatch.entries()]
-      .sort((a, b) => b[1] - a[1] || cmp(a[0], b[0]))
+    const top = topWorn
       .slice(0, 3)
       .map(([id, n]) => ({ watch: ref(id), days: n }));
     slides.push({ kind: "top", top });
@@ -156,44 +203,37 @@ export function computeSlides(input: YearInput): Slide[] {
   }
 
   // arrivals: by created_at, then watch id
-  {
-    const added = input.watches
-      .filter((w) => typeof w.created_at === "string" && inYear(utcDate(w.created_at)))
-      .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || cmp(a.id, b.id));
-    if (added.length >= 1) {
-      slides.push({ kind: "arrivals", count: added.length, watches: added.slice(0, YR.MAX_ARRIVALS_SHOWN).map((w) => ref(w.id)) });
-    }
+  if (added.length >= 1) {
+    slides.push({ kind: "arrivals", count: added.length, watches: added.slice(0, YR.MAX_ARRIVALS_SHOWN).map((w) => ref(w.id)) });
   }
 
   // brands: share of wears for members with enough of them, else of the
-  // collection. A watch with no brand is ignored; ties go to the
-  // alphabetically first brand.
+  // collection. Brands are grouped ignoring case and shown as the watch with
+  // the lowest id spells them. A watch with no brand is ignored; ties go to
+  // the alphabetically first brand.
   if (input.watches.length >= YR.MIN_BRAND_WATCHES) {
     const basis: "wears" | "collection" = total >= YR.MIN_WEARS ? "wears" : "collection";
-    const counts = new Map<string, number>();
-    if (basis === "wears") {
-      for (const w of wears) {
-        const b = (owned.get(w.watchId)!.brand || "").trim();
-        if (b) counts.set(b, (counts.get(b) || 0) + 1);
-      }
-    } else {
-      for (const w of input.watches) {
-        const b = (w.brand || "").trim();
-        if (b) counts.set(b, (counts.get(b) || 0) + 1);
-      }
+    const brandOf = (w: YearInput["watches"][number]) => (w.brand || "").trim();
+    const spelling = new Map<string, string>();
+    for (const w of [...input.watches].sort((a, b) => cmp(a.id, b.id))) {
+      const b = brandOf(w);
+      if (b && !spelling.has(b.toLowerCase())) spelling.set(b.toLowerCase(), b);
     }
+    const counts = new Map<string, number>();
+    const tally = (w: YearInput["watches"][number]) => {
+      const k = brandOf(w).toLowerCase();
+      if (k) counts.set(k, (counts.get(k) || 0) + 1);
+    };
+    if (basis === "wears") for (const w of wears) tally(owned.get(w.watchId)!);
+    else for (const w of input.watches) tally(w);
     const lead = [...counts.entries()].sort((a, b) => b[1] - a[1] || cmp(a[0], b[0]))[0];
     if (lead) {
       const of = basis === "wears" ? total : input.watches.length;
-      slides.push({ kind: "brands", brand: lead[0], share: Math.round((lead[1] / of) * 100), basis });
+      slides.push({ kind: "brands", brand: spelling.get(lead[0])!, share: Math.round((lead[1] / of) * 100), basis });
     }
   }
 
   // bench and accurate read the year's readings of watches still owned
-  const readings = (input.readings || []).filter((r) =>
-    owned.has(r.watch_id) && typeof r.created_at === "string" && inYear(utcDate(r.created_at))
-  );
-
   if (readings.length >= YR.MIN_READINGS) {
     slides.push({
       kind: "bench",
@@ -252,6 +292,118 @@ export function computeSlides(input: YearInput): Slide[] {
   }
 
   return slides;
+}
+
+// The member's type: a fixed ladder, first match wins, so the same year always
+// gives the same type. Shares compare in whole numbers (a * 100 vs b * pct).
+export function pickType(input: YearInput): YearType {
+  const { wears, perWatch, days, topWorn, added, readings } = countYear(input);
+  const total = wears.length;
+  const top = topWorn.length ? topWorn[0][1] : 0;
+
+  // daily: from the first wear of the year to the cutoff, both days counted
+  if (days.size >= YT.DAILY_MIN_DAYS) {
+    const first = [...days].sort()[0];
+    const span = dayNum(input.cutoff) - dayNum(first) + 1;
+    if (days.size * 100 >= YT.DAILY_MIN_SHARE * span) return "daily";
+  }
+  if (total >= YT.LOYALIST_MIN_WEARS && top * 100 > YT.LOYALIST_TOP_SHARE * total) return "loyalist";
+  if (total >= YT.WEEKENDER_MIN_WEARS) {
+    const weekend = wears.filter((w) => {
+      const dow = new Date(w.date + "T00:00:00Z").getUTCDay();
+      return dow === 0 || dow === 6;
+    }).length;
+    if (weekend * 100 >= YT.WEEKENDER_MIN_SHARE * total) return "weekender";
+  }
+  if (
+    total >= YT.ROTATOR_MIN_WEARS && perWatch.size >= YT.ROTATOR_MIN_WATCHES &&
+    top * 100 <= YT.ROTATOR_MAX_TOP_SHARE * total
+  ) return "rotator";
+  const measured = new Set(readings.map((r) => r.watch_id)).size;
+  if (
+    readings.length >= YT.REGULATOR_MIN_READINGS ||
+    (readings.length >= YT.REGULATOR_MIN_SPREAD_READINGS && measured >= YT.REGULATOR_MIN_SPREAD_WATCHES)
+  ) return "regulator";
+  if (added.length >= YT.COLLECTOR_MIN_ARRIVALS) return "collector";
+  return "newcomer";
+}
+
+// The whole stored recap. `pub` is the privacy boundary: the share picture and
+// the public page read nothing else, so it never names or pictures a private
+// watch, never shows the photo of a post that was not public (or of a private
+// watch), and never carries the fan slide (another member's name).
+export function computeYearRecap(input: YearInput): YearRecap {
+  const counts = countYear(input);
+  const slides = computeSlides(input);
+  const find = <K extends Slide["kind"]>(kind: K) =>
+    slides.find((s) => s.kind === kind) as Extract<Slide, { kind: K }> | undefined;
+  const accurate = find("accurate");
+
+  // hero: the first candidate that is not private
+  const newest = [...counts.added]
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || cmp(a.id, b.id))[0];
+  const anyOwned = [...counts.owned.keys()].sort(cmp).find((id) => !counts.ref(id).private);
+  const candidates = [
+    counts.topWorn[0] ? counts.ref(counts.topWorn[0][0]) : null,
+    accurate ? accurate.watch : null,
+    newest ? counts.ref(newest.id) : null,
+    anyOwned !== undefined ? counts.ref(anyOwned) : null,
+  ];
+  const hero = candidates.find((w) => w && !w.private) ?? null;
+
+  // numbers: the first four available, in this order
+  const total = counts.wears.length;
+  const kudos = Object.values(input.likesByLog || {}).reduce((s, n) => s + (Number(n) || 0), 0);
+  const available: (CardNumber | null)[] = [
+    total >= CARD.MIN_WEARS ? { key: "wears", value: total } : null,
+    counts.perWatch.size >= CARD.MIN_WATCHES ? { key: "watches", value: counts.perWatch.size } : null,
+    counts.readings.length ? { key: "readings", value: counts.readings.length } : null,
+    accurate ? { key: "best_rate", value: accurate.rate } : null,
+    counts.added.length ? { key: "arrivals", value: counts.added.length } : null,
+    kudos ? { key: "kudos", value: kudos } : null,
+    counts.days.size ? { key: "days", value: counts.days.size } : null,
+  ];
+  const numbers = available.filter((n): n is CardNumber => n !== null).slice(0, CARD.MAX_NUMBERS);
+
+  return {
+    year: input.year,
+    cutoff: input.cutoff,
+    displayName: input.displayName,
+    eligible: slides.length >= 2,
+    slides,
+    type: pickType(input),
+    pub: { hero, numbers, slides: slides.filter((s) => s.kind !== "fan").map(publicSlide) },
+  };
+}
+
+const pubRef = (w: WatchRef): WatchRef => (w.private ? { ...BLANK } : { ...w });
+
+// A slide as the public view may show it: a copy, the in-app slide untouched.
+function publicSlide(s: Slide): Slide {
+  switch (s.kind) {
+    case "top":
+      return { ...s, top: s.top.map((t) => ({ ...t, watch: pubRef(t.watch) })) };
+    case "day":
+      return { ...s, watch: s.watch ? pubRef(s.watch) : null };
+    case "comeback":
+    case "accurate":
+      return { ...s, watch: pubRef(s.watch) };
+    case "arrivals":
+      return { ...s, watches: s.watches.map(pubRef) };
+    case "kudos":
+      return {
+        ...s,
+        post: s.post
+          ? {
+            ...s.post,
+            watch: pubRef(s.post.watch),
+            photoUrl: s.post.public && !s.post.watch.private ? s.post.photoUrl : null,
+          }
+          : null,
+      };
+    default:
+      return { ...s };
+  }
 }
 
 // The UTC calendar date of a timestamp, "" when it does not parse.
