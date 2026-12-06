@@ -4625,7 +4625,7 @@ export function fullAuditEarned(watches, measuredIds) {
 }
 
 // ── Year on the Wrist (the yearly recap story) ──────────────────────────────
-// Mirror-drift guards the seven functions VERBATIM against index.html;
+// Mirror-drift guards the eight functions VERBATIM against index.html;
 // tests/year-recap.test.js pins the two constants in both files.
 export const YEAR_RECAP_YEAR = 2026;
 export const YEAR_RECAP_TAKEOVER_UNTIL = '2027-01-10';     // local date, inclusive
@@ -4780,4 +4780,15 @@ export function yearPreviewAllowed(pub, watches) {
 // only with one), the same page and parameter as the monthly link.
 export function yearRecapShareUrl(token) {
   return `https://api.wrotate.com/functions/v1/share-recap?t=${encodeURIComponent(token)}`;
+}
+
+// How Share sends the year. 'file': the share sheet takes the picture and the
+// link. 'app': the Android app's own share sheet takes them (its WebView has no
+// navigator.share; a build without the bridge method has no `appShare`).
+// 'link': a share sheet that takes no file gets the link alone. 'copy': no
+// share sheet at all, so the link is copied.
+export function yearShareRoute({ hasFile, share, canShareFile, appShare }) {
+  if (hasFile && share && canShareFile) return 'file';
+  if (hasFile && appShare) return 'app';
+  return share ? 'link' : 'copy';
 }

@@ -670,8 +670,46 @@ class ShellActivity : ComponentActivity() {
                     "openAppSettings" -> runOnUiThread { openNotificationSettings() }
                     else -> {} // unknown actions stay a safe no-op
                 }
+                // Decoded and written here, on the bridge thread (one call at a time); the
+                // share sheet opens on the UI thread.
+                "shareImage" -> {
+                    val req = ImageShare.parse(json)
+                    val file = req?.let { writeShareImage(it.jpeg) }
+                    runOnUiThread { shareImage(file, req?.text) }
+                }
             }
         }
+    }
+
+    /** The year picture to [ImageShare.DIR]/[ImageShare.FILE_NAME] in the cache, replacing the
+     *  last one; null if it could not be written. */
+    private fun writeShareImage(jpeg: ByteArray): File? = try {
+        val dir = File(cacheDir, ImageShare.DIR).apply { mkdirs() }
+        File(dir, ImageShare.FILE_NAME).apply { writeBytes(jpeg) }
+    } catch (e: Exception) {
+        null
+    }
+
+    /** Opens the system share sheet with the written picture and its text, then tells the page
+     *  whether it opened (it copies the link instead on false). Runs on the UI thread. */
+    private fun shareImage(file: File?, text: String?) {
+        val ok = file != null && text != null && try {
+            val uri = FileProvider.getUriForFile(this, "com.wrotate.app.fileprovider", file)
+            val spec = ImageShare.sendSpec(text)
+            val send = Intent(spec.action).apply {
+                type = spec.mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                spec.text?.let { putExtra(Intent.EXTRA_TEXT, it) }
+                // ClipData carries the read grant through the chooser to the chosen app.
+                clipData = android.content.ClipData.newRawUri(null, uri)
+                addFlags(spec.flags)
+            }
+            startActivity(Intent.createChooser(send, null))
+            true
+        } catch (e: Exception) {
+            false
+        }
+        webView.evaluateJavascript(ImageShare.resultJs(ok), null)
     }
 
     companion object {

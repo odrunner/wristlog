@@ -166,7 +166,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=6c774f30', it: 'i18n/it.js?v=3bb1602d', fr: 'i18n/fr.js?v=4f2d8777', tr: 'i18n/tr.js?v=70e732a7', de: 'i18n/de.js?v=69c9defe', pt: 'i18n/pt.js?v=6f6340ad' };
+      var FILES = { es: 'i18n/es.js?v=98144eb1', it: 'i18n/it.js?v=220f829f', fr: 'i18n/fr.js?v=b09e3537', tr: 'i18n/tr.js?v=1f7806b5', de: 'i18n/de.js?v=8f6c3340', pt: 'i18n/pt.js?v=6d3d47c6' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -4405,7 +4405,7 @@
             <div class="help-step-num">&#8212;</div>
             <div class="help-step-body">
               <div class="help-step-title">Year on the Wrist</div>
-              <div class="help-step-desc">Your 2026 on WRotate as a story you tap through: tap the right side for the next slide, the left side to go back. It counts from January 1 up to the day before it launched, and a slide only appears when there&#8217;s something to show on it &#8212; your numbers, most-worn watches, busiest month, watches you added, the timegrapher, kudos, and the type your year made you. It opens by itself once; after that it stays in <strong>Stats</strong>, above Year in Review &#8212; tap <strong>Play</strong>. The last slide has <strong>Share</strong>, which sends a picture of your year and a link anyone can open without an account; a watch you&#8217;ve marked private still counts in the totals but is never named or pictured there.</div>
+              <div class="help-step-desc">Your 2026 on WRotate as a story you tap through: tap the right side for the next slide, the left side to go back. It counts from January 1 up to the day before it launched, and a slide only appears when there&#8217;s something to show on it &#8212; your numbers, most-worn watches, busiest month, watches you added, the timegrapher, kudos, and the type your year made you. In its first weeks it opens by itself once; after that it stays in <strong>Stats</strong>, above Year in Review &#8212; tap <strong>Play</strong>. The last slide has <strong>Share</strong>, which, where your device allows, sends a picture of your year and a link anyone can open without an account, and otherwise copies the link; a watch you&#8217;ve marked private still counts in the totals but is never named or pictured there.</div>
             </div>
           </div>
         </div>
@@ -8536,7 +8536,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '06.00.14';
+const APP_VERSION = '06.00.26';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -15828,6 +15828,17 @@ function yearRecapShareUrl(token) {
   return `https://api.wrotate.com/functions/v1/share-recap?t=${encodeURIComponent(token)}`;
 }
 
+// How Share sends the year. 'file': the share sheet takes the picture and the
+// link. 'app': the Android app's own share sheet takes them (its WebView has no
+// navigator.share; a build without the bridge method has no `appShare`).
+// 'link': a share sheet that takes no file gets the link alone. 'copy': no
+// share sheet at all, so the link is copied.
+function yearShareRoute({ hasFile, share, canShareFile, appShare }) {
+  if (hasFile && share && canShareFile) return 'file';
+  if (hasFile && appShare) return 'app';
+  return share ? 'link' : 'copy';
+}
+
 // Called from bootApp() once the collection is in, and again when the
 // experiment arms land if they were not there yet (bootApp() clears them and
 // get_experiments() is not awaited). One small read, the member's own row.
@@ -16585,10 +16596,39 @@ async function yearRecapCopy(url) {
   yearRecapEvent('year_recap_share', { how: 'copy' });
 }
 
-// Share: the picture with the link where the share sheet takes a file, the
-// link alone where it does not, and a copied link where there is no share sheet.
+// The Android app's share sheet (ShellActivity, ImageShare.kt): absent on the
+// web, on iOS and on Android builds before it, which then share as before.
+function yearAppShareBridge() {
+  return window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.shareImage;
+}
+// Hands the picture (bare base64 of the JPEG) and the text to the app, which
+// answers through window._nativeShareImageResult: true once its share sheet
+// is open, false if it refused the picture. No answer in YEAR_APP_SHARE_MS
+// counts as false, so Share never hangs.
+const YEAR_APP_SHARE_MS = 8000;
+let _yearAppShareDone = null;
+window._nativeShareImageResult = (ok) => { if (_yearAppShareDone) _yearAppShareDone(ok === true); };
+async function yearRecapAppShare(file, text) {
+  const b64 = await new Promise((resolve) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || '').split(',')[1] || '');
+    r.onerror = () => resolve('');
+    r.readAsDataURL(file);
+  });
+  if (!b64) return false;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => _yearAppShareDone && _yearAppShareDone(false), YEAR_APP_SHARE_MS);
+    _yearAppShareDone = (ok) => { _yearAppShareDone = null; clearTimeout(timer); resolve(ok); };
+    try { yearAppShareBridge().postMessage({ image: b64, text }); } catch (_) { _yearAppShareDone(false); }
+  });
+}
+
+// Share: the picture with the link where the share sheet takes a file (or
+// the Android app's does), the link alone where it does not, and a copied
+// link where there is no share sheet.
+let _yearAppSharing = false;
 async function shareYearRecap() {
-  if (!_yearRecap) return;
+  if (!_yearRecap || _yearAppSharing) return;
   // A cache read in the normal case (see yearRecapPrepareShare). The await is
   // the last resort; if it costs the gesture, the link is copied instead.
   const token = yearRecapShareToken() || await ensureRecapShareToken(String(YEAR_RECAP_YEAR));
@@ -16596,9 +16636,21 @@ async function shareYearRecap() {
   const url = yearRecapShareUrl(token);
   const title = tx('My {year} on the wrist', { year: YEAR_RECAP_YEAR });
   const file = _yearRecapStory && _yearRecapStory.card ? _yearRecapStory.card.file : null;
+  let canShareFile = false;
   if (navigator.share) {
-    let withFile = false;
-    try { withFile = !!file && !!navigator.canShare && navigator.canShare({ files: [file] }); } catch (_) {}
+    try { canShareFile = !!file && !!navigator.canShare && navigator.canShare({ files: [file] }); } catch (_) {}
+  }
+  const route = yearShareRoute({ hasFile: !!file, share: !!navigator.share, canShareFile, appShare: !!yearAppShareBridge() });
+  if (route === 'app') {
+    _yearAppSharing = true;
+    try {
+      if (await yearRecapAppShare(file, title + ' ' + url)) { yearRecapEvent('year_recap_share', { how: 'app_image' }); return; }
+    } finally { _yearAppSharing = false; }
+    await yearRecapCopy(url);
+    return;
+  }
+  if (route !== 'copy') {
+    const withFile = route === 'file';
     try {
       await navigator.share(withFile ? { files: [file], text: title, url } : { title, url });
       yearRecapEvent('year_recap_share', { how: withFile ? 'image' : 'link' });

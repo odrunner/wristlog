@@ -22,6 +22,9 @@ class BridgeScriptTest {
         for (h in listOf("timegrapher", "haptic", "auth", "appAction")) {
             assertTrue(js.contains("'$h'"), "handler $h listed")
         }
+        // shareImage's existence is the page's gate for sharing the year picture natively
+        // (index.html yearAppShareBridge): without it the page copies the link as before.
+        assertTrue(js.contains("'shareImage'"), "handler shareImage listed")
         assertTrue(js.contains("postMessage"), "exposes postMessage")
         assertTrue(js.contains("AndroidBridge.post"), "forwards to the native interface")
     }

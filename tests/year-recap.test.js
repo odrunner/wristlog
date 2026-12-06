@@ -6,7 +6,7 @@ import { scriptStrings, languages } from '../scripts/i18n.mjs';
 import {
   YEAR_RECAP_YEAR, YEAR_RECAP_TAKEOVER_UNTIL,
   yearRecapDeck, yearRecapShouldAutoOpen, yearRecapTypeCopy,
-  yearCardLines, yearRecapShareUrl, yearPreviewPlan, yearPreviewAllowed,
+  yearCardLines, yearRecapShareUrl, yearPreviewPlan, yearPreviewAllowed, yearShareRoute,
 } from '../wrotate_test.js';
 
 // "Year on the Wrist": the full-screen story (Task 5).
@@ -279,6 +279,28 @@ describe('yearRecapShareUrl', () => {
     expect(yearRecapShareUrl('abc123')).toBe('https://api.wrotate.com/functions/v1/share-recap?t=abc123');
     expect(yearRecapShareUrl('a b&c')).toBe('https://api.wrotate.com/functions/v1/share-recap?t=a%20b%26c');
     expect(idx).toContain('`https://api.wrotate.com/functions/v1/share-recap?t=${encodeURIComponent(token)}`');
+  });
+});
+
+// Task 13: the Android app's share sheet takes the picture where the WebView
+// cannot; everywhere else Share does what it did before.
+describe('yearShareRoute', () => {
+  const r = (o) => yearShareRoute({ hasFile: true, share: false, canShareFile: false, appShare: false, ...o });
+  it('a share sheet that takes the file keeps it, bridge or not', () => {
+    expect(r({ share: true, canShareFile: true })).toBe('file');
+    expect(r({ share: true, canShareFile: true, appShare: true })).toBe('file');
+  });
+  it('the app bridge takes the picture where the browser cannot', () => {
+    expect(r({ appShare: true })).toBe('app');
+    expect(r({ share: true, canShareFile: false, appShare: true })).toBe('app');
+  });
+  it('without the bridge: link alone, or a copied link, as before', () => {
+    expect(r({ share: true })).toBe('link');
+    expect(r({})).toBe('copy');
+  });
+  it('no picture yet: never the bridge or the file', () => {
+    expect(r({ hasFile: false, share: true, canShareFile: true, appShare: true })).toBe('link');
+    expect(r({ hasFile: false, appShare: true })).toBe('copy');
   });
 });
 

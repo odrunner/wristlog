@@ -405,9 +405,21 @@ const SHARED = {
 // share: 'files' (a share sheet that takes a picture), 'link' (one that does not), 'none' (no share sheet).
 // hero: 'ok' (the photo loads, readable by the canvas) or 'missing' (404).
 // uploadFails: see boot(). The link preview picture's words (1200 x 630) land in __yrPreviewText.
-async function bootShare(page, { share = 'files', hero = 'ok', recap = SHARED, uploadFails = false } = {}) {
-  await page.addInitScript((mode) => {
+// bridge: the Android shell's shim. 'ok' / 'fail' (a shareImage handler answering true / false;
+// what it is handed lands in __yrBridge), 'old' (a shim from before shareImage), null (none).
+async function bootShare(page, { share = 'files', hero = 'ok', recap = SHARED, uploadFails = false, bridge = null } = {}) {
+  await page.addInitScript(([mode, bridge]) => {
     window.__yrText = []; window.__yrShared = []; window.__yrCopied = []; window.__yrPreviewText = [];
+    window.__yrBridge = [];
+    if (bridge) {
+      const handlers = { haptic: { postMessage() {} } };   // one that changes nothing on this screen
+      if (bridge !== 'old') handlers.shareImage = { postMessage(o) {
+        // What reaches native is the JSON the shim forwards (AndroidBridge.post).
+        window.__yrBridge.push(JSON.parse(JSON.stringify(o)));
+        setTimeout(() => window._nativeShareImageResult(bridge === 'ok'), 0);
+      } };
+      window.webkit = { messageHandlers: handlers };
+    }
     const fill = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (t, ...rest) {
       if (this.canvas.height === 1920) window.__yrText.push(String(t));
@@ -426,7 +438,7 @@ async function bootShare(page, { share = 'files', hero = 'ok', recap = SHARED, u
       Object.defineProperty(navigator, 'canShare', { value: (d) => mode === 'files' || !(d && d.files), configurable: true });
     }
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__yrCopied.push(t); } }, configurable: true });
-  }, share);
+  }, [share, bridge]);
   await page.route('https://x.test/**', r => hero === 'ok'
     ? r.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: RED_PNG })
     : r.fulfill({ status: 404, body: '' }));
@@ -526,6 +538,48 @@ test('no share sheet at all: Share copies the link', async ({ page }) => {
   await page.locator('#year-recap-share button', { hasText: 'Share' }).click();
   await expect.poll(() => page.evaluate(() => window.__yrCopied)).toEqual([LINK]);
   await expect(page.locator('#toast')).toHaveText('Link copied!');
+  await expect.poll(() => shareEvents(calls)).toEqual(['copy']);
+});
+
+// The Android app: its WebView has no share sheet, so the picture goes to the shell's.
+const bridgeShares = (page) => page.evaluate(() => window.__yrBridge.map((m) => {
+  const bin = atob(m.image);
+  return { keys: Object.keys(m).sort(), text: m.text, size: bin.length,
+    head: [0, 1, 2].map((i) => bin.charCodeAt(i)) };
+}));
+
+test('Android app: Share hands the picture (a JPEG, as base64) and the link to the app\'s share sheet', async ({ page }) => {
+  const calls = await bootShare(page, { share: 'none', bridge: 'ok' });
+  await expect(picture(page)).toBeVisible();
+  await page.locator('#year-recap-share button', { hasText: 'Share' }).click();
+  await expect.poll(() => shareEvents(calls)).toEqual(['app_image']);
+  const sent = await bridgeShares(page);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].keys).toEqual(['image', 'text']);
+  expect(sent[0].head).toEqual([0xff, 0xd8, 0xff]);
+  expect(sent[0].size).toBeGreaterThan(5000);
+  expect(sent[0].text).toBe('My 2026 on the wrist ' + LINK);
+  expect(await page.evaluate(() => window.__yrCopied)).toEqual([]);
+  await expect(story(page)).toBeVisible();
+});
+
+test('Android app: when the app refuses the picture, Share copies the link as before', async ({ page }) => {
+  const calls = await bootShare(page, { share: 'none', bridge: 'fail' });
+  await expect(picture(page)).toBeVisible();
+  await page.locator('#year-recap-share button', { hasText: 'Share' }).click();
+  await expect.poll(() => page.evaluate(() => window.__yrCopied)).toEqual([LINK]);
+  await expect(page.locator('#toast')).toHaveText('Link copied!');
+  expect(await bridgeShares(page)).toHaveLength(1);
+  await expect.poll(() => shareEvents(calls)).toEqual(['copy']);
+});
+
+test('Android app without the share method (an older build): Share copies the link as before', async ({ page }) => {
+  const calls = await bootShare(page, { share: 'none', bridge: 'old' });
+  await expect(picture(page)).toBeVisible();
+  await page.locator('#year-recap-share button', { hasText: 'Share' }).click();
+  await expect.poll(() => page.evaluate(() => window.__yrCopied)).toEqual([LINK]);
+  await expect(page.locator('#toast')).toHaveText('Link copied!');
+  expect(await page.evaluate(() => window.__yrBridge)).toEqual([]);
   await expect.poll(() => shareEvents(calls)).toEqual(['copy']);
 });
 
