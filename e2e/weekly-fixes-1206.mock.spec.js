@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mockSupabase, injectSession, waitForAppBoot, navigateTo } from './helpers.js';
+import { mockSupabase, injectSession, waitForAppBoot } from './helpers.js';
 
 // Weekly report 2026-12-06, the second batch: behaviour worth running in a browser.
 
@@ -59,51 +59,4 @@ test('the username suggestion comes from the display name and is always a valid 
   expect(out[1]).toBe('watches');
   expect(out[3]).toBe('');
   for (const s of out) expect(s === '' || /^[a-z][a-z0-9_]{2,29}$/.test(s)).toBe(true);
-});
-
-// Item 27: the Pro demand test. Treatment arm + two kept readings, or no row.
-async function bootPro(page, { variant, readings }) {
-  const events = [];
-  await mockSupabase(page, {});
-  await page.route('**/rest/v1/rpc/get_experiments*', r => r.fulfill({
-    status: 200, contentType: 'application/json', body: JSON.stringify(variant ? [{ key: 'pro_interest', variant }] : []),
-  }));
-  await page.route('**/rest/v1/timegrapher_results*', (r) => {
-    if (r.request().method() !== 'HEAD') return r.fallback();
-    return r.fulfill({ status: 200, headers: { 'content-range': `0-0/${readings}`, 'access-control-expose-headers': 'content-range' }, body: '' });
-  });
-  page.on('request', (r) => {
-    if (r.method() === 'POST' && r.url().includes('/rest/v1/feature_events')) { try { events.push(r.postDataJSON().event); } catch (_) {} }
-  });
-  await injectSession(page);
-  await page.goto('/');
-  await waitForAppBoot(page);
-  await expect.poll(() => page.evaluate(() => typeof EXPERIMENTS === 'object')).toBe(true);
-  await navigateTo(page, 'stats');
-  await page.evaluate(() => renderProInterest());
-  return events;
-}
-
-test('Pro row: treatment with two kept readings sees it once-counted, and a tap is recorded once', async ({ page }) => {
-  const events = await bootPro(page, { variant: 'treatment', readings: 2 });
-  const row = page.locator('#pro-interest-row');
-  await expect(row).toBeVisible();
-  const btn = page.locator('#pro-interest-btn');
-  await expect(btn).toHaveText('Tell me when');
-  await btn.click();
-  await expect(btn).toHaveText('We will tell you');
-  await expect(btn).toBeDisabled();
-  await expect(page.locator('#toast')).toHaveText('Thanks. We will tell you when Pro is ready.');
-  await page.evaluate(async () => { await renderProInterest(); proInterestTap(); });
-  await expect.poll(() => events.filter(e => e.startsWith('pro_interest')).join(',')).toBe('pro_interest_shown,pro_interest_tapped');
-});
-
-test('Pro row: hidden for control, for one kept reading, and when the experiment is not running', async ({ page }) => {
-  for (const c of [{ variant: 'control', readings: 9 }, { variant: 'treatment', readings: 1 }, { variant: null, readings: 9 }]) {
-    const events = await bootPro(page, c);
-    await expect(page.locator('#pro-interest-row')).toBeHidden();
-    expect(events.filter(e => e.startsWith('pro_interest'))).toEqual([]);
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
-    page.removeAllListeners('request');
-  }
 });

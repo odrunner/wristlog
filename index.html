@@ -166,7 +166,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=21ffc5e0', it: 'i18n/it.js?v=1a56cce5', fr: 'i18n/fr.js?v=0446e791', tr: 'i18n/tr.js?v=4a48b0c4', de: 'i18n/de.js?v=27903fd8', pt: 'i18n/pt.js?v=1a0413ac' };
+      var FILES = { es: 'i18n/es.js?v=477c0c69', it: 'i18n/it.js?v=12e60422', fr: 'i18n/fr.js?v=608cafdb', tr: 'i18n/tr.js?v=dfa65dcc', de: 'i18n/de.js?v=f01ee142', pt: 'i18n/pt.js?v=7b270324' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -4943,15 +4943,6 @@
       </div>
     </div>
 
-    <!-- Pro demand test (experiment pro_interest): shown only to the treatment arm, and only
-         to a member with two or more kept readings (renderProInterest). Nothing is sold here. -->
-    <div id="pro-interest-row" class="card stack-5 row-between hidden">
-      <div>
-        <div class="title-sm">WRotate Pro</div>
-        <div class="text-meta">Extra tools for collectors who measure. Coming later.</div>
-      </div>
-      <button type="button" class="btn btn-ghost btn-sm" id="pro-interest-btn" onclick="proInterestTap()">Tell me when</button>
-    </div>
     <!-- The year recap story, replayable for good once the member's year has loaded (renderYearRecapEntry). -->
     <div id="year-recap-entry" class="card stack-5 row-between hidden">
       <div class="title-sm">Your 2026 on the wrist</div>
@@ -8551,7 +8542,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '06.10.33';
+const APP_VERSION = '06.10.48';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -31431,7 +31422,6 @@ async function renderStats(force) {
   renderDowReport(fl);
   renderYearInReview();
   renderMonthlyReview();
-  renderProInterest();
   try { await loadChartJs(); }
   catch (_) {
     _lastRenderedGen.stats = null;   // charts not drawn — the next visit retries
@@ -31440,60 +31430,6 @@ async function renderStats(force) {
   }
   renderChUsecase(fl);
   renderChCollectionValue();
-}
-
-// ── Pro demand test (experiment pro_interest, weekly report 2026-12-06) ──────
-// Would members want a paid tier? Before building one, half of the members who
-// have kept two or more readings see one row in Stats with a "Tell me when"
-// button. Nothing is sold and nothing else changes. The answer is the share of
-// members shown the row who tap it (feature_events pro_interest_shown /
-// pro_interest_tapped, one of each per member); the control arm is there to
-// see whether the row costs any visits. Started and stopped in Admin →
-// Experiments; see sql/2026-12-10-pro-interest.sql for why its target metric
-// is not the tap.
-const PRO_INTEREST_MIN_READINGS = 2;
-function proInterestEligible(readings) { return Number(readings) >= PRO_INTEREST_MIN_READINGS; }
-let _proInterestCount = null;   // { uid, n }: kept readings, read once per session
-function proInterestFlag(name, set) {
-  const key = 'wr_pro_interest_' + name + '_' + (currentUser ? currentUser.id : '');
-  if (set) safeLS.set(key, '1');
-  return safeLS.get(key) === '1';
-}
-function proInterestEvent(event) {
-  if (!currentUser || _isDemoMode) return;
-  db.from('feature_events').insert({ user_id: currentUser.id, event }).then(() => {}, () => {});
-}
-function proInterestSyncBtn() {
-  const btn = document.getElementById('pro-interest-btn');
-  if (!btn) return;
-  const asked = proInterestFlag('asked');
-  btn.disabled = asked;
-  btn.textContent = asked ? tx('We will tell you') : tx('Tell me when');
-}
-async function renderProInterest() {
-  const row = document.getElementById('pro-interest-row');
-  if (!row) return;
-  let show = !!currentUser && !_isDemoMode && experiment('pro_interest');
-  if (show) {
-    const uid = currentUser.id;
-    if (!_proInterestCount || _proInterestCount.uid !== uid) {
-      const { count, error } = await db.from('timegrapher_results')
-        .select('id', { count: 'exact', head: true }).eq('user_id', uid);
-      if (!error) _proInterestCount = { uid, n: count || 0 };
-    }
-    show = !!_proInterestCount && _proInterestCount.uid === uid && proInterestEligible(_proInterestCount.n);
-  }
-  row.classList.toggle('hidden', !show);
-  if (!show) return;
-  proInterestSyncBtn();
-  if (!proInterestFlag('shown')) { proInterestFlag('shown', true); proInterestEvent('pro_interest_shown'); }
-}
-function proInterestTap() {
-  if (demoGuard() || proInterestFlag('asked')) return;
-  proInterestFlag('asked', true);
-  proInterestEvent('pro_interest_tapped');
-  proInterestSyncBtn();
-  toast(tx('Thanks. We will tell you when Pro is ready.'));
 }
 
 // "Most Worn" card. Ranked by wears in the selected period so a recently
