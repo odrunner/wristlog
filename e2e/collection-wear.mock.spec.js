@@ -12,9 +12,9 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-async function openCollection(page, logs = SAMPLE_LOGS) {
+async function openCollection(page, logs = SAMPLE_LOGS, watches = SAMPLE_WATCHES) {
   await page.setViewportSize({ width: 390, height: 844 });
-  await mockSupabase(page, { watches: SAMPLE_WATCHES, logs });
+  await mockSupabase(page, { watches, logs });
   await injectSession(page);
   await page.goto('/');
   await waitForAppBoot(page);
@@ -173,5 +173,31 @@ test.describe('one-tap wear log on Collection', () => {
     await expect(page.locator('#edit-log-modal')).not.toBeVisible();
     await expect(row).toHaveText('Wear today');
   });
-});
 
+  test("the wear starts at the watch's own privacy, and Add details can change it", async ({ page }) => {
+    const watches = SAMPLE_WATCHES.map(w => w.id === 'watch-001' ? { ...w, watch_privacy: 'friends' } : w);
+    await openCollection(page, SAMPLE_LOGS, watches);
+    const wearVis = () => page.evaluate((d) => logs.find(l => l.watchId === 'watch-001' && l.date === d)?.visibility, today());
+    await page.locator('#watches-grid .watch-card[data-id="watch-001"] .coll-wear-row').click();
+    expect(await wearVis()).toBe('friends');
+    await page.locator('#wear-strip button', { hasText: 'Add details' }).click();
+    await expect(page.locator('#edit-log-vis-chips .chip.selected')).toHaveAttribute('data-vis', 'friends');
+    await page.locator('#edit-log-vis-chips .chip[data-vis="private"]').click();
+    await page.locator('#edit-log-modal button', { hasText: 'Save' }).click();
+    await expect(page.locator('#edit-log-modal')).not.toBeVisible();
+    expect(await wearVis()).toBe('private');
+  });
+
+  test('a watch with no privacy of its own uses the default for new posts; a Track edit shows no visibility row', async ({ page }) => {
+    await openCollection(page);
+    await page.locator('#watches-grid .watch-card[data-id="watch-001"] .coll-wear-row').click();
+    const got = await page.evaluate((d) => {
+      const l = logs.find(x => x.watchId === 'watch-001' && x.date === d);
+      return { vis: l?.visibility, def: getDefaultVis(), id: l?.id };
+    }, today());
+    expect(got.vis).toBe(got.def);
+    await page.evaluate((id) => { hideWearStrip(); openEditLog(id); }, got.id);
+    await expect(page.locator('#edit-log-modal')).toBeVisible();
+    await expect(page.locator('#edit-log-vis-group')).toBeHidden();
+  });
+});

@@ -6133,6 +6133,10 @@
       <label for="edit-log-notes">Notes <span class="u-fw-normal u-tt-none u-ls-0">(optional)</span></label>
       <textarea id="edit-log-notes" placeholder="Any occasion, outfit, thoughts…" class="u-h-18" maxlength="500"></textarea>
     </div>
+    <div class="form-group hidden" id="edit-log-vis-group">
+      <label>Who can see this?</label>
+      <div class="chips" id="edit-log-vis-chips"></div>
+    </div>
     <div class="form-group" id="edit-log-club-field" style="display:none;">
       <label>Share to Club <span class="u-fw-normal u-tt-none u-ls-0">(optional)</span></label>
       <div class="chips" id="edit-log-club-chips"></div>
@@ -8543,7 +8547,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '06.17.07';
+const APP_VERSION = '06.17.30';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -8643,6 +8647,13 @@ function wearUndoAllowed(log) {
   if (!log || log.photoUrl || log.clubId || log.strapId) return false;
   if ((log.notes || '').trim()) return false;
   return !log.useCase || log.useCase === 'unspecified';
+}
+
+// Who a one-tap wear is shown to: the watch's own privacy when it has one,
+// otherwise the member's default for new posts.
+function wearDefaultVis(watch, fallback) {
+  const p = watch && watch.watchPrivacy === 'friends_only' ? 'friends' : (watch && watch.watchPrivacy);
+  return ['public', 'followers', 'friends', 'private'].includes(p) ? p : fallback;
 }
 
 // The wear mark shows on cards and gallery tiles only: compact tiles are too
@@ -27841,9 +27852,13 @@ function deleteLog(id, btn) {
 
 // title: the modal's heading when it is not the plain editor ('Wear details',
 // from the strip after a one-tap wear).
-function openEditLog(id, title) {
+// withVis: also offer "Who can see this?" (the Collection strip's Add details).
+function openEditLog(id, title, withVis) {
   const log = logs.find(l => l.id === id);
   if (!log) return;
+  const visGroup = document.getElementById('edit-log-vis-group');
+  visGroup.classList.toggle('hidden', !withVis || log.useCase === 'no_watch');
+  if (withVis) document.getElementById('edit-log-vis-chips').innerHTML = visChipsHtml('edit-log-vis-chips', log.visibility || getDefaultVis());
   editingLogId   = id;
   editLogUseCase = log.useCase || 'unspecified';
   editLogStrapId = log.strapId || null;
@@ -27916,6 +27931,7 @@ function _openDateOnlyLogModal(title, dateVal) {
   document.getElementById('edit-log-notes-group').style.display   = 'none';
   document.getElementById('edit-log-notes').value = '';
   document.getElementById('edit-log-strap-group').style.display = 'none';
+  document.getElementById('edit-log-vis-group').classList.add('hidden');
   const clubField = document.getElementById('edit-log-club-field');
   if (clubField) clubField.style.display = 'none';
   document.getElementById('edit-log-modal').classList.remove('hidden');
@@ -27977,6 +27993,15 @@ function saveEditLog() {
   const clubId = getSelectedClubId('edit-log-club-chips');
   logs[idx] = { ...logs[idx], date, useCase: editLogUseCase, notes, clubId: clubId || null };
   if (editLogStrapId) logs[idx].strapId = editLogStrapId;
+  if (!document.getElementById('edit-log-vis-group').classList.contains('hidden')) {
+    const vis = getVisChip('edit-log-vis-chips');
+    if (vis !== logs[idx].visibility) {
+      logs[idx].visibility = vis;
+      const visFi = feedItems.find(i => i.id === logs[idx].id);
+      if (visFi) visFi.visibility = vis;
+      feedLoadedAt = 0;
+    }
+  }
   const movedWear = dateMoved && isWearEntry(logs[idx]);
   markDirty('logs', editingLogId);
   save();
@@ -30254,8 +30279,10 @@ function quickLog(watchId, quiet) {
   const alreadyWorn = logsForWatch(watchId).some(l => l.date === today);
   if (alreadyWorn) return null;
   const qId = uid();
-  // Honour the user's default post visibility — without it logToRow() syncs the wear as public.
-  const qEntry = { id: qId, watchId, date: today, useCase: 'unspecified', notes: '', visibility: getDefaultVis() };
+  // The watch's own privacy first, then the user's default post visibility —
+  // without either logToRow() syncs the wear as public.
+  const qVis = wearDefaultVis(watches.find(x => x.id === watchId), getDefaultVis());
+  const qEntry = { id: qId, watchId, date: today, useCase: 'unspecified', notes: '', visibility: qVis };
   logs.push(qEntry);
   markDirty('logs', qId);
   save();
@@ -30357,7 +30384,7 @@ function undoWearLog(logId) {
 function wearStripDetails() {
   const id = _wearStripLogId;
   hideWearStrip();
-  if (id && logs.some(l => l.id === id)) { wearQuickEvent('wear_quick_details'); openEditLog(id, 'Wear details'); }
+  if (id && logs.some(l => l.id === id)) { wearQuickEvent('wear_quick_details'); openEditLog(id, 'Wear details', true); }
 }
 
 // The "Wear today" button on a watch's own screen (edit mode only).

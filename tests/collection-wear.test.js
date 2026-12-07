@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { todayWearFor, wearUndoAllowed, collWearMarkShown } from '../wrotate_test.js';
+import { todayWearFor, wearUndoAllowed, collWearMarkShown, wearDefaultVis } from '../wrotate_test.js';
 
 const T = '2026-12-03';
 
@@ -107,5 +107,23 @@ describe('one-tap wear log wiring', () => {
   });
   it('saving the log editor redraws the marks, not just Track', () => {
     expect(fnSrc('saveEditLog')).toMatch(/clubId: clubId \|\| null \};[\s\S]*refreshWearSurfaces\(\);/);
+  });
+});
+
+describe('wearDefaultVis', () => {
+  it("uses the watch's own privacy when it has one", () => {
+    expect(wearDefaultVis({ watchPrivacy: 'friends' }, 'followers')).toBe('friends');
+    expect(wearDefaultVis({ watchPrivacy: 'private' }, 'public')).toBe('private');
+    expect(wearDefaultVis({ watchPrivacy: 'public' }, 'followers')).toBe('public');
+  });
+  it('reads the legacy friends_only value as friends', () => {
+    expect(wearDefaultVis({ watchPrivacy: 'friends_only' }, 'followers')).toBe('friends');
+  });
+  it("falls back to the member's default when the watch has none or an unknown one", () => {
+    expect(wearDefaultVis({ watchPrivacy: null }, 'followers')).toBe('followers');
+    expect(wearDefaultVis({}, 'private')).toBe('private');
+    expect(wearDefaultVis(null, 'followers')).toBe('followers');
+    expect(wearDefaultVis(undefined, 'friends')).toBe('friends');
+    expect(wearDefaultVis({ watchPrivacy: 'nonsense' }, 'followers')).toBe('followers');
   });
 });

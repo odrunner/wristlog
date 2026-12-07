@@ -304,6 +304,13 @@ export function wearUndoAllowed(log) {
   return !log.useCase || log.useCase === 'unspecified';
 }
 
+// Who a one-tap wear is shown to: the watch's own privacy when it has one,
+// otherwise the member's default for new posts.
+export function wearDefaultVis(watch, fallback) {
+  const p = watch && watch.watchPrivacy === 'friends_only' ? 'friends' : (watch && watch.watchPrivacy);
+  return ['public', 'followers', 'friends', 'private'].includes(p) ? p : fallback;
+}
+
 // The wear mark shows on cards and gallery tiles only: compact tiles are too
 // small for it, and Share's select mode and What-if own the tap on a watch.
 export function collWearMarkShown(s) {
