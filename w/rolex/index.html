@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.98.0/ https://us-assets.i.posthog.com 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https://api.wrotate.com https://*.supabase.co data: blob: https:; connect-src 'self' https://api.wrotate.com https://*.supabase.co https://us.i.posthog.com; font-src 'self'; object-src 'none'; base-uri 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.98.0/ https://us-assets.i.posthog.com 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https://api.wrotate.com https://*.supabase.co data: blob: https:; connect-src 'self' https://api.wrotate.com https://*.supabase.co https://us.i.posthog.com https://us-assets.i.posthog.com; font-src 'self'; object-src 'none'; base-uri 'self';">
   <title>Rolex Oyster Perpetual — accuracy &amp; who wears it | WRotate</title>
   <meta name="description" content="Rolex Oyster Perpetual: real-world accuracy — median +7.0 s/d from 4 members' timegrapher measurements, 9 owners on WRotate. The Oyster Perpetual is Rolex's quintessential time-only wristwatch, defined by its waterproof Oyster case and self-winding Perpetual movement. It represents the purest…">
   <meta name="robots" content="index, follow">
@@ -49,6 +49,7 @@
     posthog.init('phc_6bHbZOQV3XuK5WnnCRMdzI3IKeKpiMR3SQ1UiyNQjXR', {
       api_host: 'https://us.i.posthog.com',
       person_profiles: 'identified_only',
+      session_recording: { maskAllInputs: true },
     });
   </script>
   <style>

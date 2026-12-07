@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.98.0/ https://us-assets.i.posthog.com 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https://api.wrotate.com https://*.supabase.co data: blob: https:; connect-src 'self' https://api.wrotate.com https://*.supabase.co https://us.i.posthog.com; font-src 'self'; object-src 'none'; base-uri 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.98.0/ https://us-assets.i.posthog.com 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https://api.wrotate.com https://*.supabase.co data: blob: https:; connect-src 'self' https://api.wrotate.com https://*.supabase.co https://us.i.posthog.com https://us-assets.i.posthog.com; font-src 'self'; object-src 'none'; base-uri 'self';">
   <title>Tudor Black Bay — accuracy &amp; who wears it | WRotate</title>
   <meta name="description" content="Tudor Black Bay: real-world accuracy — median -0.1 s/d from 4 members' timegrapher measurements, 8 owners on WRotate. The Tudor Black Bay is a modern dive watch family that draws inspiration from the brand's mid-20th century Submariners. Its defining features include the iconic 'snowflake' hands,…">
   <meta name="robots" content="index, follow">
@@ -49,6 +49,7 @@
     posthog.init('phc_6bHbZOQV3XuK5WnnCRMdzI3IKeKpiMR3SQ1UiyNQjXR', {
       api_host: 'https://us.i.posthog.com',
       person_profiles: 'identified_only',
+      session_recording: { maskAllInputs: true },
     });
   </script>
   <style>

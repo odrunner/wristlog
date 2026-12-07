@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.98.0/ https://us-assets.i.posthog.com 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https://api.wrotate.com https://*.supabase.co data: blob: https:; connect-src 'self' https://api.wrotate.com https://*.supabase.co https://us.i.posthog.com; font-src 'self'; object-src 'none'; base-uri 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.98.0/ https://us-assets.i.posthog.com 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https://api.wrotate.com https://*.supabase.co data: blob: https:; connect-src 'self' https://api.wrotate.com https://*.supabase.co https://us.i.posthog.com https://us-assets.i.posthog.com; font-src 'self'; object-src 'none'; base-uri 'self';">
   <title>Longines HydroConquest — accuracy &amp; who wears it | WRotate</title>
   <meta name="description" content="Longines HydroConquest: real-world accuracy — 7 owners on WRotate. The HydroConquest is Longines' modern dive watch, blending a robust, tool-watch functionality with the brand's characteristic elegance. Signature design cues include a unidirectional rotating bezel, large luminous numerals and…">
   <meta name="robots" content="index, follow">
@@ -49,6 +49,7 @@
     posthog.init('phc_6bHbZOQV3XuK5WnnCRMdzI3IKeKpiMR3SQ1UiyNQjXR', {
       api_host: 'https://us.i.posthog.com',
       person_profiles: 'identified_only',
+      session_recording: { maskAllInputs: true },
     });
   </script>
   <style>

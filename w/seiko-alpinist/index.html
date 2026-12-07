@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.98.0/ https://us-assets.i.posthog.com 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https://api.wrotate.com https://*.supabase.co data: blob: https:; connect-src 'self' https://api.wrotate.com https://*.supabase.co https://us.i.posthog.com; font-src 'self'; object-src 'none'; base-uri 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.98.0/ https://us-assets.i.posthog.com 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https://api.wrotate.com https://*.supabase.co data: blob: https:; connect-src 'self' https://api.wrotate.com https://*.supabase.co https://us.i.posthog.com https://us-assets.i.posthog.com; font-src 'self'; object-src 'none'; base-uri 'self';">
   <title>Seiko Alpinist — accuracy &amp; who wears it | WRotate</title>
   <meta name="description" content="Seiko Alpinist: real-world accuracy — median -0.8 s/d from 9 members' timegrapher measurements, 14 owners on WRotate. The Seiko Alpinist is a line of sports watches originally designed for Japanese mountaineers, known for its durability and legibility. Signature design cues across its history…">
   <meta name="robots" content="index, follow">
@@ -49,6 +49,7 @@
     posthog.init('phc_6bHbZOQV3XuK5WnnCRMdzI3IKeKpiMR3SQ1UiyNQjXR', {
       api_host: 'https://us.i.posthog.com',
       person_profiles: 'identified_only',
+      session_recording: { maskAllInputs: true },
     });
   </script>
   <style>

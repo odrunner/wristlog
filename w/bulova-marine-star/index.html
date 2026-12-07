@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.98.0/ https://us-assets.i.posthog.com 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https://api.wrotate.com https://*.supabase.co data: blob: https:; connect-src 'self' https://api.wrotate.com https://*.supabase.co https://us.i.posthog.com; font-src 'self'; object-src 'none'; base-uri 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.98.0/ https://us-assets.i.posthog.com 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https://api.wrotate.com https://*.supabase.co data: blob: https:; connect-src 'self' https://api.wrotate.com https://*.supabase.co https://us.i.posthog.com https://us-assets.i.posthog.com; font-src 'self'; object-src 'none'; base-uri 'self';">
   <title>Bulova Marine Star — accuracy &amp; who wears it | WRotate</title>
   <meta name="description" content="Bulova Marine Star: real-world accuracy — 3 owners on WRotate. The Marine Star is a collection of sport and dive-style watches known for its robust design and water resistance. Signature design cues often include rotating bezels, luminous hands and markers, and a mix of stainless steel and…">
   <meta name="robots" content="index, follow">
@@ -49,6 +49,7 @@
     posthog.init('phc_6bHbZOQV3XuK5WnnCRMdzI3IKeKpiMR3SQ1UiyNQjXR', {
       api_host: 'https://us.i.posthog.com',
       person_profiles: 'identified_only',
+      session_recording: { maskAllInputs: true },
     });
   </script>
   <style>

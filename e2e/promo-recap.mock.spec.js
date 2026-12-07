@@ -36,6 +36,13 @@ const LOGS = [
   { watchId: 'c', date: '2026-07-21', useCase: 'casual', id: 'p6' },
 ];
 
+// These tests pin Date.now() alone, so it disagrees with new Date() by months. PostHog's
+// session recorder hangs the page when it starts under that (a real clock cannot do it),
+// and a mocked test has no business loading a third-party script anyway.
+test.beforeEach(async ({ page }) => {
+  await page.route(/posthog\.com/, (route) => route.abort());
+});
+
 // Renders into a fixed-width host attached to the document, so the scroll-snap
 // track has a real clientWidth to page against.
 async function mount(page, opts = {}) {
