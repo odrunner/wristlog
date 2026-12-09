@@ -8585,7 +8585,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '09.14.44';
+const APP_VERSION = '09.15.46';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -21469,6 +21469,7 @@ function showAdminPage() {
   seedWinbackBroadcastDraft();
   seedCollectionWearReplyDraft();
   seedViewerZoomReplyDraft();
+  seedWishlistStoryReplyDraft();
   seedStreakFunFactDraft();
   seedWinbackFunFactDraft();
   seedWishlistPhotoDraft();
@@ -21849,6 +21850,38 @@ It’s fixed and live now, with no app update needed. Close WRotate fully and op
 We also got your idea about AI-written background and horological significance for the watches on your wishlist. We’re looking into it.
 
 Thanks again for taking the time. Reports like this help a lot.
+
+The WRotate team`,
+    imageUrls: [],
+    segment: 'uid',
+    member: '',
+    translate: true,
+    savedAt: new Date().toISOString(),
+  });
+  safeLS.set(BROADCAST_DRAFTS_KEY, JSON.stringify(drafts.slice(0, 16)));
+}
+
+// Closing reply to the same member (feedback 2026-12-09, issue #42): the AI
+// background they asked for on wishlist watches shipped as The Story
+// (7ad10806, f5cb1ef0, 2dd7c953). No name in the source; the admin types the
+// username before sending.
+function seedWishlistStoryReplyDraft() {
+  const FLAG = 'wr_seed_wishlist_story_reply_draft_v1';
+  if (safeLS.get(FLAG)) return;
+  safeLS.set(FLAG, '1');
+  const SUBJECT = 'Your wishlist watches now have their story';
+  const drafts = getBroadcastDrafts().filter(d => d.subject !== SUBJECT);
+  drafts.unshift({
+    id: Date.now() + 9,
+    subject: SUBJECT,
+    heading: 'You asked, it’s live',
+    body: `You suggested AI-written background and horological significance for the watches on your wishlist. It’s live now, with no app update needed. Close WRotate fully and open it again.
+
+Open any watch on your <b>Wishlist</b> and, under <b>The Story</b>, tap <b>★ Enhance with AI</b>. In a few seconds you get a description, its background and history, and its functions, written for that reference and in your language. The first lines show right in the dialog; tap <b>Read all</b> for the rest.
+
+When you buy one, <b>Move to Collection</b> takes its story with it.
+
+Thanks for the idea. Keep them coming.
 
 The WRotate team`,
     imageUrls: [],

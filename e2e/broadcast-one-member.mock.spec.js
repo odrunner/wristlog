@@ -112,4 +112,18 @@ test.describe('broadcast to one member', () => {
     expect(d[0].member).toBe('');
     expect(d[0].body).toContain('wishlist');
   });
+
+  test('the wishlist-story reply draft is seeded once, aimed at one member with no name filled in', async ({ page }) => {
+    await asAdmin(page);
+    const d = await page.evaluate(() => {
+      safeLS.remove ? safeLS.remove('wr_seed_wishlist_story_reply_draft_v1') : localStorage.removeItem('wr_seed_wishlist_story_reply_draft_v1');
+      seedWishlistStoryReplyDraft();
+      seedWishlistStoryReplyDraft();
+      return getBroadcastDrafts().filter(x => x.subject === 'Your wishlist watches now have their story');
+    });
+    expect(d).toHaveLength(1);
+    expect(d[0].segment).toBe('uid');
+    expect(d[0].member).toBe('');
+    expect(d[0].body).toContain('Enhance with AI');
+  });
 });
