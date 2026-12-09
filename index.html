@@ -1034,6 +1034,8 @@
        phone too, so The Story's preview and the buttons share one screen. */
     .wishlist-modal .form-row { grid-template-columns: 1fr 1fr; }
     .wishlist-modal .img-thumb-tap { width: var(--size-14); height: var(--size-14); }
+    /* The link gets the whole width: beside Open, half a column showed only "https://wv". */
+    .wishlist-modal .wl-url-group { grid-column: 1 / -1; }
     .wl-story-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
     .wl-card { transition: border-color var(--dur-fast); cursor: default; }
     .wl-card:hover { border-color: color-mix(in srgb, var(--gold) var(--tint-35), transparent); }
@@ -5509,7 +5511,7 @@
     </div>
 
     <div class="form-row">
-      <div class="form-group">
+      <div class="form-group wl-url-group">
         <label for="wl-url">URL</label>
         <div class="url-row">
           <input type="url" id="wl-url" placeholder="https://…" oninput="updateWlUrlBtn()">
@@ -8583,7 +8585,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '09.14.22';
+const APP_VERSION = '09.14.44';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
