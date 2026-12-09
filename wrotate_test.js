@@ -938,6 +938,8 @@ export function wishToRow(w, userId, idx) {
     market_price_src: w.marketPriceSrc || null, watch_charts_url: w.watchChartsUrl || null,
     wish_privacy: w.wishPrivacy || null,
     added_date: w.addedDate || null,
+    description: w.description || null, background: w.background || null,
+    functions: w.functions && w.functions.length ? w.functions : null,
     sort_order: typeof idx === 'number' ? idx : (w._rank ?? 0),
     elo_rating: w.elo ?? null,
   };
@@ -952,6 +954,8 @@ export function rowToWish(r) {
     marketPriceSrc: r.market_price_src || null, watchChartsUrl: r.watch_charts_url || null,
     wishPrivacy: r.wish_privacy || null,
     addedDate: r.added_date || null,
+    description: r.description || null, background: r.background || null,
+    functions: r.functions || null,
     _rank: r.sort_order ?? 0,
     elo: r.elo_rating ?? null,
   };

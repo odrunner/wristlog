@@ -167,7 +167,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=477c0c69', it: 'i18n/it.js?v=12e60422', fr: 'i18n/fr.js?v=608cafdb', tr: 'i18n/tr.js?v=dfa65dcc', de: 'i18n/de.js?v=f01ee142', pt: 'i18n/pt.js?v=7b270324' };
+      var FILES = { es: 'i18n/es.js?v=8cab0ca7', it: 'i18n/it.js?v=84252ce3', fr: 'i18n/fr.js?v=7e25489e', tr: 'i18n/tr.js?v=7b0bf56c', de: 'i18n/de.js?v=9555a44e', pt: 'i18n/pt.js?v=4d25e773' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -1027,6 +1027,9 @@
 
     /* ── WISHLIST HORIZONTAL LIST ── */
     .wishlist-list { display: flex; flex-direction: column; gap: var(--space-3); }
+    /* The Story header's one-line preview clips instead of pushing the chevron out
+       (the Collection's copy does this with an inline style). */
+    .wishlist-modal .modal-section-summary { overflow: hidden; }
     .wl-card { transition: border-color var(--dur-fast); cursor: default; }
     .wl-card:hover { border-color: color-mix(in srgb, var(--gold) var(--tint-35), transparent); }
     .wl-card.drag-over { border-color: var(--gold); background: var(--gold-dim); }
@@ -2560,6 +2563,10 @@
       <div class="stack-3 hidden" id="wn-year-recap">
         <div class="item-title">Year on the Wrist</div>
         <div class="body-muted">Your 2026 on WRotate as a story you tap through: your numbers, your most-worn watches, your busiest month, the timegrapher, and the type your year made you. It counts the year up to the day before it arrived, and only shows the slides you have something for. Find it any time in <strong>Stats</strong>. On the last slide, <strong>Share</strong> sends a picture of your year and a link anyone can open &#8212; a private watch is never named or pictured there.</div>
+      </div>
+      <div class="stack-3">
+        <div class="item-title">The Story for Your Wishlist</div>
+        <div class="body-muted">Open a watch on your <strong>Wishlist</strong> and tap <strong>&#9733; Enhance with AI</strong> under <strong>The Story</strong> for the same write-up your collection gets: a description, its background and history, and what it does, in your language. Once written it folds into one line, so the dialog stays short; tap it to read. When you buy the watch, <strong>Move to Collection</strong> takes the story with it.</div>
       </div>
       <div class="stack-3">
         <div class="item-title">Post for an Earlier Day</div>
@@ -4101,6 +4108,13 @@
               <div class="help-step-desc">On your Wishlist, tap <strong>Share</strong>. Tick individual watches, or a brand folder to take all of them at once, then <strong>Create link</strong>. Add a note first if you want &#8212; who it&#8217;s for, sizes, budget, anything &#8212; and it appears at the top of the page they open. The page shows each watch&#8217;s photo, brand, model, reference number and any link you saved &#8212; never your price, notes or tags &#8212; and works for anyone, with or without a WRotate account. Tap <strong>Shared links</strong> any time to see what you&#8217;ve sent, how many times it was opened, and to revoke a link. Anyone with the link can also leave a <strong>comment</strong> with their name &#8212; you&#8217;ll see it under <strong>Shared links</strong> and in the bell (and by email, unless you turn that off under Notifications).</div>
             </div>
           </div>
+          <div class="help-step">
+            <div class="help-step-num">8</div>
+            <div class="help-step-body">
+              <div class="help-step-title">Read the story of a watch you want</div>
+              <div class="help-step-desc">Open a wishlist watch and tap <strong>&#9733; Enhance with AI</strong> under <strong>The Story</strong>: a description, its background and history, and its functions, written for that reference in your language. Afterwards it shows as one line &#8212; tap <strong>The Story</strong> to open it, or <strong>Re-enhance</strong> to write it again. <strong>Move to Collection</strong> keeps it.</div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -5500,6 +5514,19 @@
       <div class="form-group">
         <label for="wl-date">Date Added</label>
         <input type="date" id="wl-date">
+      </div>
+    </div>
+
+    <!-- The Story: the Collection's Enhance card. Collapsed to its header once
+         written, so the dialog stays short; open with the Enhance button while empty. -->
+    <div class="modal-section hidden" id="wl-story-wrap">
+      <button type="button" class="modal-section-hdr" onclick="toggleSection('wl-sec-story')">
+        <span class="modal-section-hdr-label">The Story</span>
+        <span class="text-caption modal-section-summary" id="sum-wl-sec-story"></span>
+        <span class="modal-section-chevron" id="chv-wl-sec-story">▶</span>
+      </button>
+      <div class="modal-section-body" id="wl-sec-story">
+        <div id="wl-story-content"></div>
       </div>
     </div>
 
@@ -8233,6 +8260,8 @@ function wishToRow(w, idx) {
     market_price_src: w.marketPriceSrc||null, watch_charts_url: w.watchChartsUrl||null,
     wish_privacy: w.wishPrivacy||null,
     added_date: w.addedDate||null,
+    description: w.description||null, background: w.background||null,
+    functions: w.functions && w.functions.length ? w.functions : null,
     sort_order: typeof idx === 'number' ? idx : (w._rank ?? 0),
     elo_rating: w.elo ?? null,
   };
@@ -8246,6 +8275,8 @@ function rowToWish(r) {
     marketPriceSrc: r.market_price_src||null, watchChartsUrl: r.watch_charts_url||null,
     wishPrivacy: r.wish_privacy||null,
     addedDate: r.added_date||null,
+    description: r.description||null, background: r.background||null,
+    functions: r.functions||null,
     _rank: r.sort_order ?? 0,
     elo: r.elo_rating ?? null,
   };
@@ -8284,7 +8315,7 @@ async function loadUserData() {
     // truncated log set would quietly re-rank the Most Worn leaderboard rather
     // than fail, so ask for a bound well above the current max (422/user).
     _q(db.from('logs').select('id,watch_id,date,use_case,notes,strap_id,photo_url,visibility,location,club_id').eq('user_id', uid).range(0, 9999)),
-    _q(db.from('wishlist').select('id,brand,name,ref,price,url,image,notes,color,tags,market_price,market_price_date,market_price_src,watch_charts_url,wish_privacy,added_date,sort_order,elo_rating').eq('user_id', uid).range(0, 9999)),
+    _q(db.from('wishlist').select('id,brand,name,ref,price,url,image,notes,color,tags,market_price,market_price_date,market_price_src,watch_charts_url,wish_privacy,added_date,sort_order,elo_rating,description,background,functions').eq('user_id', uid).range(0, 9999)),
     brandsFresh ? Promise.resolve({ data: null, error: null })
                 : _q(db.from('brands').select('name').eq('is_canonical', true).range(0, 9999)),
   ]), 15000);
@@ -8547,7 +8578,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '08.21.54';
+const APP_VERSION = '09.14.01';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -35829,6 +35860,7 @@ function addPreviewedWatchToWishlist() {
   wlPendingImage = null;
   wlRemoveImage  = false;
   document.getElementById('wishlist-modal-title').textContent = tx('Add to Wishlist');
+  document.getElementById('wl-story-wrap').classList.add('hidden');
   document.getElementById('wl-delete-btn').style.display = 'none';
   document.getElementById('wl-move-btn').style.display = 'none';
   buildWlBrandSelect(w.brand);
@@ -35930,6 +35962,7 @@ function openAddWishlist() {
   ['wl-name','wl-ref','wl-price','wl-url'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('wl-date').value = todayStr();
   document.getElementById('wishlist-modal-title').textContent = tx('Add to Wishlist');
+  document.getElementById('wl-story-wrap').classList.add('hidden');
   document.getElementById('wl-delete-btn').style.display = 'none';
   document.getElementById('wl-move-btn').style.display = 'none';
   buildWlBrandSelect();
@@ -35957,7 +35990,107 @@ function openEditWishlist(id) {
   updateWlUrlBtn();
   renderWlModalImg(w.image || null);
   setupInlineEdits(WL_INLINE_FIELDS);
+  document.getElementById('wl-story-wrap').classList.remove('hidden');
+  renderWlStorySection(w);
   document.getElementById('wishlist-modal').classList.remove('hidden');
+}
+
+// The Story on a wishlist item: the Collection's Enhance card (renderStorySection),
+// over the item's own description / background / functions. Written: collapsed to
+// its header, which previews the description, so Save stays in view. Empty: open,
+// showing only the Enhance button.
+function renderWlStorySection(w) {
+  const el  = document.getElementById('wl-story-content');
+  const sum = document.getElementById('sum-wl-sec-story');
+  if (!el || !w) return;
+  const desc = (w.description || '').trim();
+  const bg   = (w.background || '').trim();
+  const fns  = (w.functions || []).join(', ');
+  const hasContent = desc || bg || fns;
+  if (sum) sum.textContent = hasContent ? (desc ? (desc.length > 40 ? desc.slice(0, 40) + '…' : desc) : '—') : '—';
+  if (!hasContent) {
+    el.innerHTML = `<div class="u-bg-badge-bg u-r-btn u-pt-2-5 u-pr-3 u-pb-2-5 u-pl-3">
+      <button type="button" class="btn btn-ai btn-lg btn-block" onclick="enhanceWishlistItem()">★ Enhance with AI</button>
+    </div>`;
+    openSection('wl-sec-story');
+    return;
+  }
+  let html = '<div class="u-bg-badge-bg u-r-btn u-pt-2-5 u-pr-3 u-pb-2-5 u-pl-3">';
+  if (desc) {
+    html += `<div class="u-fs-2xs u-fw-medium u-tt-uppercase u-ls-eyebrow u-c-gold-deep u-mb-1">Description</div>`;
+    html += `<div class="badge-body">${escUser(desc)}</div>`;
+  }
+  if (bg) {
+    html += `<div class="u-mt-2-5 u-fs-2xs u-fw-medium u-tt-uppercase u-ls-eyebrow u-c-gold-deep u-mb-1">Background &amp; History</div>`;
+    html += `<div class="badge-body">${escUser(bg)}</div>`;
+  }
+  if (fns) {
+    html += `<div class="u-mt-2-5 u-fs-2xs u-fw-medium u-tt-uppercase u-ls-eyebrow u-c-gold-deep u-mb-1">Functions</div>`;
+    html += `<div class="badge-body">${escUser(fns)}</div>`;
+  }
+  html += `<div class="u-mt-2-5"><button type="button" onclick="enhanceWishlistItem()" class="btn btn-ai btn-sm">★ Re-enhance</button></div>`;
+  html += '</div>';
+  el.innerHTML = html;
+  closeSection('wl-sec-story');
+}
+
+// Same identify-watch call as the Collection's enhanceSingleWatch, kept to the
+// three story fields. Re-enhance replaces them (a wishlist item has no hand-typed
+// story to protect). Saved straight away: the text is the whole point of the tap,
+// and losing it to Cancel would cost another AI call.
+async function enhanceWishlistItem() {
+  if (demoGuard()) return;
+  const id = editingWlId;
+  const w = id && wishlist.find(x => x.id === id);
+  if (!w) return;
+  logEnhanceRun('wishlist');
+  const btn = document.querySelector('#wl-story-content button');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner spinner-sm spinner-current"></span> Enhancing…'; }
+  try {
+    const payload = {
+      mode: 'enhance',
+      lang: i18nLang(),
+      watchInfo: { brand: w.brand, model: w.name, reference: w.ref || '' },
+    };
+    if (w.image && !w.image.startsWith('data:')) {
+      try {
+        const blob = await (await fetch(w.image)).blob();
+        payload.image = await new Promise(resolve => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(blob); });
+      } catch (e) { /* proceed without image */ }
+    } else if (w.image) {
+      payload.image = w.image;
+    }
+    const resp = await authedFetch(`${SUPABASE_URL}/functions/v1/identify-watch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }, 120000);
+    const data = await resp.json();
+    if (!resp.ok || data.error) throw new Error(data.message || data.error || tx('Server error {n}', { n: resp.status }));
+    const desc = typeof data.description === 'string' ? stripCitations(data.description.trim()) : '';
+    const bg   = typeof data.background === 'string' ? stripCitations(data.background.trim()) : '';
+    const fns  = Array.isArray(data.functions) ? data.functions.map(stripCitations).filter(Boolean) : [];
+    const n = [desc, bg, fns.length].filter(Boolean).length;
+    if (!n) { toast('No new details found — specs already filled', 'info'); return; }
+    // The member may have closed or deleted the item while this ran.
+    const cur = wishlist.find(x => x.id === id);
+    if (!cur) return;
+    if (desc) cur.description = desc;
+    if (bg) cur.background = bg;
+    if (fns.length) cur.functions = fns;
+    markDirty('wishlist', id);
+    saveWishlist();
+    toast(n === 1 ? tx('Enhanced: 1 detail added') : tx('Enhanced: {n} details added', { n }), 'success');
+  } catch (e) {
+    toast('Enhance failed: ' + (e?.message || e), 'error');
+  } finally {
+    if (editingWlId === id) {
+      const cur = wishlist.find(x => x.id === id);
+      renderWlStorySection(cur);
+      // Just written: show it open; next time the dialog opens it is collapsed.
+      if (cur && (cur.description || cur.background || (cur.functions || []).length)) openSection('wl-sec-story');
+    }
+  }
 }
 
 async function moveWishlistToCollection() {
@@ -36005,6 +36138,14 @@ async function moveWishlistToCollection() {
   if (w.tags && w.tags.length > 0) {
     renderTagPicker(w.tags, autoSuggestTags(w.brand, w.name, w.ref));
     openSection('sec-tags');
+  }
+
+  // The Story written on the wishlist item comes along
+  if (w.description || w.background || (w.functions || []).length) {
+    document.getElementById('w-description').value     = w.description || '';
+    document.getElementById('w-background').value      = w.background || '';
+    document.getElementById('w-functions-input').value = (w.functions || []).join(', ');
+    renderStorySection();
   }
 
   // Fetch image blob from wishlist storage for re-upload to watches storage

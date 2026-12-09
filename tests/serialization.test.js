@@ -383,6 +383,32 @@ describe('rowToWish', () => {
   });
 });
 
+describe('wishlist story fields', () => {
+  const story = { description: 'Snowflake dial.', background: 'Since 2010.', functions: ['Hours', 'Date'] };
+
+  it('round-trips description, background and functions', () => {
+    const row = wishToRow({ ...fullWish, ...story }, 'u1');
+    expect(row.description).toBe('Snowflake dial.');
+    expect(row.background).toBe('Since 2010.');
+    expect(row.functions).toEqual(['Hours', 'Date']);
+    const w = rowToWish(row);
+    expect(w.description).toBe('Snowflake dial.');
+    expect(w.background).toBe('Since 2010.');
+    expect(w.functions).toEqual(['Hours', 'Date']);
+  });
+
+  it('writes null for a missing story and an empty functions list', () => {
+    const row = wishToRow({ ...fullWish, functions: [] }, 'u1');
+    expect(row.description).toBeNull();
+    expect(row.background).toBeNull();
+    expect(row.functions).toBeNull();
+    const w = rowToWish({ id: 'wl3' });
+    expect(w.description).toBeNull();
+    expect(w.background).toBeNull();
+    expect(w.functions).toBeNull();
+  });
+});
+
 // ── Branch coverage: null/undefined field fallbacks ──
 
 describe('rowToLog null field fallbacks', () => {
