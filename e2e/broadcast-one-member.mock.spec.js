@@ -98,4 +98,18 @@ test.describe('broadcast to one member', () => {
     expect(d[0].member).toBe('');
     expect(d[0].body).toContain('Wear today');
   });
+
+  test('the photo-zoom reply draft is seeded once, aimed at one member with no name filled in', async ({ page }) => {
+    await asAdmin(page);
+    const d = await page.evaluate(() => {
+      safeLS.remove ? safeLS.remove('wr_seed_viewer_zoom_reply_draft_v1') : localStorage.removeItem('wr_seed_viewer_zoom_reply_draft_v1');
+      seedViewerZoomReplyDraft();
+      seedViewerZoomReplyDraft();
+      return getBroadcastDrafts().filter(x => x.subject === 'Zooming into photos is fixed');
+    });
+    expect(d).toHaveLength(1);
+    expect(d[0].segment).toBe('uid');
+    expect(d[0].member).toBe('');
+    expect(d[0].body).toContain('wishlist');
+  });
 });
