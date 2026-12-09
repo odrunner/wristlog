@@ -8547,7 +8547,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '08.21.14';
+const APP_VERSION = '08.21.40';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -40963,8 +40963,17 @@ function _buildViewer() {
   _viewerOverlay.addEventListener('click', e => { if (e.target === _viewerOverlay) closeImageViewer(); });
   let _touchX = 0;
   let _touchY = 0;
-  _viewerOverlay.addEventListener('touchstart', e => { _touchX = e.touches[0].clientX; _touchY = e.touches[0].clientY; }, { passive: true });
+  // A swipe is one finger on an unzoomed page. A pinch (two fingers) or a pan
+  // around a pinch-zoomed photo must never read as swipe-to-close / next.
+  let _touchMulti = false;
+  _viewerOverlay.addEventListener('touchstart', e => {
+    if (e.touches.length > 1) { _touchMulti = true; return; }
+    _touchMulti = false;
+    _touchX = e.touches[0].clientX; _touchY = e.touches[0].clientY;
+  }, { passive: true });
   _viewerOverlay.addEventListener('touchend', e => {
+    if (_touchMulti) { if (!e.touches.length) _touchMulti = false; return; }
+    if ((window.visualViewport?.scale || 1) > 1.01) return;
     const dx = e.changedTouches[0].clientX - _touchX;
     const dy = e.changedTouches[0].clientY - _touchY;
     if (Math.abs(dy) > 80 && Math.abs(dy) > Math.abs(dx)) { closeImageViewer(); return; }

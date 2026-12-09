@@ -2184,6 +2184,69 @@ test.describe('Watch preview modal structure (mocked)', () => {
     await expect(page.locator('#wishlist-modal')).toBeVisible();
   });
 
+  // Synthetic touches on the viewer overlay: each step is [type, touches, changedTouches],
+  // a touch being [x, y]. The handlers only read clientX/clientY and the list lengths.
+  async function viewerTouches(page, steps) {
+    await page.evaluate(steps => {
+      const ov = document.querySelector('.img-viewer-overlay');
+      const pts = list => list.map(([x, y]) => ({ clientX: x, clientY: y }));
+      for (const [type, touches, changed] of steps) {
+        const ev = new Event(type, { bubbles: true });
+        Object.defineProperty(ev, 'touches', { value: pts(touches) });
+        Object.defineProperty(ev, 'changedTouches', { value: pts(changed) });
+        ov.dispatchEvent(ev);
+      }
+    }, steps);
+  }
+
+  async function openWishlistViewer(page) {
+    await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: SAMPLE_LOGS });
+    await injectSession(page);
+    await page.goto('/');
+    await waitForAppBoot(page);
+    await page.evaluate(img => {
+      wishlist.push({ id: 'wl-zoom-test', brand: 'Omega', name: 'Seamaster', image: img });
+      openEditWishlist('wl-zoom-test');
+    }, TINY_IMG);
+    await page.locator('#wl-img-thumb img.img-thumb-tap').click();
+    await expect(page.locator('.img-viewer-overlay')).toBeVisible();
+  }
+
+  test('pinch-zooming the viewer does not close it (wishlist report 2026-12-08)', async ({ page }) => {
+    await openWishlistViewer(page);
+    // Two fingers spread vertically, then lift one at a time. Each lift is far
+    // (>80px) from where the FIRST finger started — which used to read as a swipe down.
+    await viewerTouches(page, [
+      ['touchstart', [[200, 300]], [[200, 300]]],
+      ['touchstart', [[200, 300], [200, 340]], [[200, 340]]],
+      ['touchend',   [[200, 120]], [[200, 520]]],
+      ['touchend',   [], [[200, 120]]],
+    ]);
+    await page.waitForTimeout(300);
+    await expect(page.locator('.img-viewer-overlay')).toBeVisible();
+  });
+
+  test('panning a zoomed-in photo does not close the viewer', async ({ page }) => {
+    await openWishlistViewer(page);
+    await page.evaluate(() => Object.defineProperty(window.visualViewport, 'scale', { get: () => 2.5, configurable: true }));
+    await viewerTouches(page, [
+      ['touchstart', [[200, 200]], [[200, 200]]],
+      ['touchend',   [], [[200, 450]]],
+    ]);
+    await page.waitForTimeout(300);
+    await expect(page.locator('.img-viewer-overlay')).toBeVisible();
+  });
+
+  test('a one-finger swipe down still closes the viewer', async ({ page }) => {
+    await openWishlistViewer(page);
+    await viewerTouches(page, [
+      ['touchstart', [[200, 200]], [[200, 200]]],
+      ['touchend',   [], [[200, 450]]],
+    ]);
+    await expect(page.locator('.img-viewer-overlay')).toHaveCount(0);
+    await expect(page.locator('#wishlist-modal')).toBeVisible();
+  });
+
   test('viewer opened above a modal stays tappable: close button works (inert regression)', async ({ page }) => {
     await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: SAMPLE_LOGS });
     await injectSession(page);
