@@ -8547,7 +8547,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '06.17.30';
+const APP_VERSION = '08.21.14';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -22729,6 +22729,8 @@ function _adminStatsBatch2() {
     // App language members explicitly chose (profiles.language) + net 24h change
     // per language, from the language_changes log. Spec: sql/2026-11-14-admin-language-stats.sql.
     db.rpc('admin_language_stats'),
+    // When the cached numbers above were computed (stale-snapshot note).
+    db.rpc('admin_stats_snapshot_at', { p_keys: ADMIN_USAGE_CACHE_KEYS }),
   ]), 20000);
 }
 
@@ -22774,6 +22776,44 @@ function _adminStatsBatch3(idsP) {
     db.from('identify_attempts').select('user_id').eq('mode', 'enhance').gte('created_at', d1ago),
     db.rpc('admin_last_active'),
   ]), 20000);
+}
+
+// How old a tab's cached numbers are (sql/2026-12-09-admin-stats-snapshot-at.sql).
+// The cache is served at any age and the cron only rewarms it within an hour of a
+// dashboard read, so the first open after a day away showed day-old numbers next
+// to the tab's live queries with nothing to say so (2026-12-09). Over 15 min old,
+// the tab says when its numbers are from and polls until the cron has rewarmed
+// them (<= 10 min), then reloads itself.
+const ADMIN_USAGE_CACHE_KEYS = ['admin_active_dau', 'admin_dod_counts', 'admin_engine_stats',
+  'admin_per_user_trend', 'admin_last_active', 'admin_measurement_counts', 'admin_user_stats'];
+const ADMIN_TRAFFIC_CACHE_KEYS = ['admin_traffic_stats'];
+const ADMIN_STALE_MS = 15 * 60000;
+const _adminSnapTimers = {};
+function _adminSnapMs(res) {
+  const t = (res && !res.error && res.data) ? new Date(res.data).getTime() : NaN;
+  return isNaN(t) ? null : t;
+}
+function _adminStaleNote(snapAt) {
+  if (snapAt == null || Date.now() - snapAt <= ADMIN_STALE_MS) return '';
+  const when = new Date(snapAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  return `<div class="admin-card text-meta" data-admin-stale>Numbers from ${escHtml(when)} (${_shortAgo(snapAt)} ago). Newer ones are being worked out; this tab reloads by itself within about 10 minutes.</div>`;
+}
+function _adminWatchSnapshot(tab, el, keys, snapAt, reload) {
+  clearInterval(_adminSnapTimers[tab]);
+  if (snapAt == null || Date.now() - snapAt <= ADMIN_STALE_MS) return;
+  const started = Date.now();
+  _adminSnapTimers[tab] = setInterval(async () => {
+    const note = el.querySelector('[data-admin-stale]');
+    if (!el.isConnected || !note) { clearInterval(_adminSnapTimers[tab]); return; }
+    if (Date.now() - started > 25 * 60000) {
+      clearInterval(_adminSnapTimers[tab]);
+      note.textContent = 'These numbers have not refreshed in 25 minutes. Check the refresh-admin-stats-cache job.';
+      return;
+    }
+    if (document.hidden) return;
+    const t = _adminSnapMs(await db.rpc('admin_stats_snapshot_at', { p_keys: keys }));
+    if (t != null && Date.now() - t <= ADMIN_STALE_MS) { clearInterval(_adminSnapTimers[tab]); reload(); }
+  }, 60000);
 }
 
 // The heavy admin RPCs serve the server-side admin_stats_cache
@@ -22829,7 +22869,7 @@ async function loadAdminStats() {
     // between formats.
     const avg = (n, d) => d > 0 ? (n / d).toFixed(3) : '0.000';
 
-    const [dodRes, factRes, dauRes, engineRes, pushRes, wlShareRes, trendRes, histRes, idoRes, collShareRes, npIdoRes, snapIdoRes, simRes, wlRecRes, dmRes, langRes] = await b2P;
+    const [dodRes, factRes, dauRes, engineRes, pushRes, wlShareRes, trendRes, histRes, idoRes, collShareRes, npIdoRes, snapIdoRes, simRes, wlRecRes, dmRes, langRes, snapRes] = await b2P;
     const dod = dodRes.data || {};
     const fc = factRes.data || {};
     const dauDod = dauRes.data || {};
@@ -22945,9 +22985,14 @@ async function loadAdminStats() {
     const _nowMs = Date.now();
     const _activeWithin = (ms) => Object.entries(lastActiveByUser)
       .filter(([uid, t]) => !INTERNAL_IDS.has(uid) && t >= _nowMs - ms).length;
-    const activeDau = _activeWithin(24 * 3600000);
-    const activeWau = _activeWithin(7 * 24 * 3600000);
-    const activeMau = _activeWithin(30 * 24 * 3600000);
+    // Headline counts come from admin_active_dau, the same snapshot as the deltas.
+    // Both RPCs serve admin_stats_cache at any age (activity-gated refresh), so
+    // counting the cached last_active times against Date.now() read 0 for 24h
+    // after a day idle. The client count is only the fallback if the RPC failed.
+    const _snap = (v, ms) => (v != null && !isNaN(Number(v))) ? Number(v) : _activeWithin(ms);
+    const activeDau = _snap(dauDod.active_24h, 24 * 3600000);
+    const activeWau = _snap(dauDod.active_7d, 7 * 24 * 3600000);
+    const activeMau = _snap(dauDod.active_30d, 30 * 24 * 3600000);
     // Period-over-period change for active users: each window vs the one before
     // it (24h vs 24–48h, 7d vs prior 7d, 30d vs prior 30d). Both counts per pair
     // come from admin_active_dau (per-window distinct users) so the delta is
@@ -23124,7 +23169,9 @@ async function loadAdminStats() {
 
     // One themed card per area instead of a single 40-row table. All counts
     // exclude internal accounts, stated once on the first card.
+    const usageSnapAt = _adminSnapMs(snapRes);
     el.innerHTML = `
+      ${_adminStaleNote(usageSnapAt)}
       <div class="admin-card">
         <div class="eyebrow stack-2">Audience (external users only)</div>
         ${statRow('Users', extUsers, dod.users)}
@@ -23216,6 +23263,7 @@ async function loadAdminStats() {
       </div>
       ${renderAdminUserTable('admin-users', profileList, usersTitle)}
       ${renderAdminUserTable('admin-internal', internalList, 'Internal Accounts (' + internalList.length + ')')}`;
+    _adminWatchSnapshot('usage', el, ADMIN_USAGE_CACHE_KEYS, usageSnapAt, loadAdminStats);
   } catch(e) {
     el.innerHTML = `<div class="u-ta-center u-pt-6 u-pr-0 u-pb-6 u-pl-0">
       <div class="text-alert u-mb-3">Failed to load stats: ${escHtml(e.message)}</div>
@@ -23369,7 +23417,7 @@ async function renderAdminTraffic() {
   if (!el) return;
   el.innerHTML = '<div class="note">Loading traffic…</div>';
   try {
-    const [trafficR, emailEventsR, clickR, bootR, watchR, exploreR, modelAppR, ratingsR, unsubR] = await withTimeout(Promise.all([
+    const [trafficR, emailEventsR, clickR, bootR, watchR, exploreR, modelAppR, ratingsR, unsubR, snapR] = await withTimeout(Promise.all([
       db.rpc('admin_traffic_stats'),
       // All-time per-subject aggregates + recent opens, computed server-side.
       // (Was a raw 500-row fetch, which only covered the last ~week and
@@ -23402,6 +23450,8 @@ async function renderAdminTraffic() {
       // Email unsubscribes (moved here from the Usage tab 2026-11-07 — it is an
       // email-health figure and belongs next to bounce/complaint).
       db.rpc('admin_unsub_stats'),
+      // When the cached admin_traffic_stats was computed (stale-snapshot note).
+      db.rpc('admin_stats_snapshot_at', { p_keys: ADMIN_TRAFFIC_CACHE_KEYS }),
     ]), 20000);
     if (trafficR.error) throw trafficR.error;
     const t = trafficR.data;
@@ -23508,10 +23558,13 @@ async function renderAdminTraffic() {
       ${renderEmailHealth(emailEventsR.data || {}, (unsubR && !unsubR.error) ? unsubR.data : null)}
       ${renderEmailClickthrough((clickR && !clickR.error) ? clickR.data : null)}
       ${renderEmailEngagement(emailEventsR.data || {})}`;
+    const trafficSnapAt = _adminSnapMs(snapR);
     el.innerHTML = `
+      ${_adminStaleNote(trafficSnapAt)}
       ${section('Site', siteHtml)}
       ${section('Acquisition', acquisitionHtml)}
       ${section('Email', emailHtml)}`;
+    _adminWatchSnapshot('traffic', el, ADMIN_TRAFFIC_CACHE_KEYS, trafficSnapAt, renderAdminTraffic);
   } catch(e) {
     el.innerHTML = `<div class="u-ta-center u-pt-6 u-pr-0 u-pb-6 u-pl-0">
       <div class="text-alert u-mb-3">Failed to load traffic: ${escHtml(e.message)}</div>

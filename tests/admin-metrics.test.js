@@ -170,7 +170,7 @@ describe('Totals card day-over-day deltas', () => {
   // with an internal account on either side.
   it('fetches DM stats from the admin_dm_stats RPC in batch 2', () => {
     expect(html).toContain("db.rpc('admin_dm_stats')");
-    expect(html).toMatch(/snapIdoRes, simRes, wlRecRes, dmRes, langRes\] = await b2P;/);
+    expect(html).toMatch(/snapIdoRes, simRes, wlRecRes, dmRes, langRes, snapRes\] = await b2P;/);
   });
 
   it('DM messages row: total stands alone, 24h figure + change vs prior 24h in the sub', () => {
@@ -367,5 +367,50 @@ describe('Admin stats cache (sql/2026-08-15-admin-stats-cache.sql)', () => {
     }
     // wrappers must be VOLATILE (default) — PostgREST runs STABLE fns read-only
     expect(sql).not.toMatch(/p_force boolean DEFAULT false\)\s*RETURNS[^;]*STABLE/);
+  });
+});
+
+// 2026-12-09: the first open after a day away showed a day-old cache snapshot
+// with nothing to say so, and Active (24h) read 0 (cached last_active times
+// counted against Date.now()). sql/2026-12-09-admin-stats-snapshot-at.sql.
+describe('Admin stale-snapshot note', () => {
+  const sql = readFileSync(join(__dirname, '..', 'sql', '2026-12-09-admin-stats-snapshot-at.sql'), 'utf8');
+  it('the snapshot RPC is admin-only, stamps a dashboard read, and is callable by authenticated only', () => {
+    expect(sql).toMatch(/SECURITY DEFINER/);
+    expect(sql).toMatch(/is_admin = true/);
+    expect(sql).toMatch(/VALUES \('_dashboard_read'/);
+    expect(sql).not.toMatch(/\bSTABLE\b\s*\n\s*SECURITY/);
+    expect(sql).toMatch(/REVOKE ALL ON FUNCTION public\.admin_stats_snapshot_at\(text\[\]\) FROM PUBLIC, anon/);
+    expect(sql).toMatch(/GRANT EXECUTE ON FUNCTION public\.admin_stats_snapshot_at\(text\[\]\) TO authenticated/);
+  });
+  it('both cached tabs ask for their snapshot time and watch it', () => {
+    expect(html).toContain("db.rpc('admin_stats_snapshot_at', { p_keys: ADMIN_USAGE_CACHE_KEYS })");
+    expect(html).toContain("db.rpc('admin_stats_snapshot_at', { p_keys: ADMIN_TRAFFIC_CACHE_KEYS })");
+    expect(html).toContain("_adminWatchSnapshot('usage', el, ADMIN_USAGE_CACHE_KEYS, usageSnapAt, loadAdminStats)");
+    expect(html).toContain("_adminWatchSnapshot('traffic', el, ADMIN_TRAFFIC_CACHE_KEYS, trafficSnapAt, renderAdminTraffic)");
+  });
+  it('the usage keys are cached keys the refresh job rewarms', () => {
+    const keys = html.match(/const ADMIN_USAGE_CACHE_KEYS = \[([\s\S]*?)\];/)[1].match(/'([a-z_]+)'/g).map(k => k.slice(1, -1));
+    const prewarm = readFileSync(join(__dirname, '..', 'sql', '2026-08-22-admin-stats-prewarm.sql'), 'utf8');
+    for (const k of keys) expect(prewarm, k).toContain(`'${k}'`);
+  });
+  it('the note shows only when the snapshot is over 15 minutes old', () => {
+    const src = html.match(/const ADMIN_STALE_MS = [^\n]+\n/)[0]
+      + html.match(/function _adminSnapMs\(res\) \{[\s\S]*?\n\}/)[0] + '\n'
+      + html.match(/function _adminStaleNote\(snapAt\) \{[\s\S]*?\n\}/)[0];
+    const f = new Function('escHtml', '_shortAgo', src + '; return { _adminSnapMs, _adminStaleNote };')(s => s, () => '1d');
+    expect(f._adminStaleNote(null)).toBe('');
+    expect(f._adminStaleNote(Date.now() - 5 * 60000)).toBe('');
+    const note = f._adminStaleNote(Date.now() - 24 * 3600000);
+    expect(note).toContain('data-admin-stale');
+    expect(note).toContain('Numbers from');
+    expect(f._adminSnapMs({ data: '2026-12-08T05:00:00Z' })).toBe(Date.parse('2026-12-08T05:00:00Z'));
+    expect(f._adminSnapMs({ error: { message: 'x' } })).toBe(null);
+    expect(f._adminSnapMs(undefined)).toBe(null);
+  });
+  it('Active rows take the server counts (same snapshot as their deltas), client count only as fallback', () => {
+    expect(html).toContain('const activeDau = _snap(dauDod.active_24h, 24 * 3600000);');
+    expect(html).toContain('const activeWau = _snap(dauDod.active_7d, 7 * 24 * 3600000);');
+    expect(html).toContain('const activeMau = _snap(dauDod.active_30d, 30 * 24 * 3600000);');
   });
 });
