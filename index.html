@@ -167,7 +167,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=8cab0ca7', it: 'i18n/it.js?v=84252ce3', fr: 'i18n/fr.js?v=7e25489e', tr: 'i18n/tr.js?v=7b0bf56c', de: 'i18n/de.js?v=9555a44e', pt: 'i18n/pt.js?v=4d25e773' };
+      var FILES = { es: 'i18n/es.js?v=0b024f34', it: 'i18n/it.js?v=eaf3ccfc', fr: 'i18n/fr.js?v=d187c02a', tr: 'i18n/tr.js?v=7f16ad08', de: 'i18n/de.js?v=fca29143', pt: 'i18n/pt.js?v=c694e464' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -1030,6 +1030,11 @@
     /* The Story header's one-line preview clips instead of pushing the chevron out
        (the Collection's copy does this with an inline style). */
     .wishlist-modal .modal-section-summary { overflow: hidden; }
+    /* The wishlist dialog keeps its fields in two columns and its photo small on a
+       phone too, so The Story's preview and the buttons share one screen. */
+    .wishlist-modal .form-row { grid-template-columns: 1fr 1fr; }
+    .wishlist-modal .img-thumb-tap { width: var(--size-14); height: var(--size-14); }
+    .wl-story-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
     .wl-card { transition: border-color var(--dur-fast); cursor: default; }
     .wl-card:hover { border-color: color-mix(in srgb, var(--gold) var(--tint-35), transparent); }
     .wl-card.drag-over { border-color: var(--gold); background: var(--gold-dim); }
@@ -2566,7 +2571,7 @@
       </div>
       <div class="stack-3">
         <div class="item-title">The Story for Your Wishlist</div>
-        <div class="body-muted">Open a watch on your <strong>Wishlist</strong> and tap <strong>&#9733; Enhance with AI</strong> under <strong>The Story</strong> for the same write-up your collection gets: a description, its background and history, and what it does, in your language. Once written it folds into one line, so the dialog stays short; tap it to read. When you buy the watch, <strong>Move to Collection</strong> takes the story with it.</div>
+        <div class="body-muted">Open a watch on your <strong>Wishlist</strong> and tap <strong>&#9733; Enhance with AI</strong> under <strong>The Story</strong> for the same write-up your collection gets: a description, its background and history, and what it does, in your language. The dialog shows the first lines next to your details; tap <strong>Read all</strong> for the rest. When you buy the watch, <strong>Move to Collection</strong> takes the story with it.</div>
       </div>
       <div class="stack-3">
         <div class="item-title">Post for an Earlier Day</div>
@@ -4112,7 +4117,7 @@
             <div class="help-step-num">8</div>
             <div class="help-step-body">
               <div class="help-step-title">Read the story of a watch you want</div>
-              <div class="help-step-desc">Open a wishlist watch and tap <strong>&#9733; Enhance with AI</strong> under <strong>The Story</strong>: a description, its background and history, and its functions, written for that reference in your language. Afterwards it shows as one line &#8212; tap <strong>The Story</strong> to open it, or <strong>Re-enhance</strong> to write it again. <strong>Move to Collection</strong> keeps it.</div>
+              <div class="help-step-desc">Open a wishlist watch and tap <strong>&#9733; Enhance with AI</strong> under <strong>The Story</strong>: a description, its background and history, and its functions, written for that reference in your language. The first lines show in the dialog &#8212; tap <strong>Read all</strong> for the rest, or <strong>Re-enhance</strong> to write it again. <strong>Move to Collection</strong> keeps it.</div>
             </div>
           </div>
         </div>
@@ -8578,7 +8583,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '09.14.01';
+const APP_VERSION = '09.14.22';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -35991,47 +35996,52 @@ function openEditWishlist(id) {
   renderWlModalImg(w.image || null);
   setupInlineEdits(WL_INLINE_FIELDS);
   document.getElementById('wl-story-wrap').classList.remove('hidden');
+  _wlStoryFull = false;
   renderWlStorySection(w);
   document.getElementById('wishlist-modal').classList.remove('hidden');
 }
 
-// The Story on a wishlist item: the Collection's Enhance card (renderStorySection),
-// over the item's own description / background / functions. Written: collapsed to
-// its header, which previews the description, so Save stays in view. Empty: open,
-// showing only the Enhance button.
+// The Story on a wishlist item: the Collection's Enhance card over the item's own
+// description / background / functions. Shown as a six-line preview with Read all,
+// so the fields, the start of the story and the buttons fit one phone screen;
+// Read all opens the whole card in place. Empty: only the Enhance button.
+let _wlStoryFull = false;
 function renderWlStorySection(w) {
   const el  = document.getElementById('wl-story-content');
   const sum = document.getElementById('sum-wl-sec-story');
   if (!el || !w) return;
+  if (sum) sum.textContent = '';
+  openSection('wl-sec-story');
   const desc = (w.description || '').trim();
   const bg   = (w.background || '').trim();
   const fns  = (w.functions || []).join(', ');
-  const hasContent = desc || bg || fns;
-  if (sum) sum.textContent = hasContent ? (desc ? (desc.length > 40 ? desc.slice(0, 40) + '…' : desc) : '—') : '—';
-  if (!hasContent) {
+  if (!(desc || bg || fns)) {
     el.innerHTML = `<div class="u-bg-badge-bg u-r-btn u-pt-2-5 u-pr-3 u-pb-2-5 u-pl-3">
       <button type="button" class="btn btn-ai btn-lg btn-block" onclick="enhanceWishlistItem()">★ Enhance with AI</button>
     </div>`;
-    openSection('wl-sec-story');
     return;
   }
+  const eyebrow = (label, first) => `<div class="${first ? '' : 'u-mt-2-5 '}u-fs-2xs u-fw-medium u-tt-uppercase u-ls-eyebrow u-c-gold-deep u-mb-1">${label}</div>`;
+  const toggle = label => `<button type="button" class="btn-plain u-pl-0 u-pr-0 u-mt-1-5 u-fs-sm u-fw-semibold u-c-gold-deep" onclick="toggleWlStory()">${label}</button>`;
   let html = '<div class="u-bg-badge-bg u-r-btn u-pt-2-5 u-pr-3 u-pb-2-5 u-pl-3">';
-  if (desc) {
-    html += `<div class="u-fs-2xs u-fw-medium u-tt-uppercase u-ls-eyebrow u-c-gold-deep u-mb-1">Description</div>`;
-    html += `<div class="badge-body">${escUser(desc)}</div>`;
+  if (!_wlStoryFull) {
+    html += eyebrow(desc ? 'Description' : (bg ? 'Background &amp; History' : 'Functions'), true);
+    html += `<div class="badge-body wl-story-clamp">${escUser([desc, bg].filter(Boolean).join(' ') || fns)}</div>`;
+    html += toggle('Read all ▾');
+  } else {
+    let first = true;
+    if (desc) { html += eyebrow('Description', first) + `<div class="badge-body">${escUser(desc)}</div>`; first = false; }
+    if (bg)   { html += eyebrow('Background &amp; History', first) + `<div class="badge-body">${escUser(bg)}</div>`; first = false; }
+    if (fns)  { html += eyebrow('Functions', first) + `<div class="badge-body">${escUser(fns)}</div>`; }
+    html += `<div class="row u-mt-2-5 u-justify-space-between"><button type="button" onclick="enhanceWishlistItem()" class="btn btn-ai btn-sm">★ Re-enhance</button>${toggle('Show less ▴')}</div>`;
   }
-  if (bg) {
-    html += `<div class="u-mt-2-5 u-fs-2xs u-fw-medium u-tt-uppercase u-ls-eyebrow u-c-gold-deep u-mb-1">Background &amp; History</div>`;
-    html += `<div class="badge-body">${escUser(bg)}</div>`;
-  }
-  if (fns) {
-    html += `<div class="u-mt-2-5 u-fs-2xs u-fw-medium u-tt-uppercase u-ls-eyebrow u-c-gold-deep u-mb-1">Functions</div>`;
-    html += `<div class="badge-body">${escUser(fns)}</div>`;
-  }
-  html += `<div class="u-mt-2-5"><button type="button" onclick="enhanceWishlistItem()" class="btn btn-ai btn-sm">★ Re-enhance</button></div>`;
   html += '</div>';
   el.innerHTML = html;
-  closeSection('wl-sec-story');
+}
+function toggleWlStory() {
+  _wlStoryFull = !_wlStoryFull;
+  const w = editingWlId && wishlist.find(x => x.id === editingWlId);
+  renderWlStorySection(w);
 }
 
 // Same identify-watch call as the Collection's enhanceSingleWatch, kept to the
@@ -36086,9 +36096,9 @@ async function enhanceWishlistItem() {
   } finally {
     if (editingWlId === id) {
       const cur = wishlist.find(x => x.id === id);
+      // Just written: show all of it; the next time the dialog opens it is the preview.
+      _wlStoryFull = !!(cur && (cur.description || cur.background || (cur.functions || []).length));
       renderWlStorySection(cur);
-      // Just written: show it open; next time the dialog opens it is collapsed.
-      if (cur && (cur.description || cur.background || (cur.functions || []).length)) openSection('wl-sec-story');
     }
   }
 }
