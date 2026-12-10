@@ -849,7 +849,7 @@ Deno.test("public view blanks a private watch on every slide that names one, and
   assertEquals(r.pub.hero, { id: "b", brand: "Rolex", name: "Model b", image: null, private: false });
 });
 
-Deno.test("hero: top worn, else most accurate, else newest arrival, else the lowest owned id", () => {
+Deno.test("hero: the most worn that can be shown, else most accurate, else newest arrival, else the lowest owned id", () => {
   const priv = { watch_privacy: "private" };
   // The top worn, even when no top slide is earned.
   assertEquals(computeYearRecap(mk({ wears: { b: 5, a: 3 } })).pub.hero,
@@ -863,6 +863,14 @@ Deno.test("hero: top worn, else most accurate, else newest arrival, else the low
   const accR = computeYearRecap(acc);
   assertEquals(accR.pub.hero?.id, "c");
   assertEquals(accR.pub.hero === slide(accR.slides, "accurate")!.watch, false);
+  // Top worn private but another worn watch can be shown: the next most worn,
+  // ahead of the most accurate and the newest arrival.
+  const next = mk({
+    wears: { a: 9, b: 6, c: 2 },
+    watches: [W("a", "A", priv), W("b"), W("c"), W("d"), W("e", "E", { created_at: "2026-09-01T00:00:00Z" })],
+    readings: [R("d", 1, "2026-03-01T00:00:00Z"), R("c", 4, "2026-03-01T00:00:00Z")],
+  });
+  assertEquals(computeYearRecap(next).pub.hero?.id, "b");
   // A followers-only top worn is passed over too.
   const fol = mk({ wears: { a: 5, b: 1 }, watches: [W("a", "A", { watch_privacy: "followers" }), W("b")] });
   assertEquals(computeYearRecap(fol).pub.hero?.id, "b");

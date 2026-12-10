@@ -367,12 +367,14 @@ export function computeYearRecap(input: YearInput): YearRecap {
     slides.find((s) => s.kind === kind) as Extract<Slide, { kind: K }> | undefined;
   const accurate = find("accurate");
 
-  // hero: the first candidate that is not private
+  // hero: the first candidate that is not private. The most worn come first,
+  // all of them in order: when the most-worn watch is private the cover is the
+  // next most worn that can be shown, not the most accurate or the newest.
   const newest = [...counts.added]
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || cmp(a.id, b.id))[0];
   const anyOwned = [...counts.owned.keys()].sort(cmp).find((id) => !counts.ref(id).private);
   const candidates = [
-    counts.topWorn[0] ? counts.ref(counts.topWorn[0][0]) : null,
+    ...counts.topWorn.map(([id]) => counts.ref(id)),
     accurate ? { ...accurate.watch } : null,
     newest ? counts.ref(newest.id) : null,
     anyOwned !== undefined ? counts.ref(anyOwned) : null,
