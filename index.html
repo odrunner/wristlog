@@ -4934,6 +4934,11 @@
 
   <!-- ════ STATS PAGE ════ -->
   <div id="page-stats" class="page">
+    <!-- First thing on the page. The year recap story, replayable for good once the member's year has loaded (renderYearRecapEntry). -->
+    <div id="year-recap-entry" class="card stack-5 row-between hidden">
+      <div class="title-sm">Your 2026 on the wrist</div>
+      <button type="button" class="btn btn-primary btn-sm" onclick="openYearRecap('stats')">Open</button>
+    </div>
     <div class="stats-top">
       <div class="stats-filters">
         <div class="u-d-flex u-gap-2 u-fw--wrap" id="report-period" role="tablist" aria-label="Stats period">
@@ -4986,11 +4991,6 @@
       </div>
     </div>
 
-    <!-- The year recap story, replayable for good once the member's year has loaded (renderYearRecapEntry). -->
-    <div id="year-recap-entry" class="card stack-5 row-between hidden">
-      <div class="title-sm">Your 2026 on the wrist</div>
-      <button type="button" class="btn btn-primary btn-sm" onclick="openYearRecap('stats')">Open</button>
-    </div>
     <div id="year-in-review"></div>
     <div id="monthly-review"></div>
 
@@ -8606,7 +8606,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '09.21.25';
+const APP_VERSION = '09.21.43';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments

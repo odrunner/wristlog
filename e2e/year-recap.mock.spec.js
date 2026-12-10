@@ -805,8 +805,9 @@ test('Stats: the row is there with the year, and Open opens the story though it 
   await openStats(page);
   await expect(entry(page)).toBeVisible();
   await expect(entry(page)).toContainText('Your 2026 on the wrist');
-  // Directly above the Year in Review.
-  expect(await page.evaluate(() => document.getElementById('year-recap-entry').nextElementSibling.id)).toBe('year-in-review');
+  // The first thing on the Stats page, above the period filters.
+  expect(await page.evaluate(() => { const e = document.getElementById('year-recap-entry'); return [e.parentElement.id, e.previousElementSibling, e.nextElementSibling.className]; }))
+    .toEqual(['page-stats', null, 'stats-top']);
   await entry(page).getByRole('button', { name: 'Open' }).click();
   await expect(story(page)).toBeVisible();
   await expect(slide(page)).toHaveAttribute('data-kind', 'cover');

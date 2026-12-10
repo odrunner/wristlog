@@ -325,8 +325,8 @@ describe('the feed card and the Stats row (wiring)', () => {
     expect(fnBody('promoCtx')).toMatch(/hasYearRecap:\s+!!_yearRecap,/);
   });
 
-  it('the Stats row sits directly above the Year in Review, hidden until a year loads', () => {
-    const m = idx.match(/<div id="year-recap-entry"([^>]*)>([\s\S]*?)<\/div>\s*<div id="year-in-review"><\/div>/);
+  it('the Stats row is the first thing on the Stats page, hidden until a year loads', () => {
+    const m = idx.match(/<div id="page-stats" class="page">\s*(?:<!--[\s\S]*?-->\s*)?<div id="year-recap-entry"([^>]*)>([\s\S]*?)<\/div>\s*<div class="stats-top">/);
     expect(m).not.toBeNull();
     expect(m[1]).toMatch(/class="[^"]*\bhidden\b/);
     expect(m[2]).toContain('Your 2026 on the wrist');
