@@ -139,13 +139,17 @@ async function fetchRecapData(
 // same way a redaction does. A profile read that fails keeps the stored name.
 // deno-lint-ignore no-explicit-any
 async function fetchYearData(db: any, userId: string, year: number) {
-  const [{ data: row, error: rowErr }, { data: meta, error: metaErr }, { data: internal, error: intErr }, { data: prof, error: profErr }] = await Promise.all([
+  const [{ data: row, error: rowErr }, { data: meta, error: metaErr }, { data: internal, error: intErr }, { data: prof, error: profErr }, { data: tester, error: testerErr }] = await Promise.all([
     db.from("year_recaps").select("payload, eligible").eq("user_id", userId).eq("year", year).maybeSingle(),
     db.from("year_recap_meta").select("type_shares, live").eq("year", year).maybeSingle(),
     db.from("internal_accounts").select("user_id").eq("user_id", userId).maybeSingle(),
     db.from("profiles").select("display_name").eq("id", userId).maybeSingle(),
+    // A member the owner let in before launch (year_recap_testers): their link
+    // works early like an internal account's. A failed lookup counts as no.
+    db.from("year_recap_testers").select("user_id").eq("user_id", userId).maybeSingle(),
   ]);
-  if (rowErr || metaErr || !yearViewable(row, meta, !intErr && !!internal)) return null;
+  const early = (!intErr && !!internal) || (!testerErr && !!tester);
+  if (rowErr || metaErr || !yearViewable(row, meta, early)) return null;
   const stored = row.payload as YearRecap;
   const redacted = await asPublicNow(db, userId, stored);
   const readFailed = redacted.readFailed;

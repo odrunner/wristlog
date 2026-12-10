@@ -212,7 +212,7 @@ export async function mockSupabase(page, opts = {}) {
   );
 
   // ── Social: friends, follows, likes, comments, notifications, badges ──
-  for (const table of ['friend_requests', 'follows', 'likes', 'comments', 'notifications', 'clubs', 'club_members', 'page_visits', 'feed_posts', 'review_prompt_events', 'internal_accounts', 'rate_limits', 'promo_config', 'promo_slots', 'promo_events']) {
+  for (const table of ['friend_requests', 'follows', 'likes', 'comments', 'notifications', 'clubs', 'club_members', 'page_visits', 'feed_posts', 'review_prompt_events', 'internal_accounts', 'year_recap_testers', 'rate_limits', 'promo_config', 'promo_slots', 'promo_events']) {
     await page.route(`**/rest/v1/${table}*`, route =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) })
     );

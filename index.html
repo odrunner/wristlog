@@ -8585,7 +8585,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '09.15.46';
+const APP_VERSION = '09.16.06';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -15491,6 +15491,10 @@ let _promoSlotPositionMemo = {};
 // defaults to false so a failed or still-pending fetch never leaks the card
 // to a non-internal user.
 let _promoIsInternal = false;
+// A member the owner let in before launch (a year_recap_testers row of their
+// own): sees the year story like an internal account, and nothing else changes
+// for them — no drafts, no experiment arm, still counted in every number.
+let _yearRecapTester = false;
 
 // Every modal opener calls this instead of setting the flag directly.
 //
@@ -15923,7 +15927,7 @@ function yearShareRoute({ hasFile, share, canShareFile, appShare }) {
 // while an experiment runs, and the test accounts must play the real story
 // before launch (year_recap_get answers them before live, nobody else).
 function loadYearRecap() {
-  if (!currentUser || _isDemoMode || !(experiment('year_recap') || _promoIsInternal)) return Promise.resolve();
+  if (!currentUser || _isDemoMode || !(experiment('year_recap') || _promoIsInternal || _yearRecapTester)) return Promise.resolve();
   if (_yearRecapLoaded) return Promise.resolve();
   if (_yearRecapLoading) return _yearRecapLoading;
   const uid = currentUser.id;
@@ -16664,7 +16668,7 @@ async function renderYearPreviewCard(data) {
 // only while nothing on it has since been hidden (yearPreviewAllowed).
 function yearRecapUploadPreview(data, token) {
   if (!token || !data || _yearPreviewSending === token || safeLS.get(yearPreviewSentKey(token))) return;
-  if (!currentUser || _isDemoMode || !(experiment('year_recap') || _promoIsInternal)) return;
+  if (!currentUser || _isDemoMode || !(experiment('year_recap') || _promoIsInternal || _yearRecapTester)) return;
   // Not while the page would hide part of it (no mark: the next open looks again).
   if (!yearPreviewAllowed(data.recap && data.recap.pub, watches)) return;
   const uid = currentUser.id;
@@ -16835,7 +16839,7 @@ async function copyYearRecapLink() {
 async function loadPromoSlots() {
   if (!currentUser) return;
   try {
-    const [cfgRes, slotRes, evRes, intRes] = await Promise.all([
+    const [cfgRes, slotRes, evRes, intRes, testerRes] = await Promise.all([
       db.from('promo_config').select('*').limit(1).maybeSingle(),
       // Belt and braces alongside the status check in eligiblePromoSlots():
       // for the admin's own account RLS returns drafts and archives too.
@@ -16848,18 +16852,23 @@ async function loadPromoSlots() {
       // hardcode account ids). A membership check, not a full-table fetch;
       // promoCtx() is synchronous so this can't run there.
       db.from('internal_accounts').select('user_id').eq('user_id', currentUser.id).maybeSingle(),
+      // The member's own row, if the owner let them see the year early. It
+      // must never take the promo cards down with it, so a throw reads as no.
+      Promise.resolve().then(() => db.from('year_recap_testers').select('user_id').eq('user_id', currentUser.id).maybeSingle()).catch(() => null),
     ]);
     _promoConfig = cfgRes?.data || null;
     _promoSlots  = slotRes?.data || [];
     _promoEvents = evRes?.data || [];
     _promoIsInternal = !!intRes?.data;
-    // An internal account reads the year without the experiment arm; if the
-    // boot check already ran (and was turned away), run it again.
-    if (_promoIsInternal && _yearRecapBootAt !== null) yearRecapBootCheck();
+    _yearRecapTester = !!testerRes?.data;
+    // An internal account (or an early tester) reads the year without the
+    // experiment arm; if the boot check already ran (and was turned away), run it again.
+    if ((_promoIsInternal || _yearRecapTester) && _yearRecapBootAt !== null) yearRecapBootCheck();
   } catch (e) {
     console.warn('[promo] load failed:', e.message);
     _promoConfig = null; _promoSlots = []; _promoEvents = [];
     _promoIsInternal = false;
+    _yearRecapTester = false;
   }
 }
 
@@ -37281,6 +37290,7 @@ function clearUserState() {
   _promoSlotPositionMemo = {};   // stale positions must not survive an account switch
   _promoSlots = []; _promoEvents = []; _promoConfig = null;
   _promoIsInternal = false;      // re-evaluated for whoever signs in next
+  _yearRecapTester = false;
   _promoRecapMemo = null;        // A's month must never render in B's feed
   _promoRecapLikes = null;       // ...nor A's like counts
   _promoRecapReads = null;       // ...nor A's readings

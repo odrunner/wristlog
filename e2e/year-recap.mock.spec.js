@@ -63,7 +63,7 @@ const FULL_KINDS = ['cover', ...FULL.recap.slides.map(s => s.kind), 'community',
 // slots: promo_slots rows the feed is handed (with an always-on promo_config).
 // internal: the member is in internal_accounts (the test accounts, before launch).
 // uploadFails: the link preview picture's upload (year-cards/<token>.jpg) answers 500.
-async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDelay = [], seenFails = 0, slots = null, internal = false, uploadFails = false, noLink = false } = {}) {
+async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDelay = [], seenFails = 0, slots = null, internal = false, tester = false, uploadFails = false, noLink = false } = {}) {
   // getDelay / getFails: set by a test between loads, to slow or fail the year's read on the next one.
   const calls = { get: 0, seen: 0, seenOk: 0, exp: 0, events: [], tokenReads: [], getDelay: 0, getFails: false, uploads: [], shareDeletes: [], shareInserts: [], cardDeletes: [], stopFails: false, linkGone: false };
   await page.clock.setFixedTime(new Date(2026, 11, 14, 12));
@@ -125,6 +125,10 @@ async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDel
   });
   if (internal) {
     await page.route('**/rest/v1/internal_accounts*', r =>
+      r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ user_id: FAKE_USER.id }]) }));
+  }
+  if (tester) {
+    await page.route('**/rest/v1/year_recap_testers*', r =>
       r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ user_id: FAKE_USER.id }]) }));
   }
   if (slots) {
@@ -275,6 +279,15 @@ for (const arm of [null, 'control']) {
     if (arm) await expect(note).not.toHaveClass(/\bhidden\b/); else await expect(note).toHaveClass(/\bhidden\b/);
   });
 }
+
+// A member the owner let in early (their own year_recap_testers row) gets the
+// story without the arm and without being internal.
+test('an early tester gets the year with no arm and no internal row', async ({ page }) => {
+  const calls = await boot(page, { arm: null, tester: true });
+  await expect(story(page)).toBeVisible();
+  expect(calls.get).toBe(1);
+  await expect(page.locator('#wn-year-recap')).toHaveClass(/\bhidden\b/);
+});
 
 test('no community numbers yet: that slide is left out', async ({ page }) => {
   await boot(page, { recap: { ...RECAP, community: {} } });
