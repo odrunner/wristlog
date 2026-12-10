@@ -4784,12 +4784,13 @@ export function yearPreviewPlan(data, tx, locale) {
 // collection this page has loaded: every watch pub names is still there and
 // public, and the top brand it shows is still carried by a public watch
 // (trimmed, case ignored).
-export function yearPreviewAllowed(pub, watches) {
+export function yearPreviewAllowed(pub, watches, collectionVisibility) {
   if (!pub) return false;
   const brandKey = (b) => String(b || '').trim().toLowerCase();
   const publicIds = new Set(), publicBrands = new Set();
   for (const w of (Array.isArray(watches) ? watches : [])) {
-    if (!w || (w.watchPrivacy && w.watchPrivacy !== 'public')) continue;
+    // The server's rule: a public collection, and the watch public or with no setting of its own.
+    if (!w || collectionVisibility !== 'public' || (w.watchPrivacy && w.watchPrivacy !== 'public')) continue;
     publicIds.add(w.id);
     if (brandKey(w.brand)) publicBrands.add(brandKey(w.brand));
   }

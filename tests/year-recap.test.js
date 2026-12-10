@@ -568,31 +568,39 @@ describe('yearPreviewAllowed', () => {
   const COLL = [W('a', 'Omega', 'public'), W('b', 'Seiko', null), W('c', 'Tudor', ''), W('d', 'Patek', 'private')];
 
   it('every named watch still public and the brand still carried: allowed', () => {
-    expect(yearPreviewAllowed(pubOf(ALL), COLL)).toBe(true);
-    expect(yearPreviewAllowed(pubOf([], null), [])).toBe(true);
-    expect(yearPreviewAllowed({ hero: null, numbers: [] }, null)).toBe(true);
+    expect(yearPreviewAllowed(pubOf(ALL), COLL, 'public')).toBe(true);
+    expect(yearPreviewAllowed(pubOf([], null), [], 'public')).toBe(true);
+    expect(yearPreviewAllowed({ hero: null, numbers: [] }, null, 'public')).toBe(true);
   });
 
   it('a watch pub names that is now private, followers-only or gone: not allowed', () => {
     for (const [id, privacy] of [['a', 'private'], ['b', 'followers'], ['c', 'private']]) {
       const coll = COLL.map((w) => (w.id === id ? { ...w, watchPrivacy: privacy } : w));
-      expect(yearPreviewAllowed(pubOf(ALL), coll), id).toBe(false);
+      expect(yearPreviewAllowed(pubOf(ALL), coll, 'public'), id).toBe(false);
     }
-    expect(yearPreviewAllowed(pubOf(ALL), COLL.filter((w) => w.id !== 'b')), 'gone').toBe(false);
-    expect(yearPreviewAllowed(pubOf([]), [W('a', 'Omega', 'private')]), 'the hero').toBe(false);
+    expect(yearPreviewAllowed(pubOf(ALL), COLL.filter((w) => w.id !== 'b'), 'public'), 'gone').toBe(false);
+    expect(yearPreviewAllowed(pubOf([]), [W('a', 'Omega', 'private')], 'public'), 'the hero').toBe(false);
     const kudosOnly = [{ kind: 'kudos', received: 1, given: 0, post: { logId: '', watch: ref('z', 'Z'), likes: 1, photoUrl: null, public: false } }];
-    expect(yearPreviewAllowed(pubOf(kudosOnly, null), COLL), 'the post\'s watch').toBe(false);
+    expect(yearPreviewAllowed(pubOf(kudosOnly, null), COLL, 'public'), 'the post\'s watch').toBe(false);
   });
 
   it('the top brand no public watch carries now: not allowed (case and spaces ignored)', () => {
     const coll = [null, W('a', 'Omega', 'public'), W('e', 'OMEGA ', 'private'), W('b', 'Seiko'), W('c', 'Tudor'), { id: 'f', brand: null, watchPrivacy: null }];
-    expect(yearPreviewAllowed(pubOf(ALL), coll)).toBe(true);
-    expect(yearPreviewAllowed(pubOf([{ kind: 'brands', brand: 'Patek', share: 50, basis: 'collection' }], null), COLL)).toBe(false);
-    expect(yearPreviewAllowed(pubOf([{ kind: 'brands', brand: null, share: 50, basis: 'collection' }], null), COLL)).toBe(false);
+    expect(yearPreviewAllowed(pubOf(ALL), coll, 'public')).toBe(true);
+    expect(yearPreviewAllowed(pubOf([{ kind: 'brands', brand: 'Patek', share: 50, basis: 'collection' }], null), COLL, 'public')).toBe(false);
+    expect(yearPreviewAllowed(pubOf([{ kind: 'brands', brand: null, share: 50, basis: 'collection' }], null), COLL, 'public')).toBe(false);
   });
 
   it('no pub: not allowed', () => {
-    expect(yearPreviewAllowed(null, COLL)).toBe(false);
+    expect(yearPreviewAllowed(null, COLL, 'public')).toBe(false);
+    // Only a public collection has public watches: outside one, neither a watch
+    // with no setting of its own nor one set to public may be on the picture.
+    const dflt = [W('a', 'Omega'), W('b', 'Rolex')];
+    const setPublic = [W('a', 'Omega', 'public')];
+    for (const vis of ['friends', 'followers', 'private', null, undefined]) {
+      expect(yearPreviewAllowed(pubOf([]), dflt, vis), String(vis)).toBe(false);
+      expect(yearPreviewAllowed(pubOf([]), setPublic, vis), String(vis)).toBe(false);
+    }
   });
 });
 

@@ -70,10 +70,19 @@ export function yearRefs(recap: YearRecap): { watchIds: string[]; postLogId: str
   return { watchIds: [...ids], postLogId, brand };
 }
 
-// The monthly page's rule: only a watch with no privacy setting or "public"
-// may be named. A watch missing from the rows (deleted) is not in the set.
-export function publicWatchIdSet(rows: { id: string; watch_privacy: string | null }[] | null | undefined): Set<string> {
-  return new Set((rows || []).filter((w) => !w.watch_privacy || w.watch_privacy === "public").map((w) => w.id));
+// build-year-recap's rule (publiclyNameable), which is the app's own: the
+// member's collection is public AND the watch is "public" or has no setting of
+// its own. In a followers, close-friends or private collection no watch is public.
+const shownPublicly = (privacy: string | null | undefined, collectionVisibility: string | null | undefined) =>
+  collectionVisibility === "public" && (!privacy || privacy === "public");
+
+// The watches that may be named now. A watch missing from the rows (deleted)
+// is not in the set.
+export function publicWatchIdSet(
+  rows: { id: string; watch_privacy: string | null }[] | null | undefined,
+  collectionVisibility: string | null | undefined,
+): Set<string> {
+  return new Set((rows || []).filter((w) => shownPublicly(w.watch_privacy, collectionVisibility)).map((w) => w.id));
 }
 
 // The brands the member's public watches carry now, as build-year-recap groups
@@ -81,9 +90,10 @@ export function publicWatchIdSet(rows: { id: string; watch_privacy: string | nul
 const brandKey = (b: string | null | undefined) => (b || "").trim().toLowerCase();
 export function publicBrandSet(
   rows: { watch_privacy: string | null; brand: string | null }[] | null | undefined,
+  collectionVisibility: string | null | undefined,
 ): Set<string> {
   return new Set(
-    (rows || []).filter((w) => !w.watch_privacy || w.watch_privacy === "public").map((w) => brandKey(w.brand)).filter(Boolean),
+    (rows || []).filter((w) => shownPublicly(w.watch_privacy, collectionVisibility)).map((w) => brandKey(w.brand)).filter(Boolean),
   );
 }
 

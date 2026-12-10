@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mockSupabase, injectSession, waitForAppBoot, SAMPLE_WATCHES, FAKE_USER } from './helpers.js';
+import { mockSupabase, injectSession, waitForAppBoot, SAMPLE_WATCHES, FAKE_USER, FAKE_PROFILE } from './helpers.js';
 
 // "Year on the Wrist": the full-screen story.
 // Spec: docs/superpowers/specs/2026-12-05-year-recap-design.md
@@ -63,11 +63,13 @@ const FULL_KINDS = ['cover', ...FULL.recap.slides.map(s => s.kind), 'community',
 // slots: promo_slots rows the feed is handed (with an always-on promo_config).
 // internal: the member is in internal_accounts (the test accounts, before launch).
 // uploadFails: the link preview picture's upload (year-cards/<token>.jpg) answers 500.
-async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDelay = [], seenFails = 0, slots = null, internal = false, tester = false, uploadFails = false, noLink = false } = {}) {
+async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDelay = [], seenFails = 0, slots = null, internal = false, tester = false, uploadFails = false, noLink = false, collection = 'public' } = {}) {
   // getDelay / getFails: set by a test between loads, to slow or fail the year's read on the next one.
   const calls = { get: 0, seen: 0, seenOk: 0, exp: 0, events: [], tokenReads: [], getDelay: 0, getFails: false, uploads: [], shareDeletes: [], shareInserts: [], cardDeletes: [], stopFails: false, linkGone: false };
   await page.clock.setFixedTime(new Date(2026, 11, 14, 12));
-  await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: [] });
+  // A public collection: a watch with no privacy of its own follows it, and the
+  // link preview picture is only sent while everything on it is public.
+  await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: [], profile: { ...FAKE_PROFILE, collection_visibility: collection } });
   // The year's share link already exists for this member (one token per member and period).
   await page.route('**/rest/v1/recap_shares*', r => {
     // Stop sharing: the row is deleted (calls.stopFails makes that fail), after which no link exists.
@@ -440,7 +442,7 @@ const SHARED = {
 // uploadFails: see boot(). The link preview picture's words (1200 x 630) land in __yrPreviewText.
 // bridge: the Android shell's shim. 'ok' / 'fail' (a shareImage handler answering true / false;
 // what it is handed lands in __yrBridge), 'old' (a shim from before shareImage), null (none).
-async function bootShare(page, { share = 'files', hero = 'ok', recap = SHARED, uploadFails = false, bridge = null } = {}) {
+async function bootShare(page, { share = 'files', hero = 'ok', recap = SHARED, uploadFails = false, bridge = null, collection = 'public' } = {}) {
   await page.addInitScript(([mode, bridge]) => {
     window.__yrText = []; window.__yrShared = []; window.__yrCopied = []; window.__yrPreviewText = [];
     window.__yrBridge = [];
@@ -475,7 +477,7 @@ async function bootShare(page, { share = 'files', hero = 'ok', recap = SHARED, u
   await page.route('https://x.test/**', r => hero === 'ok'
     ? r.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: RED_PNG })
     : r.fulfill({ status: 404, body: '' }));
-  const calls = await boot(page, { recap, uploadFails });
+  const calls = await boot(page, { recap, uploadFails, collection });
   await expect(story(page)).toBeVisible();
   const kinds = ['cover', ...recap.recap.slides.map(s => s.kind), 'community', 'type', 'summary'];
   for (const kind of kinds.slice(1)) {
@@ -683,6 +685,16 @@ test('opening the story sends the link preview picture once: a JPEG named for th
   await expect(story(page)).toBeVisible();
   await page.waitForTimeout(1000);
   expect(calls.uploads).toHaveLength(1);
+});
+
+// A watch with no privacy of its own follows the collection. In a close-friends
+// collection the watches on the picture are not public, so nothing is sent.
+test('a member whose collection is not public sends no link preview picture', async ({ page }) => {
+  const calls = await bootShare(page, { collection: 'friends' });
+  await expect(story(page)).toBeVisible();
+  await page.waitForTimeout(1200);
+  expect(calls.uploads).toHaveLength(0);
+  expect(await page.evaluate((k) => localStorage.getItem(k), CARD_KEY)).toBeNull();
 });
 
 test('a failing upload is silent: the story and Share still work, and the next open tries again', async ({ page }) => {

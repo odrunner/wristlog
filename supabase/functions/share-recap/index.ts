@@ -176,7 +176,7 @@ async function asPublicNow(db: any, userId: string, recap: YearRecap): Promise<{
   const { watchIds, postLogId, brand } = yearRefs(recap);
   try {
     const own = () => db.from("watches").select("id, watch_privacy, brand").eq("user_id", userId);
-    const [watches, post] = await Promise.all([
+    const [watches, post, prof] = await Promise.all([
       brand !== null
         ? own()
         : watchIds.length
@@ -185,13 +185,20 @@ async function asPublicNow(db: any, userId: string, recap: YearRecap): Promise<{
       postLogId
         ? db.from("logs").select("id, visibility, moderation_status").eq("user_id", userId).eq("id", postLogId).maybeSingle()
         : Promise.resolve({ data: null, error: null }),
+      // What a watch with no privacy of its own follows (year.ts shownPublicly).
+      db.from("profiles").select("collection_visibility").eq("id", userId).maybeSingle(),
     ]);
-    if (watches.error || post.error) {
-      console.error("[share-recap] year privacy read failed", watches.error?.code ?? "", post.error?.code ?? "");
+    if (watches.error || post.error || prof.error) {
+      console.error("[share-recap] year privacy read failed", watches.error?.code ?? "", post.error?.code ?? "", prof.error?.code ?? "");
       return { recap: redactYear(recap, new Set(), false, new Set()), readFailed: true };
     }
     return {
-      recap: redactYear(recap, publicWatchIdSet(watches.data), postStillPublic(post.data), publicBrandSet(watches.data)),
+      recap: redactYear(
+        recap,
+        publicWatchIdSet(watches.data, prof.data?.collection_visibility),
+        postStillPublic(post.data),
+        publicBrandSet(watches.data, prof.data?.collection_visibility),
+      ),
       readFailed: false,
     };
   } catch (e) {

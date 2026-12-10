@@ -8606,7 +8606,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '09.21.06';
+const APP_VERSION = '09.21.25';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -15901,12 +15901,13 @@ function yearPreviewPlan(data, tx, locale) {
 // collection this page has loaded: every watch pub names is still there and
 // public, and the top brand it shows is still carried by a public watch
 // (trimmed, case ignored).
-function yearPreviewAllowed(pub, watches) {
+function yearPreviewAllowed(pub, watches, collectionVisibility) {
   if (!pub) return false;
   const brandKey = (b) => String(b || '').trim().toLowerCase();
   const publicIds = new Set(), publicBrands = new Set();
   for (const w of (Array.isArray(watches) ? watches : [])) {
-    if (!w || (w.watchPrivacy && w.watchPrivacy !== 'public')) continue;
+    // The server's rule: a public collection, and the watch public or with no setting of its own.
+    if (!w || collectionVisibility !== 'public' || (w.watchPrivacy && w.watchPrivacy !== 'public')) continue;
     publicIds.add(w.id);
     if (brandKey(w.brand)) publicBrands.add(brandKey(w.brand));
   }
@@ -16691,7 +16692,7 @@ function yearRecapUploadPreview(data, token) {
   if (!token || !data || _yearPreviewSending === token || safeLS.get(yearPreviewSentKey(token))) return;
   if (!currentUser || _isDemoMode || !(experiment('year_recap') || _promoIsInternal || _yearRecapTester)) return;
   // Not while the page would hide part of it (no mark: the next open looks again).
-  if (!yearPreviewAllowed(data.recap && data.recap.pub, watches)) return;
+  if (!yearPreviewAllowed(data.recap && data.recap.pub, watches, myProfile && myProfile.collection_visibility)) return;
   const uid = currentUser.id;
   _yearPreviewSending = token;
   renderYearPreviewCard(data)

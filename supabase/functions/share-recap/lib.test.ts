@@ -757,10 +757,22 @@ Deno.test("publicWatchIdSet and postStillPublic: the monthly page's rules, as th
     [...publicWatchIdSet([
       { id: "a", watch_privacy: null }, { id: "b", watch_privacy: "public" }, { id: "c", watch_privacy: "" },
       { id: "d", watch_privacy: "private" }, { id: "e", watch_privacy: "followers" },
-    ])].sort(),
+    ], "public")].sort(),
     ["a", "b", "c"],
   );
-  assertEquals(publicWatchIdSet(null).size, 0);
+  // Only a public collection has public watches: in anything else none is
+  // named, not even a watch set to "public" itself.
+  for (const vis of ["friends", "followers", "private", null, undefined, ""]) {
+    assertEquals(
+      [...publicWatchIdSet([
+        { id: "a", watch_privacy: null }, { id: "b", watch_privacy: "public" }, { id: "c", watch_privacy: "" },
+        { id: "d", watch_privacy: "private" },
+      ], vis)],
+      [],
+      `collection ${vis}`,
+    );
+  }
+  assertEquals(publicWatchIdSet(null, "public").size, 0);
   assertEquals(postStillPublic({ visibility: "public", moderation_status: null }), true);
   assertEquals(postStillPublic({ visibility: "public", moderation_status: "flagged" }), false);
   assertEquals(postStillPublic({ visibility: "followers", moderation_status: null }), false);
@@ -817,10 +829,14 @@ Deno.test("publicBrandSet: the brands public watches carry now, trimmed and lowe
       { watch_privacy: null, brand: " Rolex " }, { watch_privacy: "public", brand: "OMEGA" }, { watch_privacy: "", brand: "Seiko" },
       { watch_privacy: "private", brand: "Patek" }, { watch_privacy: "followers", brand: "Tudor" },
       { watch_privacy: null, brand: null }, { watch_privacy: null, brand: "  " },
-    ])].sort(),
+    ], "public")].sort(),
     ["omega", "rolex", "seiko"],
   );
-  assertEquals(publicBrandSet(null).size, 0);
+  assertEquals(
+    [...publicBrandSet([{ watch_privacy: null, brand: "Rolex" }, { watch_privacy: "public", brand: "OMEGA" }], "friends")],
+    [],
+  );
+  assertEquals(publicBrandSet(null, "public").size, 0);
 });
 
 Deno.test("redactYear: a brand no public watch carries now is left out; one that is still carried stays", () => {

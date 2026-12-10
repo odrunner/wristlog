@@ -20,6 +20,9 @@ export type YearInput = {
   year: number;
   cutoff: string;
   displayName: string;
+  // profiles.collection_visibility: what a watch with no privacy of its own
+  // ("Default") follows. Only "public" makes such a watch publicly nameable.
+  collectionVisibility: string | null;
   // purchase_date is the member's own "YYYY-MM-DD" text, often null.
   watches: {
     id: string; brand: string; name: string; image: string | null; watch_privacy: string | null; created_at: string;
@@ -106,7 +109,7 @@ function countYear(input: YearInput): YearCounts {
   const owned = new Map(input.watches.map((w) => [w.id, w]));
   const ref = (id: string): WatchRef => {
     const w = owned.get(id)!;
-    return { id: w.id, brand: w.brand, name: w.name, image: w.image, private: !publiclyNameable(w.watch_privacy) };
+    return { id: w.id, brand: w.brand, name: w.name, image: w.image, private: !publiclyNameable(w.watch_privacy, input.collectionVisibility) };
   };
   const isWearLog = (l: Log) => isWear(l, owned, end);
 
@@ -356,7 +359,7 @@ export function pickType(input: YearInput): YearType {
 
 // The whole stored recap. `pub` is the privacy boundary: the share picture and
 // the public page read nothing else, so it never names or pictures a private
-// watch (anything but null, empty or "public" watch_privacy), never shows the
+// watch (publiclyNameable: only a public collection has public watches), never shows the
 // photo or log id of a post that was not public (or of a private watch), never
 // names a brand only private watches carry, and never carries the fan slide
 // (another member's name).
@@ -397,7 +400,7 @@ export function computeYearRecap(input: YearInput): YearRecap {
 
   // A brand may be shown publicly only when a publicly nameable watch carries it.
   const publicBrands = new Set(
-    input.watches.filter((w) => publiclyNameable(w.watch_privacy)).map((w) => (w.brand || "").trim().toLowerCase()),
+    input.watches.filter((w) => publiclyNameable(w.watch_privacy, input.collectionVisibility)).map((w) => (w.brand || "").trim().toLowerCase()),
   );
   const pubSlides = slides
     .map((s) => publicSlide(s, publicBrands))
@@ -414,10 +417,16 @@ export function computeYearRecap(input: YearInput): YearRecap {
   };
 }
 
-// The monthly share page's rule (share-recap/index.ts): only a watch with no
-// privacy setting or "public" may be named or pictured publicly.
-function publiclyNameable(privacy: string | null): boolean {
-  return !privacy || privacy === "public";
+// A watch may be named or pictured publicly only when a stranger could see it
+// in the app: the member's collection is public AND the watch is "public" or
+// has no setting of its own ("Default", which follows the collection). This is
+// the app's own rule (can_view_collection_item, the profile showcase, the
+// model pages). In a followers, close-friends or private collection no watch
+// is public, whatever its own setting (found 2026-12-09: a close-friends
+// collection's default watch was on a share picture). Anything but exactly
+// "public" on the collection counts as not public.
+export function publiclyNameable(privacy: string | null | undefined, collectionVisibility: string | null | undefined): boolean {
+  return collectionVisibility === "public" && (!privacy || privacy === "public");
 }
 
 const pubRef = (w: WatchRef): WatchRef => (w.private ? { ...BLANK } : { ...w });

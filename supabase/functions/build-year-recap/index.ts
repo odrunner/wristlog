@@ -51,7 +51,7 @@ async function readAll<T>(page: (from: number, to: number) => any): Promise<T[]>
 }
 
 // deno-lint-ignore no-explicit-any
-async function buildMember(supabase: any, member: { id: string; display_name: string | null }, year: number, cutoff: string): Promise<YearRecap | null> {
+async function buildMember(supabase: any, member: { id: string; display_name: string | null; collection_visibility: string | null }, year: number, cutoff: string): Promise<YearRecap | null> {
   const uid = member.id;
   // Timestamps are counted by their UTC date: January 1 up to the end of the cutoff day.
   const from = `${year}-01-01T00:00:00Z`;
@@ -111,6 +111,7 @@ async function buildMember(supabase: any, member: { id: string; display_name: st
   return computeYearRecap({
     year, cutoff,
     displayName: member.display_name ?? "",
+    collectionVisibility: member.collection_visibility ?? null,
     watches, logs,
     readings: readings.map((r) => ({ ...r, rate: r.rate === null ? null : Number(r.rate) })),
     likesByLog,
@@ -137,7 +138,7 @@ serve(async (req) => {
       if (cutoffErr) return json({ error: cutoffErr }, 400);
     }
 
-    let q = supabase.from("profiles").select("id, display_name").order("id", { ascending: true });
+    let q = supabase.from("profiles").select("id, display_name, collection_visibility").order("id", { ascending: true });
     if (only) q = q.in("id", only);
     else {
       if (after) q = q.gt("id", after);
@@ -145,7 +146,7 @@ serve(async (req) => {
     }
     const { data: members, error } = await q;
     if (error) throw error;
-    const page = (members ?? []) as { id: string; display_name: string | null }[];
+    const page = (members ?? []) as { id: string; display_name: string | null; collection_visibility: string | null }[];
 
     // Everything is computed before anything is written, so a failed read
     // stores nothing for this page.

@@ -53,6 +53,7 @@ function mk(o: {
     year: 2026,
     cutoff: "2026-12-11",
     displayName: "Test User",
+    collectionVisibility: "public",
     watches: o.watches || ids.map((id) => W(id, undefined, priv.has(id) ? { watch_privacy: "private" } : {})),
     logs: [...logs, ...(o.logs || [])],
     readings,
@@ -871,7 +872,21 @@ Deno.test("hero: the most worn that can be shown, else most accurate, else newes
     readings: [R("d", 1, "2026-03-01T00:00:00Z"), R("c", 4, "2026-03-01T00:00:00Z")],
   });
   assertEquals(computeYearRecap(next).pub.hero?.id, "b");
-  // A followers-only top worn is passed over too.
+  // Only a public collection has public watches (the app's own rule): in a
+  // close-friends collection neither a watch with no setting of its own nor one
+  // set to "public" is named, and there is no cover.
+  const dflt = { ...mk({ wears: { a: 9, b: 6 }, watches: [W("a"), W("b", "B", { watch_privacy: "public" })] }), collectionVisibility: "friends" };
+  const dfltR = computeYearRecap(dflt);
+  assertEquals(dfltR.pub.hero, null);
+  assertEquals(slide(dfltR.pub.slides, "top")!.top.map((t) => [t.watch.id, t.watch.private]), [["", true], ["", true]]);
+  // The member's own view still names them.
+  assertEquals(slide(dfltR.slides, "top")!.top[0].watch.name, "Model a");
+  for (const vis of ["private", "followers", "friends", null]) {
+    assertEquals(computeYearRecap({ ...mk({ wears: { a: 9, b: 6 } }), collectionVisibility: vis }).pub.hero, null, String(vis));
+  }
+  // In a public collection a watch set to something else is still passed over.
+  assertEquals(computeYearRecap(mk({ wears: { a: 9, b: 6 }, watches: [W("a", "A", priv), W("b")] })).pub.hero?.id, "b");
+
   const fol = mk({ wears: { a: 5, b: 1 }, watches: [W("a", "A", { watch_privacy: "followers" }), W("b")] });
   assertEquals(computeYearRecap(fol).pub.hero?.id, "b");
   // A single measured watch is no accurate slide: the newest arrival.
