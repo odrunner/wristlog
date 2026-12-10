@@ -3142,5 +3142,7 @@
  "Show less ▴": "Daha az göster ▴",
  "Choose a watch": "Bir saat seç",
  "Search watches": "Saat ara",
- "No watches match": "Eşleşen saat yok"
+ "No watches match": "Eşleşen saat yok",
+ "Pick Your Watch by Its Photo": "Saatini fotoğrafından seç",
+ "On the <strong>Measure</strong> screen, the watch you’re about to measure now shows as a card with its photo and full name. Tap it to see your collection with photos and each watch’s last reading, most recently measured first. With 10 or more watches, a search box finds one as you type.": "<strong>Ölç</strong> ekranında ölçmek üzere olduğun saat artık fotoğrafı ve tam adıyla bir kart olarak görünüyor. Koleksiyonunu fotoğraflarıyla ve her saatin son ölçümüyle görmek için karta dokun; en son ölçülenler en üstte. 10 veya daha fazla saatin varsa, bir arama kutusu yazdıkça saati bulur."
 }

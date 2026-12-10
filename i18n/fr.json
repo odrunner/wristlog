@@ -3140,5 +3140,7 @@
  "Show less ▴": "Afficher moins ▴",
  "Choose a watch": "Choisir une montre",
  "Search watches": "Rechercher des montres",
- "No watches match": "Aucune montre ne correspond"
+ "No watches match": "Aucune montre ne correspond",
+ "Pick Your Watch by Its Photo": "Choisissez votre montre par sa photo",
+ "On the <strong>Measure</strong> screen, the watch you’re about to measure now shows as a card with its photo and full name. Tap it to see your collection with photos and each watch’s last reading, most recently measured first. With 10 or more watches, a search box finds one as you type.": "Sur l’écran <strong>Mesurer</strong>, la montre que vous allez mesurer s’affiche maintenant sous forme de carte avec sa photo et son nom complet. Touchez-la pour voir votre collection en photos, avec la dernière mesure de chaque montre, les plus récemment mesurées en premier. À partir de 10 montres, un champ de recherche en trouve une pendant que vous tapez."
 }
