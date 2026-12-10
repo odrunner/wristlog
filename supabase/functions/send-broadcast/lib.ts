@@ -93,6 +93,7 @@ export function isKnownSegment(segment: string | undefined | null): boolean {
   if (segment === "never_measured") return true;
   if (segment === "one_done_winback") return true;
   if (segment === "never_logged") return true;
+  if (segment === "year_recap") return true;               // members who have a year story
   if (segment === "batch_1" || segment === "batch_2" || segment === "batch_3") return true;
   if (segmentUserId(segment)) return true;                 // uid:<uuid>
   if (segmentLanguage(segment)) return true;               // lang_<code>

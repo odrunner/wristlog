@@ -407,7 +407,7 @@ Deno.test("isKnownSegment — accepts one_done_winback", () => {
 // RPC — but missing from this whitelist, so choosing it failed with
 // "Unknown segment: never_logged" before the filter ever ran.
 Deno.test("isKnownSegment — accepts every segment the admin dropdown offers", () => {
-  for (const s of ["all", "one_done_winback", "never_logged"]) {
+  for (const s of ["all", "one_done_winback", "never_logged", "year_recap"]) {
     assertEquals(isKnownSegment(s), true, `expected known: ${s}`);
   }
 });

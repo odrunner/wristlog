@@ -3597,6 +3597,7 @@
             <option value="all">All users (updates opt-in)</option>
             <option value="one_done_winback">One-and-done loggers (win-back)</option>
             <option value="never_logged">Never logged a wear (excl. onboarding drip)</option>
+            <option value="year_recap">Has a year story (Year on the Wrist)</option>
             <option value="lang_es">Spanish-speaking time zones</option>
             <option value="lang_it">Italian time zones</option>
             <option value="lang_fr">French time zones</option>
@@ -8605,7 +8606,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '09.20.53';
+const APP_VERSION = '09.21.06';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -21523,6 +21524,7 @@ function showAdminPage() {
   seedCollectionExtrasDraft();
   seedWishlistShareDraft();
   seedCollectionShareReleaseDraft();
+  seedYearRecapLaunchDraft();
   seedWhatIfAiPicksDraft();
   seedWatchesDraft();
   seedAndroidWhatsNewDraft();
@@ -22284,6 +22286,37 @@ function seedCollectionShareReleaseDraft() {
 
 The WRotate team`,
     imageUrls: [],
+    savedAt: Date.now(),
+  });
+  safeLS.set(BROADCAST_DRAFTS_KEY, JSON.stringify(drafts.slice(0, 10)));
+}
+// One-time seed: the launch email for "Year on the Wrist". Its audience is the
+// year_recap segment (members who have a year story) — everyone else has
+// nothing to open. The button's link carries go=open_year_recap, so it opens
+// the story itself. Queue it only after the year is live.
+function seedYearRecapLaunchDraft() {
+  const FLAG = 'wr_seed_year_recap_launch_draft_v1';
+  if (safeLS.get(FLAG)) return;
+  safeLS.set(FLAG, '1');
+  const SUBJECT = 'Your 2026 on the wrist is ready';
+  const drafts = getBroadcastDrafts().filter(d => d.subject !== SUBJECT);
+  drafts.unshift({
+    id: Date.now() + 8,
+    subject: SUBJECT,
+    heading: 'Your year on the wrist',
+    body: `Your 2026 on WRotate is ready. It is a short story you tap through, made from what you logged this year.
+
+<b>What is inside.</b> Your wears and your days on the wrist, your most-worn watches, your busiest month, what the timegrapher found, the kudos you received, and the type your year made you. It only shows the parts you have something for, so no two stories are the same.
+
+<b>Share it.</b> The last slide makes a picture of your year, with a link anyone can open. A private watch is never named or shown there.
+
+<b>Where to find it.</b> It opens by itself the next time you open WRotate, and it stays in <b>Stats</b> after that.
+
+<a href="https://wrotate.com/open?go=open_year_recap">See your 2026 →</a>
+
+The WRotate team`,
+    imageUrls: [],
+    segment: 'year_recap',
     savedAt: Date.now(),
   });
   safeLS.set(BROADCAST_DRAFTS_KEY, JSON.stringify(drafts.slice(0, 10)));

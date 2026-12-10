@@ -399,6 +399,26 @@ async function handle(req: Request): Promise<Response> {
       eligibleProfiles = keepIds(eligibleProfiles, (nlRows || []).map((r: { user_id: string }) => r.user_id));
     }
 
+    // Segment filter: "year_recap" — members who have a "Year on the wrist"
+    // for the current year (an eligible year_recaps row). Everyone else has no
+    // story to open, so the announcement must not reach them. Paged: PostgREST
+    // returns at most 1000 rows a call. A failed read sends to nobody.
+    if (segment === "year_recap") {
+      const year = new Date().getUTCFullYear();
+      const ids: string[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data: rows, error: yrErr } = await supabase.from("year_recaps")
+          .select("user_id").eq("year", year).eq("eligible", true)
+          .order("user_id").range(from, from + 999);
+        if (yrErr) {
+          return jsonResponse({ error: "Failed to resolve year-recap segment", details: yrErr }, 500);
+        }
+        for (const r of rows || []) ids.push((r as { user_id: string }).user_id);
+        if (!rows || rows.length < 1000) break;
+      }
+      eligibleProfiles = keepIds(eligibleProfiles, ids);
+    }
+
     // Segment filter: "lang_<code>" — members whose timezone is in that
     // language's region (lib.LANG_TIMEZONES), minus internal accounts.
     const segLang = segmentLanguage(segment);
