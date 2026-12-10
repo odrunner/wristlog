@@ -159,7 +159,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=49807998">
+  <link rel="stylesheet" href="/design-system.css?v=b1d3ded1">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -167,7 +167,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=0b024f34', it: 'i18n/it.js?v=eaf3ccfc', fr: 'i18n/fr.js?v=d187c02a', tr: 'i18n/tr.js?v=7f16ad08', de: 'i18n/de.js?v=fca29143', pt: 'i18n/pt.js?v=c694e464' };
+      var FILES = { es: 'i18n/es.js?v=ccde8afb', it: 'i18n/it.js?v=fc3700cc', fr: 'i18n/fr.js?v=8828feb9', tr: 'i18n/tr.js?v=da0bc927', de: 'i18n/de.js?v=e333a05b', pt: 'i18n/pt.js?v=2f50878f' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -3058,6 +3058,20 @@
   </div>
 </div>
 
+<!-- ════ MEASURE WATCH PICKER ════ -->
+<div id="msr-watch-picker" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="msr-watch-picker-title">
+  <div class="modal u-maxw-90">
+    <div class="modal-title" id="msr-watch-picker-title">Choose a watch</div>
+    <div id="msr-watch-picker-search-row" class="form-group stack-4 hidden">
+      <input type="text" id="msr-watch-picker-search" aria-label="Search watches" placeholder="Search watches" oninput="renderMsrWatchPicker()" autocomplete="off">
+    </div>
+    <div id="msr-watch-picker-list" class="watch-list u-maxh-60vh"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost btn-lg" onclick="closeMsrWatchPicker()">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <div id="followers-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="followers-modal-title">
   <div class="modal u-maxw-100">
     <div class="modal-title" id="followers-modal-title">Followers</div>
@@ -4578,10 +4592,15 @@
     </div>
     <!-- Measure content (shown when user has watches) -->
     <div id="measure-content" style="display:none;">
-      <!-- Watch + BPH selection — compact row -->
-      <div id="msr-select-row" class="u-cols-1fr-auto u-gap-2 u-mb-3 u-d-grid">
-        <select id="msr-watch-select" aria-label="Watch to measure" onchange="onMsrWatchChange()" class="text-default u-w-100pct u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-r-btn u-bd-1px-solid-border u-bg-surface"></select>
-        <select id="msr-bph-select" aria-label="Beat rate" onchange="onMsrBphChange()" class="text-default u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-r-btn u-bd-1px-solid-border u-bg-surface">
+      <!-- Watch + BPH selection. The watch is picked from a card that opens a list with photos
+           (#msr-watch-picker); the hidden select still holds the choice, so everything that
+           reads or sets #msr-watch-select keeps working. -->
+      <div id="msr-select-row" class="u-mb-3">
+        <select id="msr-watch-select" class="hidden" aria-hidden="true" tabindex="-1" onchange="onMsrWatchChange()"></select>
+        <div id="msr-watch-card" class="watch-option" onclick="openMsrWatchPicker()" aria-haspopup="dialog"></div>
+        <div class="row-between u-mt-2">
+        <span class="text-meta" aria-hidden="true">Beat rate</span>
+        <select id="msr-bph-select" aria-label="Beat rate" onchange="onMsrBphChange()" class="text-default u-w-auto u-minh-11 u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-r-btn u-bd-1px-solid-border u-bg-surface">
           <option value="0" selected>Auto</option>
           <option value="18000">18,000</option>
           <option value="19800">19,800</option>
@@ -4590,6 +4609,7 @@
           <option value="28800">28,800</option>
           <option value="36000">36,000</option>
         </select>
+        </div>
       </div>
       <!-- Input source (admin-gated by tg_piezo; hidden by default) -->
       <select id="tg-input-source" onchange="onTgSourceChange()" class="text-default u-w-100pct u-mb-3 u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-r-btn u-bd-1px-solid-border u-bg-surface" style="display:none;">
@@ -8585,7 +8605,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '09.16.06';
+const APP_VERSION = '09.20.40';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -17256,6 +17276,24 @@ function buildAccuracyOverview(watches, rows, range, sort, now = new Date()) {
     : sort === 'name' ? byLabel
     : (a, b) => Math.abs(a.latest.rate) - Math.abs(b.latest.rate);
   return [...list.filter(w => w.latest).sort((a, b) => cmp(a, b) || byLabel(a, b)), ...list.filter(w => !w.latest).sort(byLabel)];
+}
+
+// VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
+// The Measure watch picker: the collection with each watch's newest reading, recently measured
+// first, then never-measured watches in collection order. `query` keeps watches whose brand +
+// model contain every word typed, case ignored. Readings with no rate are skipped.
+function msrPickerList(watches, rows, query = '') {
+  const latest = new Map();
+  (rows || []).forEach(r => {
+    if (!r || r.rate == null || !Number.isFinite(Number(r.rate))) return;
+    const cur = latest.get(r.watch_id);
+    if (!cur || new Date(r.created_at) > new Date(cur.created_at)) latest.set(r.watch_id, r);
+  });
+  const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const age = (x) => (x.latest ? new Date(x.latest.created_at).getTime() : -Infinity);
+  return (watches || []).map((w, i) => ({ w, i, latest: latest.get(w.id) || null }))
+    .filter(({ w }) => { const t = `${w.brand || ''} ${w.name || ''}`.toLowerCase(); return words.every(x => t.includes(x)); })
+    .sort((a, b) => (age(b) - age(a)) || (a.i - b.i));
 }
 
 // VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
@@ -37026,6 +37064,7 @@ const _overlayCloseMap = {
   'wl-share-modal':      closeWishlistShareSheet,
   'coll-share-modal':    closeCollectionShareSheet,
   'dm-new-modal':        closeDmNewMessage,
+  'msr-watch-picker':    closeMsrWatchPicker,
   'dm-send-modal':       closeDmSendTo,
   // Escape counts as a decline on these two, same as pressing "Not now".
   'push-ask-modal':      pushAskNotNow,
@@ -39790,8 +39829,67 @@ function openMeasureInline() {
   document.getElementById('msr-notes-input').value = '';
 }
 
+// ── Measure watch picker: a card showing the chosen watch, opening a list with photos ──
+const MSR_PICKER_SEARCH_MIN = 10;   // a search box only once the list is long enough to need one
+let _msrPickerRows = null;          // every reading (watch_id, rate, created_at), read when the picker opens
+function _msrWatchThumb(w, size) {
+  return w.image
+    ? `<div class="avatar avatar-${size}"><img loading="lazy" ${thumbSrcAttrs(w.image)} alt="" class="img-avatar" onerror="this.style.display='none'"></div>`
+    : `<div class="avatar avatar-${size} avatar-tint u-c-gold-text u-fs-2xs u-fw-bold">${escHtml(initials(w.brand || '', w.name || ''))}</div>`;
+}
+function renderMsrWatchCard() {
+  const card = document.getElementById('msr-watch-card');
+  if (!card) return;
+  const w = watches.find(x => x.id === document.getElementById('msr-watch-select')?.value);
+  if (!w) { card.innerHTML = ''; return; }
+  card.innerHTML = `${_msrWatchThumb(w, 'xl')}
+    <div class="grow-clip"><div class="text-meta">${escUser(w.brand)}</div><div class="title-xs">${escUser(w.name)}</div></div>
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="u-c-muted u-shrink-0"><path d="M6 9l6 6 6-6"/></svg>`;
+}
+async function openMsrWatchPicker() {
+  const search = document.getElementById('msr-watch-picker-search');
+  if (search) search.value = '';
+  document.getElementById('msr-watch-picker-search-row')?.classList.toggle('hidden', watches.length < MSR_PICKER_SEARCH_MIN);
+  renderMsrWatchPicker();
+  const modal = document.getElementById('msr-watch-picker');
+  modal.classList.remove('hidden');
+  if (!currentUser || _isDemoMode) return;
+  const rows = await fetchAllAccuracyRows();   // null on failure: keep what we had, the list still works
+  if (rows) _msrPickerRows = rows;
+  if (rows && !modal.classList.contains('hidden')) renderMsrWatchPicker();
+}
+function renderMsrWatchPicker() {
+  const list = document.getElementById('msr-watch-picker-list');
+  if (!list) return;
+  const cur = document.getElementById('msr-watch-select')?.value;
+  const items = msrPickerList(watches, _msrPickerRows, document.getElementById('msr-watch-picker-search')?.value || '');
+  if (!items.length) { list.innerHTML = `<div class="empty empty-compact">${tx('No watches match')}</div>`; return; }
+  list.innerHTML = items.map(({ w, latest }) => {
+    const l = latest ? unsavedReadingLabel(latest) : null;
+    const last = l
+      ? `<div class="text-meta u-fw-semibold">${l.rateStr}</div><div class="text-caption">${l.dateStr}</div>`
+      : `<div class="text-caption">${tx('Not measured yet')}</div>`;
+    return `<div class="watch-option${w.id === cur ? ' selected' : ''}" data-watch-id="${escAttr(w.id)}" onclick="pickMsrWatch(this.dataset.watchId)">
+      ${_msrWatchThumb(w, 'lg')}
+      <div class="grow-clip"><div class="text-meta">${escUser(w.brand)}</div><div class="title-xs">${escUser(w.name)}</div></div>
+      <div class="u-ta-right u-shrink-0">${last}</div>
+    </div>`;
+  }).join('');
+}
+function closeMsrWatchPicker() {
+  document.getElementById('msr-watch-picker')?.classList.add('hidden');
+}
+function pickMsrWatch(id) {
+  closeMsrWatchPicker();
+  const sel = document.getElementById('msr-watch-select');
+  if (!sel || !watches.some(w => w.id === id) || sel.value === id) return;
+  sel.value = id;
+  onMsrWatchChange();
+}
+
 async function onMsrWatchChange() {
   const watchId = document.getElementById('msr-watch-select').value;
+  renderMsrWatchCard();
   refreshMsrHistoryHint();
   if (!watchId || !currentUser) return;
   // Look up last BPH used for this watch

@@ -1,7 +1,7 @@
 // Accuracy history: per-day grouping (median / min / max / n) and the SVG trend chart used
 // by the Measure-page hint card and the History sub-page.
 import { describe, it, expect } from 'vitest';
-import { groupReadingsByDay, filterDaysByRange, accuracyTrendSvg, accuracyStatus, summarizeWatchAccuracy, buildAccuracyOverview, accuracyStripSvg } from '../wrotate_test.js';
+import { groupReadingsByDay, filterDaysByRange, accuracyTrendSvg, accuracyStatus, summarizeWatchAccuracy, buildAccuracyOverview, accuracyStripSvg, msrPickerList } from '../wrotate_test.js';
 
 const rows = [
   { id: 'a', rate: 4.0, created_at: '2026-08-10T09:00:00' },
@@ -145,5 +145,39 @@ describe('accuracyStripSvg', () => {
     expect(x2).toBeLessThanOrEqual(294);
     const xHi = Number(hi.match(/acc-strip-arrow[^>]*data-x="([\d.]+)"/)[1]), xLo = Number(lo.match(/acc-strip-arrow[^>]*data-x="([\d.]+)"/)[1]);
     expect(xHi).toBeGreaterThan(150); expect(xLo).toBeLessThan(150);
+  });
+});
+
+describe('msrPickerList (the Measure watch picker)', () => {
+  const ws = [
+    { id: 'a', brand: 'Omega', name: 'Speedmaster Professional' },
+    { id: 'b', brand: 'Grand Seiko', name: 'Heritage Snowflake SBGA211' },
+    { id: 'c', brand: 'Tudor', name: 'Black Bay 58' },
+    { id: 'd', brand: 'Cartier', name: 'Santos' },
+  ];
+  const rs = [
+    { watch_id: 'a', rate: -3.8, created_at: '2026-12-01T10:00:00Z' },
+    { watch_id: 'b', rate: 1.2, created_at: '2026-12-06T10:00:00Z' },
+    { watch_id: 'a', rate: -2.0, created_at: '2026-11-20T10:00:00Z' },
+    { watch_id: 'c', rate: null, created_at: '2026-12-08T10:00:00Z' },
+    { watch_id: 'b', rate: 'x', created_at: '2026-12-09T10:00:00Z' },
+    null,
+  ];
+  it('puts recently measured watches first, then the rest in collection order', () => {
+    const out = msrPickerList(ws, rs);
+    expect(out.map(x => x.w.id)).toEqual(['b', 'a', 'c', 'd']);
+    expect(out[0].latest.rate).toBe(1.2);
+    expect(out[1].latest.created_at).toBe('2026-12-01T10:00:00Z');   // the newest of a's two, whatever the row order
+    expect(out[2].latest).toBeNull();                                   // c's only reading has no rate
+  });
+  it('keeps collection order when nothing is measured, and survives missing inputs', () => {
+    expect(msrPickerList(ws, null).map(x => x.w.id)).toEqual(['a', 'b', 'c', 'd']);
+    expect(msrPickerList(null, rs)).toEqual([]);
+  });
+  it('filters on every word typed, across brand and model, case ignored', () => {
+    expect(msrPickerList(ws, rs, 'seiko SNOWFLAKE').map(x => x.w.id)).toEqual(['b']);
+    expect(msrPickerList(ws, rs, '  ').map(x => x.w.id)).toEqual(['b', 'a', 'c', 'd']);
+    expect(msrPickerList(ws, rs, 'rolex')).toEqual([]);
+    expect(msrPickerList([{ id: 'e' }], [], 'x')).toEqual([]);
   });
 });

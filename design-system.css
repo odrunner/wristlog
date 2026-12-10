@@ -1039,6 +1039,7 @@ textarea { resize: vertical; min-height: var(--size-16); }
 .u-minh-8.u-minh-8.u-minh-8.u-minh-8.u-minh-8 { min-height: var(--size-8); }
 .u-minh-80vh.u-minh-80vh.u-minh-80vh.u-minh-80vh.u-minh-80vh { min-height: var(--vh-80); }
 .u-minh-9.u-minh-9.u-minh-9.u-minh-9.u-minh-9 { min-height: var(--size-9); }
+.u-minh-11.u-minh-11.u-minh-11.u-minh-11.u-minh-11 { min-height: var(--size-11); }   /* a 44px tap target that is not a .btn (the Measure beat-rate select) */
 .u-minw-0.u-minw-0.u-minw-0.u-minw-0.u-minw-0 { min-width: 0; }
 .u-minw-2.u-minw-2.u-minw-2.u-minw-2.u-minw-2 { min-width: var(--size-2); }
 .u-minw-20.u-minw-20.u-minw-20.u-minw-20.u-minw-20 { min-width: var(--size-20); }

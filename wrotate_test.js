@@ -2134,6 +2134,23 @@ export function buildAccuracyOverview(watches, rows, range, sort, now = new Date
   return [...list.filter(w => w.latest).sort((a, b) => cmp(a, b) || byLabel(a, b)), ...list.filter(w => !w.latest).sort(byLabel)];
 }
 
+// The Measure watch picker: the collection with each watch's newest reading, recently measured
+// first, then never-measured watches in collection order. `query` keeps watches whose brand +
+// model contain every word typed, case ignored. Readings with no rate are skipped.
+export function msrPickerList(watches, rows, query = '') {
+  const latest = new Map();
+  (rows || []).forEach(r => {
+    if (!r || r.rate == null || !Number.isFinite(Number(r.rate))) return;
+    const cur = latest.get(r.watch_id);
+    if (!cur || new Date(r.created_at) > new Date(cur.created_at)) latest.set(r.watch_id, r);
+  });
+  const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const age = (x) => (x.latest ? new Date(x.latest.created_at).getTime() : -Infinity);
+  return (watches || []).map((w, i) => ({ w, i, latest: latest.get(w.id) || null }))
+    .filter(({ w }) => { const t = `${w.brand || ''} ${w.name || ''}`.toLowerCase(); return words.every(x => t.includes(x)); })
+    .sort((a, b) => (age(b) - age(a)) || (a.i - b.i));
+}
+
 // The overview's strip: every watch on the same -limit..+limit s/d scale, so rows compare by
 // eye. Bands at ±5 / ±15, dot = latest reading, bar = spread in the range; a reading beyond
 // the scale is an arrow pinned to that edge. `label` must already be escaped. Pure string.

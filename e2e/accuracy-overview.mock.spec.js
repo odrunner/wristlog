@@ -86,7 +86,8 @@ test.describe('Accuracy overview (mocked)', () => {
 
   test('the card under the chart still lands on its own watch', async ({ page }) => {
     await boot(page);
-    await page.selectOption('#msr-watch-select', 'w-omega');
+    await page.click('#msr-watch-card');
+    await page.click('#msr-watch-picker-list .watch-option[data-watch-id="w-omega"]');
     await expect(page.locator('#msr-history-hint')).toBeVisible();
     await page.click('#msr-history-hint');
     await expect(page.locator('#msr-hist-detail')).toBeVisible();

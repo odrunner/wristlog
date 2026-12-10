@@ -1307,13 +1307,41 @@ test.describe('Measure page (mocked)', () => {
     await expect(page.locator('#msr-btn-label')).toHaveText('Measure');
   });
 
-  test('watch selector is populated', async ({ page }) => {
+  test('watch picker: the card shows the chosen watch and the list switches it', async ({ page }) => {
     await navigateTo(page, 'measure');
     await page.locator('#msr-help-modal button:has-text("Got it")').click();
-    const select = page.locator('#msr-watch-select');
-    await expect(select).toBeVisible();
-    const options = await select.locator('option').count();
-    expect(options).toBeGreaterThanOrEqual(2);
+    const card = page.locator('#msr-watch-card');
+    await expect(card).toBeVisible();
+    await expect(page.locator('#msr-watch-select')).toBeHidden();
+    const first = await page.evaluate(() => document.getElementById('msr-watch-select').value);
+    await card.click();
+    await expect(page.locator('#msr-watch-picker')).toBeVisible();
+    const rows = page.locator('#msr-watch-picker-list .watch-option');
+    expect(await rows.count()).toBeGreaterThanOrEqual(2);
+    await expect(page.locator('#msr-watch-picker-list .watch-option.selected')).toHaveAttribute('data-watch-id', first);
+    const other = page.locator('#msr-watch-picker-list .watch-option:not(.selected)').first();
+    const otherId = await other.getAttribute('data-watch-id');
+    const otherModel = await page.evaluate((id) => watches.find(w => w.id === id).name, otherId);
+    await other.click();
+    await expect(page.locator('#msr-watch-picker')).toBeHidden();
+    expect(await page.evaluate(() => document.getElementById('msr-watch-select').value)).toBe(otherId);
+    await expect(card).toContainText(otherModel);
+  });
+
+  test('watch picker: search appears only for 10+ watches and filters on every word', async ({ page }) => {
+    await navigateTo(page, 'measure');
+    await page.locator('#msr-help-modal button:has-text("Got it")').click();
+    await page.click('#msr-watch-card');
+    await expect(page.locator('#msr-watch-picker-search')).toBeHidden();
+    await page.locator('#msr-watch-picker button:has-text("Cancel")').click();
+    await page.evaluate(() => { for (let i = 0; i < 10; i++) watches.push({ ...watches[0], id: 'zen-' + i, brand: 'Zenith', name: 'Defy Skyline ' + i, image: null }); });
+    await page.click('#msr-watch-card');
+    const search = page.locator('#msr-watch-picker-search');
+    await expect(search).toBeVisible();
+    await search.fill('zenith skyline 7');
+    await expect(page.locator('#msr-watch-picker-list .watch-option')).toHaveCount(1);
+    await search.fill('no such watch');
+    await expect(page.locator('#msr-watch-picker-list')).toContainText('No watches match');
   });
 
   test('input source selector hidden by default, shown when tg_piezo flag on', async ({ page }) => {
