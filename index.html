@@ -167,7 +167,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=a9ca152a', it: 'i18n/it.js?v=95d6dad0', fr: 'i18n/fr.js?v=49c4426e', tr: 'i18n/tr.js?v=0760cec9', de: 'i18n/de.js?v=95560976', pt: 'i18n/pt.js?v=21586656' };
+      var FILES = { es: 'i18n/es.js?v=5de67bf7', it: 'i18n/it.js?v=5d4fdfe8', fr: 'i18n/fr.js?v=d0b39052', tr: 'i18n/tr.js?v=a37dbc3b', de: 'i18n/de.js?v=5fd0492a', pt: 'i18n/pt.js?v=9fff8d21' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -1097,6 +1097,9 @@
     .wl-tile[data-priv="friends_only"] { border-color: var(--vis-friends); }
     .wl-tile[data-priv="private"]      { border-color: var(--danger); }
     .wl-tile-imglink { display: block; cursor: pointer; }
+    .which-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+    .wl-tile.which-tile { cursor: pointer; }
+    .wl-tile.which-tile.selected { border-color: var(--gold); }
     .wl-tile-img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: var(--radius-btn); display: block; }
     .wl-tile-avatar { width: 100%; aspect-ratio: 1 / 1; border-radius: var(--radius-btn); display: flex; align-items: center; justify-content: center; font-weight: var(--fw-heavy); font-size: var(--fs-3xl); color: var(--black); }
     .wl-tile-name { font-weight: var(--fw-bold); font-size: var(--fs-base); line-height: var(--lh-tight); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2573,7 +2576,7 @@
       </div>
       <div class="stack-3">
         <div class="item-title">Nicknames for Your Watches</div>
-        <div class="body-muted">Give any watch a nickname, like <strong>Blue dial</strong>, in its edit screen. It shows next to the model on your own screens, so two of the same model are easy to tell apart when you measure, wear or post. Only you see it. If you own two of the same model, the collection asks for a nickname for each.</div>
+        <div class="body-muted">Give any watch a nickname, like <strong>Blue dial</strong>, in its edit screen. It shows next to the model on your own screens, so two of the same model are easy to tell apart when you measure, wear or post. Only you see it. And when a photo you post or snap matches two of the same model, we now ask which one, with each watch&#8217;s photo side by side.</div>
       </div>
       <div class="stack-3">
         <div class="item-title">Pick Your Watch by Its Photo</div>
@@ -3076,18 +3079,6 @@
     <div id="msr-watch-picker-list" class="watch-list u-maxh-60vh"></div>
     <div class="modal-actions">
       <button class="btn btn-ghost btn-lg" onclick="closeMsrWatchPicker()">Cancel</button>
-    </div>
-  </div>
-</div>
-
-<div id="nick-dup-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="nick-dup-title">
-  <div class="modal u-maxw-90">
-    <div class="modal-title" id="nick-dup-title">Tell your watches apart</div>
-    <p class="text-meta stack-4">You have more than one of the same model. Give each a nickname, like its dial colour. Only you see it.</p>
-    <div id="nick-dup-list" class="u-maxh-60vh"></div>
-    <div class="modal-actions">
-      <button class="btn btn-ghost btn-lg" onclick="dismissDupNicknames()">Not now</button>
-      <button class="btn btn-primary btn-lg" onclick="saveDupNicknames()">Save</button>
     </div>
   </div>
 </div>
@@ -3922,7 +3913,7 @@
             <div class="help-step-num">6</div>
             <div class="help-step-body">
               <div class="help-step-title">Nickname two of the same model</div>
-              <div class="help-step-desc">Own two of one model? Open each watch and type a <strong>Nickname</strong> (e.g. "Blue dial"). It shows next to the model on your screens &#8212; Measure, wear and post pickers, Collection &#8212; and only you see it. The collection asks for one when it finds two watches it cannot tell apart.</div>
+              <div class="help-step-desc">Own two of one model? Open each watch and type a <strong>Nickname</strong> (e.g. "Blue dial"). It shows next to the model on your screens &#8212; Measure, wear and post pickers, Collection &#8212; and only you see it. When a photo matches both, you are asked which one, with each watch&#8217;s photo.</div>
             </div>
           </div>
           <div class="help-step">
@@ -5498,6 +5489,7 @@
     <div class="modal-title row" id="snap-match-modal-title">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Which watch is this?
     </div>
+    <div id="snap-match-photo" class="row-lg u-mb-3 hidden"></div>
     <div id="snap-match-list" class="u-maxh-50vh" style="overflow-y:auto;"></div>
     <div class="modal-actions u-mt-4">
       <button class="btn btn-ghost btn-lg" onclick="closeSnapMatch()">Cancel</button>
@@ -8640,7 +8632,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '11.08.12';
+const APP_VERSION = '11.11.13';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -17330,25 +17322,6 @@ function watchModelName(w) {
   return nick ? (name ? `${name} · ${nick}` : nick) : name;
 }
 
-// Watches that share a brand and model and that nothing on screen tells apart yet (two or more
-// of them carry the same nickname, or none). Each group's key is its sorted ids, so dismissing
-// one asks again only when another copy of that model is added. Case and spacing are ignored.
-function duplicateWatchGroups(watches, dismissed = []) {
-  const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
-  const by = new Map();
-  (watches || []).forEach(w => {
-    if (!w || !w.id || !norm(w.name)) return;
-    const k = `${norm(w.brand)}|${norm(w.name)}`;
-    if (!by.has(k)) by.set(k, []);
-    by.get(k).push(w);
-  });
-  const skip = new Set(dismissed || []);
-  return [...by.values()]
-    .filter(g => g.length > 1 && g.length - new Set(g.map(w => norm(w.nickname))).size > 0)
-    .map(g => ({ key: g.map(w => w.id).sort().join(','), watches: g }))
-    .filter(g => !skip.has(g.key));
-}
-
 // The Measure watch picker: the collection with each watch's newest reading, recently measured
 // first, then never-measured watches in collection order. `query` keeps watches whose brand +
 // model contain every word typed, case ignored. Readings with no rate are skipped.
@@ -19531,6 +19504,15 @@ async function npIdentifyWatch(file) {
       renderNpWatchDisplay();
       return;
     }
+    // Two of the same model: the photo can't say which, so ask instead of guessing.
+    const alike = lookAlikeMatches(matches);
+    if (alike.length) {
+      logNpIdentifyOutcome('matched_lookalike', { waited_ms: waited, lookalikes: alike.length });
+      _npWhich = alike.map(w => w.id);
+      npIdentifiedWatchId = null;
+      renderNpWatchDisplay();
+      return;
+    }
     logNpIdentifyOutcome('matched', { waited_ms: waited });
     showNpWatchSuggestion(matches[0].watch);
   } catch (err) { console.error('[WRotate] New post identify error:', err); logNpIdentifyOutcome('error', { msg: String(err && err.message || err).slice(0, 120), waited_ms: waited }); _npIdentifyNote = { text: NP_MSG_UNAVAILABLE, retry: true }; npIdentifiedWatchId = null; renderNpWatchDisplay(); }
@@ -19549,6 +19531,7 @@ function showNpWatchSuggestion(w) {
 // a brand-new user with an empty collection gets nothing, because the picker
 // below is already empty and a note on top of that is just noise.
 let _npIdentifyNote = null;   // { text, retry:boolean } or null
+let _npWhich = null;          // ids of look-alike matches the member is asked to choose from, or null
 let _npIdentifyFile = null;   // last photo handed to npIdentifyWatch, for Retry
 
 function npRetryIdentify() {
@@ -19560,6 +19543,14 @@ function npRetryIdentify() {
 function renderNpWatchDisplay() {
   const el = document.getElementById('np-watch-suggestion');
   if (!el) return;
+  const which = (_npWhich || []).map(id => watches.find(x => x.id === id)).filter(Boolean);
+  if (which.length > 1) {
+    el.innerHTML = npWhichHtml(which);
+    el.style.display = '';
+    renderNpDetails();
+    return;
+  }
+  _npWhich = null;
   const w = npIdentifiedWatchId ? watches.find(x => x.id === npIdentifiedWatchId) : null;
   if (w) {
     const thumb = w.image
@@ -19588,6 +19579,45 @@ function renderNpWatchDisplay() {
   }
   el.style.display = '';
   renderNpDetails();
+}
+
+// What tells two look-alikes apart besides their photos: the nickname, else the day each was
+// added, and when each was last worn. Used by the composer's tiles and the Snap to Track list.
+function whichOneLabel(w) {
+  if (w.nickname) return escUser(w.nickname);
+  return w.createdAt ? tx('Added {date}', { date: fmtDate(String(w.createdAt).slice(0, 10)) }) : escUser(w.name);
+}
+function whichOneWorn(w) {
+  const last = logsForWatch(w.id).reduce((m, l) => (l.date > m ? l.date : m), '');
+  if (!last) return tx('Never worn');
+  return last === todayStr() ? tx('Worn today') : tx('Last worn {date}', { date: fmtDate(last) });
+}
+function npWhichHtml(ws) {
+  const tiles = ws.map(w => {
+    const sel = w.id === npIdentifiedWatchId;
+    const img = w.image
+      ? `<img loading="lazy" ${thumbSrcAttrs(w.image)} alt="" class="wl-tile-img" onerror="this.style.display='none'">`
+      : `<div class="wl-tile-avatar u-bg-gold-dim u-c-gold-text">${escHtml(initials(w.brand || '', w.name || ''))}</div>`;
+    return `<div class="wl-tile which-tile${sel ? ' selected' : ''}" data-watch-id="${escAttr(w.id)}" onclick="pickNpWhich(this.dataset.watchId)" aria-pressed="${sel}">
+      ${img}
+      <div class="title-xs">${whichOneLabel(w)}</div>
+      <div class="text-caption">${whichOneWorn(w)}</div>
+    </div>`;
+  }).join('');
+  const hint = npIdentifiedWatchId ? tx('Tagged. Tap the other one to change it.') : tx('Nothing is tagged until you choose.');
+  return `<div class="panel panel-pad-3 u-bg-gold-dim">
+    <div class="title-xs">${tx('Which {model} is this?', { model: escUser(ws[0].name) })}</div>
+    <div class="text-meta">${tx('You have {n}. Tap the one in your photo.', { n: ws.length })}</div>
+    <div class="which-grid u-mt-2">${tiles}</div>
+    <div class="row-between u-mt-2"><span class="text-caption">${hint}</span><button class="btn btn-ghost btn-xs" onclick="toggleNpWatchPicker()">Other watch</button></div>
+  </div><div id="np-watch-picker" style="display:none;"></div>`;
+}
+// A tile pick keeps the tiles up, so a wrong tap is one more tap to fix.
+function pickNpWhich(id) {
+  if (!_npWhich || !_npWhich.includes(id)) return;
+  npIdentifiedWatchId = id;
+  _npIdentifyInFlight = null;
+  renderNpWatchDisplay();
 }
 
 // New Post: occasion + strap "Details" block. Shown only when a watch is tagged
@@ -19680,12 +19710,14 @@ function toggleNpWatchPicker() {
 // deliberate "No watch"), and stops Post from waiting on a result we'd ignore.
 function selectNpWatch(watchId) {
   npIdentifiedWatchId = watchId;
+  _npWhich = null;
   _npIdentifyInFlight = null;
   renderNpWatchDisplay();
 }
 
 function dismissNpWatchSuggestion() {
   _npIdentifyNote = null;
+  _npWhich = null;
   _npIdentifyFile = null;
   npIdentifiedWatchId = null;
   npUseCase = 'unspecified';
@@ -19722,6 +19754,9 @@ async function saveNewPost() {
   // npIdentifyWait. The button already reads "Posting…" while we wait.
   await npIdentifyWait(_npIdentifyInFlight, npIdentifiedWatchId, NP_IDENTIFY_WAIT_MS,
     ms => new Promise(r => setTimeout(r, ms)));
+  // Look-alikes were found and none chosen: posting now would tag nothing (or, before this
+  // step existed, a coin-flip). Ask for the tap; the finally below resets the button.
+  if (_npWhich && !npIdentifiedWatchId) { toast(tx('Tap which watch is in your photo'), 'error'); return; }
   const trackWatchId = npIdentifiedWatchId || null;
   // A measurement share tags the watch (for attribution) but is NOT a wear —
   // use_case 'measurement' excludes it from wear counts (see rebuildLogsByWatch
@@ -21046,6 +21081,7 @@ let selTrackVis = 'public'; // visibility for the track modal
 let trackPhoto     = null;    // objectURL for preview (or null)
 let trackPhotoFile = null;    // raw File for deferred upload
 let _snapPickerFile = null;   // temp file storage for snap-to-track multi-match flow
+let _snapPhotoUrl = null;     // object URL of that photo, shown above the list to compare against
 let editingId   = null;
 let editingLogId   = null;  // log entry currently being edited
 let editLogUseCase = 'unspecified';
@@ -28033,6 +28069,21 @@ function resetSnapStatus() {
   if (btnEl) btnEl.disabled = false;
 }
 
+// Photo recognition can land on a model the member owns more than once: two of one brand and
+// model, or two with one reference. The photo alone cannot say which (two Aquanaut Travel Times,
+// blue and black), so the caller asks. Returns the matched watches that look like the best
+// match, best match first, when there are two or more; otherwise an empty list.
+function lookAlikeMatches(matches) {
+  const top = matches && matches[0] && matches[0].watch;
+  if (!top) return [];
+  const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const ref = (s) => String(s || '').toLowerCase().replace(/[\s-]/g, '');
+  const same = (w) => (!!norm(w.name) && norm(w.brand) === norm(top.brand) && norm(w.name) === norm(top.name))
+    || (!!ref(w.ref) && ref(w.ref) === ref(top.ref));
+  const out = matches.map(m => m && m.watch).filter(w => w && same(w));
+  return out.length > 1 ? out : [];
+}
+
 function matchIdentifiedToCollection(identifiedWatches) {
   const results = [];
   const seen = new Set();
@@ -28120,35 +28171,48 @@ function openTrackWithSnap(watchId, file) {
 
 function showSnapMatchPicker(matches, file) {
   _snapPickerFile = file;
+  // The member's own shot beside the candidates: with two of one model, the photos are what
+  // tells them apart, so the list carries big photos, the nickname, the day each was added and
+  // when each was last worn.
+  const alike = lookAlikeMatches(matches).length > 0;
+  const ph = document.getElementById('snap-match-photo');
+  if (_snapPhotoUrl) { URL.revokeObjectURL(_snapPhotoUrl); _snapPhotoUrl = null; }
+  if (ph) {
+    _snapPhotoUrl = file ? URL.createObjectURL(file) : null;
+    ph.innerHTML = _snapPhotoUrl
+      ? `<div class="avatar avatar-2xl"><img src="${escAttr(_snapPhotoUrl)}" alt="${escAttr(tx('Your photo'))}" class="img-avatar"></div>
+        <div class="text-meta">${tx('Your photo matches {n} watches in your collection. Tap the one you took.', { n: matches.length })}</div>`
+      : '';
+    ph.classList.toggle('hidden', !_snapPhotoUrl);
+  }
   const list = document.getElementById('snap-match-list');
   list.innerHTML = matches.map((m) => {
     const w = m.watch;
-    const thumb = w.image
-      ? `<img ${thumbSrcAttrs(w.image)} alt="" class="u-w-10 u-h-10 u-r-btn u-shrink-0 u-of-cover" onerror="this.style.display='none'">`
-      : `<div class="row-center u-w-10 u-h-10 u-r-btn u-shrink-0 u-fs-xs u-fw-bold" style="background:${escHtml(DEFAULT_WATCH_COLOR)};color:${initialsTextColor(DEFAULT_WATCH_COLOR)};">${initials(w.brand,w.name)}</div>`;
     const matchLabel = m.matchType === 'reference' ? 'Ref match' : m.matchType === 'brand+model' ? 'Model match' : 'Brand match';
+    const added = w.createdAt ? tx('Added {date}', { date: fmtDate(String(w.createdAt).slice(0, 10)) }) + ' · ' : '';
     return `<div class="snap-match-card" onclick="pickSnapMatch('${w.id}')">
-      ${thumb}
+      ${_msrWatchThumb(w, alike ? '2xl' : 'lg')}
       <div class="grow-clip">
         <div class="u-fw-semibold u-fs-md">${escUser(w.brand)} ${escUser(watchModelName(w))}</div>
         ${w.ref ? `<div class="caption">${tx('Ref. {ref}', { ref: escHtml(i18nMine(w.ref)) })}</div>` : ''}
-        <div class="text-caption u-mt-0-5">${matchLabel}</div>
+        ${alike ? `<div class="text-caption u-mt-0-5">${added}${whichOneWorn(w)}</div>` : `<div class="text-caption u-mt-0-5">${matchLabel}</div>`}
       </div>
-      <span class="pi-card-conf ${m.confidence}">${escHtml(({ high: tx('high'), medium: tx('medium'), low: tx('low') })[m.confidence] || m.confidence)}</span>
+      ${alike ? '' : `<span class="pi-card-conf ${m.confidence}">${escHtml(({ high: tx('high'), medium: tx('medium'), low: tx('low') })[m.confidence] || m.confidence)}</span>`}
     </div>`;
   }).join('');
   document.getElementById('snap-match-modal').classList.remove('hidden');
 }
 
 function pickSnapMatch(watchId) {
+  const file = _snapPickerFile;   // closeSnapMatch() clears it; read it first or the photo is lost
   closeSnapMatch();
-  openTrackWithSnap(watchId, _snapPickerFile);
-  _snapPickerFile = null;
+  openTrackWithSnap(watchId, file);
 }
 
 function closeSnapMatch() {
   document.getElementById('snap-match-modal').classList.add('hidden');
   _snapPickerFile = null;
+  if (_snapPhotoUrl) { URL.revokeObjectURL(_snapPhotoUrl); _snapPhotoUrl = null; }
 }
 
 function deleteLog(id, btn) {
@@ -28989,7 +29053,6 @@ function renderTagFilterBar() {
 
 function renderCollection(force) {
   maybePromptFirstWear();
-  maybeAskDupNicknames();
   maybeShowFactModal();
   if (!force && _lastRenderedGen.collection === _dataGen) return;
   _lastRenderedGen.collection = _dataGen;
@@ -37137,7 +37200,6 @@ if (document.getElementById('auth-screen')) {
 
 // ── Global: click overlay background to close, Escape to close topmost modal ──
 const _overlayCloseMap = {
-  'nick-dup-modal': dismissDupNicknames,
   'followers-modal':     closeFollowersModal,
   'following-modal':     closeFollowingModal,
   'watch-modal':         closeWatchModal,
@@ -37236,7 +37298,7 @@ const A11Y_LEAF_SELECTOR = [
   '.chip','.badge-wall-card','.profile-stat-btn','.watch-suggestion','.watch-option',
   '.feed-watch-chip','.feed-wearing-row','.feed-user-name','.feed-user-avatar',
   '.watch-card-name','.watch-card-brand','.meta-val.clickable','.watch-card-add',
-  '.market-price-row','.wl-info','.snap-match-card','.mention-link','.strap-name.clickable',
+  '.market-price-row','.wl-info','.snap-match-card','.which-tile','.mention-link','.strap-name.clickable',
   '.feed-badge-hero','.feed-badge-ribbon','.profile-post-cell',
   '.feed-card-thumb','.ob-row','.ob-head','.reminder-banner-body','.profile-avatar-cam'
 ].join(',');
@@ -39996,69 +40058,6 @@ function renderMsrWatchPicker() {
 }
 function closeMsrWatchPicker() {
   document.getElementById('msr-watch-picker')?.classList.add('hidden');
-}
-// ── Look-alike watches: ask once for nicknames ──
-// Two watches with the same brand and model look identical everywhere (a member had two
-// Aquanaut Travel Times, blue and black). After the collection renders, if any such group has
-// nothing telling its watches apart, ask for a nickname for each. "Not now" remembers that
-// group (its ids) on this device; adding another copy of the model asks again.
-const DUP_NICK_KEY = 'wr_dupNickDismissed';
-let _dupNickPending = false, _dupNickAsked = false, _dupNickGroup = null;
-function _dupNickDismissed() {
-  const v = safeGetJSON(DUP_NICK_KEY + '_' + (currentUser?.id || ''), []);
-  return Array.isArray(v) ? v : [];
-}
-function maybeAskDupNicknames() {
-  if (_dupNickPending || _dupNickAsked || !currentUser || _isDemoMode) return;
-  if (!duplicateWatchGroups(watches, _dupNickDismissed()).length) return;
-  _dupNickPending = true;
-  setTimeout(() => {
-    _dupNickPending = false;
-    if (_dupNickAsked || !currentUser || _isDemoMode) return;
-    if (!document.getElementById('page-collection')?.classList.contains('active')) return;
-    if (_screenBusy() || _viewerOpen || document.querySelector('.sheet.open')) return;   // retry next render
-    const g = duplicateWatchGroups(watches, _dupNickDismissed())[0];
-    if (!g) return;
-    _dupNickAsked = true;   // once per page load, whatever the answer
-    openDupNicknames(g);
-  }, 1500);
-}
-function openDupNicknames(g) {
-  _dupNickGroup = g;
-  const list = document.getElementById('nick-dup-list');
-  list.innerHTML = g.watches.map(w => {
-    const added = w.createdAt ? `<div class="text-caption">${tx('Added {date}', { date: fmtDate(String(w.createdAt).slice(0, 10)) })}</div>` : '';
-    return `<div class="row-lg u-mb-3">
-      ${_msrWatchThumb(w, 'xl')}
-      <div class="grow-clip">
-        <div class="text-meta">${escUser(w.brand)} ${escUser(w.name)}</div>
-        ${added}
-        <input type="text" class="u-mt-1" data-watch-id="${escAttr(w.id)}" value="${escAttr(w.nickname || '')}" maxlength="40" autocomplete="off" placeholder="${escAttr(tx('Nickname, e.g. Blue dial'))}" aria-label="${escAttr(tx('Nickname'))}">
-      </div>
-    </div>`;
-  }).join('');
-  document.getElementById('nick-dup-modal').classList.remove('hidden');
-}
-function dismissDupNicknames() {
-  const g = _dupNickGroup;
-  _dupNickGroup = null;
-  document.getElementById('nick-dup-modal')?.classList.add('hidden');
-  if (!g || !currentUser) return;
-  const key = DUP_NICK_KEY + '_' + currentUser.id;
-  safeSetJSON(key, [...new Set([..._dupNickDismissed(), g.key])]);
-}
-function saveDupNicknames() {
-  let changed = false;
-  document.querySelectorAll('#nick-dup-list input[data-watch-id]').forEach(inp => {
-    const w = watches.find(x => x.id === inp.dataset.watchId);
-    const nick = inp.value.trim().slice(0, 40);
-    if (!w || (w.nickname || '') === nick) return;
-    w.nickname = nick;
-    markDirty('watches', w.id);
-    changed = true;
-  });
-  if (changed) { save(); renderCollection(); toast(tx('Nicknames saved')); }
-  dismissDupNicknames();   // not asked again for this group either way
 }
 function pickMsrWatch(id) {
   closeMsrWatchPicker();

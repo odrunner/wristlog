@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { matchIdentifiedToCollection } from '../wrotate_test.js';
+import { matchIdentifiedToCollection, lookAlikeMatches } from '../wrotate_test.js';
 
 const collection = [
   { id: 'w1', brand: 'Rolex', name: 'Submariner Date', ref: '126610LN' },
@@ -158,5 +158,27 @@ describe('matchIdentifiedToCollection', () => {
       // No model, no ref, 2 Rolex → no match
       expect(results).toHaveLength(0);
     });
+  });
+});
+
+describe('lookAlikeMatches (ask which one when two look the same)', () => {
+  const blue = { id: 'blue', brand: 'Patek Philippe', name: 'Aquanaut Travel Time', ref: '5164A-001' };
+  const black = { id: 'black', brand: 'patek philippe', name: 'Aquanaut  Travel Time', ref: '5164A 001' };
+  const vc = { id: 'vc', brand: 'Vacheron Constantin', name: 'Overseas', ref: '4500V' };
+  const m = (w) => ({ watch: w, matchType: 'reference', confidence: 'high' });
+  it('returns both look-alikes, best match first; other matches are left out', () => {
+    expect(lookAlikeMatches([m(black), m(vc), m(blue)]).map(w => w.id)).toEqual(['black', 'blue']);
+  });
+  it('a shared reference counts even when the names differ, and the same name without a reference', () => {
+    expect(lookAlikeMatches([m(blue), m({ id: 'x', brand: 'Patek', name: 'Aquanaut', ref: '5164A-001' })])).toHaveLength(2);
+    expect(lookAlikeMatches([m({ ...blue, ref: '' }), m({ ...black, ref: '' })])).toHaveLength(2);
+  });
+  it('one match, different models, empty names or bad input: nothing to ask', () => {
+    expect(lookAlikeMatches([m(blue)])).toEqual([]);
+    expect(lookAlikeMatches([m(blue), m(vc)])).toEqual([]);
+    expect(lookAlikeMatches([m({ id: 'a', brand: 'Seiko', name: '', ref: '' }), m({ id: 'b', brand: 'Seiko', name: '', ref: '' })])).toEqual([]);
+    expect(lookAlikeMatches([])).toEqual([]);
+    expect(lookAlikeMatches(null)).toEqual([]);
+    expect(lookAlikeMatches([m(blue), null, { watch: null }])).toEqual([]);
   });
 });

@@ -2145,25 +2145,6 @@ export function watchModelName(w) {
   return nick ? (name ? `${name} · ${nick}` : nick) : name;
 }
 
-// Watches that share a brand and model and that nothing on screen tells apart yet (two or more
-// of them carry the same nickname, or none). Each group's key is its sorted ids, so dismissing
-// one asks again only when another copy of that model is added. Case and spacing are ignored.
-export function duplicateWatchGroups(watches, dismissed = []) {
-  const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
-  const by = new Map();
-  (watches || []).forEach(w => {
-    if (!w || !w.id || !norm(w.name)) return;
-    const k = `${norm(w.brand)}|${norm(w.name)}`;
-    if (!by.has(k)) by.set(k, []);
-    by.get(k).push(w);
-  });
-  const skip = new Set(dismissed || []);
-  return [...by.values()]
-    .filter(g => g.length > 1 && g.length - new Set(g.map(w => norm(w.nickname))).size > 0)
-    .map(g => ({ key: g.map(w => w.id).sort().join(','), watches: g }))
-    .filter(g => !skip.has(g.key));
-}
-
 // The Measure watch picker: the collection with each watch's newest reading, recently measured
 // first, then never-measured watches in collection order. `query` keeps watches whose brand +
 // model contain every word typed, case ignored. Readings with no rate are skipped.
@@ -2856,6 +2837,21 @@ export function decodeAuthUserId(raw) {
 // ══════════════════════════════════════════
 //  WATCH IDENTIFICATION MATCHING
 // ══════════════════════════════════════════
+
+// Photo recognition can land on a model the member owns more than once: two of one brand and
+// model, or two with one reference. The photo alone cannot say which (two Aquanaut Travel Times,
+// blue and black), so the caller asks. Returns the matched watches that look like the best
+// match, best match first, when there are two or more; otherwise an empty list.
+export function lookAlikeMatches(matches) {
+  const top = matches && matches[0] && matches[0].watch;
+  if (!top) return [];
+  const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const ref = (s) => String(s || '').toLowerCase().replace(/[\s-]/g, '');
+  const same = (w) => (!!norm(w.name) && norm(w.brand) === norm(top.brand) && norm(w.name) === norm(top.name))
+    || (!!ref(w.ref) && ref(w.ref) === ref(top.ref));
+  const out = matches.map(m => m && m.watch).filter(w => w && same(w));
+  return out.length > 1 ? out : [];
+}
 
 export function matchIdentifiedToCollection(identifiedWatches, watches) {
   const results = [];

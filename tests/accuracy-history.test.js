@@ -1,7 +1,7 @@
 // Accuracy history: per-day grouping (median / min / max / n) and the SVG trend chart used
 // by the Measure-page hint card and the History sub-page.
 import { describe, it, expect } from 'vitest';
-import { groupReadingsByDay, filterDaysByRange, accuracyTrendSvg, accuracyStatus, summarizeWatchAccuracy, buildAccuracyOverview, accuracyStripSvg, msrPickerList, watchModelName, duplicateWatchGroups } from '../wrotate_test.js';
+import { groupReadingsByDay, filterDaysByRange, accuracyTrendSvg, accuracyStatus, summarizeWatchAccuracy, buildAccuracyOverview, accuracyStripSvg, msrPickerList, watchModelName } from '../wrotate_test.js';
 
 const rows = [
   { id: 'a', rate: 4.0, created_at: '2026-08-10T09:00:00' },
@@ -194,29 +194,5 @@ describe('watchModelName (model + private nickname)', () => {
     const ws = [{ id: 'a', brand: 'Patek Philippe', name: 'Aquanaut', nickname: 'Blue dial' }, { id: 'b', brand: 'Patek Philippe', name: 'Aquanaut', nickname: 'Black' }];
     expect(buildAccuracyOverview(ws, [], '30d', 'name').map(x => x.label)).toEqual(['Patek Philippe Aquanaut · Black', 'Patek Philippe Aquanaut · Blue dial']);
     expect(msrPickerList(ws, [], 'aquanaut blue').map(x => x.w.id)).toEqual(['a']);
-  });
-});
-
-describe('duplicateWatchGroups (ask for nicknames on look-alikes)', () => {
-  const p1 = { id: 'p1', brand: 'Patek Philippe', name: 'Aquanaut Travel Time' };
-  const p2 = { id: 'p2', brand: 'patek philippe ', name: 'Aquanaut  travel time' };
-  const vc = { id: 'v', brand: 'Vacheron Constantin', name: 'Overseas' };
-  it('groups same brand + model, ignoring case and spacing; key is the sorted ids', () => {
-    const g = duplicateWatchGroups([p2, vc, p1]);
-    expect(g).toHaveLength(1);
-    expect(g[0].key).toBe('p1,p2');
-    expect(g[0].watches.map(w => w.id)).toEqual(['p2', 'p1']);
-  });
-  it('stops asking once the nicknames tell them apart (one blank is enough)', () => {
-    expect(duplicateWatchGroups([{ ...p1, nickname: 'Blue' }, p2])).toEqual([]);
-    expect(duplicateWatchGroups([{ ...p1, nickname: 'Blue' }, { ...p2, nickname: 'blue ' }])).toHaveLength(1);
-  });
-  it('skips a dismissed group until another copy is added', () => {
-    expect(duplicateWatchGroups([p1, p2], ['p1,p2'])).toEqual([]);
-    expect(duplicateWatchGroups([p1, p2, { ...p1, id: 'p3' }], ['p1,p2'])[0].key).toBe('p1,p2,p3');
-  });
-  it('ignores watches with no model name and bad input', () => {
-    expect(duplicateWatchGroups([{ id: 'x', brand: 'Seiko' }, { id: 'y', brand: 'Seiko' }, null, {}])).toEqual([]);
-    expect(duplicateWatchGroups(null, null)).toEqual([]);
   });
 });
