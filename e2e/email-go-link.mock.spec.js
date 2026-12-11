@@ -58,3 +58,24 @@ test('a key handed over before the app is up waits for it', async ({ page }) => 
   expect(await page.evaluate(() => window.__early)).toBe(true);
   await expect(page.locator('#page-collection')).toHaveClass(/active/);
 });
+
+// /p/go/ is the link for a button that must open its screen in every app build:
+// the shipped apps drop the go key of an /open link, but load a /p/ link in their
+// own web view (p/go/index.html).
+test('/p/go/ forwards its key to the app, which opens the screen', async ({ page }) => {
+  await injectSession(page);
+  await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: [] });
+  await page.goto('/p/go/?go=open_collection');
+  await waitForAppBoot(page);
+  await expect(page.locator('#page-collection')).toHaveClass(/active/);
+  expect(new URL(page.url()).pathname).toBe('/');
+});
+
+test('/p/go/ with a malformed key lands on the plain app', async ({ page }) => {
+  await injectSession(page);
+  await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: [] });
+  await page.goto('/p/go/?go=' + encodeURIComponent('x"><script>'));
+  await waitForAppBoot(page);
+  expect(new URL(page.url()).search).toBe('');
+  await expect(page.locator('#page-feed')).toHaveClass(/active/);
+});

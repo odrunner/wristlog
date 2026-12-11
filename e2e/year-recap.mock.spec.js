@@ -63,7 +63,7 @@ const FULL_KINDS = ['cover', ...FULL.recap.slides.map(s => s.kind), 'community',
 // slots: promo_slots rows the feed is handed (with an always-on promo_config).
 // internal: the member is in internal_accounts (the test accounts, before launch).
 // uploadFails: the link preview picture's upload (year-cards/<token>.jpg) answers 500.
-async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDelay = [], seenFails = 0, slots = null, internal = false, tester = false, uploadFails = false, noLink = false, collection = 'public' } = {}) {
+async function boot(page, { path = '/', query = '', recap = RECAP, arm = 'treatment', expDelay = [], seenFails = 0, slots = null, internal = false, tester = false, uploadFails = false, noLink = false, collection = 'public' } = {}) {
   // getDelay / getFails: set by a test between loads, to slow or fail the year's read on the next one.
   const calls = { get: 0, seen: 0, seenOk: 0, exp: 0, events: [], tokenReads: [], getDelay: 0, getFails: false, uploads: [], shareDeletes: [], shareInserts: [], cardDeletes: [], stopFails: false, linkGone: false };
   await page.clock.setFixedTime(new Date(2026, 11, 14, 12));
@@ -138,7 +138,7 @@ async function boot(page, { query = '', recap = RECAP, arm = 'treatment', expDel
     await page.route('**/rest/v1/promo_slots*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(slots) }));
   }
   await injectSession(page);
-  await page.goto('/' + query);
+  await page.goto(path + query);
   await waitForAppBoot(page);
   return calls;
 }
@@ -1280,4 +1280,14 @@ test('a link read that lands after the last slide is drawn still brings Stop sha
   // As if the slide had been drawn before the token arrived.
   await page.evaluate(() => { document.getElementById('year-recap-stop').classList.add('hidden'); yearRecapSyncStop(); });
   await expect(page.locator('#year-recap-stop')).toBeVisible();
+});
+
+// The launch email's button. A member who has already seen the story gets no
+// open-by-itself, so the link has to open it: /p/go/ is the form the shipped
+// apps pass through to the page (p/go/index.html).
+test('the email link /p/go/?go=open_year_recap opens the story for a member who has already seen it', async ({ page }) => {
+  const calls = await boot(page, { path: '/p/go/', query: '?go=open_year_recap', recap: { ...RECAP, seen: true } });
+  await expect(story(page)).toBeVisible({ timeout: 8000 });
+  await expect.poll(() => calls.events.map(e => [e.event, e.meta.source])).toEqual([['year_recap_open', 'link']]);
+  expect(new URL(page.url()).pathname).toBe('/');
 });

@@ -10,7 +10,8 @@ package com.wrotate.app
 object GoLink {
     private val KEY = Regex("^[a-z_]{1,40}$")
     private val HOSTS = setOf("wrotate.com", "www.wrotate.com")
-    private val PATHS = setOf("/open", "/open.html")
+    // /p/go/ is the link for buttons that must also work in older builds (p/go/index.html).
+    private val PATHS = setOf("/open", "/open.html", "/p/go", "/p/go/")
 
     /** The key carried by an /open link on our own host, or null. */
     fun parse(dataUri: String?): String? {

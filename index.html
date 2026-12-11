@@ -8610,7 +8610,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '10.21.41';
+const APP_VERSION = '10.21.50';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -22297,10 +22297,12 @@ The WRotate team`,
 }
 // One-time seed: the launch email for "Year on the Wrist". Its audience is the
 // year_recap segment (members who have a year story) — everyone else has
-// nothing to open. The button's link carries go=open_year_recap, so it opens
-// the story itself. Queue it only after the year is live.
+// nothing to open. The button's link is /p/go/?go=open_year_recap, not /open:
+// the shipped apps drop the go key of an /open link (see p/go/index.html), and a
+// member who has already seen the story would get nothing. v2 replaces the v1
+// draft, which carried the /open link. Queue it only after the year is live.
 function seedYearRecapLaunchDraft() {
-  const FLAG = 'wr_seed_year_recap_launch_draft_v1';
+  const FLAG = 'wr_seed_year_recap_launch_draft_v2';
   if (safeLS.get(FLAG)) return;
   safeLS.set(FLAG, '1');
   const SUBJECT = 'Your 2026 on the wrist is ready';
@@ -22317,7 +22319,7 @@ function seedYearRecapLaunchDraft() {
 
 <b>Where to find it.</b> It opens by itself the next time you open WRotate, and it stays in <b>Stats</b> after that.
 
-<a href="https://wrotate.com/open?go=open_year_recap">See your 2026 →</a>
+<a href="https://wrotate.com/p/go/?go=open_year_recap">See your 2026 →</a>
 
 The WRotate team`,
     imageUrls: [],

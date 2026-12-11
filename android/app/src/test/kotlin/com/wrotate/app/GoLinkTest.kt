@@ -9,6 +9,7 @@ class GoLinkTest {
         assertEquals("open_measure", GoLink.parse(
             "https://wrotate.com/open?utm_source=email&utm_medium=campaign&utm_campaign=onboarding-3-measure&go=open_measure"))
         assertEquals("open_accuracy", GoLink.parse("https://wrotate.com/open.html?go=open_accuracy"))
+        assertEquals("open_year_recap", GoLink.parse("https://wrotate.com/p/go/?go=open_year_recap"))
     }
 
     @Test fun aPlainOpenLinkCarriesNothing() {

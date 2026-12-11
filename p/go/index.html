@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; base-uri 'none';">
+<title>Open WRotate</title>
+<!-- Redirect stub, not a content page: keep it out of the index. -->
+<meta name="robots" content="noindex, follow">
+<script>
+  // An email button that must open one screen in every app build:
+  // /p/go/?go=<key> forwards to /?go=<key>, which the page's runGoLink() reads.
+  // Why not /open: the iPhone app before 2.12 and the Android app before 1.9 take
+  // an /open link and drop its go key, so the button only brought the app forward.
+  // A /p/ link with no post id is loaded in the app's own web view by every build,
+  // so the key arrives. The key is pinned to a plain shape; the page ignores one
+  // it does not know.
+  (function () {
+    var key = null;
+    try { key = new URLSearchParams(window.location.search).get('go'); } catch (e) {}
+    var ok = typeof key === 'string' && /^[a-z_]{1,40}$/.test(key);
+    window.location.replace('/' + (ok ? '?go=' + key : ''));
+  })();
+</script>
+</head>
+<body>
+  <p><a href="/">Open WRotate</a></p>
+</body>
+</html>
