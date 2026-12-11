@@ -3142,5 +3142,16 @@
  "Search watches": "Rechercher des montres",
  "No watches match": "Aucune montre ne correspond",
  "Pick Your Watch by Its Photo": "Choisissez votre montre par sa photo",
- "On the <strong>Measure</strong> screen, the watch you’re about to measure now shows as a card with its photo and full name. Tap it to see your collection with photos and each watch’s last reading, most recently measured first. With 10 or more watches, a search box finds one as you type.": "Sur l’écran <strong>Mesurer</strong>, la montre que vous allez mesurer s’affiche maintenant sous forme de carte avec sa photo et son nom complet. Touchez-la pour voir votre collection en photos, avec la dernière mesure de chaque montre, les plus récemment mesurées en premier. À partir de 10 montres, un champ de recherche en trouve une pendant que vous tapez."
+ "On the <strong>Measure</strong> screen, the watch you’re about to measure now shows as a card with its photo and full name. Tap it to see your collection with photos and each watch’s last reading, most recently measured first. With 10 or more watches, a search box finds one as you type.": "Sur l’écran <strong>Mesurer</strong>, la montre que vous allez mesurer s’affiche maintenant sous forme de carte avec sa photo et son nom complet. Touchez-la pour voir votre collection en photos, avec la dernière mesure de chaque montre, les plus récemment mesurées en premier. À partir de 10 montres, un champ de recherche en trouve une pendant que vous tapez.",
+ "Added {date}": "Ajoutée le {date}",
+ "Nickname": "Surnom",
+ "Nickname, e.g. Blue dial": "Surnom, p. ex. Cadran bleu",
+ "Nicknames saved": "Surnoms enregistrés",
+ "Only you see it, e.g. Blue dial": "Visible par vous seul, p. ex. Cadran bleu",
+ "Tell your watches apart": "Distinguez vos montres",
+ "You have more than one of the same model. Give each a nickname, like its dial colour. Only you see it.": "Vous avez plusieurs montres du même modèle. Donnez à chacune un surnom, comme la couleur de son cadran. Vous seul le voyez.",
+ "Nicknames for Your Watches": "Des surnoms pour vos montres",
+ "Give any watch a nickname, like <strong>Blue dial</strong>, in its edit screen. It shows next to the model on your own screens, so two of the same model are easy to tell apart when you measure, wear or post. Only you see it. If you own two of the same model, the collection asks for a nickname for each.": "Donnez un surnom à n’importe quelle montre, comme <strong>Cadran bleu</strong>, dans son écran de modification. Il s’affiche à côté du modèle sur vos propres écrans : deux montres du même modèle se distinguent facilement quand vous mesurez, portez ou publiez. Vous seul le voyez. Si vous avez deux montres du même modèle, la collection vous demande un surnom pour chacune.",
+ "Nickname two of the same model": "Surnommez deux montres du même modèle",
+ "Own two of one model? Open each watch and type a <strong>Nickname</strong> (e.g. \"Blue dial\"). It shows next to the model on your screens — Measure, wear and post pickers, Collection — and only you see it. The collection asks for one when it finds two watches it cannot tell apart.": "Vous avez deux montres du même modèle ? Ouvrez chacune et saisissez un <strong>Surnom</strong> (p. ex. \"Cadran bleu\"). Il s’affiche à côté du modèle sur vos écrans — Mesure, les sélecteurs de port et de publication, Collection — et vous seul le voyez. La collection vous en demande un quand elle trouve deux montres qu’elle ne peut pas distinguer."
 }

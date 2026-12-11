@@ -145,6 +145,17 @@ describe('watchToRow', () => {
   });
 });
 
+describe('watch nickname (private, owner-only)', () => {
+  it('round-trips, trimmed and capped at 40 characters; empty saves as null', () => {
+    expect(watchToRow({ id: 'w1', nickname: '  Blue dial  ' }, 'u1').nickname).toBe('Blue dial');
+    expect(watchToRow({ id: 'w1', nickname: 'x'.repeat(50) }, 'u1').nickname).toHaveLength(40);
+    expect(watchToRow({ id: 'w1', nickname: '   ' }, 'u1').nickname).toBeNull();
+    expect(watchToRow({ id: 'w1' }, 'u1').nickname).toBeNull();
+    expect(rowToWatch({ id: 'w1', nickname: 'Blue dial' }).nickname).toBe('Blue dial');
+    expect(rowToWatch({ id: 'w1', nickname: null }).nickname).toBe('');
+  });
+});
+
 describe('rowToWatch', () => {
   it('maps all fields from DB row to app model', () => {
     const w = rowToWatch(fullRow);

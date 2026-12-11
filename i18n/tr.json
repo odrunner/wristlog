@@ -3144,5 +3144,16 @@
  "Search watches": "Saat ara",
  "No watches match": "Eşleşen saat yok",
  "Pick Your Watch by Its Photo": "Saatini fotoğrafından seç",
- "On the <strong>Measure</strong> screen, the watch you’re about to measure now shows as a card with its photo and full name. Tap it to see your collection with photos and each watch’s last reading, most recently measured first. With 10 or more watches, a search box finds one as you type.": "<strong>Ölç</strong> ekranında ölçmek üzere olduğun saat artık fotoğrafı ve tam adıyla bir kart olarak görünüyor. Koleksiyonunu fotoğraflarıyla ve her saatin son ölçümüyle görmek için karta dokun; en son ölçülenler en üstte. 10 veya daha fazla saatin varsa, bir arama kutusu yazdıkça saati bulur."
+ "On the <strong>Measure</strong> screen, the watch you’re about to measure now shows as a card with its photo and full name. Tap it to see your collection with photos and each watch’s last reading, most recently measured first. With 10 or more watches, a search box finds one as you type.": "<strong>Ölç</strong> ekranında ölçmek üzere olduğun saat artık fotoğrafı ve tam adıyla bir kart olarak görünüyor. Koleksiyonunu fotoğraflarıyla ve her saatin son ölçümüyle görmek için karta dokun; en son ölçülenler en üstte. 10 veya daha fazla saatin varsa, bir arama kutusu yazdıkça saati bulur.",
+ "Added {date}": "Eklenme: {date}",
+ "Nickname": "Takma ad",
+ "Nickname, e.g. Blue dial": "Takma ad, ör. Mavi kadran",
+ "Nicknames saved": "Takma adlar kaydedildi",
+ "Only you see it, e.g. Blue dial": "Yalnızca sen görürsün, ör. Mavi kadran",
+ "Tell your watches apart": "Saatlerini birbirinden ayır",
+ "You have more than one of the same model. Give each a nickname, like its dial colour. Only you see it.": "Aynı modelden birden fazla saatin var. Her birine kadran rengi gibi bir takma ad ver. Yalnızca sen görürsün.",
+ "Nicknames for Your Watches": "Saatlerin için takma adlar",
+ "Give any watch a nickname, like <strong>Blue dial</strong>, in its edit screen. It shows next to the model on your own screens, so two of the same model are easy to tell apart when you measure, wear or post. Only you see it. If you own two of the same model, the collection asks for a nickname for each.": "Herhangi bir saate düzenleme ekranından <strong>Mavi kadran</strong> gibi bir takma ad ver. Kendi ekranlarında modelin yanında görünür; böylece ölçerken, takarken ya da paylaşırken aynı modelden iki saati kolayca ayırırsın. Yalnızca sen görürsün. Aynı modelden iki saatin varsa koleksiyon her biri için bir takma ad ister.",
+ "Nickname two of the same model": "Aynı modelden iki saate takma ad ver",
+ "Own two of one model? Open each watch and type a <strong>Nickname</strong> (e.g. \"Blue dial\"). It shows next to the model on your screens — Measure, wear and post pickers, Collection — and only you see it. The collection asks for one when it finds two watches it cannot tell apart.": "Aynı modelden iki saatin mi var? Her birini aç ve bir <strong>Takma ad</strong> yaz (ör. \"Mavi kadran\"). Kendi ekranlarında modelin yanında görünür — Ölçüm, takma ve paylaşım seçicileri, Koleksiyon — ve yalnızca sen görürsün. Koleksiyon, ayırt edemediği iki saat bulduğunda senden bir takma ad ister."
 }

@@ -167,7 +167,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=4f2c6d9f', it: 'i18n/it.js?v=cf663944', fr: 'i18n/fr.js?v=f839c798', tr: 'i18n/tr.js?v=096d4fe2', de: 'i18n/de.js?v=e134da97', pt: 'i18n/pt.js?v=b0b8e180' };
+      var FILES = { es: 'i18n/es.js?v=a9ca152a', it: 'i18n/it.js?v=95d6dad0', fr: 'i18n/fr.js?v=49c4426e', tr: 'i18n/tr.js?v=0760cec9', de: 'i18n/de.js?v=95560976', pt: 'i18n/pt.js?v=21586656' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -2572,6 +2572,10 @@
         <div class="body-muted">Your 2026 on WRotate as a story you tap through: your numbers, your most-worn watches, your busiest month, the timegrapher, and the type your year made you. It counts the year up to the day before it arrived, and only shows the slides you have something for. Find it any time in <strong>Stats</strong>. On the last slide, <strong>Share</strong> sends a picture of your year and a link anyone can open &#8212; a private watch is never named or pictured there.</div>
       </div>
       <div class="stack-3">
+        <div class="item-title">Nicknames for Your Watches</div>
+        <div class="body-muted">Give any watch a nickname, like <strong>Blue dial</strong>, in its edit screen. It shows next to the model on your own screens, so two of the same model are easy to tell apart when you measure, wear or post. Only you see it. If you own two of the same model, the collection asks for a nickname for each.</div>
+      </div>
+      <div class="stack-3">
         <div class="item-title">Pick Your Watch by Its Photo</div>
         <div class="body-muted">On the <strong>Measure</strong> screen, the watch you&#8217;re about to measure now shows as a card with its photo and full name. Tap it to see your collection with photos and each watch&#8217;s last reading, most recently measured first. With 10 or more watches, a search box finds one as you type.</div>
       </div>
@@ -3072,6 +3076,18 @@
     <div id="msr-watch-picker-list" class="watch-list u-maxh-60vh"></div>
     <div class="modal-actions">
       <button class="btn btn-ghost btn-lg" onclick="closeMsrWatchPicker()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div id="nick-dup-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="nick-dup-title">
+  <div class="modal u-maxw-90">
+    <div class="modal-title" id="nick-dup-title">Tell your watches apart</div>
+    <p class="text-meta stack-4">You have more than one of the same model. Give each a nickname, like its dial colour. Only you see it.</p>
+    <div id="nick-dup-list" class="u-maxh-60vh"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost btn-lg" onclick="dismissDupNicknames()">Not now</button>
+      <button class="btn btn-primary btn-lg" onclick="saveDupNicknames()">Save</button>
     </div>
   </div>
 </div>
@@ -3904,6 +3920,13 @@
           </div>
           <div class="help-step">
             <div class="help-step-num">6</div>
+            <div class="help-step-body">
+              <div class="help-step-title">Nickname two of the same model</div>
+              <div class="help-step-desc">Own two of one model? Open each watch and type a <strong>Nickname</strong> (e.g. "Blue dial"). It shows next to the model on your screens &#8212; Measure, wear and post pickers, Collection &#8212; and only you see it. The collection asks for one when it finds two watches it cannot tell apart.</div>
+            </div>
+          </div>
+          <div class="help-step">
+            <div class="help-step-num">7</div>
             <div class="help-step-body">
               <div class="help-step-title">Share some of your watches by link</div>
               <div class="help-step-desc">On the Collection tab, tap <strong>Share</strong>, tick the watches you want to show, then <strong>Create link</strong>. Add a note first if you like &#8212; who it&#8217;s for, what you&#8217;re asking &#8212; and it appears at the top of the page they open. The page shows each watch&#8217;s photo, brand, model, reference number and any link you saved &#8212; never what you paid, its market value, wears, notes or tags &#8212; and works for anyone, with or without a WRotate account. Tap <strong>Shared links</strong> any time to see what you&#8217;ve sent, how often it was opened, and to revoke a link. Anyone with the link can also leave a <strong>comment</strong> with their name &#8212; you&#8217;ll see it under <strong>Shared links</strong> and in the bell (and by email, unless you turn that off under Notifications).</div>
@@ -5023,6 +5046,11 @@
       <div class="u-bdb-0p5px-solid-border u-mt-2-5 u-mb-3"></div>
     </div>
     <div id="wm-also-owned" class="u-cur-pointer u-mt-0 u-mr-0 u-mb-3 u-ml-0 u-pt-2-5 u-pr-3 u-pb-2-5 u-pl-3 u-bd-0p5px-solid-border u-r-btn u-fs-base" style="display:none;" role="button" tabindex="0"></div>
+    <!-- Nickname: private to the owner (no column grant); tells two of the same model apart -->
+    <div class="form-group">
+      <label for="w-nickname">Nickname</label>
+      <input type="text" id="w-nickname" placeholder="Only you see it, e.g. Blue dial" maxlength="40" autocomplete="off">
+    </div>
     <!-- Photo state (hidden) -->
     <div id="w-img-area" style="display:none;">
       <img id="w-img-preview" src="" alt="" style="display:none;">
@@ -8224,6 +8252,7 @@ function watchToRow(w) {
     gender: w.gender||null, origin: w.origin||null,
     description: w.description||null, background: w.background||null,
     functions: w.functions||null, bph: w.bph||null,
+    nickname: (w.nickname||'').trim().slice(0, 40)||null,
   };
 }
 function rowToWatch(r) {
@@ -8254,6 +8283,7 @@ function rowToWatch(r) {
     gender: r.gender||null, origin: r.origin||null,
     description: r.description||null, background: r.background||null,
     functions: r.functions||null, bph: r.bph||null,
+    nickname: r.nickname||'',
   };
 }
 function logToRow(l) {
@@ -8342,7 +8372,7 @@ async function loadUserData() {
   const brandsFresh = brands.length > 0 &&
     (Date.now() - (+safeLS.get('wr_brandsFetchedAt') || 0)) < 86400000;
   const [wRes, lRes, wlRes, brRes] = await withTimeout(Promise.all([
-    _q(db.rpc('my_watches').select('id,created_at,brand,name,ref,movement,price,purchase_date,color,image,url,tags,straps,owner,market_price,market_price_date,market_price_src,watch_charts_url,price_history,warranty_expiry,has_box,has_papers,insurance,insured_value,insurance_notes,receipts,watch_privacy,elo_rating,year_range,movement_type,caliber,case_material,case_diameter,case_length,case_thickness,weight,water_resistance,crystal_type,gender,origin,description,background,functions,bph,model_id').range(0, 9999)),
+    _q(db.rpc('my_watches').select('id,created_at,brand,name,ref,movement,price,purchase_date,color,image,url,tags,straps,owner,market_price,market_price_date,market_price_src,watch_charts_url,price_history,warranty_expiry,has_box,has_papers,insurance,insured_value,insurance_notes,receipts,watch_privacy,elo_rating,year_range,movement_type,caliber,case_material,case_diameter,case_length,case_thickness,weight,water_resistance,crystal_type,gender,origin,description,background,functions,bph,model_id,nickname').range(0, 9999)),
     // .range(): PostgREST caps an unbounded select at 1000 rows silently. A
     // truncated log set would quietly re-rank the Most Worn leaderboard rather
     // than fail, so ask for a bound well above the current max (422/user).
@@ -8610,7 +8640,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '10.22.28';
+const APP_VERSION = '11.08.12';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -17282,7 +17312,7 @@ function summarizeWatchAccuracy(rows, range, now = new Date()) {
 function buildAccuracyOverview(watches, rows, range, sort, now = new Date()) {
   const by = new Map();
   (rows || []).forEach(r => { if (!by.has(r.watch_id)) by.set(r.watch_id, []); by.get(r.watch_id).push(r); });
-  const list = (watches || []).map(w => ({ id: w.id, label: `${w.brand || ''} ${w.name || ''}`.trim(), ...summarizeWatchAccuracy(by.get(w.id), range, now) }));
+  const list = (watches || []).map(w => ({ id: w.id, label: `${w.brand || ''} ${watchModelName(w)}`.trim(), ...summarizeWatchAccuracy(by.get(w.id), range, now) }));
   const byLabel = (a, b) => a.label.localeCompare(b.label);
   const cmp = sort === 'recent' ? (a, b) => new Date(b.latest.created_at) - new Date(a.latest.created_at)
     : sort === 'name' ? byLabel
@@ -17291,6 +17321,34 @@ function buildAccuracyOverview(watches, rows, range, sort, now = new Date()) {
 }
 
 // VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
+// A watch's model line on its owner's own screens: the model, then the private nickname the
+// owner gave it, after a middle dot, so two of the same model can be told
+// apart. Never used where anyone else can see it: the nickname is not shared.
+function watchModelName(w) {
+  const name = (w && w.name) || '';
+  const nick = String((w && w.nickname) || '').trim();
+  return nick ? (name ? `${name} · ${nick}` : nick) : name;
+}
+
+// Watches that share a brand and model and that nothing on screen tells apart yet (two or more
+// of them carry the same nickname, or none). Each group's key is its sorted ids, so dismissing
+// one asks again only when another copy of that model is added. Case and spacing are ignored.
+function duplicateWatchGroups(watches, dismissed = []) {
+  const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const by = new Map();
+  (watches || []).forEach(w => {
+    if (!w || !w.id || !norm(w.name)) return;
+    const k = `${norm(w.brand)}|${norm(w.name)}`;
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(w);
+  });
+  const skip = new Set(dismissed || []);
+  return [...by.values()]
+    .filter(g => g.length > 1 && g.length - new Set(g.map(w => norm(w.nickname))).size > 0)
+    .map(g => ({ key: g.map(w => w.id).sort().join(','), watches: g }))
+    .filter(g => !skip.has(g.key));
+}
+
 // The Measure watch picker: the collection with each watch's newest reading, recently measured
 // first, then never-measured watches in collection order. `query` keeps watches whose brand +
 // model contain every word typed, case ignored. Readings with no rate are skipped.
@@ -17304,7 +17362,7 @@ function msrPickerList(watches, rows, query = '') {
   const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
   const age = (x) => (x.latest ? new Date(x.latest.created_at).getTime() : -Infinity);
   return (watches || []).map((w, i) => ({ w, i, latest: latest.get(w.id) || null }))
-    .filter(({ w }) => { const t = `${w.brand || ''} ${w.name || ''}`.toLowerCase(); return words.every(x => t.includes(x)); })
+    .filter(({ w }) => { const t = `${w.brand || ''} ${w.name || ''} ${w.nickname || ''}`.toLowerCase(); return words.every(x => t.includes(x)); })
     .sort((a, b) => (age(b) - age(a)) || (a.i - b.i));
 }
 
@@ -18810,7 +18868,7 @@ function renderEpWatchDisplay() {
       : `<div class="row-center u-w-8 u-h-8 u-r-sm u-shrink-0 u-fs-2xs u-fw-bold" style="background:${escHtml(DEFAULT_WATCH_COLOR)};color:${initialsTextColor(DEFAULT_WATCH_COLOR)};">${initials(w.brand,w.name)}</div>`;
     display.innerHTML = `<div class="watch-suggestion u-mt-1">
       ${thumb}
-      <div class="grow-clip"><strong>${escUser(w.brand)} ${escUser(w.name)}</strong></div>
+      <div class="grow-clip"><strong>${escUser(w.brand)} ${escUser(watchModelName(w))}</strong></div>
       <button class="sug-no u-fs-xs" onclick="toggleEpWatchPicker()">Change</button>
       <button class="sug-no u-fs-xs" onclick="removeEpWatch()">Remove</button>
     </div>`;
@@ -18899,7 +18957,7 @@ function toggleEpWatchPicker() {
       return `<div class="watch-option watch-option-compact${isSel ? ' worn-today' : ''}" onclick="selectEpWatch('${w.id}')">
         ${thumb}
         <div class="grow-clip">
-          <div class="watch-info-name">${escUser(w.brand)} ${escUser(w.name)}</div>
+          <div class="watch-info-name">${escUser(w.brand)} ${escUser(watchModelName(w))}</div>
         </div>
         ${isSel ? '<span class="u-c-gold-text u-fs-sm u-fw-semibold">Selected</span>' : ''}
       </div>`;
@@ -19509,7 +19567,7 @@ function renderNpWatchDisplay() {
       : `<div class="row-center u-w-8 u-h-8 u-r-sm u-shrink-0 u-fs-2xs u-fw-bold" style="background:${escHtml(DEFAULT_WATCH_COLOR)};color:${initialsTextColor(DEFAULT_WATCH_COLOR)};">${initials(w.brand,w.name)}</div>`;
     el.innerHTML = `<div class="watch-suggestion u-bg-mix-success-8 u-bdc-mix-success-25">
       ${thumb}
-      <div class="u-flex-1 u-minw-0 u-fs-base"><strong>${escUser(w.brand)} ${escUser(w.name)}</strong> recognized</div>
+      <div class="u-flex-1 u-minw-0 u-fs-base"><strong>${escUser(w.brand)} ${escUser(watchModelName(w))}</strong> recognized</div>
       <button class="sug-no u-fs-xs" onclick="toggleNpWatchPicker()">Change</button>
     </div><div id="np-watch-picker" style="display:none;"></div>`;
   } else {
@@ -19608,7 +19666,7 @@ function toggleNpWatchPicker() {
       return `<div class="watch-option watch-option-compact${isSel ? ' selected' : ''}" onclick="selectNpWatch('${w.id}')">
         ${thumb}
         <div class="grow-clip">
-          <div class="watch-info-name">${escUser(w.brand)} ${escUser(w.name)}</div>
+          <div class="watch-info-name">${escUser(w.brand)} ${escUser(watchModelName(w))}</div>
         </div>
         ${isSel ? '<span class="u-c-gold-text u-fs-sm u-fw-semibold">Selected</span>' : ''}
       </div>`;
@@ -26834,7 +26892,7 @@ function renderWatchSelector() {
                    onclick="openTrackModal('${w.id}')">
         ${thumb}
         <div class="grow-clip">
-          <div class="watch-info-name">${escUser(w.brand)} ${escUser(w.name)}</div>
+          <div class="watch-info-name">${escUser(w.brand)} ${escUser(watchModelName(w))}</div>
           <div class="watch-info-sub">${cnt} wear${cnt!==1?'s':''}${pct != null ? ` · ${pct}% all-time` : ''}</div>
         </div>
         ${isWorn ? `<span class="watch-worn-badge">worn today</span>` : ''}
@@ -26931,7 +26989,7 @@ function renderTrackHistory() {
       <td class="u-ws-nowrap">${fmtDate(log.date)}</td>
       <td>
         <div class="row">
-          ${thumb}<span>${escUser(w.brand)} ${escUser(w.name)}</span>
+          ${thumb}<span>${escUser(w.brand)} ${escUser(watchModelName(w))}</span>
         </div>
       </td>
       <td class="u-ws-nowrap">
@@ -28072,7 +28130,7 @@ function showSnapMatchPicker(matches, file) {
     return `<div class="snap-match-card" onclick="pickSnapMatch('${w.id}')">
       ${thumb}
       <div class="grow-clip">
-        <div class="u-fw-semibold u-fs-md">${escUser(w.brand)} ${escUser(w.name)}</div>
+        <div class="u-fw-semibold u-fs-md">${escUser(w.brand)} ${escUser(watchModelName(w))}</div>
         ${w.ref ? `<div class="caption">${tx('Ref. {ref}', { ref: escHtml(i18nMine(w.ref)) })}</div>` : ''}
         <div class="text-caption u-mt-0-5">${matchLabel}</div>
       </div>
@@ -28931,6 +28989,7 @@ function renderTagFilterBar() {
 
 function renderCollection(force) {
   maybePromptFirstWear();
+  maybeAskDupNicknames();
   maybeShowFactModal();
   if (!force && _lastRenderedGen.collection === _dataGen) return;
   _lastRenderedGen.collection = _dataGen;
@@ -29046,7 +29105,7 @@ function renderCollection(force) {
       return `<div class="wl-tile${tileWorn ? ' worn-today' : ''}" data-id="${w.id}">
         ${tileBox}${tileMark}
         <div class="wl-tile-imglink" onclick="${tileClick}">${imgInner}</div>
-        <div class="wl-tile-name" onclick="${tileClick}">${escUser(w.name)}</div>
+        <div class="wl-tile-name" onclick="${tileClick}">${escUser(watchModelName(w))}</div>
       </div>`;
     }).join('');
   } else {
@@ -29122,7 +29181,7 @@ function renderCollection(force) {
         <div class="watch-card-top">
           ${noImgAvatar}
           <div class="grow-clip">
-            <div class="watch-card-name u-cur-pointer" onclick="${cardTap}">${escUser(w.name)}</div>
+            <div class="watch-card-name u-cur-pointer" onclick="${cardTap}">${escUser(watchModelName(w))}</div>
             <div class="watch-card-brand u-cur-pointer" onclick="${cardTap}">${escUser(w.brand)}${w.ref ? ' · '+escHtml(w.ref) : ''}</div>
             ${watchCardTagsHTML(w, wLogs)}
             ${enhChipHTML(w)}
@@ -29223,7 +29282,7 @@ function renderCollectionList(visible, today) {
     }
     return `<tr class="u-cur-pointer" onclick="openEditWatch('${w.id}')">
       <td><div class="u-items-center u-gap-2-5 u-d-flex">${thumb}<div>
-        <div class="u-fw-semibold u-fs-base">${escUser(w.brand)} ${escUser(w.name)}</div>
+        <div class="u-fw-semibold u-fs-base">${escUser(w.brand)} ${escUser(watchModelName(w))}</div>
         ${w.ref ? `<div class="caption-xs">${escUser(w.ref)}</div>` : ''}
       </div></div></td>
       <td class="u-ta-right u-fw-semibold">${wears}</td>
@@ -30059,7 +30118,7 @@ function openAddWatch() {
   selColor          = DEFAULT_WATCH_COLOR;
   wPendingImage     = null;
   wPendingFile      = null;
-  ['w-name','w-ref','w-price','w-date','w-url','w-ins-value','w-warranty','w-manual-mp','w-caliber','w-case-diameter','w-case-length','w-case-thickness','w-case-material','w-crystal-type','w-water-resistance','w-weight','w-year-range','w-origin','w-functions-input','w-description','w-background'].forEach(id => document.getElementById(id).value = '');
+  ['w-name','w-ref','w-nickname','w-price','w-date','w-url','w-ins-value','w-warranty','w-manual-mp','w-caliber','w-case-diameter','w-case-length','w-case-thickness','w-case-material','w-crystal-type','w-water-resistance','w-weight','w-year-range','w-origin','w-functions-input','w-description','w-background'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('w-insurance').value = '';
   document.getElementById('w-box').value = '';
   document.getElementById('w-papers').value = '';
@@ -30352,6 +30411,7 @@ function openEditWatch(id) {
   buildBrandSelect(w.brand);
   document.getElementById('w-name').value               = w.name;
   document.getElementById('w-ref').value                = w.ref || '';
+  document.getElementById('w-nickname').value           = w.nickname || '';
   // Movement/calibre merged into single caliber field in Specs
   setPriceInput('w-price', w.price != null ? w.price : '');
   document.getElementById('w-date').value               = w.purchaseDate || '';
@@ -30925,6 +30985,7 @@ async function saveWatch() {
   const data = {
     brand, name,
     ref:            document.getElementById('w-ref').value.trim(),
+    nickname:       document.getElementById('w-nickname').value.trim().slice(0, 40),
     movement:       document.getElementById('w-caliber').value.trim(),
     price:          readPrice('w-price'),
     purchaseDate:   document.getElementById('w-date').value,
@@ -37076,6 +37137,7 @@ if (document.getElementById('auth-screen')) {
 
 // ── Global: click overlay background to close, Escape to close topmost modal ──
 const _overlayCloseMap = {
+  'nick-dup-modal': dismissDupNicknames,
   'followers-modal':     closeFollowersModal,
   'following-modal':     closeFollowingModal,
   'watch-modal':         closeWatchModal,
@@ -39899,7 +39961,7 @@ function renderMsrWatchCard() {
   const w = watches.find(x => x.id === document.getElementById('msr-watch-select')?.value);
   if (!w) { card.innerHTML = ''; return; }
   card.innerHTML = `${_msrWatchThumb(w, 'xl')}
-    <div class="grow-clip"><div class="text-meta">${escUser(w.brand)}</div><div class="title-xs">${escUser(w.name)}</div></div>
+    <div class="grow-clip"><div class="text-meta">${escUser(w.brand)}</div><div class="title-xs">${escUser(watchModelName(w))}</div></div>
     <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="u-c-muted u-shrink-0"><path d="M6 9l6 6 6-6"/></svg>`;
 }
 async function openMsrWatchPicker() {
@@ -39927,13 +39989,76 @@ function renderMsrWatchPicker() {
       : `<div class="text-caption">${tx('Not measured yet')}</div>`;
     return `<div class="watch-option${w.id === cur ? ' selected' : ''}" data-watch-id="${escAttr(w.id)}" onclick="pickMsrWatch(this.dataset.watchId)">
       ${_msrWatchThumb(w, 'lg')}
-      <div class="grow-clip"><div class="text-meta">${escUser(w.brand)}</div><div class="title-xs">${escUser(w.name)}</div></div>
+      <div class="grow-clip"><div class="text-meta">${escUser(w.brand)}</div><div class="title-xs">${escUser(watchModelName(w))}</div></div>
       <div class="u-ta-right u-shrink-0">${last}</div>
     </div>`;
   }).join('');
 }
 function closeMsrWatchPicker() {
   document.getElementById('msr-watch-picker')?.classList.add('hidden');
+}
+// ── Look-alike watches: ask once for nicknames ──
+// Two watches with the same brand and model look identical everywhere (a member had two
+// Aquanaut Travel Times, blue and black). After the collection renders, if any such group has
+// nothing telling its watches apart, ask for a nickname for each. "Not now" remembers that
+// group (its ids) on this device; adding another copy of the model asks again.
+const DUP_NICK_KEY = 'wr_dupNickDismissed';
+let _dupNickPending = false, _dupNickAsked = false, _dupNickGroup = null;
+function _dupNickDismissed() {
+  const v = safeGetJSON(DUP_NICK_KEY + '_' + (currentUser?.id || ''), []);
+  return Array.isArray(v) ? v : [];
+}
+function maybeAskDupNicknames() {
+  if (_dupNickPending || _dupNickAsked || !currentUser || _isDemoMode) return;
+  if (!duplicateWatchGroups(watches, _dupNickDismissed()).length) return;
+  _dupNickPending = true;
+  setTimeout(() => {
+    _dupNickPending = false;
+    if (_dupNickAsked || !currentUser || _isDemoMode) return;
+    if (!document.getElementById('page-collection')?.classList.contains('active')) return;
+    if (_screenBusy() || _viewerOpen || document.querySelector('.sheet.open')) return;   // retry next render
+    const g = duplicateWatchGroups(watches, _dupNickDismissed())[0];
+    if (!g) return;
+    _dupNickAsked = true;   // once per page load, whatever the answer
+    openDupNicknames(g);
+  }, 1500);
+}
+function openDupNicknames(g) {
+  _dupNickGroup = g;
+  const list = document.getElementById('nick-dup-list');
+  list.innerHTML = g.watches.map(w => {
+    const added = w.createdAt ? `<div class="text-caption">${tx('Added {date}', { date: fmtDate(String(w.createdAt).slice(0, 10)) })}</div>` : '';
+    return `<div class="row-lg u-mb-3">
+      ${_msrWatchThumb(w, 'xl')}
+      <div class="grow-clip">
+        <div class="text-meta">${escUser(w.brand)} ${escUser(w.name)}</div>
+        ${added}
+        <input type="text" class="u-mt-1" data-watch-id="${escAttr(w.id)}" value="${escAttr(w.nickname || '')}" maxlength="40" autocomplete="off" placeholder="${escAttr(tx('Nickname, e.g. Blue dial'))}" aria-label="${escAttr(tx('Nickname'))}">
+      </div>
+    </div>`;
+  }).join('');
+  document.getElementById('nick-dup-modal').classList.remove('hidden');
+}
+function dismissDupNicknames() {
+  const g = _dupNickGroup;
+  _dupNickGroup = null;
+  document.getElementById('nick-dup-modal')?.classList.add('hidden');
+  if (!g || !currentUser) return;
+  const key = DUP_NICK_KEY + '_' + currentUser.id;
+  safeSetJSON(key, [...new Set([..._dupNickDismissed(), g.key])]);
+}
+function saveDupNicknames() {
+  let changed = false;
+  document.querySelectorAll('#nick-dup-list input[data-watch-id]').forEach(inp => {
+    const w = watches.find(x => x.id === inp.dataset.watchId);
+    const nick = inp.value.trim().slice(0, 40);
+    if (!w || (w.nickname || '') === nick) return;
+    w.nickname = nick;
+    markDirty('watches', w.id);
+    changed = true;
+  });
+  if (changed) { save(); renderCollection(); toast(tx('Nicknames saved')); }
+  dismissDupNicknames();   // not asked again for this group either way
 }
 function pickMsrWatch(id) {
   closeMsrWatchPicker();

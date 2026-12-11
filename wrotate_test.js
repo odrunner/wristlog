@@ -865,6 +865,7 @@ export function watchToRow(w, userId, eloRatings = {}) {
     gender: w.gender||null, origin: w.origin||null,
     description: w.description||null, background: w.background||null,
     functions: w.functions||null, bph: w.bph||null,
+    nickname: (w.nickname||'').trim().slice(0, 40)||null,
   };
 }
 
@@ -900,6 +901,7 @@ export function rowToWatch(r) {
     gender: r.gender||null, origin: r.origin||null,
     description: r.description||null, background: r.background||null,
     functions: r.functions||null, bph: r.bph||null,
+    nickname: r.nickname||'',
   };
 }
 
@@ -2126,12 +2128,40 @@ export function summarizeWatchAccuracy(rows, range, now = new Date()) {
 export function buildAccuracyOverview(watches, rows, range, sort, now = new Date()) {
   const by = new Map();
   (rows || []).forEach(r => { if (!by.has(r.watch_id)) by.set(r.watch_id, []); by.get(r.watch_id).push(r); });
-  const list = (watches || []).map(w => ({ id: w.id, label: `${w.brand || ''} ${w.name || ''}`.trim(), ...summarizeWatchAccuracy(by.get(w.id), range, now) }));
+  const list = (watches || []).map(w => ({ id: w.id, label: `${w.brand || ''} ${watchModelName(w)}`.trim(), ...summarizeWatchAccuracy(by.get(w.id), range, now) }));
   const byLabel = (a, b) => a.label.localeCompare(b.label);
   const cmp = sort === 'recent' ? (a, b) => new Date(b.latest.created_at) - new Date(a.latest.created_at)
     : sort === 'name' ? byLabel
     : (a, b) => Math.abs(a.latest.rate) - Math.abs(b.latest.rate);
   return [...list.filter(w => w.latest).sort((a, b) => cmp(a, b) || byLabel(a, b)), ...list.filter(w => !w.latest).sort(byLabel)];
+}
+
+// A watch's model line on its owner's own screens: the model, then the private nickname the
+// owner gave it, after a middle dot, so two of the same model can be told
+// apart. Never used where anyone else can see it: the nickname is not shared.
+export function watchModelName(w) {
+  const name = (w && w.name) || '';
+  const nick = String((w && w.nickname) || '').trim();
+  return nick ? (name ? `${name} · ${nick}` : nick) : name;
+}
+
+// Watches that share a brand and model and that nothing on screen tells apart yet (two or more
+// of them carry the same nickname, or none). Each group's key is its sorted ids, so dismissing
+// one asks again only when another copy of that model is added. Case and spacing are ignored.
+export function duplicateWatchGroups(watches, dismissed = []) {
+  const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const by = new Map();
+  (watches || []).forEach(w => {
+    if (!w || !w.id || !norm(w.name)) return;
+    const k = `${norm(w.brand)}|${norm(w.name)}`;
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(w);
+  });
+  const skip = new Set(dismissed || []);
+  return [...by.values()]
+    .filter(g => g.length > 1 && g.length - new Set(g.map(w => norm(w.nickname))).size > 0)
+    .map(g => ({ key: g.map(w => w.id).sort().join(','), watches: g }))
+    .filter(g => !skip.has(g.key));
 }
 
 // The Measure watch picker: the collection with each watch's newest reading, recently measured
@@ -2147,7 +2177,7 @@ export function msrPickerList(watches, rows, query = '') {
   const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
   const age = (x) => (x.latest ? new Date(x.latest.created_at).getTime() : -Infinity);
   return (watches || []).map((w, i) => ({ w, i, latest: latest.get(w.id) || null }))
-    .filter(({ w }) => { const t = `${w.brand || ''} ${w.name || ''}`.toLowerCase(); return words.every(x => t.includes(x)); })
+    .filter(({ w }) => { const t = `${w.brand || ''} ${w.name || ''} ${w.nickname || ''}`.toLowerCase(); return words.every(x => t.includes(x)); })
     .sort((a, b) => (age(b) - age(a)) || (a.i - b.i));
 }
 

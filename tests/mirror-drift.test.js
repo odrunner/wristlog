@@ -32,7 +32,7 @@ const VERBATIM = [
   'canDeleteComment', 'sessionSettleAction', 'decodeAuthUser', 'decodeAuthUserId', 'eloExpected', 'followNeedsRequest',
   'badgeRevealNames', 'escAttr', 'escHtml', 'fmtDate', 'fmtMonYear', 'guessOEMStrap', 'imgSnippet', 'iosAtLeast', 'nativeAtLeast', 'nativePlatform',
   'inlineImages', 'isVideoUrl', 'isVideoPostLog', 'marketPriceRowHTML', 'matchIdentifiedToCollection',
-  'msrCardHasEnoughData', 'unsavedReadingLabel', 'logAgainCandidate', 'shouldAutoKeepReading', 'groupReadingsByDay', 'filterDaysByRange', 'CHART_DOT_R', 'accuracyTrendSvg', 'accuracyStatus', 'summarizeWatchAccuracy', 'buildAccuracyOverview', 'msrPickerList', 'accuracyStripSvg', 'collectionValueSummary', 'neglectedWatches', 'msrCardResultText', 'msrCardShowScope', 'msrCardAmpText', 'normalizeLocation', 'onboardingChecklistState', 'parsePhotoUrl', 'displayImageFor', '_q2Ls',
+  'msrCardHasEnoughData', 'unsavedReadingLabel', 'logAgainCandidate', 'shouldAutoKeepReading', 'groupReadingsByDay', 'filterDaysByRange', 'CHART_DOT_R', 'accuracyTrendSvg', 'accuracyStatus', 'summarizeWatchAccuracy', 'buildAccuracyOverview', 'watchModelName', 'duplicateWatchGroups', 'msrPickerList', 'accuracyStripSvg', 'collectionValueSummary', 'neglectedWatches', 'msrCardResultText', 'msrCardShowScope', 'msrCardAmpText', 'normalizeLocation', 'onboardingChecklistState', 'parsePhotoUrl', 'displayImageFor', '_q2Ls',
   'nextWishlistView', 'nextCollView', 'posterUrlFor', 'rankWishlistByElo', 'rowToLog', 'rowToWatch', 'rowToWish',
   'simStateFromStore', 'simulatedCollection', 'simCollectionValue',
   'buildRecommendPayload', 'recommendCacheKey',

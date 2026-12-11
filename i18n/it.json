@@ -3142,5 +3142,16 @@
  "Search watches": "Cerca orologi",
  "No watches match": "Nessun orologio corrisponde",
  "Pick Your Watch by Its Photo": "Scegli l’orologio dalla sua foto",
- "On the <strong>Measure</strong> screen, the watch you’re about to measure now shows as a card with its photo and full name. Tap it to see your collection with photos and each watch’s last reading, most recently measured first. With 10 or more watches, a search box finds one as you type.": "Nella schermata <strong>Misura</strong>, l’orologio che stai per misurare ora appare come una scheda con la sua foto e il nome completo. Toccala per vedere la tua collezione con le foto e l’ultima misurazione di ogni orologio, partendo da quelli misurati più di recente. Con 10 o più orologi, una casella di ricerca ne trova uno mentre scrivi."
+ "On the <strong>Measure</strong> screen, the watch you’re about to measure now shows as a card with its photo and full name. Tap it to see your collection with photos and each watch’s last reading, most recently measured first. With 10 or more watches, a search box finds one as you type.": "Nella schermata <strong>Misura</strong>, l’orologio che stai per misurare ora appare come una scheda con la sua foto e il nome completo. Toccala per vedere la tua collezione con le foto e l’ultima misurazione di ogni orologio, partendo da quelli misurati più di recente. Con 10 o più orologi, una casella di ricerca ne trova uno mentre scrivi.",
+ "Added {date}": "Aggiunto il {date}",
+ "Nickname": "Soprannome",
+ "Nickname, e.g. Blue dial": "Soprannome, ad es. Quadrante blu",
+ "Nicknames saved": "Soprannomi salvati",
+ "Only you see it, e.g. Blue dial": "Lo vedi solo tu, ad es. Quadrante blu",
+ "Tell your watches apart": "Distingui i tuoi orologi",
+ "You have more than one of the same model. Give each a nickname, like its dial colour. Only you see it.": "Hai più di un orologio dello stesso modello. Dai a ciascuno un soprannome, come il colore del quadrante. Lo vedi solo tu.",
+ "Nicknames for Your Watches": "Soprannomi per i tuoi orologi",
+ "Give any watch a nickname, like <strong>Blue dial</strong>, in its edit screen. It shows next to the model on your own screens, so two of the same model are easy to tell apart when you measure, wear or post. Only you see it. If you own two of the same model, the collection asks for a nickname for each.": "Dai a qualsiasi orologio un soprannome, come <strong>Quadrante blu</strong>, nella sua schermata di modifica. Compare accanto al modello nelle tue schermate, così è facile distinguere due orologi dello stesso modello quando misuri, indossi o pubblichi. Lo vedi solo tu. Se possiedi due orologi dello stesso modello, la collezione ti chiede un soprannome per ciascuno.",
+ "Nickname two of the same model": "Dai un soprannome a due orologi dello stesso modello",
+ "Own two of one model? Open each watch and type a <strong>Nickname</strong> (e.g. \"Blue dial\"). It shows next to the model on your screens — Measure, wear and post pickers, Collection — and only you see it. The collection asks for one when it finds two watches it cannot tell apart.": "Hai due orologi dello stesso modello? Apri ciascuno e scrivi un <strong>Soprannome</strong> (ad es. \"Quadrante blu\"). Compare accanto al modello nelle tue schermate — Misura, i selettori per indossare e pubblicare, Collezione — e lo vedi solo tu. La collezione te ne chiede uno quando trova due orologi che non riesce a distinguere."
 }

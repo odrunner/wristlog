@@ -3143,5 +3143,16 @@
  "Search watches": "Buscar relojes",
  "No watches match": "Ningún reloj coincide",
  "Pick Your Watch by Its Photo": "Elige tu reloj por su foto",
- "On the <strong>Measure</strong> screen, the watch you’re about to measure now shows as a card with its photo and full name. Tap it to see your collection with photos and each watch’s last reading, most recently measured first. With 10 or more watches, a search box finds one as you type.": "En la pantalla <strong>Medir</strong>, el reloj que vas a medir aparece ahora como una tarjeta con su foto y su nombre completo. Tócala para ver tu colección con fotos y la última medición de cada reloj, empezando por los medidos más recientemente. Con 10 relojes o más, un cuadro de búsqueda encuentra uno mientras escribes."
+ "On the <strong>Measure</strong> screen, the watch you’re about to measure now shows as a card with its photo and full name. Tap it to see your collection with photos and each watch’s last reading, most recently measured first. With 10 or more watches, a search box finds one as you type.": "En la pantalla <strong>Medir</strong>, el reloj que vas a medir aparece ahora como una tarjeta con su foto y su nombre completo. Tócala para ver tu colección con fotos y la última medición de cada reloj, empezando por los medidos más recientemente. Con 10 relojes o más, un cuadro de búsqueda encuentra uno mientras escribes.",
+ "Added {date}": "Añadido el {date}",
+ "Nickname": "Apodo",
+ "Nickname, e.g. Blue dial": "Apodo, p. ej. Esfera azul",
+ "Nicknames saved": "Apodos guardados",
+ "Only you see it, e.g. Blue dial": "Solo tú lo ves, p. ej. Esfera azul",
+ "Tell your watches apart": "Distingue tus relojes",
+ "You have more than one of the same model. Give each a nickname, like its dial colour. Only you see it.": "Tienes más de un reloj del mismo modelo. Ponle a cada uno un apodo, como el color de su esfera. Solo tú lo ves.",
+ "Nicknames for Your Watches": "Apodos para tus relojes",
+ "Give any watch a nickname, like <strong>Blue dial</strong>, in its edit screen. It shows next to the model on your own screens, so two of the same model are easy to tell apart when you measure, wear or post. Only you see it. If you own two of the same model, the collection asks for a nickname for each.": "Ponle a cualquier reloj un apodo, como <strong>Esfera azul</strong>, en su pantalla de edición. Aparece junto al modelo en tus propias pantallas, así es fácil distinguir dos relojes del mismo modelo al medir, usar o publicar. Solo tú lo ves. Si tienes dos del mismo modelo, la colección te pide un apodo para cada uno.",
+ "Nickname two of the same model": "Pon apodos a dos relojes del mismo modelo",
+ "Own two of one model? Open each watch and type a <strong>Nickname</strong> (e.g. \"Blue dial\"). It shows next to the model on your screens — Measure, wear and post pickers, Collection — and only you see it. The collection asks for one when it finds two watches it cannot tell apart.": "¿Tienes dos relojes del mismo modelo? Abre cada uno y escribe un <strong>Apodo</strong> (p. ej. \"Esfera azul\"). Aparece junto al modelo en tus pantallas — Medir, los selectores de uso y de publicación, Colección — y solo tú lo ves. La colección te pide uno cuando encuentra dos relojes que no puede distinguir."
 }
