@@ -4077,7 +4077,9 @@ export function eligiblePromoSlots({ slots, config, ctx, events, now, modalShown
     // screen this session. The recap is exempt (mirrors the app — see
     // index.html for the full rationale): the fun-fact modal is daily and the
     // recap comes round twelve times a year.
-    if (cfg.suppress_after_modal && modalShown && !isRecap && !ownedIds.has(s.id)) return false;
+    // The year recap card is exempt too (three weeks, once a year).
+    const isYearRecap = s.cta_action === 'open_year_recap';
+    if (cfg.suppress_after_modal && modalShown && !isRecap && !isYearRecap && !ownedIds.has(s.id)) return false;
     // Never trust RLS to have filtered status. The admin's own account matches
     // BOTH the user policy and the is_admin "for all" policy, and policies OR
     // together — so select('*') hands the owner drafts and archives too. Without

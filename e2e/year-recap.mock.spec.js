@@ -1291,3 +1291,20 @@ test('the email link /p/go/?go=open_year_recap opens the story for a member who 
   await expect.poll(() => calls.events.map(e => [e.event, e.meta.source])).toEqual([['year_recap_open', 'link']]);
   expect(new URL(page.url()).pathname).toBe('/');
 });
+
+// A home card normally stands down for the session once a pop-up (the daily fun
+// fact, a badge) has taken the screen. The year card does not: it runs for three
+// weeks once a year, and the daily fact would hide it in most sessions.
+test('feed: the year card stays after a pop-up, and comes back on a re-render', async ({ page }) => {
+  await boot(page, { recap: { ...RECAP, seen: true }, slots: [YEAR_SLOT] });
+  const card = page.locator('#promocard-yr-card');
+  await expect(card).toBeVisible({ timeout: 8000 });
+  await page.evaluate(() => {
+    _promoConfig.suppress_after_modal = true;
+    _promoImpressed.delete('yr-card');     // as if it had not been looked at yet: the case a pop-up retracts
+    notePromoModalShown();
+  });
+  await expect(card).toBeVisible();
+  await page.evaluate(() => { document.getElementById('promocard-yr-card').remove(); injectPromoCards(); });
+  await expect(card).toBeVisible();
+});

@@ -517,6 +517,13 @@ describe('eligiblePromoSlots — recap slots', () => {
     expect(run({ config: SUPPRESSING, modalShown: true }).map((s) => s.id)).toEqual(['s1']);
   });
 
+  // The year recap card (three weeks, once a year) is exempt in the same way.
+  it('lets the year recap card survive a modal too, but only while the year is loaded', () => {
+    const year = slot({ variant: 'band', cta_action: 'open_year_recap' });
+    expect(run({ slots: [year], config: SUPPRESSING, ctx: { hasYearRecap: true }, modalShown: true }).map((s) => s.id)).toEqual(['s1']);
+    expect(run({ slots: [year], config: SUPPRESSING, ctx: { hasYearRecap: false }, modalShown: true })).toEqual([]);
+  });
+
   it('still stands a non-recap slot down after a modal', () => {
     expect(run({
       slots: [slot({ variant: 'tag' })], config: SUPPRESSING, modalShown: true,

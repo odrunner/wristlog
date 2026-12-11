@@ -8610,7 +8610,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '10.22.05';
+const APP_VERSION = '10.22.28';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -14632,7 +14632,10 @@ function eligiblePromoSlots({ slots, config, ctx, events, now, modalShown, local
     // card that comes round twelve times a year. The fun-fact modal fires daily
     // at login, so without this exemption it wins nearly every time and the
     // recap depends on beating it to the feed — a race it often loses.
-    if (cfg.suppress_after_modal && modalShown && !isRecap && !ownedIds.has(s.id)) return false;
+    // The year recap card is exempt for the same reason, more so: it runs for
+    // three weeks once a year (decided 2026-12-10).
+    const isYearRecap = s.cta_action === 'open_year_recap';
+    if (cfg.suppress_after_modal && modalShown && !isRecap && !isYearRecap && !ownedIds.has(s.id)) return false;
     // Never trust RLS to have filtered status. The admin's own account matches
     // BOTH the user policy and the is_admin "for all" policy, and policies OR
     // together — so select('*') hands the owner drafts and archives too. Without
@@ -15541,6 +15544,9 @@ function notePromoModalShown() {
   if (!_promoConfig || !_promoConfig.suppress_after_modal) return;
   for (const id of [..._promoPlaced]) {
     if (_promoImpressed.has(id)) continue;
+    // The year recap card does not stand down after a modal (eligiblePromoSlots()).
+    const placed = (_promoSlots || []).find((x) => x && x.id === id);
+    if (placed && placed.cta_action === 'open_year_recap') continue;
     const node = document.getElementById('promocard-' + id);
     if (node) { if (_promoObserver) _promoObserver.unobserve(node); node.remove(); }
     _promoPlaced.delete(id);
