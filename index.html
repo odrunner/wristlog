@@ -8610,7 +8610,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '10.21.50';
+const APP_VERSION = '10.22.05';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -26107,12 +26107,22 @@ function campaignSlug(text) {
 // which broke Universal Link matching) and is now on only for recipients with an
 // iOS 2.6+ install (_shared/tracked-lib.ts). A tagged /open link landing in
 // page_visits is what a "click" means for everyone else.
-function broadcastLink(slug) {
-  return `https://wrotate.com/open?utm_source=email&utm_medium=broadcast&utm_campaign=${encodeURIComponent(slug)}`;
+//
+// A broadcast about one screen: when the body links to /p/go/?go=<key> (the form
+// every app build passes to the page, see p/go/index.html), the gold button, the
+// logo and the images go there too. Otherwise the button a member taps first only
+// opened the app (the year recap launch test, 2026-12-10).
+function broadcastGoKey(bodyHtml) {
+  const m = /https:\/\/wrotate\.com\/p\/go\/\?go=([a-z_]{1,40})(?![a-z_])/.exec(String(bodyHtml || ''));
+  return m ? m[1] : null;
+}
+function broadcastLink(slug, goKey = null) {
+  const utm = `utm_source=email&utm_medium=broadcast&utm_campaign=${encodeURIComponent(slug)}`;
+  return goKey ? `https://wrotate.com/p/go/?go=${goKey}&${utm}` : `https://wrotate.com/open?${utm}`;
 }
 
 function buildBroadcastEmailHtml(heading, bodyHtml, images, footerHtml = '', slug = 'broadcast') {
-  const link = broadcastLink(slug);
+  const link = broadcastLink(slug, broadcastGoKey(bodyHtml));
   bodyHtml = inlineImages(bodyHtml, images, link);
 
   // Any images NOT referenced by markers go at the bottom

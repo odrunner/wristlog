@@ -65,10 +65,14 @@ test('a key handed over before the app is up waits for it', async ({ page }) => 
 test('/p/go/ forwards its key to the app, which opens the screen', async ({ page }) => {
   await injectSession(page);
   await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: [] });
-  await page.goto('/p/go/?go=open_collection');
+  const visits = [];
+  page.on('request', (r) => { if (r.url().includes('/p/go/') === false && r.isNavigationRequest()) visits.push(r.url()); });
+  await page.goto('/p/go/?go=open_collection&utm_source=email&utm_medium=broadcast&utm_campaign=your-2026&x=%3Cb%3E');
   await waitForAppBoot(page);
   await expect(page.locator('#page-collection')).toHaveClass(/active/);
   expect(new URL(page.url()).pathname).toBe('/');
+  // The click tags reach the app; anything else is dropped.
+  expect(new URL(visits[0]).search).toBe('?go=open_collection&utm_source=email&utm_medium=broadcast&utm_campaign=your-2026');
 });
 
 test('/p/go/ with a malformed key lands on the plain app', async ({ page }) => {

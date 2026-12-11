@@ -39,6 +39,20 @@ test.describe('broadcast link tagging', () => {
     expect(html).not.toMatch(/href="https:\/\/wrotate\.com"/);
   });
 
+  // A broadcast about one screen links to /p/go/?go=<key> in its body. The gold
+  // button and the logo must go there too: the plain /open button only opened
+  // the app (the year recap launch test, 2026-12-10).
+  test('a body that links to /p/go/ sends the button, logo and images there too, still tagged', async ({ page }) => {
+    await asAdmin(page);
+    const html = await page.evaluate(() => buildBroadcastEmailHtml('', 'Text [img1] <a href="https://wrotate.com/p/go/?go=open_year_recap">See your 2026</a>',
+      [{ src: 'https://example.com/a.jpg', caption: '' }], '', 'your-2026'));
+    const site = [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]).filter((h) => h.startsWith('https://wrotate.com'));
+    expect(site.length).toBeGreaterThan(2);
+    for (const h of site) expect(h.startsWith('https://wrotate.com/p/go/?go=open_year_recap')).toBe(true);
+    expect(site.filter((h) => h.includes('utm_campaign=your-2026')).length).toBe(site.length - 1);   // all but the body's own link
+    expect(await page.evaluate(() => [broadcastGoKey('<a href="https://wrotate.com/open?go=open_measure">x</a>'), broadcastGoKey('https://wrotate.com/p/go/?go=BAD'), broadcastGoKey(null)])).toEqual([null, null, null]);
+  });
+
   test('the slug is derived from the subject, so each send is its own bucket', async ({ page }) => {
     await asAdmin(page);
     const a = await build(page, 'We rebuilt the wishlist');

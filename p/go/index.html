@@ -16,10 +16,19 @@
   // so the key arrives. The key is pinned to a plain shape; the page ignores one
   // it does not know.
   (function () {
-    var key = null;
-    try { key = new URLSearchParams(window.location.search).get('go'); } catch (e) {}
-    var ok = typeof key === 'string' && /^[a-z_]{1,40}$/.test(key);
-    window.location.replace('/' + (ok ? '?go=' + key : ''));
+    // The utm tags ride along (plain values only): they are how a click on an
+    // email button is counted (page_visits).
+    var out = [];
+    try {
+      var p = new URLSearchParams(window.location.search);
+      var key = p.get('go');
+      if (typeof key === 'string' && /^[a-z_]{1,40}$/.test(key)) out.push('go=' + key);
+      ['utm_source', 'utm_medium', 'utm_campaign'].forEach(function (k) {
+        var v = p.get(k);
+        if (typeof v === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(v)) out.push(k + '=' + v);
+      });
+    } catch (e) {}
+    window.location.replace('/' + (out.length ? '?' + out.join('&') : ''));
   })();
 </script>
 </head>
