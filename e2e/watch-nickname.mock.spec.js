@@ -129,3 +129,42 @@ test('the nickname follows the watch through the owner\'s screens, and stays off
   await page.waitForTimeout(600);
   await expect(page.locator('#page-profile')).not.toContainText('Blue dial');
 });
+
+// Reported 2026-12-11 with a screenshot of Track: the text was in the row, but the ellipsis cut it
+// off ("Audemars Piguet COD…"). Text checks cannot see that, so this one measures the pixels.
+test('a long name gives way to the nickname in every list that cuts names off', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const ap = W('ap', { brand: 'Audemars Piguet', name: 'CODE 11.59 Selfwinding', nickname: 'Onyx', ref: '77410OR.OO.A001CR.01' });
+  await boot(page, [ap, SAMPLE_WATCHES[0]]);
+  // Every place under `root` that says Onyx, and whether all of it is inside the boxes that clip it.
+  const seen = (root) => page.evaluate((root) => [...document.querySelectorAll(`${root} *`)].flatMap(el => {
+    const t = el.offsetParent && [...el.childNodes].find(n => n.nodeType === 3 && n.data.includes('Onyx'));
+    if (!t) return [];
+    const r = document.createRange(), i = t.data.indexOf('Onyx');
+    r.setStart(t, i); r.setEnd(t, i + 4);
+    const b = r.getBoundingClientRect();
+    for (let p = el; p && p !== document.body; p = p.parentElement) {
+      if (getComputedStyle(p).overflowX !== 'visible' && b.right > p.getBoundingClientRect().right + 1) return [false];
+    }
+    return [true];
+  }), root);
+  const expectSeen = async (root) => {
+    await expect.poll(() => seen(root), { message: root }).not.toHaveLength(0);
+    expect(await seen(root), root).not.toContain(false);
+  };
+  await navigateTo(page, 'track');
+  await page.evaluate(() => { logs = [{ id: 'l1', watchId: 'ap', date: todayStr(), useCase: 'unspecified' }]; renderTrack(true); });
+  await expect(page.locator('#watch-selector .watch-worn-badge')).toBeVisible();   // the badge narrows the row
+  await expectSeen('#watch-selector');
+  await navigateTo(page, 'collection');
+  for (const view of ['grid', 'gallery']) {
+    await page.evaluate(v => setCollView(v), view);
+    await expectSeen('#page-collection');
+  }
+  await page.evaluate(() => openNewPost());
+  await page.locator('#np-photo-input').setInputFiles(tinyFile);   // matches neither watch
+  await page.locator('#np-watch-suggestion .watch-suggestion').click();
+  await expectSeen('#new-post-modal');
+  await page.evaluate(() => { closeNewPost(); openMsrHistory(); });
+  await expectSeen('#page-msr-history');
+});

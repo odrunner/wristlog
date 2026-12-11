@@ -660,6 +660,11 @@
 
     .watch-info-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .watch-info-sub  { margin-top: var(--space-0-5); }
+    /* A name cut short keeps the nickname: the name shrinks, the nickname does not. */
+    .nick-line { display: flex; min-width: 0; }
+    .nick-line-name, .nick-line-nick { white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+    .nick-line-name { min-width: 0; }
+    .nick-line-nick { flex-shrink: 0; max-width: 70%; }
 
     /* ── COLLECTION PAGE ── */
     /* A fixed 44px line box (the btn-md height): the title's position no longer
@@ -8632,7 +8637,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '11.11.55';
+const APP_VERSION = '11.12.36';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -17321,6 +17326,15 @@ function watchModelName(w) {
   const nick = String((w && w.nickname) || '').trim();
   return nick ? (name ? `${name} · ${nick}` : nick) : name;
 }
+// The same line where the row cuts long names off with an ellipsis: the name gives way and the
+// nickname stays readable (reported 2026-12-11: "Audemars Piguet COD…", nickname gone).
+// Without a nickname it is the plain text, so those rows are unchanged.
+function watchNameClipHTML(w, withBrand) {
+  const name = [withBrand && w.brand, w.name].filter(Boolean).join(' ');
+  const nick = String(w.nickname || '').trim();
+  if (!nick || !name) return escUser(nick || name);
+  return `<span class="nick-line"><span class="nick-line-name">${escUser(name)}</span><span class="nick-line-nick"> · ${escUser(nick)}</span></span>`;
+}
 
 // The Measure watch picker: the collection with each watch's newest reading, recently measured
 // first, then never-measured watches in collection order. `query` keeps watches whose brand +
@@ -18930,7 +18944,7 @@ function toggleEpWatchPicker() {
       return `<div class="watch-option watch-option-compact${isSel ? ' worn-today' : ''}" onclick="selectEpWatch('${w.id}')">
         ${thumb}
         <div class="grow-clip">
-          <div class="watch-info-name">${escUser(w.brand)} ${escUser(watchModelName(w))}</div>
+          <div class="watch-info-name">${watchNameClipHTML(w, true)}</div>
         </div>
         ${isSel ? '<span class="u-c-gold-text u-fs-sm u-fw-semibold">Selected</span>' : ''}
       </div>`;
@@ -19696,7 +19710,7 @@ function toggleNpWatchPicker() {
       return `<div class="watch-option watch-option-compact${isSel ? ' selected' : ''}" onclick="selectNpWatch('${w.id}')">
         ${thumb}
         <div class="grow-clip">
-          <div class="watch-info-name">${escUser(w.brand)} ${escUser(watchModelName(w))}</div>
+          <div class="watch-info-name">${watchNameClipHTML(w, true)}</div>
         </div>
         ${isSel ? '<span class="u-c-gold-text u-fs-sm u-fw-semibold">Selected</span>' : ''}
       </div>`;
@@ -20983,7 +20997,7 @@ function renderRecSettingsBody() {
     return `<div class="toggle-row u-gap-2-5">
       ${thumb}
       <div class="grow-clip">
-        <div class="u-fs-base u-fw-semibold u-ws-nowrap u-to-ellipsis" style="overflow:hidden;">${escUser(watchModelName(w))}</div>
+        <div class="u-fs-base u-fw-semibold u-ws-nowrap u-to-ellipsis" style="overflow:hidden;">${watchNameClipHTML(w)}</div>
         <div class="caption">${escUser(w.brand)}</div>
       </div>
       <label class="toggle-switch">
@@ -26928,7 +26942,7 @@ function renderWatchSelector() {
                    onclick="openTrackModal('${w.id}')">
         ${thumb}
         <div class="grow-clip">
-          <div class="watch-info-name">${escUser(w.brand)} ${escUser(watchModelName(w))}</div>
+          <div class="watch-info-name">${watchNameClipHTML(w, true)}</div>
           <div class="watch-info-sub">${cnt} wear${cnt!==1?'s':''}${pct != null ? ` · ${pct}% all-time` : ''}</div>
         </div>
         ${isWorn ? `<span class="watch-worn-badge">worn today</span>` : ''}
@@ -28809,7 +28823,7 @@ async function openUpdatePrices() {
     </tr></thead>
     <tbody id="update-prices-rows">${eligible.map(w => `
       <tr id="upr-${w.id}" class="u-bdb-1px-solid-border">
-        <td class="u-pt-2 u-pr-1 u-pb-2 u-pl-1 u-va-top" style="overflow:hidden;"><div class="u-fw-semibold u-fs-sm u-to-ellipsis u-ws-nowrap" style="overflow:hidden;">${escUser(w.brand)}</div><div class="text-meta u-to-ellipsis u-ws-nowrap" style="overflow:hidden;">${escUser(watchModelName(w))}${w.ref ? ' · ' + escHtml(w.ref) : ''}</div>${w.marketPriceDate ? `<div class="text-caption-xs u-op-dim">${escHtml(tx('Saved {0}', { 0: _fmtPriceDate(w.marketPriceDate) }))}</div>` : ''}</td>
+        <td class="u-pt-2 u-pr-1 u-pb-2 u-pl-1 u-va-top" style="overflow:hidden;"><div class="u-fw-semibold u-fs-sm u-to-ellipsis u-ws-nowrap" style="overflow:hidden;">${escUser(w.brand)}</div><div class="text-meta u-to-ellipsis u-ws-nowrap" style="overflow:hidden;">${watchNameClipHTML(w)}${w.ref && !w.nickname ? ' · ' + escHtml(w.ref) : ''}</div>${w.marketPriceDate ? `<div class="text-caption-xs u-op-dim">${escHtml(tx('Saved {0}', { 0: _fmtPriceDate(w.marketPriceDate) }))}</div>` : ''}</td>
         <td class="u-pt-2 u-pr-1 u-pb-2 u-pl-1 u-ta-right u-va-top u-ws-nowrap">${w.marketPrice ? fmtMoney(w.marketPrice) : '—'}</td>
         <td id="upr-val-${w.id}" class="u-pt-2 u-pr-1 u-pb-2 u-pl-1 u-ta-right u-va-top u-c-muted u-ws-nowrap">...</td>
         <td id="upr-chk-${w.id}" class="u-pt-2 u-pr-1 u-pb-2 u-pl-1 u-ta-center u-va-top"></td>
@@ -29168,7 +29182,7 @@ function renderCollection(force) {
       return `<div class="wl-tile${tileWorn ? ' worn-today' : ''}" data-id="${w.id}">
         ${tileBox}${tileMark}
         <div class="wl-tile-imglink" onclick="${tileClick}">${imgInner}</div>
-        <div class="wl-tile-name" onclick="${tileClick}">${escUser(watchModelName(w))}</div>
+        <div class="wl-tile-name" onclick="${tileClick}">${watchNameClipHTML(w)}</div>
       </div>`;
     }).join('');
   } else {
@@ -31434,7 +31448,7 @@ function renderDowReport(fl) {
       return `<div class="dow-cell ${dow===todayDow?'today-col':''}">
         <div class="dow-day-name">${dayName}</div>
         <div class="dow-watch-thumb">${thumb}</div>
-        ${w ? `<div class="dow-watch-name">${escUser(watchModelName(w))}</div><div class="dow-watch-count">${cnt}× of ${total}</div>`
+        ${w ? `<div class="dow-watch-name">${escUser(w.nickname || w.name)}</div><div class="dow-watch-count">${cnt}× of ${total}</div>`
             : `<div class="dow-watch-count u-mt-0-5">—</div>`}
       </div>`;
     }).join('')}</div>
@@ -31778,7 +31792,7 @@ function renderNeglectedStrip() {
     <button data-wid="${escAttr(w.id)}" onclick="openTrackModal(this.dataset.wid); if (window.posthog) posthog.capture('neglected_chip_tapped', { days: ${days} });"
       class="row-tight u-flex-0-0-auto u-maxw-55 u-pt-1-5 u-pr-2-5 u-pb-1-5 u-pl-1-5 u-bd-1px-solid-border u-bg-surface u-r-pill u-cur-pointer u-ff-inherit u-c-text u-minh-9">
       <span class="u-w-6 u-h-6 u-r-round u-shrink-0 u-d-inline-block" style="background:${escAttr(DEFAULT_WATCH_COLOR)};overflow:hidden;">${w.image ? `<img ${thumbSrcAttrs(w.image)} alt="" class="img-cover">` : ''}</span>
-      <span class="u-fs-sm u-ws-nowrap u-to-ellipsis" style="overflow:hidden;">${escUser([w.brand, watchModelName(w)].filter(Boolean).join(' '))}</span>
+      <span class="u-fs-sm u-ws-nowrap u-to-ellipsis" style="overflow:hidden;">${watchNameClipHTML(w, true)}</span>
       <span class="text-caption u-ws-nowrap">${neverWorn ? tx('never') : days + 'd'}</span>
     </button>`).join('');
   wrap.style.display = '';
@@ -34714,7 +34728,7 @@ async function enhanceAllWatches(scopedIds) {
     return `<div class="pi-card" id="enh-card-${i}">
       <div class="pi-card-avatar" style="background:${escHtml(color)}${w.image ? ';background-image:url('+escHtml(w.image)+');background-size:cover;background-position:center' : ''}">${w.image ? '' : ini}</div>
       <div class="pi-card-info">
-        <div class="pi-card-name">${escUser(watchModelName(w)) || 'Unknown'}</div>
+        <div class="pi-card-name">${watchNameClipHTML(w) || 'Unknown'}</div>
         <div class="pi-card-brand">${escUser(w.brand) || 'Unknown'}</div>
         <div class="text-meta enh-status u-mt-1">Waiting…</div>
       </div>
@@ -39003,7 +39017,7 @@ function renderMsrHistOverview() {
   const axis = `<svg viewBox="0 0 ${W} 12" class="acc-strip" aria-hidden="true">${[-15, -5, 0, 5, 15].map(v => `<text class="acc-label" x="${ax(v)}" y="10" text-anchor="middle">${v > 0 ? '+' : ''}${v}</text>`).join('')}</svg>`;
   const dayKey = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const rows = buildAccuracyOverview(watches, _msrHistAllRows, _msrHistRange, _msrHistSort).map(w => {
-    const name = escHtml(w.label);
+    const name = watchNameClipHTML(watches.find(x => x.id === w.id), true);
     const act = `data-watch-id="${escAttr(w.id)}" role="button" tabindex="0" onclick="openMsrHistWatch(this.dataset.watchId)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMsrHistWatch(this.dataset.watchId);}"`;
     if (!w.latest) {
       return `<div class="acc-ov-row acc-ov-empty" ${act}>
