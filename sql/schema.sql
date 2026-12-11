@@ -2656,19 +2656,8 @@ begin
      and not exists (select 1 from public.logs l where l.fact_id = f.id)
      and not exists (select 1 from public.watch_fact_days d where d.fact_id = f.id);
 
-  -- Nothing fresh in the pool. Below the cap, generate rather than repeat —
-  -- this is what stops a second owner of the same watch reading the first
-  -- owner's fact. existing_facts steers the generator off what is already there.
-  if v_serve is null and v_pool < 10 then
-    return json_build_object(
-      'fact_id', null, 'fact', null, 'needs_generation', true,
-      'existing_facts', coalesce(
-        (select json_agg(f.fact order by f.position) from public.watch_facts f where f.model_key = v_key),
-        '[]'::json));
-  end if;
-
-  -- At the cap: every fact is spoken for, so a repeat is unavoidable. Prefer one
-  -- THIS user has not read before; fall back to the old cursor wrap.
+  -- Every fact has been shown to someone. Prefer one THIS user has not read: new
+  -- to them, and it costs nothing.
   if v_serve is null then
     select min(f.position) into v_serve
       from public.watch_facts f
@@ -2678,6 +2667,18 @@ begin
        and not exists (select 1 from public.watch_fact_days d
                         where d.fact_id = f.id and d.user_id = v_uid);
   end if;
+
+  -- This user has read them all. Below the cap, generate rather than repeat.
+  -- existing_facts steers the generator off what is already there.
+  if v_serve is null and v_pool < 10 then
+    return json_build_object(
+      'fact_id', null, 'fact', null, 'needs_generation', true,
+      'existing_facts', coalesce(
+        (select json_agg(f.fact order by f.position) from public.watch_facts f where f.model_key = v_key),
+        '[]'::json));
+  end if;
+
+  -- At the cap and all read: a repeat is unavoidable, wrap by cursor.
   if v_serve is null then
     v_serve := case when v_pool > 0 then v_next % v_pool else 0 end;
   end if;

@@ -85,15 +85,33 @@ export function buildWatchDesc(
   ].filter(Boolean).join(" ");
 }
 
-// True if a cached market price is still fresh (< 7 days old).
+// How long a price on file stands before a new lookup is allowed. A price we looked
+// up holds for 30 days (cost, 2026-12-11). One the member typed, or one looked up
+// before they changed which watch this is, can be replaced after 7.
+export function freshDays(src: string | null | undefined, changed: boolean): number {
+  return src === "User Entry" || changed ? 7 : 30;
+}
+
+// True if the last lookup for this watch asked about a different watch.
+// No record of it means no evidence of a change.
+export function watchChanged(
+  last: { brand?: unknown; model?: unknown; reference?: unknown } | null | undefined,
+  now: { brand?: unknown; model?: unknown; reference?: unknown },
+): boolean {
+  if (!last) return false;
+  const norm = (v: unknown) => String(v ?? "").trim().toLowerCase();
+  return (["brand", "model", "reference"] as const).some((k) => norm(last[k]) !== norm(now[k]));
+}
+
+// True if a cached market price is still fresh (younger than maxDays).
 export function isCacheFresh(
   marketPriceDate: string | null | undefined,
   nowMs: number,
-  maxAgeMs = 7 * 24 * 60 * 60 * 1000,
+  maxDays: number,
 ): boolean {
   if (!marketPriceDate) return false;
   const ageMs = nowMs - new Date(marketPriceDate).getTime();
-  return ageMs >= 0 && ageMs < maxAgeMs;
+  return ageMs >= 0 && ageMs < maxDays * 24 * 60 * 60 * 1000;
 }
 
 // Start-of-UTC-day ISO string for a given moment.

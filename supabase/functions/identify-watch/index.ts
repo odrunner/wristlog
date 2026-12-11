@@ -12,7 +12,8 @@ import {
   buildCollectionPrompt,
   buildEnhancePrompt,
   buildFactsPrompt,
-  isFactDisclaimer,
+  factModelKey,
+  factsFromAnswer,
   buildModelPrompt,
   COLD_PROMPT,
   detectMediaType,
@@ -22,10 +23,12 @@ import {
   normalizeDetectCount,
   normalizeMode,
   ownsFactModel,
+  spareFactRows,
   stripCitations,
   stripDataUriPrefix,
 } from "./lib.ts";
 import { serviceKey } from "../_shared/keys.ts";
+import { CATALOG_MODEL, ENHANCE_MODEL, FACTS_MODEL, geminiUrl, IDENTIFY_MODEL } from "../_shared/gemini-models.ts";
 import { dataSecretOk } from "../_shared/trigger-auth.ts";
 import { isDemoUser, oversized, sanitizeCollection } from "../_shared/ai-guard.ts";
 
@@ -227,7 +230,7 @@ Deno.serve(async (req: Request) => {
           const ac = new AbortController();
           const timer = setTimeout(() => ac.abort(), 60000);
           const r = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent`,
+            geminiUrl(CATALOG_MODEL),
             { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY }, signal: ac.signal,
               body: JSON.stringify({
                 contents: [{ parts: [{ text: modelPrompt }] }],
@@ -299,7 +302,7 @@ Deno.serve(async (req: Request) => {
           const ac = new AbortController();
           const timer = setTimeout(() => ac.abort(), 60000);
           const r = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent`,
+            geminiUrl(CATALOG_MODEL),
             { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY }, signal: ac.signal,
               body: JSON.stringify({
                 contents: [{ parts: [{ text: prompt }] }],
@@ -375,7 +378,7 @@ Deno.serve(async (req: Request) => {
           const geminiTimer = setTimeout(() => geminiAbort.abort(), 45000);
 
           const geminiResponse = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent`,
+            geminiUrl(ENHANCE_MODEL),
             {
               method: "POST",
               headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY },
@@ -433,7 +436,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // ── FACTS MODE: one distinct trivia fact about the watch model ──
+    // ── FACTS MODE: distinct trivia facts about the watch model ──
     // Ops path (scripts/gen-facts.py): `{mode:'facts', modelId}` with the cron
     // secret — grounds on the model row, dedups against its pool, and stores
     // the new fact under the model's facts_key (no wear/log involved).
@@ -465,7 +468,7 @@ Deno.serve(async (req: Request) => {
       }
 
       // Only generate for a watch the caller actually owns. brand/model arrive
-      // straight from the client, and each call is a grounded Gemini 2.5 Pro search
+      // straight from the client, and each call is a grounded Gemini search
       // that writes into the SHARED fact pool — unvalidated, one user could mint up
       // to their whole hourly rate-limit worth of pools for watches nobody owns.
       // Fail CLOSED on a query error: a DB blip must not reopen the hole.
@@ -490,7 +493,7 @@ Deno.serve(async (req: Request) => {
           const abort = new AbortController();
           const timer = setTimeout(() => abort.abort(), 45000);
           const resp = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent`,
+            geminiUrl(FACTS_MODEL),
             {
               method: "POST",
               headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY },
@@ -498,7 +501,7 @@ Deno.serve(async (req: Request) => {
               body: JSON.stringify({
                 contents: [{ parts }],
                 tools: [{ google_search: {} }],
-                generationConfig: { temperature: 0.4, maxOutputTokens: 4096 },
+                generationConfig: { temperature: 0.4, maxOutputTokens: 8192 },
               }),
             }
           );
@@ -512,43 +515,63 @@ Deno.serve(async (req: Request) => {
             if (finishReason === "RECITATION" || finishReason === "SAFETY") {
               lastErr = `blocked_${finishReason}`; continue;
             }
-            const parsed = extractJson(textParts);
-            // Nothing known about this model (or the answer is a disclaimer):
-            // store nothing and say so. The client shows no fact; gen-facts.py
-            // reports "not stored" and moves to the next model.
-            if (parsed && (parsed.fact === null || typeof parsed.fact === "string" && isFactDisclaimer(parsed.fact))) {
+            const facts = factsFromAnswer(extractJson(textParts));
+            // Nothing known about this model (or only disclaimers): store nothing
+            // and say so. The client shows no fact; gen-facts.py reports
+            // "not stored" and moves to the next model.
+            if (facts && !facts.length) {
               await logAttempt(null, "facts_none");
               return new Response(JSON.stringify({ fact: null, fact_id: null, error: "facts_none" }), {
                 headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
               });
             }
-            if (parsed && typeof parsed.fact === "string" && parsed.fact.trim()) {
+            if (facts) {
               await logAttempt(1, null);
-              const factText = parsed.fact.trim();
+              const [factText, ...others] = facts;
+              const poolKey = factsStoreKey ?? factModelKey(brand, model);
               let factId: string | null = null;
+              let spare = factsStoreKey ? facts : others;
               // Persist server-side (pool + cursor + logs.fact_id) so the fact
               // survives the client disconnecting during this slow generation —
               // the fragile window that previously lost cold-model facts.
-              if (factsStoreKey) {
-                const { data: mx } = await supabase.from("watch_facts").select("position").eq("model_key", factsStoreKey).order("position", { ascending: false }).limit(1).maybeSingle();
-                const { data: ins, error: iErr } = await supabase.from("watch_facts")
-                  .insert({ model_key: factsStoreKey, position: ((mx?.position ?? -1) + 1), fact: factText }).select("id").maybeSingle();
-                if (iErr) console.error("[identify-watch] facts model store failed:", iErr.message);
-                else factId = ins?.id ?? null;
+              if (!factsStoreKey) {
+                let stored = false;
+                if (commit && commit.logId && commit.wearDate && user?.id) {
+                  try {
+                    const { data: committed, error: cErr } = await supabase.rpc("commit_watch_fact_srv", {
+                      p_user: user.id, p_brand: brand, p_name: model,
+                      p_wear_date: commit.wearDate, p_fact: factText, p_log_id: commit.logId,
+                    });
+                    if (!cErr && committed) {
+                      factId = (committed as any).fact_id ?? null;
+                      // A day that already had its fact gets that one back, not ours.
+                      stored = (committed as any).fact === factText.slice(0, 500);
+                    } else console.error("[identify-watch] facts commit_srv error:", cErr?.message);
+                  } catch (e: any) {
+                    console.error("[identify-watch] facts commit_srv exception:", e.message);
+                  }
+                }
+                if (!stored) spare = [];
               }
-              if (commit && commit.logId && commit.wearDate && user?.id) {
+              // The rest wait in the pool for the next wears. Failing to keep them
+              // must not fail the fact the member is waiting for.
+              let kept = 0;
+              if (spare.length) {
                 try {
-                  const { data: committed, error: cErr } = await supabase.rpc("commit_watch_fact_srv", {
-                    p_user: user.id, p_brand: brand, p_name: model,
-                    p_wear_date: commit.wearDate, p_fact: factText, p_log_id: commit.logId,
-                  });
-                  if (!cErr && committed) factId = (committed as any).fact_id ?? null;
-                  else console.error("[identify-watch] facts commit_srv error:", cErr?.message);
+                  const { data: pool, error: pErr } = await supabase.from("watch_facts").select("position").eq("model_key", poolKey);
+                  if (pErr) throw new Error(pErr.message);
+                  const rows = spareFactRows(poolKey, spare, (pool ?? []).map((r: any) => r.position), existingFacts.length + (factsStoreKey ? 0 : 1));
+                  if (rows.length) {
+                    const { data: ins, error: iErr } = await supabase.from("watch_facts").insert(rows).select("id, position");
+                    if (iErr) throw new Error(iErr.message);
+                    kept = ins?.length ?? 0;
+                    if (factsStoreKey) factId = ins?.find((r: any) => r.position === rows[0].position)?.id ?? null;
+                  }
                 } catch (e: any) {
-                  console.error("[identify-watch] facts commit_srv exception:", e.message);
+                  console.error("[identify-watch] spare facts not kept:", e.message);
                 }
               }
-              return new Response(JSON.stringify({ fact: factText, fact_id: factId, _engine: "gemini" }), {
+              return new Response(JSON.stringify({ fact: factText, fact_id: factId, kept, _engine: "gemini" }), {
                 headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
               });
             }
@@ -696,7 +719,7 @@ Deno.serve(async (req: Request) => {
         const geminiAbort = new AbortController();
         const geminiTimer = setTimeout(() => geminiAbort.abort(), 60000);
         const geminiResponse = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent`,
+          geminiUrl(IDENTIFY_MODEL),
           {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY },

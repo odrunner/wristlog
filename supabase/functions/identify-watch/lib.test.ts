@@ -14,8 +14,10 @@ import {
   extractJson,
   stripCitations,
   factModelKey,
+  factsFromAnswer,
   hasCollection,
   ownsFactModel,
+  spareFactRows,
   normalizeDetectCount,
   normalizeMode,
   stripDataUriPrefix,
@@ -123,6 +125,14 @@ Deno.test("buildEnhancePrompt — a supported language asks for the two prose fi
   assertStringIncludes(p, "Keep every other field");
 });
 
+// Every search is billed (2026-12-11): the prompt sets the limit, and asks for an
+// empty field instead of one more search.
+Deno.test("buildEnhancePrompt — limits its searches and prefers an empty field to a guess", () => {
+  const p = buildEnhancePrompt({ brand: "Omega", model: "Speedmaster" });
+  assertStringIncludes(p, "at most three searches in total");
+  assertStringIncludes(p, "Do NOT guess");
+  assertEquals(/search harder|Search thoroughly/.test(p), false);
+});
 
 // ── buildCollectionPrompt ──
 Deno.test("buildCollectionPrompt — lists owned watches with refs", () => {
@@ -145,11 +155,37 @@ Deno.test("normalizeMode — recognizes facts mode", () => {
 });
 
 // ── buildFactsPrompt ──
-Deno.test("buildFactsPrompt — includes brand/model and asks for one distinct fact", () => {
+Deno.test("buildFactsPrompt — includes brand/model, asks for five facts, limits its searches", () => {
   const p = buildFactsPrompt({ brand: "Omega", model: "Speedmaster" }, []);
   assertStringIncludes(p, "Omega");
   assertStringIncludes(p, "Speedmaster");
-  assertStringIncludes(p, '"fact"');
+  assertStringIncludes(p, '"facts"');
+  assertStringIncludes(p, "five");
+  assertStringIncludes(p, "at most three searches in total");
+});
+
+Deno.test("factsFromAnswer — keeps real facts, drops disclaimers, blanks and repeats", () => {
+  assertEquals(factsFromAnswer({ facts: [" A. ", "B.", "A.", "", 3, "No verifiable information could be found for it."] }), ["A.", "B."]);
+  assertEquals(factsFromAnswer({ fact: "A." }), ["A."]);
+});
+
+Deno.test("factsFromAnswer — [] means nothing known, null means ask again", () => {
+  assertEquals(factsFromAnswer({ facts: [] }), []);
+  assertEquals(factsFromAnswer({ fact: null }), []);
+  assertEquals(factsFromAnswer({ other: 1 }), null);
+  assertEquals(factsFromAnswer(null), null);
+});
+
+Deno.test("spareFactRows — places facts after the pool and stops at ten", () => {
+  assertEquals(spareFactRows("k", ["a", "b"], [0, 1, 4], 3), [
+    { model_key: "k", position: 5, fact: "a" }, { model_key: "k", position: 6, fact: "b" },
+  ]);
+  assertEquals(spareFactRows("k", ["a", "b", "c", "d"], [0, 1, 2, 3, 4, 5, 6, 7], 8).map((r) => r.position), [8, 9]);
+  assertEquals(spareFactRows("k", ["a"], [], 0).map((r) => r.position), [0]);
+});
+
+Deno.test("spareFactRows — keeps nothing when another request added facts meanwhile", () => {
+  assertEquals(spareFactRows("k", ["a"], [0, 1], 1), []);
 });
 
 Deno.test("buildFactsPrompt — lists existing facts to avoid repeating", () => {
@@ -331,6 +367,6 @@ Deno.test("isFactDisclaimer — real facts pass, including ones with similar wor
     "",
   ]) assertEquals(isFactDisclaimer(f), false, f);
 });
-Deno.test("buildFactsPrompt — asks for null when the model is unknown", () => {
-  assertEquals(buildFactsPrompt({ brand: "Mido", model: "G", reference: "" } as any, []).includes('return {"fact": null}'), true);
+Deno.test("buildFactsPrompt — asks for an empty list when the model is unknown", () => {
+  assertEquals(buildFactsPrompt({ brand: "Mido", model: "G", reference: "" } as any, []).includes('return {"facts": []}'), true);
 });

@@ -72,12 +72,7 @@ Brand: ${brand}
 Model: ${model}
 ${reference ? `Reference: ${reference}` : ""}
 
-Search thoroughly for this watch's full specifications. Check these sources in order:
-1. The official manufacturer website (e.g. rolex.com/watches, audemarspiguet.com/en/watch-collection, omegawatches.com, patek.com) — these ALWAYS have case dimensions, movement info, and water resistance
-2. Watch databases: watchbase.com, chrono24.com, watchuseek forums
-3. Review sites and spec sheets
-
-IMPORTANT: Major watch brands (Rolex, Omega, AP, Patek, Tudor, IWC, Breitling, Cartier, etc.) publish complete specs on their official websites including diameter, thickness, lug-to-lug, weight, water resistance, and crystal type. Search the manufacturer site directly — these specs ARE available, do not leave them empty.
+Use at most three searches in total: the manufacturer's page for this exact reference first, then one watch database or review if sizes or movement are still missing.
 
 Return a JSON object. Fill every field you can find — only use empty string "" if the information truly does not exist anywhere:
 {
@@ -101,11 +96,10 @@ Return a JSON object. Fill every field you can find — only use empty string ""
 }
 
 Rules:
-- Search the official manufacturer website FIRST — it has the most accurate and complete specs.
 - For description: describe what makes this watch visually distinctive.
 - For background: focus on what makes this model interesting or significant — history, heritage, notable wearers, records, etc.
 - For functions: list complications and key features (e.g. "date", "chronograph", "GMT", "200m water resistance", "power reserve indicator")
-- If a field like caseDiameter or caseThickness is commonly published for this brand, search harder before returning empty.${language ? `\n- Write "description" and "background" in ${language}. Keep every other field, the JSON keys, and all brand, model and reference names exactly as specified above.` : ""}`;
+- Leave a field empty when the searches do not show it. Do NOT guess.${language ? `\n- Write "description" and "background" in ${language}. Keep every other field, the JSON keys, and all brand, model and reference names exactly as specified above.` : ""}`;
 }
 
 // ── Model mode: one era-spanning write-up per watch FAMILY (Submariner across
@@ -187,28 +181,30 @@ Rules:
 - Do not repeat the brand name at the start of every sentence. Do not mention prices.`;
 }
 
-// Build the facts-mode prompt: one distinct, interesting, verifiable trivia fact.
+// Build the facts-mode prompt: up to five distinct, interesting, verifiable trivia
+// facts. Five at once because the searches are the cost and they are shared: the
+// first goes to the member who is waiting, the rest wait in the model's pool.
 export function buildFactsPrompt(info: WatchInfo, existingFacts: string[]): string {
   const { brand, model, reference } = info;
   const usedBlock = existingFacts.length
     ? `\nThese facts have already been used — do NOT repeat, rephrase, or overlap with any of them:\n${existingFacts.map((f, i) => `${i + 1}. ${f}`).join("\n")}\n`
     : "";
-  return `You are writing a single "fun fact" for a watch enthusiast about this watch model:
+  return `You are writing five "fun facts" for a watch enthusiast about this watch model:
 Brand: ${brand}
 Model: ${model}
 ${reference ? `Reference: ${reference}` : ""}
 ${usedBlock}
-Use search to find the single most interesting, genuinely surprising, and VERIFIABLE fact about this model that a knowledgeable collector would enjoy — history, design heritage, records, notable wearers, engineering quirks, or cultural moments.
+Use search (at most three searches in total) to find the five most interesting, genuinely surprising, and VERIFIABLE facts about this model that a knowledgeable collector would enjoy — history, design heritage, records, notable wearers, engineering quirks, or cultural moments.
 
 Rules:
-- Exactly ONE fact, ONE sentence, museum-placard tone. No preamble, no "Did you know", no citations, no emoji.
+- Up to five facts, each ONE sentence, museum-placard tone, each about a different thing. Return fewer when fewer are well documented. No preamble, no "Did you know", no citations, no emoji.
 - It must be about the watch MODEL (not a specific owner). Must be true — if unsure, pick a safer well-documented fact.
 - It must be clearly distinct from any already-used fact listed above.
 - Prefer the most interesting fact first; only reach for smaller details once the obvious ones are used.
-- If you cannot find this model, or it does not seem to exist under this brand, do NOT say so in a sentence: return {"fact": null}.
+- If you cannot find this model, or it does not seem to exist under this brand, do NOT say so in a sentence: return {"facts": []}.
 
 Return JSON only:
-{"fact": "one-sentence fact here"}`;
+{"facts": ["one-sentence fact", "another"]}`;
 }
 
 // A "fact" that is really the model saying it found nothing ("No verifiable
@@ -230,6 +226,37 @@ const FACT_DISCLAIMER = [
 export function isFactDisclaimer(fact: string): boolean {
   const t = String(fact ?? "");
   return FACT_DISCLAIMER.some((re) => re.test(t));
+}
+
+// The facts in a facts-mode answer, without disclaimers and repeats.
+// null = not a usable answer (ask again); [] = the model knows nothing to tell.
+export function factsFromAnswer(parsed: unknown): string[] | null {
+  const a = parsed as { facts?: unknown; fact?: unknown } | null;
+  if (!a || typeof a !== "object") return null;
+  const list = Array.isArray(a.facts) ? a.facts : "fact" in a ? [a.fact] : null;
+  if (!list) return null;
+  const out: string[] = [];
+  for (const f of list) {
+    const t = typeof f === "string" ? f.trim() : "";
+    if (t && !isFactDisclaimer(t) && !out.includes(t)) out.push(t);
+  }
+  return out;
+}
+
+// Facts kept per model; the same cap commit_watch_fact_srv applies.
+export const FACT_POOL_CAP = 10;
+
+// Rows for the facts nobody has been shown yet, placed after the pool as it is now.
+// `expected` is how many facts the pool should hold at this point. More than that
+// means another request added facts this answer did not know about, so it may repeat
+// them: keep none.
+export function spareFactRows(
+  modelKey: string, spare: string[], positions: number[], expected: number,
+): { model_key: string; position: number; fact: string }[] {
+  if (positions.length > expected) return [];
+  const next = positions.length ? Math.max(...positions) + 1 : 0;
+  return spare.slice(0, Math.max(0, FACT_POOL_CAP - next))
+    .map((fact, i) => ({ model_key: modelKey, position: next + i, fact: fact.slice(0, 500) }));
 }
 
 // Detect-mode prompt (count watches + bounding boxes). Static.

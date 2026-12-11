@@ -2187,6 +2187,12 @@ export function accuracyStripSvg(summary, { width = 300, height = 18, limit = 30
 }
 
 // Collection value summary (Stats card + monthly digest): sums SAVED market values only.
+// Days before a price on file can be looked up again: 30 for one we looked up, 7 for one
+// the member typed. The same rule as freshDays() in supabase/functions/watch-value/lib.ts.
+export function priceFreshDays(w) {
+  return w && w.marketPriceSrc === 'User Entry' ? 7 : 30;
+}
+
 export function collectionValueSummary(watches, today, staleDays = 60) {
   const list = (watches || []).filter(Boolean);
   const num = (v) => (v == null || v === '' ? null : (Number.isFinite(Number(v)) ? Number(v) : null));

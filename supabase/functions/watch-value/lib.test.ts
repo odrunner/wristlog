@@ -3,6 +3,7 @@ import {
   buildWatchDesc,
   describeEmptyAnswer,
   extractJson,
+  freshDays,
   geminiAttemptTimeouts,
   isCacheFresh,
   pickReplay,
@@ -11,6 +12,7 @@ import {
   salvageJson,
   shouldRetryWithoutRef,
   utcDayStartIso,
+  watchChanged,
 } from "./lib.ts";
 
 // A hung Gemini call during a batch price refresh gets one shorter retry
@@ -187,26 +189,37 @@ Deno.test("buildWatchDesc — partial set keeps order and labels", () => {
   );
 });
 
-Deno.test("isCacheFresh — fresh within 7 days", () => {
-  const now = Date.parse("2026-06-01T00:00:00Z");
-  assertEquals(isCacheFresh("2026-05-28T00:00:00Z", now), true);
-});
-
-Deno.test("isCacheFresh — boundary: under 7 days fresh, 7 days+ stale", () => {
-  const now = Date.parse("2026-06-01T00:00:00Z");
-  assertEquals(isCacheFresh("2026-05-25T00:00:01Z", now), true);  // 1s under 7 days → fresh
-  assertEquals(isCacheFresh("2026-05-25T00:00:00Z", now), false); // exactly 7 days → stale (window is strict <)
-  assertEquals(isCacheFresh("2026-05-24T00:00:00Z", now), false); // 8 days → stale
+Deno.test("isCacheFresh — fresh until exactly maxDays", () => {
+  const now = Date.parse("2026-06-30T00:00:00Z");
+  assertEquals(isCacheFresh("2026-05-31T00:00:01Z", now, 30), true);  // 1s under 30 days
+  assertEquals(isCacheFresh("2026-05-31T00:00:00Z", now, 30), false); // exactly 30 days (window is strict <)
+  assertEquals(isCacheFresh("2026-06-20T00:00:00Z", now, 30), true);
+  assertEquals(isCacheFresh("2026-06-20T00:00:00Z", now, 7), false);
 });
 
 Deno.test("isCacheFresh — null/empty date is not fresh", () => {
-  assertEquals(isCacheFresh(null, Date.now()), false);
-  assertEquals(isCacheFresh(undefined, Date.now()), false);
+  assertEquals(isCacheFresh(null, Date.now(), 30), false);
+  assertEquals(isCacheFresh(undefined, Date.now(), 30), false);
 });
 
 Deno.test("isCacheFresh — future date is not treated as fresh (negative age)", () => {
   const now = Date.parse("2026-06-01T00:00:00Z");
-  assertEquals(isCacheFresh("2026-06-05T00:00:00Z", now), false);
+  assertEquals(isCacheFresh("2026-06-05T00:00:00Z", now, 30), false);
+});
+
+Deno.test("freshDays — 30 for a price we looked up, 7 for a typed one or a changed watch", () => {
+  assertEquals(freshDays("WRotate", false), 30);
+  assertEquals(freshDays(null, false), 30); // the add flow saves no source
+  assertEquals(freshDays("User Entry", false), 7);
+  assertEquals(freshDays("WRotate", true), 7);
+});
+
+Deno.test("watchChanged — a corrected reference counts, spelling case and missing records do not", () => {
+  const now = { brand: "Rolex", model: "Datejust", reference: "116234" };
+  assertEquals(watchChanged({ brand: "Rolex", model: "Datejust", reference: "126234" }, now), true);
+  assertEquals(watchChanged({ brand: "rolex ", model: "DATEJUST", reference: "116234", condition: "good" } as never, now), false);
+  assertEquals(watchChanged({ brand: "Rolex", model: "Datejust" }, { ...now, reference: "" }), false);
+  assertEquals(watchChanged(null, now), false);
 });
 
 Deno.test("utcDayStartIso — truncates to start of UTC day", () => {

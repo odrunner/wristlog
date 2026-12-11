@@ -1,10 +1,11 @@
-// Guards the fun-fact picker SQL (sql/2026-08-05-fact-cross-user-desync.sql),
+// Guards the fun-fact picker SQL (sql/2026-08-05-fact-cross-user-desync.sql, with
+// pick_watch_fact replaced by sql/2026-12-11-fact-reuse-before-generating.sql),
 // which is deployed straight to Supabase and so has no runtime test here.
 //
 // Two invariants keep a second owner of the same watch off the first owner's
 // fact. Both were bugs on 2026-08-05:
-//   1. pick_watch_fact must select the lowest fact NOBODY has been served, and
-//      ask for generation when there is none and the pool is under the cap.
+//   1. pick_watch_fact must select the lowest fact NOBODY has been served, then
+//      the lowest one this member has not read, and only then ask for generation.
 //      The old code served `last_position + 1`, which is 0 for every new user.
 //   2. commit_* must append at the END of the pool. The old code appended at
 //      the caller's own cursor, so a second owner's generated fact landed on
@@ -19,8 +20,11 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
 const sql = readFileSync(join(root, 'sql', '2026-08-05-fact-cross-user-desync.sql'), 'utf8');
 
+const pickSql = readFileSync(join(root, 'sql', '2026-12-11-fact-reuse-before-generating.sql'), 'utf8');
+
 // Body of one `create or replace function public.<name>` block.
 const fn = (name) => {
+  if (name === 'pick_watch_fact') return pickSql.slice(pickSql.indexOf('create or replace function public.pick_watch_fact'));
   const i = sql.indexOf(`create or replace function public.${name}`);
   if (i === -1) return '';
   const rest = sql.slice(i + 1);
@@ -42,6 +46,19 @@ describe('fun-fact picker SQL — cross-user desync', () => {
 
   it('pick_watch_fact generates rather than repeating while the pool is under the cap', () => {
     expect(fn('pick_watch_fact')).toMatch(/if v_serve is null and v_pool < 10 then[\s\S]*?'needs_generation', true/);
+  });
+
+  // 2026-12-11: every new fact costs Google searches, so a fact this member has not
+  // read comes before a new one.
+  it('pick_watch_fact serves a fact this member has not read before generating', () => {
+    const body = fn('pick_watch_fact');
+    const unread = body.indexOf('d.user_id = v_uid');
+    expect(unread).toBeGreaterThan(body.indexOf('where d.fact_id = f.id)'));
+    expect(body.indexOf("'needs_generation', true")).toBeGreaterThan(unread);
+  });
+
+  it('pick_watch_fact stays callable by signed-in members', () => {
+    expect(pickSql).toMatch(/grant execute on function public\.pick_watch_fact\(text, text, date, text\) to authenticated/);
   });
 
   it('pick_watch_fact no longer serves the bare cursor position', () => {

@@ -12,6 +12,7 @@ import {
   buildWatchDesc,
   describeEmptyAnswer,
   extractJson,
+  freshDays,
   geminiAttemptTimeouts,
   isCacheFresh,
   pickReplay,
@@ -19,8 +20,10 @@ import {
   salvageJson,
   shouldRetryWithoutRef,
   utcDayStartIso,
+  watchChanged,
 } from "./lib.ts";
 import { serviceKey } from "../_shared/keys.ts";
+import { geminiUrl, PRICE_MODEL } from "../_shared/gemini-models.ts";
 import { clampText, isDemoUser } from "../_shared/ai-guard.ts";
 
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
@@ -74,22 +77,28 @@ Deno.serve(async (req: Request) => {
       return new Response(JSON.stringify({ error: "brand is required" }), { status: 400, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
     }
 
-    // If watch_id provided, check for a recent cached price (< 7 days old)
+    // If watch_id provided, check for a recent cached price (see freshDays)
     if (watch_id) {
       const { data: cached } = await supabase
         .from("watches")
-        .select("market_price, market_price_date, price_history")
+        .select("market_price, market_price_date, market_price_src")
         .eq("id", watch_id)
         .eq("user_id", user.id)
         .single();
 
-      if (cached?.market_price && isCacheFresh(cached.market_price_date, Date.now())) {
-        {
+      let maxDays = freshDays(cached?.market_price_src, false);
+      if (cached?.market_price && isCacheFresh(cached.market_price_date, Date.now(), maxDays)) {
+        // The price on file may be for a reference the member has since corrected.
+        const { data: last } = await supabase.from("watch_value_recent")
+          .select("query").eq("user_id", user.id).eq("watch_id", watch_id).maybeSingle();
+        maxDays = freshDays(cached.market_price_src, watchChanged(last?.query, { brand, model, reference }));
+        if (isCacheFresh(cached.market_price_date, Date.now(), maxDays)) {
           console.log(`[watch-value] Returning cached price $${cached.market_price} (${cached.market_price_date}) for watch ${watch_id}`);
           return new Response(JSON.stringify({
             estimated_value_usd: { low: null, mid: Number(cached.market_price), high: null },
             confidence: "cached",
-            notes: `Cached price from ${cached.market_price_date}. Prices refresh weekly.`,
+            notes: `Cached price from ${cached.market_price_date}. Refreshes after ${maxDays} days.`,
+            refresh_days: maxDays,
             query: { brand, model, reference, condition, year },
             looked_up_at: cached.market_price_date,
             cached: true,
@@ -174,7 +183,7 @@ Rules:
 - All prices in USD`;
     const prompt = promptFor(watchDesc);
 
-    // Primary: Gemini 2.5 Flash with grounded search — same engine strategy as
+    // Primary: PRICE_MODEL with grounded search — same engine strategy as
     // identify-watch, ~90% cheaper than Sonnet + web search at equivalent accuracy
     // (validated 2026-07-19 against the full test collection, ±7% median deviation).
     let parsed: Record<string, unknown> | null = null;
@@ -214,7 +223,7 @@ Rules:
             const geminiAbort = new AbortController();
             const geminiTimer = setTimeout(() => geminiAbort.abort(), attemptTimeouts[attempt]);
             const geminiResponse = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`,
+              geminiUrl(PRICE_MODEL),
               {
                 method: "POST",
                 headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY },
@@ -328,7 +337,7 @@ Rules:
 
     // NOTE: no server-side save. Prices are only written by the client after the
     // user explicitly approves them (Save/Apply in the UI). watch_id is still
-    // accepted — it's used above for the 7-day cache read.
+    // accepted — it's used above for the cached-price read.
     //
     // The answer itself is kept briefly so a retry after a dropped connection
     // can be replayed (see pickReplay). Failing to keep it must never fail the

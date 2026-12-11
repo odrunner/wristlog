@@ -1,7 +1,7 @@
 // Collection value summary — the Stats "Collection value" card and the monthly digest share
 // this definition. Deterministic: sums saved market values, no refresh, no invented movement.
 import { describe, it, expect } from 'vitest';
-import { collectionValueSummary } from '../wrotate_test.js';
+import { collectionValueSummary, priceFreshDays } from '../wrotate_test.js';
 const today = '2026-08-16';
 const watches = [
   { id: 'a', price: 5000, marketPrice: 6000, marketPriceDate: '2026-08-10' },   // gain +1000, fresh
@@ -51,5 +51,14 @@ describe('collectionValueSummary', () => {
     expect(s.staleCount).toBe(1);
     expect(s.gainN).toBe(2);
     expect(s.lastChecked).toBe('2026-08-10');
+  });
+});
+
+describe('priceFreshDays', () => {
+  it('holds a looked-up price for 30 days and a typed one for 7', () => {
+    expect(priceFreshDays({ marketPriceSrc: 'WRotate' })).toBe(30);
+    expect(priceFreshDays({ marketPriceSrc: null })).toBe(30);
+    expect(priceFreshDays(null)).toBe(30);
+    expect(priceFreshDays({ marketPriceSrc: 'User Entry' })).toBe(7);
   });
 });

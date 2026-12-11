@@ -32,7 +32,8 @@ if ONLY: rows = [r for r in rows if f"{r['brand']} {r['name']}" == ONLY]
 made = fail = 0
 for m in rows:
     need = TARGET - int(m['n'])
-    for k in range(max(0, need)):
+    # One call brings up to five facts (they share its searches), so count what was kept.
+    while need > 0:
         label = f"{m['brand']} {m['name']}"
         try:
             req = urllib.request.Request(FN, data=json.dumps({'mode': 'facts', 'modelId': m['id']}).encode(),
@@ -40,7 +41,8 @@ for m in rows:
             with urllib.request.urlopen(req, timeout=120) as r:
                 out = json.loads(r.read())
             if out.get('fact_id'):
-                made += 1; print(f"  ✓ {label} +{k + 1}/{need}: {out['fact'][:80]}…")
+                kept = out.get('kept') or 1
+                made += kept; need -= kept; print(f"  ✓ {label} +{kept}: {out['fact'][:80]}…")
             else:
                 fail += 1; print(f"  ! {label}: not stored {str(out)[:120]}"); break
         except Exception as e:
