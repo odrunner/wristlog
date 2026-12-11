@@ -8637,7 +8637,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '11.12.36';
+const APP_VERSION = '11.12.47';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -21649,6 +21649,7 @@ function showAdminPage() {
   seedAndroidWhatsNewDraft();
   seedLanguageAnnouncementDrafts();
   renderBroadcastDrafts();
+  importServerBroadcastDrafts();
   renderBroadcastQueueStatus();
   renderDevFlags();
   renderDevExperiments();
@@ -26369,6 +26370,28 @@ const BROADCAST_DRAFTS_KEY = 'wrotate_broadcast_drafts';
 function getBroadcastDrafts() {
   try { return JSON.parse(safeLS.get(BROADCAST_DRAFTS_KEY) || '[]'); }
   catch { return []; }
+}
+
+// Drafts written for one member live in the admin-only broadcast_drafts table, not
+// in this file: they name the member and their watches, and this source is public.
+// Each row is copied into this browser's saved drafts once, so deleting it here sticks.
+async function importServerBroadcastDrafts() {
+  const { data, error } = await db.from('broadcast_drafts')
+    .select('id, subject, heading, body, segment, member, translate, created_at').order('created_at');
+  if (error || !data) return;
+  const fresh = data.filter(d => !safeLS.get('wr_srv_draft_' + d.id));
+  if (!fresh.length) return;
+  const drafts = getBroadcastDrafts();
+  fresh.forEach((d, i) => {
+    drafts.unshift({
+      id: Date.now() + 100 + i,
+      subject: d.subject, heading: d.heading, body: d.body, imageUrls: [],
+      segment: d.segment, member: d.member, translate: d.translate, savedAt: d.created_at,
+    });
+    safeLS.set('wr_srv_draft_' + d.id, '1');
+  });
+  safeLS.set(BROADCAST_DRAFTS_KEY, JSON.stringify(drafts.slice(0, 16)));
+  renderBroadcastDrafts();
 }
 
 function saveBroadcastDraft() {

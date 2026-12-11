@@ -126,4 +126,23 @@ test.describe('broadcast to one member', () => {
     expect(d[0].member).toBe('');
     expect(d[0].body).toContain('Enhance with AI');
   });
+
+  test('a private draft from the server lands in Saved Drafts once, with its member filled in', async ({ page }) => {
+    await asAdmin(page);
+    const out = await page.evaluate(async (member) => {
+      const row = { id: 'srv-1', subject: 'What we changed', heading: 'Thank you', body: 'Hi', segment: 'uid', member, translate: true, created_at: '2026-12-11T20:00:00Z' };
+      const prev = db.from;
+      db.from = (t) => t === 'broadcast_drafts' ? { select: () => ({ order: async () => ({ data: [row], error: null }) }) } : prev(t);
+      await importServerBroadcastDrafts();
+      const first = getBroadcastDrafts().filter(d => d.subject === row.subject);
+      loadBroadcastDraft(first[0].id);
+      await importServerBroadcastDrafts();                      // not twice
+      const twice = getBroadcastDrafts().filter(d => d.subject === row.subject).length;
+      deleteBroadcastDraft(first[0].id);
+      await importServerBroadcastDrafts();                      // a deleted one stays deleted
+      return { n: first.length, member: first[0].member, twice, after: getBroadcastDrafts().filter(d => d.subject === row.subject).length };
+    }, MEMBER.username);
+    expect(out).toEqual({ n: 1, member: MEMBER.username, twice: 1, after: 0 });
+    await expect.poll(() => segValue(page)).toBe('uid:' + MEMBER.id);
+  });
 });
