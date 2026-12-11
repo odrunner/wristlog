@@ -95,3 +95,37 @@ test('snap to track: look-alikes show the snapped photo and their details, and t
   // Before this fix the photo was dropped on the way: closing the picker cleared it first.
   await expect.poll(() => page.evaluate(() => !!trackPhotoFile)).toBe(true);
 });
+
+// Reported 2026-12-11: a nicknamed watch showed its nickname in Measure but not after Snap to
+// Track. One match skips the list and opens the wear log, whose header was missed.
+test('snap to track: a single match opens the wear log with the nickname in its header', async ({ page }) => {
+  await boot(page, [SAMPLE_WATCHES[0], W('pp-blue', { nickname: 'Blue dial' })]);
+  await navigateTo(page, 'track');
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('#snap-to-track-btn').click();
+  (await chooser).setFiles(tinyFile);
+  await expect(page.locator('#track-log-modal')).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('#tl-watch-name')).toHaveText('Aquanaut Travel Time · Blue dial');
+});
+
+test('the nickname follows the watch through the owner\'s screens, and stays off the feed and profile', async ({ page }) => {
+  await boot(page, [W('pp-blue', { nickname: 'Blue dial' }), W('pp-black')]);
+  const NICK = 'Aquanaut Travel Time · Blue dial';
+  await navigateTo(page, 'track');
+  await expect(page.locator('#watch-selector')).toContainText(NICK);
+  const own = await page.evaluate(async () => {
+    const w = watches.find(x => x.id === 'pp-blue'), out = {};
+    const box = document.createElement('div');
+    renderWearLeaderboard([{ id: 'l1', watchId: w.id, date: todayStr(), useCase: 'unspecified' }]); out.stats = document.getElementById('page-stats').textContent;
+    _msrHistWatchId = w.id; await renderMsrHistory(); out.history = document.getElementById('page-msr-history').textContent;
+    box.innerHTML = simTileHTML(w, 'own'); out.whatIf = box.firstElementChild.getAttribute('aria-label');
+    return out;
+  });
+  for (const [where, text] of Object.entries(own)) expect(text, where).toContain(NICK);
+  await navigateTo(page, 'feed');
+  await expect(page.locator('#page-feed')).not.toContainText('Blue dial');
+  await page.locator('#profile-btn, .profile-btn').first().click();
+  await expect(page.locator('#page-profile')).toBeVisible();
+  await page.waitForTimeout(600);
+  await expect(page.locator('#page-profile')).not.toContainText('Blue dial');
+});

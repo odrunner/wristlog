@@ -1307,25 +1307,49 @@ test.describe('Measure page (mocked)', () => {
     await expect(page.locator('#msr-btn-label')).toHaveText('Measure');
   });
 
-  test('watch picker: the card shows the chosen watch and the list switches it', async ({ page }) => {
+  test('watch picker: starts with no watch chosen, then the card shows the pick and the list switches it', async ({ page }) => {
     await navigateTo(page, 'measure');
     await page.locator('#msr-help-modal button:has-text("Got it")').click();
     const card = page.locator('#msr-watch-card');
-    await expect(card).toBeVisible();
+    const chosen = () => page.evaluate(() => document.getElementById('msr-watch-select').value);
+    await expect(card).toContainText('Choose a watch');
     await expect(page.locator('#msr-watch-select')).toBeHidden();
-    const first = await page.evaluate(() => document.getElementById('msr-watch-select').value);
+    expect(await chosen()).toBe('');
     await card.click();
-    await expect(page.locator('#msr-watch-picker')).toBeVisible();
     const rows = page.locator('#msr-watch-picker-list .watch-option');
     expect(await rows.count()).toBeGreaterThanOrEqual(2);
-    await expect(page.locator('#msr-watch-picker-list .watch-option.selected')).toHaveAttribute('data-watch-id', first);
-    const other = page.locator('#msr-watch-picker-list .watch-option:not(.selected)').first();
-    const otherId = await other.getAttribute('data-watch-id');
-    const otherModel = await page.evaluate((id) => watches.find(w => w.id === id).name, otherId);
-    await other.click();
-    await expect(page.locator('#msr-watch-picker')).toBeHidden();
-    expect(await page.evaluate(() => document.getElementById('msr-watch-select').value)).toBe(otherId);
-    await expect(card).toContainText(otherModel);
+    await expect(page.locator('#msr-watch-picker-list .watch-option.selected')).toHaveCount(0);
+    for (const i of [0, 1]) {
+      if (i) await card.click();
+      const id = await rows.nth(i).getAttribute('data-watch-id');
+      const model = await page.evaluate((x) => watches.find(w => w.id === x).name, id);
+      await rows.nth(i).click();
+      await expect(page.locator('#msr-watch-picker')).toBeHidden();
+      expect(await chosen()).toBe(id);
+      await expect(card).toContainText(model);
+    }
+  });
+
+  test('Measure with no watch chosen opens the picker instead of the mic; a reminder still preselects', async ({ page }) => {
+    await navigateTo(page, 'measure');
+    await page.locator('#msr-help-modal button:has-text("Got it")').click();
+    await page.locator('#msr-listen-btn').click();
+    await expect(page.locator('#msr-watch-picker')).toBeVisible();
+    expect(await page.evaluate(() => _msrListening)).toBe(false);
+    const row = page.locator('#msr-watch-picker-list .watch-option').first();
+    await row.click();
+    await page.locator('#msr-listen-btn').click();
+    expect(await page.evaluate(() => _msrListening), 'with a watch chosen it starts').toBe(true);
+    await page.evaluate(() => stopMsrListen('user_cancelled'));
+    const second = await page.evaluate(() => { openPushRoute('measure', watches[1].id); return watches[1].id; });
+    expect(await page.evaluate(() => document.getElementById('msr-watch-select').value)).toBe(second);
+  });
+
+  test('a collection of one is picked already', async ({ page }) => {
+    await page.evaluate(() => { watches.splice(1); });
+    await navigateTo(page, 'measure');
+    expect(await page.evaluate(() => document.getElementById('msr-watch-select').value === watches[0].id)).toBe(true);
+    await expect(page.locator('#msr-watch-card')).not.toContainText('Choose a watch');
   });
 
   test('watch picker: search appears only for 10+ watches and filters on every word', async ({ page }) => {
