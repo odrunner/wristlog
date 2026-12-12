@@ -5,10 +5,10 @@ import {
 } from './helpers.js';
 
 // Wishlist sort (2026-11-06; one Sort menu like Collection since 2026-12-12):
-// the Rank chip and a "Sort: <name>" chip sit in the sort bar. "My order" is the
-// member's own drag order and the default; drag-reorder is suspended while
-// another sort is applied. Price and My Ranking appear once there is something
-// to sort by.
+// the Rank chip and a "Sort: <name>" chip sit in the sort bar. The choices are the
+// Collection's, in its order: Newest, My Ranking (drag to reorder), Brand, Price.
+// My Ranking is the member's own order and the default: the Ranking Game's scores
+// once it has been played, the drag order before that. Only it can be dragged.
 
 const WL = [
   { id: 'wl1', brand: 'Rolex', name: 'Daytona', wish_privacy: 'public',
@@ -50,16 +50,22 @@ async function pick(page, key) {
   await expect(page.locator('#wl-sort-menu')).toBeHidden();
 }
 
-test('Sort menu: My order is the default; Newest and My Ranking sort a copy; My order restores the drag order', async ({ page }) => {
-  await openWishlist(page);
-  await expect(names(page)).toHaveText(['Rolex Daytona', 'Omega Snoopy', 'Tudor BB58']);
-  await expect(page.locator('#wishlist-grid .drag-handle').first()).toBeVisible();
-  await expect(chip(page)).toContainText('Sort: My order');
+const UNRANKED = WL.map(w => ({ ...w, elo_rating: null }));
 
-  // The open menu marks the sort in use
+test('Sort menu: My Ranking is the default and draggable; the other sorts work on a copy', async ({ page }) => {
+  await openWishlist(page);
+  // Ranking Game played: its scores decide the order
+  await expect(chip(page)).toContainText('Sort: My Ranking');
+  await expect(names(page)).toHaveText(['Tudor BB58', 'Rolex Daytona', 'Omega Snoopy']);
+  await expect(page.locator('#wishlist-grid .drag-handle').first()).toBeVisible();
+
+  // The open menu: Collection's order, the sort in use marked, no "My order"
   await chip(page).click();
   await expect(chip(page)).toHaveAttribute('aria-expanded', 'true');
-  await expect(item(page, 'manual')).toHaveAttribute('aria-checked', 'true');
+  expect(await page.locator('#wl-sort-menu [data-sort]').evaluateAll(els => els.map(e => e.dataset.sort)))
+    .toEqual(['newest', 'ranking', 'brand']);
+  await expect(item(page, 'ranking')).toHaveAttribute('aria-checked', 'true');
+  await expect(item(page, 'ranking')).toContainText('drag to reorder');
   await expect(item(page, 'newest')).toHaveAttribute('aria-checked', 'false');
   await page.keyboard.press('Escape');
   await expect(page.locator('#wl-sort-menu')).toBeHidden();
@@ -71,32 +77,50 @@ test('Sort menu: My order is the default; Newest and My Ranking sort a copy; My 
   // Reordering a sorted list is meaningless, so the handles go away
   await expect(page.locator('#wishlist-grid .drag-handle')).toHaveCount(0);
 
-  await pick(page, 'ranking');
-  await expect(names(page)).toHaveText(['Tudor BB58', 'Rolex Daytona', 'Omega Snoopy']);
-  // Picking the sort already in use keeps it (the old pills toggled off)
-  await pick(page, 'ranking');
-  await expect(names(page)).toHaveText(['Tudor BB58', 'Rolex Daytona', 'Omega Snoopy']);
+  await pick(page, 'brand');
+  await expect(names(page)).toHaveText(['Omega Snoopy', 'Rolex Daytona', 'Tudor BB58']);
+  await expect(page.locator('#wishlist-grid .drag-handle')).toHaveCount(0);
 
-  await pick(page, 'manual');
-  await expect(names(page)).toHaveText(['Rolex Daytona', 'Omega Snoopy', 'Tudor BB58']);
+  await pick(page, 'ranking');
+  await expect(names(page)).toHaveText(['Tudor BB58', 'Rolex Daytona', 'Omega Snoopy']);
   await expect(page.locator('#wishlist-grid .drag-handle').first()).toBeVisible();
 });
 
-test('My Ranking waits for the Ranking Game, like Collection', async ({ page }) => {
-  await openWishlist(page, WL.map(w => ({ ...w, elo_rating: null })));
-  await chip(page).click();
-  await expect(item(page, 'newest')).toBeVisible();
-  await expect(item(page, 'ranking')).toHaveCount(0);
+test('Before the Ranking Game, My Ranking is the drag order', async ({ page }) => {
+  await openWishlist(page, UNRANKED);
+  await expect(chip(page)).toContainText('Sort: My Ranking');
+  await expect(names(page)).toHaveText(['Rolex Daytona', 'Omega Snoopy', 'Tudor BB58']);
+  // A drop moves the row and writes no scores
+  await page.evaluate(() => wlMoveInRanking('wl3', 'wl1'));
+  await expect(names(page)).toHaveText(['Tudor BB58', 'Rolex Daytona', 'Omega Snoopy']);
+  expect(await page.evaluate(() => wishlist.map(w => w.elo ?? null))).toEqual([null, null, null]);
+});
+
+test('A drop in My Ranking after the game moves the row and respaces the scores', async ({ page }) => {
+  await openWishlist(page);
+  await page.evaluate(() => wlMoveInRanking('wl2', 'wl3'));   // last to first
+  await expect(names(page)).toHaveText(['Omega Snoopy', 'Tudor BB58', 'Rolex Daytona']);
+  const r = await page.evaluate(() => wishlist.map(w => [w.id, w.elo]));
+  expect(r.map(x => x[0])).toEqual(['wl2', 'wl3', 'wl1']);
+  expect(r[0][1]).toBeGreaterThan(r[1][1]);
+  expect(r[1][1]).toBeGreaterThan(r[2][1]);
+  // Still the order after leaving for another sort and coming back
+  await pick(page, 'newest');
+  await pick(page, 'ranking');
+  await expect(names(page)).toHaveText(['Omega Snoopy', 'Tudor BB58', 'Rolex Daytona']);
 });
 
 test('Price sorts highest first, unpriced last, and waits for a price', async ({ page }) => {
   await openWishlist(page, [
-    { ...WL[0], price: 15000 }, { ...WL[1], price: null }, { ...WL[2], price: 42000 },
+    { ...UNRANKED[0], price: 15000 }, { ...UNRANKED[1], price: null }, { ...UNRANKED[2], price: 42000 },
   ]);
-  await pick(page, 'price');
+  await chip(page).click();
+  expect(await page.locator('#wl-sort-menu [data-sort]').evaluateAll(els => els.map(e => e.dataset.sort)))
+    .toEqual(['newest', 'ranking', 'brand', 'price']);
+  await item(page, 'price').click();
   await expect(names(page)).toHaveText(['Tudor BB58', 'Rolex Daytona', 'Omega Snoopy']);
   await expect(page.locator('#wishlist-grid .drag-handle')).toHaveCount(0);
-  await pick(page, 'manual');
+  await pick(page, 'ranking');
   await expect(names(page)).toHaveText(['Rolex Daytona', 'Omega Snoopy', 'Tudor BB58']);
 });
 
@@ -104,6 +128,18 @@ test('No Price choice when no wish has a price', async ({ page }) => {
   await openWishlist(page);
   await chip(page).click();
   await expect(item(page, 'price')).toHaveCount(0);
+});
+
+test('Collection: My Ranking says drag to reorder', async ({ page }) => {
+  await openWishlist(page);
+  await navigateTo(page, 'collection');
+  const hint = await page.evaluate(() => {
+    eloRatings[ownedWatches()[0].id] = 1200;
+    renderCollection(true);
+    document.getElementById('coll-sort-chip').click();
+    return document.querySelector('#coll-sort-menu [data-sort="ranking"]')?.textContent;
+  });
+  expect(hint).toContain('drag to reorder');
 });
 
 test('View buttons show the view on screen and name the next one', async ({ page }) => {

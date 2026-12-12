@@ -171,7 +171,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=7f323973', it: 'i18n/it.js?v=3cb2de41', fr: 'i18n/fr.js?v=12a32378', tr: 'i18n/tr.js?v=eb1bce23', de: 'i18n/de.js?v=d8edaa18', pt: 'i18n/pt.js?v=c95dcda4' };
+      var FILES = { es: 'i18n/es.js?v=793cb0db', it: 'i18n/it.js?v=4c2ed3ba', fr: 'i18n/fr.js?v=cebc1b8d', tr: 'i18n/tr.js?v=a63981b6', de: 'i18n/de.js?v=886822fd', pt: 'i18n/pt.js?v=206f7d77' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -8806,7 +8806,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '12.13.08';
+const APP_VERSION = '12.13.19';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -29135,7 +29135,7 @@ function setCollGridSort(s) {
 // by a member with a large collection.
 const COLL_SORTS = [
   ['purchase', 'Newest'],
-  ['ranking',  'My Ranking'],
+  ['ranking',  'My Ranking',   'drag to reorder'],
   ['wears',    'Most Worn'],
   ['lastworn', 'Last Worn'],
   ['brand',    'Brand',        'A to Z'],
@@ -36520,36 +36520,56 @@ function renderWishlist(force) {
   decorateWishlistPicks();   // rank badges + rings on AI-picked tiles, any view
 }
 
-// Wishlist sort bar (2026-11-06, mirrors the Collection sort bar; a menu since 2026-12-12): Rank
-// chip + Newest + Price + My Ranking. No pill active = the user's own drag order;
-// tapping the active pill returns to it. Sorting works on a COPY, so
-// sort_order is never rewritten — but drag is suspended while a pill is
-// active, since a drop into a sorted list would be meaningless.
-let _wlSort = null; // null | 'newest' | 'price' | 'ranking'
+// Wishlist sort bar (2026-11-06; one Sort menu like the Collection's since 2026-12-12):
+// Rank chip + "Sort: <name>". Every sort but My Ranking works on a COPY and suspends
+// dragging, since a drop into a sorted list would be meaningless.
+let _wlSort = 'ranking'; // a key of WL_SORTS
 // The Collection's Sort menu, on the Wishlist (2026-12-12). The loose pills never
 // said which order was on when it was the member's own; the button now always does.
+// Same choices in the same order as COLL_SORTS, as far as a wish has them. "My Ranking"
+// is the member's own order and the only one that can be dragged, as in the Collection:
+// the Ranking Game's scores when it has been played, the drag order otherwise.
 const WL_SORTS = [
-  ['manual',  'My order',   'drag to reorder'],
   ['newest',  'Newest'],
+  ['ranking', 'My Ranking', 'drag to reorder'],
+  ['brand',   'Brand',      'A to Z'],
   ['price',   'Price',      'highest first'],
-  ['ranking', 'My Ranking'],
 ];
+function wlRankedOrder() {
+  if (!wishlist.some(w => w.elo != null)) return [...wishlist];
+  return [...wishlist].sort((a, b) => (b.elo ?? -1) - (a.elo ?? -1));   // stable: ties keep the drag order
+}
+// A drop in "My Ranking": the list itself takes the new order (sort_order), and once the
+// Ranking Game has been played the scores are respaced to match, as collSaveRankOrder does.
+function wlMoveInRanking(fromId, toId) {
+  const order = wlRankedOrder();
+  const fromIdx = order.findIndex(x => x.id === fromId);
+  const toIdx   = order.findIndex(x => x.id === toId);
+  if (fromIdx < 0 || toIdx < 0) return false;
+  const [item] = order.splice(fromIdx, 1);
+  order.splice(toIdx, 0, item);
+  if (order.some(w => w.elo != null)) order.forEach((w, idx) => { w.elo = ELO_DEFAULT + (order.length - idx) * 100; });
+  wishlist.splice(0, wishlist.length, ...order);
+  wishlist.forEach(w => markDirty('wishlist', w.id));
+  saveWishlist();
+  renderWishlist(true);
+  return true;
+}
 let _wlSortMenuCleanup = null;
 function setWlSort(key) {
-  _wlSort = (key === 'manual' || !key) ? null : key;
+  _wlSort = WL_SORTS.some(o => o[0] === key) ? key : 'ranking';
   renderWishlist(true);
 }
 function wlSortChoices() {
-  const hasRanking = wishlist.some(w => w.elo != null);    // once the Ranking Game has been played
   const hasPrice = wishlist.some(w => w.price != null);    // once any wish has a price
-  return WL_SORTS.filter(([k]) => (k !== 'ranking' || hasRanking) && (k !== 'price' || hasPrice));
+  return WL_SORTS.filter(([k]) => k !== 'price' || hasPrice);
 }
 function toggleWlSortMenu() {
   const menu = document.getElementById('wl-sort-menu');
   const chip = document.getElementById('wl-sort-chip');
   if (!menu || !chip) return;
   if (!menu.classList.contains('hidden')) { closeWlSortMenu(); return; }
-  const cur = _wlSort || 'manual';
+  const cur = _wlSort;
   menu.innerHTML = wlSortChoices().map(([k, label, hint]) =>
     `<div class="feed-menu-item row-between row-lg${k === cur ? ' selected' : ''}" role="menuitemradio" aria-checked="${k === cur}" tabindex="0" data-sort="${k}" data-i18n-skip
       onclick="closeWlSortMenu();setWlSort(this.dataset.sort)"
@@ -36577,7 +36597,7 @@ function renderWlSortBar() {
   if (wishlist.length < 2 || _wlSelect) { bar.innerHTML = ''; return; }
   const rankChip = `<button id="wl-rank-btn" class="coll-sort-chip coll-rank-chip" onclick="startGame('wishlist')" title="Ranking Game"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg><span class="coll-rank-text">Rank</span></button>`;
   if (_wlSortMenuCleanup) _wlSortMenuCleanup();   // the bar is rebuilt: drop the old menu's listeners
-  const cur = WL_SORTS.find(o => o[0] === (_wlSort || 'manual')) || WL_SORTS[0];
+  const cur = WL_SORTS.find(o => o[0] === _wlSort) || WL_SORTS[1];
   const sortChip = `<div class="feed-scope-wrap"><button id="wl-sort-chip" class="coll-sort-chip active" aria-haspopup="menu" aria-expanded="false" onclick="toggleWlSortMenu()" data-i18n-skip>${escHtml(tx('Sort: {name}', { name: tx(cur[1]) }))} <span class="feed-scope-caret">&#9662;</span></button><div id="wl-sort-menu" class="feed-menu hidden" role="menu"></div></div>`;
   bar.innerHTML = `<div class="coll-sort-bar">${rankChip}${sortChip}</div>`;
 }
@@ -36589,14 +36609,16 @@ function _renderWishlistBody(force) {
   // Sort pills rearrange a copy; the drag order (sort_order) stays untouched
   let visible = wishlist;
   // The Price pill goes away with the last price; so does its sort
-  if (_wlSort === 'price' && !wishlist.some(w => w.price != null)) _wlSort = null;
+  if (_wlSort === 'price' && !wishlist.some(w => w.price != null)) _wlSort = 'ranking';
   if (_wlSort === 'newest') {
     visible = [...wishlist].sort((a, b) => (b.addedDate || '').localeCompare(a.addedDate || ''));
   } else if (_wlSort === 'price') {
     // Highest first; a wish with no price goes to the end
     visible = [...wishlist].sort((a, b) => (b.price ?? -1) - (a.price ?? -1));
-  } else if (_wlSort === 'ranking') {
-    visible = [...wishlist].sort((a, b) => (b.elo ?? -1) - (a.elo ?? -1));
+  } else if (_wlSort === 'brand') {
+    visible = [...wishlist].sort((a, b) => (a.brand || '').localeCompare(b.brand || '', undefined, { sensitivity: 'base' }) || (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
+  } else {
+    visible = wlRankedOrder();
   }
   if (viewBtn) {
     viewBtn.style.display = visible.length ? '' : 'none';
@@ -36687,12 +36709,12 @@ function _renderWishlistBody(force) {
         : '';
       // Same drag-to-reorder as the list view (mouse via draggable, touch via
       // the ⠿ handle); suspended while share-selecting, like the list.
-      const dragAttrs = (selecting || _wlSort) ? '' : ` draggable="true"
+      const dragAttrs = (selecting || _wlSort !== 'ranking') ? '' : ` draggable="true"
         ondragstart="wlDragStart(event,'${w.id}')"
         ondragover="wlDragOver(event)"
         ondrop="wlDrop(event,'${w.id}')"
         ondragend="wlDragEnd(event)"`;
-      const handle = (selecting || _wlSort) ? '' : `<span class="drag-handle wl-tile-handle" title="Drag to reorder" ontouchstart="wlTouchStart(event,'${w.id}')">⠿</span>`;
+      const handle = (selecting || _wlSort !== 'ranking') ? '' : `<span class="drag-handle wl-tile-handle" title="Drag to reorder" ontouchstart="wlTouchStart(event,'${w.id}')">⠿</span>`;
       return `<div class="wl-tile" data-id="${w.id}" data-priv="${escHtml(w.wishPrivacy||'')}"${dragAttrs}>
         ${box}
         ${handle}
@@ -36713,7 +36735,7 @@ function _renderWishlistBody(force) {
     return;
   }
   el.className = 'panel watch-rows';
-  el.innerHTML = visible.map(w => wlCardHtml(w, !_wlSort)).join('');
+  el.innerHTML = visible.map(w => wlCardHtml(w, _wlSort === 'ranking')).join('');
 }
 
 // ── Wishlist drag-and-drop reordering ────────────────────────────────────────
@@ -36737,15 +36759,9 @@ function wlDragOver(e) {
 function wlDrop(e, targetId) {
   e.preventDefault();
   if (!wlDraggingId || wlDraggingId === targetId) return;
-  const fromIdx = wishlist.findIndex(x => x.id === wlDraggingId);
-  const toIdx   = wishlist.findIndex(x => x.id === targetId);
-  if (fromIdx < 0 || toIdx < 0) return;
-  const [item] = wishlist.splice(fromIdx, 1);
-  wishlist.splice(toIdx, 0, item);
-  wishlist.forEach(w => markDirty('wishlist', w.id));
+  const fromId = wlDraggingId;
   wlDraggingId = null;
-  saveWishlist();
-  renderWishlist();
+  wlMoveInRanking(fromId, targetId);
 }
 
 function wlDragEnd(e) {
@@ -36821,15 +36837,7 @@ function wlTouchEnd() {
 
   // Reorder if dropped on a different card
   if (targetId && wlTouchId && targetId !== wlTouchId) {
-    const fromIdx = wishlist.findIndex(x => x.id === wlTouchId);
-    const toIdx   = wishlist.findIndex(x => x.id === targetId);
-    if (fromIdx >= 0 && toIdx >= 0) {
-      const [item] = wishlist.splice(fromIdx, 1);
-      wishlist.splice(toIdx, 0, item);
-      wishlist.forEach(w => markDirty('wishlist', w.id));
-      saveWishlist();
-      renderWishlist();
-    }
+    wlMoveInRanking(wlTouchId, targetId);
   }
   wlTouchId = null;
 }
