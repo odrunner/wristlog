@@ -19,8 +19,10 @@ describe('PostHog can load its settings and masks inputs', () => {
       expect(connect).toContain('https://us.i.posthog.com');
       expect(connect).toContain('https://us-assets.i.posthog.com');
     });
-    test(`${page}: replay masks every input`, () => {
-      expect(src).toMatch(/posthog\.init\([^)]*session_recording: \{ maskAllInputs: true \}/s);
+    test(`${page}: replay masks every input and all text, and leaves the console log out`, () => {
+      const init = src.slice(src.indexOf('posthog.init('), src.indexOf('</script>', src.indexOf('posthog.init(')));
+      expect(init).toContain("session_recording: { maskAllInputs: true, maskTextSelector: '*' }");
+      expect(init).toContain('enable_recording_console_log: false');
     });
   }
 });

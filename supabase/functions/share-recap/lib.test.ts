@@ -1039,3 +1039,15 @@ Deno.test("month page: its links carry their own source", () => {
   assertStringIncludes(html, 'href="https://wrotate.com/open?utm_source=share_recap"');
   assertNotMatch(html, /href="https:\/\/wrotate\.com\/(open)?"/);
 });
+
+Deno.test("publicCollectionVisibility: only a public profile keeps its collection setting", async () => {
+  const { publicCollectionVisibility, publicWatchIdSet } = await import("./year.ts");
+  assertEquals(publicCollectionVisibility("public", "public"), "public");
+  assertEquals(publicCollectionVisibility(null, "public"), "public");
+  assertEquals(publicCollectionVisibility("public", null), null);
+  for (const p of ["followers", "private", "friends_only", "anything"]) assertEquals(publicCollectionVisibility(p, "public"), "private");
+  // A followers-only profile with the default public collection names no watch.
+  const rows = [{ id: "a", watch_privacy: null }, { id: "b", watch_privacy: "public" }];
+  assertEquals(publicWatchIdSet(rows, publicCollectionVisibility("followers", "public")).size, 0);
+  assertEquals(publicWatchIdSet(rows, publicCollectionVisibility("public", "public")).size, 2);
+});

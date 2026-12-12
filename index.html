@@ -37,7 +37,11 @@
     posthog.init('phc_6bHbZOQV3XuK5WnnCRMdzI3IKeKpiMR3SQ1UiyNQjXR', {
       api_host: 'https://us.i.posthog.com',
       person_profiles: 'identified_only',
-      session_recording: { maskAllInputs: true },
+      // Replays keep taps, scrolling and layout; every piece of text is masked, so a
+      // DM, a private note, a price or the Admin portal is never stored. The console
+      // log is not captured either: it can carry what the code was handling.
+      session_recording: { maskAllInputs: true, maskTextSelector: '*' },
+      enable_recording_console_log: false,
     });
   </script>
   <!-- Structured Data -->
@@ -8791,7 +8795,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '12.10.17';
+const APP_VERSION = '12.10.29';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -8893,11 +8897,15 @@ function wearUndoAllowed(log) {
   return !log.useCase || log.useCase === 'unspecified';
 }
 
-// Who a one-tap wear is shown to: the watch's own privacy when it has one,
-// otherwise the member's default for new posts.
+// Who a one-tap wear is shown to: the narrower of the watch's own privacy and the
+// member's default for new posts. A Public watch never makes a one-tap post wider
+// than the member's default (it did from 2026-12-06 to 12-12); a watch with no
+// privacy of its own follows the default.
 function wearDefaultVis(watch, fallback) {
+  const order = ['public', 'followers', 'friends', 'private'];
   const p = watch && watch.watchPrivacy === 'friends_only' ? 'friends' : (watch && watch.watchPrivacy);
-  return ['public', 'followers', 'friends', 'private'].includes(p) ? p : fallback;
+  if (!order.includes(p)) return fallback;
+  return order.indexOf(fallback) > order.indexOf(p) ? fallback : p;
 }
 
 // The wear mark shows on cards and gallery tiles only: compact tiles are too
@@ -31211,7 +31219,7 @@ function quickLog(watchId, quiet) {
   const alreadyWorn = logsForWatch(watchId).some(l => l.date === today);
   if (alreadyWorn) return null;
   const qId = uid();
-  // The watch's own privacy first, then the user's default post visibility —
+  // The narrower of the watch's own privacy and the user's default post visibility —
   // without either logToRow() syncs the wear as public.
   const qVis = wearDefaultVis(watches.find(x => x.id === watchId), getDefaultVis());
   const qEntry = { id: qId, watchId, date: today, useCase: 'unspecified', notes: '', visibility: qVis };

@@ -417,6 +417,16 @@ export function computeYearRecap(input: YearInput): YearRecap {
   };
 }
 
+// What "the collection is public" means to a stranger: the collection setting
+// only counts while the PROFILE is public too. A followers-only or private
+// profile hides the whole collection from non-followers in the app
+// (can_view_collection_item), but leaves collection_visibility on its default
+// of "public" (audit 2026-12-12, S-3). Anything but a public profile reads as
+// a private collection here.
+export function publicCollectionVisibility(profilePrivacy: string | null | undefined, collectionVisibility: string | null | undefined): string | null {
+  return (!profilePrivacy || profilePrivacy === "public") ? (collectionVisibility ?? null) : "private";
+}
+
 // A watch may be named or pictured publicly only when a stranger could see it
 // in the app: the member's collection is public AND the watch is "public" or
 // has no setting of its own ("Default", which follows the collection). This is

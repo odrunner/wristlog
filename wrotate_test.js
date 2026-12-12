@@ -304,11 +304,15 @@ export function wearUndoAllowed(log) {
   return !log.useCase || log.useCase === 'unspecified';
 }
 
-// Who a one-tap wear is shown to: the watch's own privacy when it has one,
-// otherwise the member's default for new posts.
+// Who a one-tap wear is shown to: the narrower of the watch's own privacy and the
+// member's default for new posts. A Public watch never makes a one-tap post wider
+// than the member's default (it did from 2026-12-06 to 12-12); a watch with no
+// privacy of its own follows the default.
 export function wearDefaultVis(watch, fallback) {
+  const order = ['public', 'followers', 'friends', 'private'];
   const p = watch && watch.watchPrivacy === 'friends_only' ? 'friends' : (watch && watch.watchPrivacy);
-  return ['public', 'followers', 'friends', 'private'].includes(p) ? p : fallback;
+  if (!order.includes(p)) return fallback;
+  return order.indexOf(fallback) > order.indexOf(p) ? fallback : p;
 }
 
 // The wear mark shows on cards and gallery tiles only: compact tiles are too

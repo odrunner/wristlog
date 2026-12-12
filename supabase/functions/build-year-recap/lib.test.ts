@@ -1036,3 +1036,12 @@ Deno.test("buildCutoffError: a real run needs year_recap_meta with the same cuto
   assertEquals(typeof buildCutoffError({ cutoff: null }, "2026-12-11"), "string");
   assertEquals(buildCutoffError({ cutoff: "2026-12-10" }, "2026-12-11"), "cutoff 2026-12-11 does not match year_recap_meta (2026-12-10)");
 });
+
+Deno.test("publicCollectionVisibility: only a public profile keeps its collection setting", async () => {
+  const { publicCollectionVisibility } = await import("./lib.ts");
+  assertEquals(publicCollectionVisibility("public", "public"), "public");
+  assertEquals(publicCollectionVisibility(null, "public"), "public");
+  assertEquals(publicCollectionVisibility(undefined, "followers"), "followers");
+  assertEquals(publicCollectionVisibility("public", null), null);
+  for (const p of ["followers", "private", "friends_only", "anything"]) assertEquals(publicCollectionVisibility(p, "public"), "private");
+});

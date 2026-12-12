@@ -113,10 +113,21 @@ describe('one-tap wear log wiring', () => {
 });
 
 describe('wearDefaultVis', () => {
-  it("uses the watch's own privacy when it has one", () => {
+  it("uses the watch's own privacy when it is the narrower one", () => {
     expect(wearDefaultVis({ watchPrivacy: 'friends' }, 'followers')).toBe('friends');
     expect(wearDefaultVis({ watchPrivacy: 'private' }, 'public')).toBe('private');
-    expect(wearDefaultVis({ watchPrivacy: 'public' }, 'followers')).toBe('public');
+    expect(wearDefaultVis({ watchPrivacy: 'followers' }, 'public')).toBe('followers');
+    expect(wearDefaultVis({ watchPrivacy: 'public' }, 'public')).toBe('public');
+  });
+  it("never posts wider than the member's default", () => {
+    expect(wearDefaultVis({ watchPrivacy: 'public' }, 'followers')).toBe('followers');
+    expect(wearDefaultVis({ watchPrivacy: 'public' }, 'friends')).toBe('friends');
+    expect(wearDefaultVis({ watchPrivacy: 'public' }, 'private')).toBe('private');
+    expect(wearDefaultVis({ watchPrivacy: 'followers' }, 'private')).toBe('private');
+    expect(wearDefaultVis({ watchPrivacy: 'friends_only' }, 'private')).toBe('private');
+  });
+  it('a watch with a privacy still decides when there is no usable default', () => {
+    expect(wearDefaultVis({ watchPrivacy: 'followers' }, undefined)).toBe('followers');
   });
   it('reads the legacy friends_only value as friends', () => {
     expect(wearDefaultVis({ watchPrivacy: 'friends_only' }, 'followers')).toBe('friends');

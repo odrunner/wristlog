@@ -42,6 +42,7 @@ import {
   yearRefs,
   yearSignupUrl,
   yearViewable,
+  publicCollectionVisibility,
 } from "./year.ts";
 import type { YearRecap } from "../_shared/year-recap-types.ts";
 import { serviceKey } from "../_shared/keys.ts";
@@ -186,18 +187,19 @@ async function asPublicNow(db: any, userId: string, recap: YearRecap): Promise<{
         ? db.from("logs").select("id, visibility, moderation_status").eq("user_id", userId).eq("id", postLogId).maybeSingle()
         : Promise.resolve({ data: null, error: null }),
       // What a watch with no privacy of its own follows (year.ts shownPublicly).
-      db.from("profiles").select("collection_visibility").eq("id", userId).maybeSingle(),
+      db.from("profiles").select("profile_privacy, collection_visibility").eq("id", userId).maybeSingle(),
     ]);
     if (watches.error || post.error || prof.error) {
       console.error("[share-recap] year privacy read failed", watches.error?.code ?? "", post.error?.code ?? "", prof.error?.code ?? "");
       return { recap: redactYear(recap, new Set(), false, new Set()), readFailed: true };
     }
+    const collVis = publicCollectionVisibility(prof.data?.profile_privacy, prof.data?.collection_visibility);
     return {
       recap: redactYear(
         recap,
-        publicWatchIdSet(watches.data, prof.data?.collection_visibility),
+        publicWatchIdSet(watches.data, collVis),
         postStillPublic(post.data),
-        publicBrandSet(watches.data, prof.data?.collection_visibility),
+        publicBrandSet(watches.data, collVis),
       ),
       readFailed: false,
     };
