@@ -224,7 +224,7 @@ function renderModelPage(el, ctx, h) {
     let head, big, sub;
     if (me) {
       const refBits = [me.ref, me.caliber ? tx('cal. {n}', { n: me.caliber }) : ''].filter(Boolean).join(' · ');
-      head = `<div class="mp-yours-top"><div class="mp-eyebrow">${tx('Your {name}', { name: escHtml(m.name) })}</div>${refBits ? `<div class="mp-yours-ref">${escHtml(refBits)}</div>` : ''}</div>`;
+      head = `<div class="mp-yours-top u-cur-pointer" role="button" tabindex="0" data-mp="watch" data-id="${escAttr(me.id)}"><div class="mp-eyebrow">${tx('Your {name}', { name: escHtml(m.name) })} ›</div>${refBits ? `<div class="mp-yours-ref">${escHtml(refBits)}</div>` : ''}</div>`;
       if (myRate != null) {
         big = `<div class="mp-rate"><span class="mp-rate-v">${rateNum(myRate)}</span><span class="mp-rate-u">s/day</span></div>`;
         const when = agoText(me.last_at);
@@ -311,13 +311,15 @@ function renderModelPage(el, ctx, h) {
   }
 
   // ── References, calibres, spec ──
-  const myRefs = new Set(mine.map(w => String(w.ref || '').trim().toUpperCase()).filter(Boolean));
   const refsHtml = refs.length ? `<section class="mp-sec" id="mp-refs">
       <h2 class="mp-sec-h mp-sec-gap">References by era</h2>
       <div class="mp-list">${refs.map(r => {
-        const yoursRef = myRefs.has(String(r.reference || '').trim().toUpperCase());
-        return `<div class="mp-ref${yoursRef ? ' mine' : ''}"><div class="mp-ref-top"><b>${escHtml(r.reference || '')}</b><span class="mp-sub">${escHtml(r.years || '')}</span></div>
-          ${yoursRef || r.note ? `<div class="mp-ref-note">${yoursRef ? '<span class="mp-ref-yours">Yours</span> ' : ''}${escHtml(r.note || '')}</div>` : ''}</div>`;
+        // Your own reference is a link to your watch (with two of a model, the one with this reference).
+        const refKey = String(r.reference || '').trim().toUpperCase();
+        const myW = refKey ? mine.find(w => String(w.ref || '').trim().toUpperCase() === refKey) : null;
+        const yoursRef = !!myW;
+        return `<div class="mp-ref${yoursRef ? ' mine u-cur-pointer' : ''}"${yoursRef ? ` role="button" tabindex="0" data-mp="watch" data-id="${escAttr(myW.id)}"` : ''}><div class="mp-ref-top"><b>${escHtml(r.reference || '')}</b><span class="mp-sub">${escHtml(r.years || '')}</span></div>
+          ${yoursRef || r.note ? `<div class="mp-ref-note">${yoursRef ? '<span class="mp-ref-yours">Yours</span><span class="mp-ref-yours" aria-hidden="true"> ›</span> ' : ''}${escHtml(r.note || '')}</div>` : ''}</div>`;
       }).join('')}</div>
     </section>` : '';
   // Movements by era — its own heading, so the chips don't read as more reference numbers.

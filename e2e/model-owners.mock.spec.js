@@ -125,6 +125,25 @@ test('row shows count + era, tap opens the one-scroll model page', async ({ page
   await expect(page.locator('#page-collection')).toHaveClass(/active/); // back where we came from
 });
 
+test('your own watch is a link on its model page: the reference row and the card heading', async ({ page }) => {
+  await openEditModal(page, { total_owners: 4, era_min: '1988', era_max: '2024', visible: [] });
+  await page.locator('#wm-also-owned').click();
+  const mp = page.locator('#page-model');
+  await expect(mp).toHaveClass(/active/);
+  await expect(page.locator('#watch-modal')).toBeHidden();
+  // the row of another reference is not a link
+  await expect(mp.locator('#mp-refs .mp-ref[data-mp]')).toHaveCount(1);
+  await mp.locator('#mp-refs .mp-ref.mine').click();
+  await expect(page.locator('#watch-modal')).toBeVisible();
+  await expect(page.locator('#w-ref')).toHaveValue('124060');
+  await page.evaluate(() => closeWatchModal());
+  await expect(page.locator('#watch-modal')).toBeHidden();
+  await expect(mp).toHaveClass(/active/);   // closing the watch returns to the model page
+  await mp.locator('#mp-yours .mp-yours-top').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#watch-modal')).toBeVisible();
+});
+
 test('browsing a model you do not own: calibre fallback, I own one / Want one', async ({ page }) => {
   await mockSupabase(page, {});
   await page.route('**/rest/v1/rpc/model_owners*', route => route.fulfill({ status: 200, contentType: 'application/json',
