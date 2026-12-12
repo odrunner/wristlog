@@ -8812,7 +8812,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '12.13.57';
+const APP_VERSION = '12.14.22';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -38320,7 +38320,15 @@ try {
 
 // Back button closes the topmost open modal instead of navigating away
 let _modalHistoryCount = 0;
-let _closingViaPopstate = false;
+// Dialogs the Back button has just closed: their history entry is already gone, so the
+// watcher below must not step back for them again. (A flag set around the close never
+// worked: the watcher runs after it is cleared. With two dialogs open, Back closed the
+// top one and also threw away the entry of the one underneath.)
+const _closedByBack = new Set();
+// Steps back that the page took itself, for a dialog closed by its own button. Their
+// popstate must not close anything: with two dialogs open it used to close the one
+// underneath too (the fun fact over the add-from-photo sheet, found 2026-12-12).
+let _ownHistoryBacks = 0;
 new MutationObserver(mutations => {
   // Count opens and closes in this batch. When one modal closes and another opens
   // in the same synchronous block (modal swap), they pair up — no history change needed.
@@ -38332,6 +38340,7 @@ new MutationObserver(mutations => {
     // These two open on top of another dialog. Giving them a history entry of their own
     // made closing them step back once more and close the dialog underneath as well.
     if (el.id === 'confirm-modal' || el.id === 'badge-detail-modal') continue;
+    if (el.classList.contains('hidden') && _closedByBack.delete(el)) continue;
     if (!el.classList.contains('hidden')) opens++;
     else closes++;
   }
@@ -38341,14 +38350,16 @@ new MutationObserver(mutations => {
     history.pushState({ modal: true }, '');
   }
   for (let i = 0; i < closes - paired; i++) {
-    if (_modalHistoryCount > 0 && !_closingViaPopstate) {
+    if (_modalHistoryCount > 0) {
       _modalHistoryCount--;
+      _ownHistoryBacks++;
       history.back();
     }
   }
 }).observe(document.body, { attributes: true, subtree: true, attributeFilter: ['class'] });
 
 window.addEventListener('popstate', () => {
+  if (_ownHistoryBacks > 0) { _ownHistoryBacks--; return; }
   if (_modalHistoryCount <= 0) return;
   const open = [...document.querySelectorAll('.overlay:not(.hidden)')];
   if (!open.length) { _modalHistoryCount = 0; return; }
@@ -38356,10 +38367,10 @@ window.addEventListener('popstate', () => {
   if (top.dataset.justOpened) return;
   const fn = _overlayCloseMap[top.id];
   if (fn) {
-    _closingViaPopstate = true;
-    _modalHistoryCount--;
     fn();
-    _closingViaPopstate = false;
+    if (top.classList.contains('hidden')) { _modalHistoryCount--; _closedByBack.add(top); }
+    // Still open (it asked before discarding, or it fades out first): it keeps an entry
+    else history.pushState({ modal: true }, '');
   }
 });
 

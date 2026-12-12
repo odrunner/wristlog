@@ -25,8 +25,16 @@ const FIXTURE_NAME = 'Saxonia';
 async function devLogin(page, useSecond = false) {
   await page.goto('/');
   await page.waitForSelector('#auth-screen', { state: 'visible', timeout: 10_000 });
-  await page.click(useSecond ? 'button:has-text("testuser2")' : '#dev-login-wrap button:first-child');
-  await page.waitForSelector('#auth-screen', { state: 'hidden', timeout: 15_000 });
+  const btn = useSecond ? 'button:has-text("testuser2")' : '#dev-login-wrap button:first-child';
+  await page.click(btn);
+  // The password sign-in sometimes does not answer when many tests sign in back to
+  // back (seen in the full run of 2026-12-12): try once more, as uat-full does.
+  try {
+    await page.waitForSelector('#auth-screen', { state: 'hidden', timeout: 15_000 });
+  } catch (_) {
+    await page.click(btn);
+    await page.waitForSelector('#auth-screen', { state: 'hidden', timeout: 20_000 });
+  }
   await page.waitForSelector('nav', { state: 'visible', timeout: 5_000 });
 }
 

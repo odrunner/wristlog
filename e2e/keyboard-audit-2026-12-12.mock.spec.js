@@ -61,3 +61,24 @@ test('a feed card menu closes on Escape and focus returns to its button', async 
   await expect(btn).toHaveAttribute('aria-expanded', 'false');
   await expect(btn).toBeFocused();
 });
+
+test('closing a dialog that sits on top of another leaves the one underneath open; Back still closes the top one', async ({ page }) => {
+  await mockSupabase(page, { watches: SAMPLE_WATCHES });
+  await injectSession(page);
+  await page.goto('/');
+  await waitForAppBoot(page);
+  const r = await page.evaluate(async () => {
+    const w = ms => new Promise(r => setTimeout(r, ms));
+    const sheet = document.getElementById('af2-sheet'), fm = document.getElementById('fact-modal');
+    sheet.classList.remove('hidden'); await w(200);
+    fm.classList.remove('hidden'); await w(200);
+    closeFactModal(); await w(500);                     // closed by its own button
+    const afterOwnClose = !sheet.classList.contains('hidden');
+    fm.classList.remove('hidden'); await w(200);
+    history.back(); await w(500);                       // the phone's Back button
+    const backClosedTop = fm.classList.contains('hidden') && !sheet.classList.contains('hidden');
+    history.back(); await w(500);
+    return { afterOwnClose, backClosedTop, backClosedSheet: sheet.classList.contains('hidden') };
+  });
+  expect(r).toEqual({ afterOwnClose: true, backClosedTop: true, backClosedSheet: true });
+});

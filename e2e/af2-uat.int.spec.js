@@ -43,6 +43,10 @@ async function devLogin(page) {
   }
   await page.waitForSelector('#auth-screen', { state: 'hidden', timeout: 15_000 });
   await page.waitForSelector('nav', { state: 'visible', timeout: 10_000 });
+  // The collection arrives after the nav. A test that counted watches before it had
+  // loaded read 0, failed its "one more watch" check and left the watch behind
+  // (full run, 2026-12-12).
+  await page.waitForFunction(() => Array.isArray(watches) && watches.length > 0, null, { timeout: 20_000 });
 }
 
 // The daily fun fact opens by itself too and covered the Skip button once the year
