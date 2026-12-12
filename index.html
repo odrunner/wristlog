@@ -159,7 +159,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=14992ed8">
+  <link rel="stylesheet" href="/design-system.css?v=a6045176">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -787,8 +787,11 @@
     /* ── COLLECTION SORT BAR ── */
     .coll-sort-bar        { display: flex; gap: var(--space-1-5); padding-bottom: var(--space-2-5); }
     .coll-sort-chip       { white-space: nowrap; }
+    /* Small text controls keep their size on screen; the area a finger can hit grows above and below. */
+    .coll-sort-chip, .np-details-toggle, .wm-past-link, .yr-stop { position: relative; }
+    .coll-sort-chip::after, .np-details-toggle::after, .wm-past-link::after, .yr-stop::after { content: ''; position: absolute; inset: calc(-1 * var(--space-2-5)) 0; }
     .coll-sort-chip:hover { border-color: var(--gold); color: var(--gold-text); }
-    .coll-sort-chip.active { background: color-mix(in srgb, var(--gold) var(--tint-15), transparent); border-color: var(--gold); color: var(--gold-text); font-weight: var(--fw-semibold); }
+    .coll-sort-chip.active { background: color-mix(in srgb, var(--gold) var(--tint-15), transparent); border-color: var(--gold); color: var(--gold-deep); font-weight: var(--fw-semibold); }
     .coll-rank-chip       { display: inline-flex; align-items: center; gap: var(--space-1); }
     .coll-rank-chip + .coll-sort-chip { margin-left: var(--space-1-5); }
     /* Post Pics: icon chip since 2026-09-29 (was a labelled switch — the text
@@ -5481,8 +5484,8 @@
       </div>
     </div>
 
-    <button type="button" id="wm-past-link" class="btn-plain text-meta u-td-underline u-mt-3 hidden" onclick="openPastSheet(editingId)">No longer own this watch?</button>
-    <div class="modal-actions u-fw--nowrap u-gap-1-5">
+    <button type="button" id="wm-past-link" class="btn-plain wm-past-link text-meta u-td-underline u-mt-3 hidden" onclick="openPastSheet(editingId)">No longer own this watch?</button>
+    <div class="modal-actions u-gap-1-5">
       <button id="save-watch-btn" class="btn btn-primary btn-lg btn-grow" onclick="saveWatch()">Save</button>
       <button type="button" id="footer-enhance-btn" onclick="enhanceSingleWatch()" class="btn btn-ai btn-sm u-ws-nowrap" style="display:none;">★ Enhance</button>
       <button type="button" id="footer-value-btn" onclick="checkSingleWatchValue()" class="btn btn-ai btn-sm u-ws-nowrap" style="display:none;">$ Value</button>
@@ -8788,7 +8791,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '12.08.46';
+const APP_VERSION = '12.09.43';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -19619,6 +19622,10 @@ async function npIdentifyWatch(file) {
   // Reads ownedWatches() at each use, not once: a cold start waits here for the collection to load.
   _npIdentifyFile = file;
   _npIdentifyNote = null;
+  // A pick by hand, a dismissal or a newer photo makes this run stale: its late
+  // answer must not replace what the member chose (the wear went on the wrong watch).
+  const seq = ++_npIdentifySeq;
+  const stale = () => seq !== _npIdentifySeq;
   if (!currentUser) { logNpIdentifyOutcome('no_user'); return; }
   // Do NOT bail on an empty collection here. Sharing from Photos launches the
   // app, native hands the photo over before the session restores, and bootApp
@@ -19636,6 +19643,7 @@ async function npIdentifyWatch(file) {
       new Promise(r => setTimeout(() => r('timeout'), 8000)),
     ]);
     waited = Date.now() - t0;
+    if (stale()) return;
     if (!ownedWatches().length) {
       if (outcome === 'timeout') {
         // Our failure: the collection never landed. Retrying can genuinely fix it.
@@ -19661,8 +19669,10 @@ async function npIdentifyWatch(file) {
       method: 'POST',
       body: JSON.stringify({ image: base64, collection: ownedWatches().map(w => ({ brand: w.brand, name: w.name, ref: w.ref || '' })) }),
     }, 90000);
+    if (stale()) return;
     if (!resp.ok) { console.error('[WRotate] NP identify API error:', resp.status); logNpIdentifyOutcome('http_error', { status: resp.status, waited_ms: waited }); _npIdentifyNote = { text: NP_MSG_UNAVAILABLE, retry: true }; npIdentifiedWatchId = null; renderNpWatchDisplay(); return; }
     const data = await resp.json();
+    if (stale()) return;
     if (!data.watches || data.watches.length === 0) { logNpIdentifyOutcome('no_watches_found', { waited_ms: waited }); _npIdentifyNote = { text: NP_MSG_UNRECOGNIZED, retry: false }; npIdentifiedWatchId = null; renderNpWatchDisplay(); return; }
     const matches = matchIdentifiedToCollection(data.watches);
     if (matches.length === 0) {
@@ -19684,7 +19694,7 @@ async function npIdentifyWatch(file) {
     }
     logNpIdentifyOutcome('matched', { waited_ms: waited });
     showNpWatchSuggestion(matches[0].watch);
-  } catch (err) { console.error('[WRotate] New post identify error:', err); logNpIdentifyOutcome('error', { msg: String(err && err.message || err).slice(0, 120), waited_ms: waited }); _npIdentifyNote = { text: NP_MSG_UNAVAILABLE, retry: true }; npIdentifiedWatchId = null; renderNpWatchDisplay(); }
+  } catch (err) { if (stale()) return; console.error('[WRotate] New post identify error:', err); logNpIdentifyOutcome('error', { msg: String(err && err.message || err).slice(0, 120), waited_ms: waited }); _npIdentifyNote = { text: NP_MSG_UNAVAILABLE, retry: true }; npIdentifiedWatchId = null; renderNpWatchDisplay(); }
 }
 
 function showNpWatchSuggestion(w) {
@@ -19702,6 +19712,7 @@ function showNpWatchSuggestion(w) {
 let _npIdentifyNote = null;   // { text, retry:boolean } or null
 let _npWhich = null;          // ids of look-alike matches the member is asked to choose from, or null
 let _npIdentifyFile = null;   // last photo handed to npIdentifyWatch, for Retry
+let _npIdentifySeq = 0;       // bumped by each run, a hand pick and a dismissal
 
 function npRetryIdentify() {
   if (!_npIdentifyFile) return;
@@ -19776,9 +19787,9 @@ function npWhichHtml(ws) {
   const hint = npIdentifiedWatchId ? tx('Tagged. Tap the other one to change it.') : tx('Nothing is tagged until you choose.');
   return `<div class="panel panel-pad-3 u-bg-gold-dim">
     <div class="title-xs">${tx('Which {model} is this?', { model: escUser(ws[0].name) })}</div>
-    <div class="text-meta">${tx('You have {n}. Tap the one in your photo.', { n: ws.length })}</div>
+    <div class="text-meta u-c-text">${tx('You have {n}. Tap the one in your photo.', { n: ws.length })}</div>
     <div class="which-grid u-mt-2">${tiles}</div>
-    <div class="row-between u-mt-2"><span class="text-caption">${hint}</span><button class="btn btn-ghost btn-xs" onclick="toggleNpWatchPicker()">Other watch</button></div>
+    <div class="row-between u-mt-2"><span class="text-caption u-c-text">${hint}</span><button class="btn btn-ghost btn-xs" onclick="toggleNpWatchPicker()">Other watch</button></div>
   </div><div id="np-watch-picker" style="display:none;"></div>`;
 }
 // A tile pick keeps the tiles up, so a wrong tap is one more tap to fix.
@@ -19882,10 +19893,12 @@ function selectNpWatch(watchId) {
   npIdentifiedWatchId = watchId;
   _npWhich = null;
   _npIdentifyInFlight = null;
+  _npIdentifySeq++;
   renderNpWatchDisplay();
 }
 
 function dismissNpWatchSuggestion() {
+  _npIdentifySeq++;
   _npIdentifyNote = null;
   _npWhich = null;
   _npIdentifyFile = null;
@@ -21441,6 +21454,13 @@ function fmtPriceInput(el) {
   const intPart = dotIdx >= 0 ? raw.slice(0, dotIdx) : raw;
   const decPart = dotIdx >= 0 ? raw.slice(dotIdx)    : '';
   el.value = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + decPart;
+}
+// A price as an editable field shows it: always comma thousands and a dot decimal,
+// whatever the language. fmtPriceInput and readPrice read the field that way, so a
+// localised "$13.500" (German, Italian, Spanish, Turkish, Portuguese) was saved as 13.5.
+function fmtPriceField(n) {
+  const v = Number(n);
+  return v ? '$' + v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '';
 }
 // Set a numeric price into a formatted price input
 function setPriceInput(id, val) {
@@ -30399,18 +30419,18 @@ function renderTagPicker(selectedTags, suggestedTags) {
     const isSel = selectedTags.includes(tag);
     const isSug = !isSel && suggestedTags.includes(tag);
     const cls   = isSel ? 'tag-pill active' : isSug ? 'tag-pill suggested' : 'tag-pill';
-    return `<button type="button" class="${cls}" onclick="toggleWatchTag('${tag}')">${tag}</button>`;
+    return `<button type="button" class="${cls}" data-tag="${tag}" onclick="toggleWatchTag('${tag}')">${tag}</button>`;
   }).join('');
 }
 function toggleWatchTag(tag) {
-  const btn = [...document.querySelectorAll('#watch-tag-picker .tag-pill')].find(b => b.textContent === tag);
+  const btn = [...document.querySelectorAll('#watch-tag-picker .tag-pill')].find(b => b.dataset.tag === tag);
   if (!btn) return;
   btn.classList.toggle('active');
   btn.classList.remove('suggested');
   updateTypeSummary();
 }
 function getSelectedTags() {
-  return [...document.querySelectorAll('#watch-tag-picker .tag-pill.active')].map(b => b.textContent);
+  return [...document.querySelectorAll('#watch-tag-picker .tag-pill.active')].map(b => b.dataset.tag);
 }
 
 // ══════════════════════════════════════════
@@ -31373,7 +31393,7 @@ function renderValueSection() {
   html += `<div class="u-items-flex-end u-gap-2 u-d-flex">
     <div class="form-group u-mb-0 u-flex-1">
       <label>${mpLabel}</label>
-      <input type="text" inputmode="decimal" id="w-mp-display" aria-label="Market price" value="${savedPrice ? fmtMoney(savedPrice) : ''}" placeholder="$" autocomplete="off" oninput="fmtPriceInput(this);onManualMarketPriceEdit()">
+      <input type="text" inputmode="decimal" id="w-mp-display" aria-label="Market price" value="${savedPrice ? fmtPriceField(savedPrice) : ''}" placeholder="$" autocomplete="off" oninput="fmtPriceInput(this);onManualMarketPriceEdit()">
     </div>
     <button type="button" id="check-value-btn" onclick="checkSingleWatchValue()" class="u-bg-badge-bg u-bd-none u-c-text u-fs-xs u-ff-inherit u-pt-1-5 u-pr-2-5 u-pb-1-5 u-pl-2-5 u-r-sm u-cur-pointer u-ws-nowrap u-mb-px">${hasPending ? tx('Re-check') : tx('Check price')}</button>
   </div>`;
@@ -31459,7 +31479,7 @@ async function applyPendingPrice() {
   w.priceHistory = history;
   w._pendingPrice = null;
   w._pendingPriceTs = null;
-  document.getElementById('w-manual-mp').value = fmtMoney(mid);
+  setPriceInput('w-manual-mp', mid);
   db.from('valuation_events').insert({ user_id: currentUser.id, action: 'check_apply', watches_total: watches.length, watches_saved: 1 }).then(() => {});
   renderValueSection();
   toast('Market price updated', 'success');
@@ -36214,6 +36234,19 @@ async function revokeCollectionShare(token) {
   toast('Link revoked');
 }
 
+// A saved watch or wishlist link is typed by a member and shown to other members,
+// so only an http(s) address may reach an href: a "javascript:" link would run in
+// the reader's session. A bare "www.brand.com/x" gets https:// in front; anything
+// else gives '' and the link is left out. Same rule as share-wishlist/lib.ts.
+function safeLinkUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  let u = null;
+  try { u = new URL(s); } catch (e) {
+    if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/|$|\?|#)/i.test(s)) { try { u = new URL('https://' + s); } catch (e2) { u = null; } }
+  }
+  return u && (u.protocol === 'http:' || u.protocol === 'https:') ? u.href : '';
+}
 function urlDomain(url) {
   if (!url) return '';
   try { return new URL(url).hostname.replace(/^www\./, ''); }
@@ -36511,8 +36544,9 @@ function _renderWishlistBody(force) {
         ? `<input type="checkbox" class="wl-select-box" ${checked ? 'checked' : ''} onclick="event.stopPropagation();toggleWlSelect('${w.id}')" aria-label="${escAttr(tx('Select {name}', { name: (w.brand||'') + ' ' + (w.name||'') }))}">`
         : '';
       const imgLink = `<div class="wl-tile-imglink" onclick="${tileClick}">${imgInner}</div>`;
-      const urlLine = w.url
-        ? `<a href="${escHtml(w.url)}" target="_blank" rel="noopener noreferrer" class="wl-tile-url">${escHtml(urlDomain(w.url))} ↗</a>`
+      const wlHref = safeLinkUrl(w.url);
+      const urlLine = wlHref
+        ? `<a href="${escHtml(wlHref)}" target="_blank" rel="noopener noreferrer" class="wl-tile-url">${escHtml(urlDomain(wlHref))} ↗</a>`
         : '';
       // Same drag-to-reorder as the list view (mouse via draggable, touch via
       // the ⠿ handle); suspended while share-selecting, like the list.
@@ -36817,8 +36851,9 @@ function previewWatch(w) {
   const refSpan = w.ref
     ? `<span class="text-meta u-fw-semibold">${escUser(w.ref)}</span>`
     : '';
-  const urlBtn = w.url
-    ? `<a href="${escHtml(w.url)}" target="_blank" rel="noopener noreferrer" title="Visit official page"
+  const wpmHref = safeLinkUrl(w.url);
+  const urlBtn = wpmHref
+    ? `<a href="${escHtml(wpmHref)}" target="_blank" rel="noopener noreferrer" title="Visit official page"
           style="display:inline-flex;align-items:center;outline:none;
                  padding:var(--space-1-5);border-radius:var(--radius-btn);background:var(--surface2);
                  border:var(--bw-1) solid var(--border);color:var(--text);text-decoration:none;">
@@ -36828,7 +36863,7 @@ function previewWatch(w) {
         </svg>
       </a>`
     : '';
-  document.getElementById('wpm-ref-row').innerHTML = (w.ref || w.url) ? `<div class="row u-mb-3">${refSpan}${urlBtn}</div>` : '';
+  document.getElementById('wpm-ref-row').innerHTML = (w.ref || wpmHref) ? `<div class="row u-mb-3">${refSpan}${urlBtn}</div>` : '';
 
   const desc = w.description || '';
   const bg = w.background || '';
@@ -37923,10 +37958,16 @@ new MutationObserver(mutations => {
       document.body.style.overflow = 'hidden';
       requestAnimationFrame(() => {
         const focusable = el.querySelectorAll('button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])');
-        if (focusable.length) focusable[0].focus();
+        // First one that is actually on screen: a hidden field at the top (the Measure
+        // picker's search under 10 watches) took the focus call and left focus behind the dialog.
+        const first = [...focusable].find(f => f.getClientRects().length);
+        if (first) first.focus();
       });
     } else {
-      // Modal just closed — restore focus and scroll
+      // Modal just closed — restore focus and scroll. The background is still inert
+      // from the open dialog, and an inert opener refuses focus (it fell to the body),
+      // so lift inert first.
+      _syncInert();
       releaseFocus();
       // Only unlock scroll if no other modals are open
       if (!document.querySelector('.overlay:not(.hidden)')) document.body.style.overflow = '';

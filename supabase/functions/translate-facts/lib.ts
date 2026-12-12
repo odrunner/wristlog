@@ -286,3 +286,13 @@ export function mergePromoAnswers(row: PromoRow, answers: Map<OtherLang, Fields>
   }
   return out;
 }
+
+// Whether a run with no fact waiting should look for model pages, brand pages and
+// promo cards. The job runs every 3 minutes; the look reads every model row, so an
+// idle job does it on the first run of each half hour only. While it is finding
+// work (the last find was under 10 minutes ago) every run looks, so a backlog
+// still drains at full speed.
+export function secondaryDue(now: Date, lastWorkMs: number): boolean {
+  if (now.getUTCMinutes() % 30 < 3) return true;
+  return lastWorkMs > 0 && now.getTime() - lastWorkMs < 10 * 60 * 1000;
+}

@@ -24,8 +24,12 @@ import { dataSecretOk } from "../_shared/trigger-auth.ts";
 import { OTHER_LANGS } from "../_shared/translate-lib.ts";
 import type { Fields, OtherLang } from "../_shared/translate-lib.ts";
 import { translateFields, translateMany } from "../_shared/translate.ts";
-import { batchFields, chunk, halves, mergeAnswers, mergeModelAnswers, mergePromoAnswers, modelBatchFields, modelMissingLangs, modelSource, modelWorkFilter, promoFields, promoMissingLangs } from "./lib.ts";
+import { batchFields, chunk, halves, mergeAnswers, mergeModelAnswers, mergePromoAnswers, modelBatchFields, modelMissingLangs, modelSource, modelWorkFilter, promoFields, promoMissingLangs, secondaryDue } from "./lib.ts";
 import type { FactRow, ModelRow, PromoRow } from "./lib.ts";
+
+// When a run last found a model page, brand page or promo card to translate. Kept
+// in memory only: a cold start forgets it and falls back to the twice-an-hour look.
+let lastSecondaryWorkMs = 0;
 
 const BATCH = 12;      // facts per model call
 const MAX_FACTS = 36;  // facts per run: 3 batches x 6 languages = 18 calls
@@ -201,12 +205,19 @@ serve(async (req) => {
     if (error) throw error;
     const rows = (data ?? []) as FactRow[];
     if (!rows.length) {
+      // No fact waits. Looking for model pages, brand pages and promo cards reads
+      // every model row (about 150 s of database time a day when done every run),
+      // so an idle job looks twice an hour, and every run while it is finding work.
+      if (!body?.all && !secondaryDue(new Date(), lastSecondaryWorkMs)) {
+        return new Response(JSON.stringify({ translated: 0, waiting: 0, skipped_pages: true }), { status: 200 });
+      }
       const models = await translateModels(supabase, modelMissingAny);
       if (models.rows) console.log(`[translate-facts] models ${models.rows}, stored ${models.stored}, calls ${models.calls}, rejected ${models.rejected}`);
       const brands = models.rows ? null : await translateBrands(supabase, modelMissingAny);
       if (brands?.rows) console.log(`[translate-facts] brands ${brands.rows}, stored ${brands.stored}, calls ${brands.calls}, rejected ${brands.rejected}`);
       const promos = (models.rows || brands?.rows) ? null : await translatePromos(supabase);
       if (promos?.rows) console.log(`[translate-facts] promos ${promos.rows}, stored ${promos.stored}, calls ${promos.calls}, rejected ${promos.rejected}`);
+      if (models.rows || brands?.rows || promos?.rows) lastSecondaryWorkMs = Date.now();
       return new Response(JSON.stringify({ translated: 0, waiting: 0, models, brands, promos }), { status: 200 });
     }
 

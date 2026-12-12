@@ -476,7 +476,7 @@ kbd { font-family: var(--font-mono); }
       user-select: none;
     }
 .chip:hover { border-color: var(--gold); color: var(--text); }
-.chip.selected, .acc-chip.active { background: var(--gold-dim); border-color: var(--gold); color: var(--gold-text); }
+.chip.selected, .acc-chip.active { background: var(--gold-dim); border-color: var(--gold); color: var(--gold-deep); }
 .btn-loading { opacity: var(--opacity-soft); cursor: not-allowed; }
 .tag-pill, .coll-tag-chip, .coll-sort-chip, .acc-chip, .chart-range-btn, .mp-pill { background: var(--surface2); border: var(--bw-1) solid var(--border); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); padding: var(--space-1) var(--space-2-5); border-radius: var(--radius-pill); cursor: pointer; transition: all var(--dur-fast); font-family: inherit; }
 .tag-pill:hover        { border-color: var(--badge-border); color: var(--gold-deep); }

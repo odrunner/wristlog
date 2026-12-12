@@ -86,9 +86,9 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
 | `--bg` | `#e9edf1` | `#0b0b10` | 20 |  |
-| `--surface` | `#ffffff` | `#141419` | 38 |  |
-| `--surface2` | `#f1f4f7` | `#1c1c25` | 71 |  |
-| `--border` | `#d3d9e1` | `#272734` | 121 |  |
+| `--surface` | `#ffffff` | `#141419` | 37 |  |
+| `--surface2` | `#f1f4f7` | `#1c1c25` | 72 |  |
+| `--border` | `#d3d9e1` | `#272734` | 122 |  |
 | `--text` | `#141a24` | `#e6e6f0` | 64 |  |
 | `--muted` | `#566070` | `#82829d` | 123 | #566070 (2a Mineral) measures 6.36 on --surface, 5.40 on --bg and 5.76 on --surface2 — clear of the 4.5:1 WCAG AA floor that the pre-Mineral values (#70708a, then #6a6a84) only just met. Audit U5. |
 | `--overlay-bg` | `color-mix(in srgb, var(--bg) 96%, transparent)` | `color-mix(in srgb, var(--bg) 94%, transparent)` | 1 |  |
@@ -97,10 +97,10 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
-| `--gold` | `#87661a` | `#c9a84c` | 152 |  |
-| `--gold-text` | `#8b6719` | `var(--gold)` | 97 | Gold as TEXT has its own token from when the surface gold (#9a7628) failed the 4.5:1 WCAG AA floor as text; darkening it would have broken the dark-on-gold buttons, so the two uses got two values… |
+| `--gold` | `#87661a` | `#c9a84c` | 151 |  |
+| `--gold-text` | `#8b6719` | `var(--gold)` | 95 | Gold as TEXT has its own token from when the surface gold (#9a7628) failed the 4.5:1 WCAG AA floor as text; darkening it would have broken the dark-on-gold buttons, so the two uses got two values… |
 | `--gold-lt` | `#c9a84c` | `#dbbe72` | 17 |  |
-| `--on-gold` | `var(--white)` | `var(--black)` | 8 | Text and glyphs ON a gold fill (the primary button, Follow, the Post button). It flips with the theme because the gold does: white on the light theme's dark gold (5.3:1; 7.1:1 on the --gold-deep… |
+| `--on-gold` | `var(--white)` | `var(--black)` | 9 | Text and glyphs ON a gold fill (the primary button, Follow, the Post button). It flips with the theme because the gold does: white on the light theme's dark gold (5.3:1; 7.1:1 on the --gold-deep… |
 | `--gold-dim` | `color-mix(in srgb, var(--gold) 12%, transparent)` | same | 22 |  |
 | `--ring` | `0 0 0 1px var(--gold)` | same | 7 | Hover / chosen outline on round header buttons and swatches. An alias of --gold, repeated in the dark block on purpose: a var() inside a custom property resolves where it is DECLARED, so an alias… |
 
@@ -218,15 +218,15 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--fs-body` | `.9375rem` | 30 | The root size every em and every unsized element inherits from. Exactly 15px at the default 16px root; deliberately NOT a step of the scale below — moving it moves the whole app (and the landing… |
+| `--fs-body` | `.9375rem` | 29 | The root size every em and every unsized element inherits from. Exactly 15px at the default 16px root; deliberately NOT a step of the scale below — moving it moves the whole app (and the landing… |
 | `--fs-input` | `1rem` | 4 | Text inside inputs. iOS zooms the page when a focused field is under 16px, so this is a floor, not a step: do not lower it. |
 | `--fs-3xs` | `.56rem` | 10 | Below the UI range: badge counts and chart ticks only. |
 | `--fs-2xs` | `.62rem` | 25 |  |
 | `--fs-xs` | `.68rem` | 41 |  |
-| `--fs-sm` | `.75rem` | 51 |  |
-| `--fs-base` | `.82rem` | 71 |  |
+| `--fs-sm` | `.75rem` | 52 |  |
+| `--fs-base` | `.82rem` | 70 |  |
 | `--fs-md` | `.88rem` | 32 |  |
-| `--fs-xl` | `1.1rem` | 26 |  |
+| `--fs-xl` | `1.1rem` | 25 |  |
 | `--fs-2xl` | `1.3rem` | 13 |  |
 | `--fs-3xl` | `1.6rem` | 13 |  |
 | `--fs-4xl` | `2.5rem` | 5 |  |
@@ -277,9 +277,9 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--space-1` | `.25rem` | 157 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-1` | `.25rem` | 156 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-2` | `.5rem` | 152 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-3` | `.75rem` | 123 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-3` | `.75rem` | 125 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-4` | `1rem` | 126 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-5` | `1.25rem` | 64 |  |
 | `--space-6` | `1.5rem` | 30 |  |
@@ -290,9 +290,9 @@ These are not style preferences; they are the reasons the current values were ch
 | `--space-12` | `3rem` | 5 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-16` | `4rem` | 5 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-px` | `1px` | 17 | optical nudges: a border's width, an icon settling onto a baseline |
-| `--space-0-5` | `.125rem` | 98 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-1-5` | `.375rem` | 128 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
-| `--space-2-5` | `.625rem` | 96 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-0-5` | `.125rem` | 97 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-1-5` | `.375rem` | 129 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-2-5` | `.625rem` | 97 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 | `--space-3-5` | `.875rem` | 65 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 
 ### Sizes (px, boxes and positions)
@@ -312,13 +312,13 @@ These are not style preferences; they are the reasons the current values were ch
 | `--size-6` | `24px` | 22 |  |
 | `--size-7` | `28px` | 21 |  |
 | `--size-8` | `32px` | 33 |  |
-| `--size-9` | `36px` | 13 |  |
+| `--size-9` | `36px` | 15 |  |
 | `--size-10` | `40px` | 9 |  |
-| `--size-11` | `44px` | 18 |  |
-| `--size-12` | `48px` | 19 |  |
-| `--size-14` | `56px` | 7 |  |
+| `--size-11` | `44px` | 19 |  |
+| `--size-12` | `48px` | 17 |  |
+| `--size-14` | `56px` | 9 |  |
 | `--size-16` | `64px` | 19 |  |
-| `--size-18` | `72px` | 9 |  |
+| `--size-18` | `72px` | 7 |  |
 | `--size-20` | `80px` | 10 |  |
 | `--size-24` | `96px` | 6 |  |
 | `--size-30` | `120px` | 6 |  |
@@ -330,7 +330,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--size-65` | `260px` | 8 |  |
 | `--size-70` | `280px` | 3 |  |
 | `--size-75` | `300px` | 2 |  |
-| `--size-80` | `320px` | 6 |  |
+| `--size-80` | `320px` | 7 |  |
 | `--size-85` | `340px` | 1 |  |
 | `--size-90` | `360px` | 5 |  |
 | `--size-95` | `380px` | 2 |  |
@@ -400,7 +400,7 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--bw-hair` | `.5px` | 7 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
-| `--bw-1` | `1px` | 119 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+| `--bw-1` | `1px` | 120 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-1-5` | `1.5px` | 15 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-2` | `2px` | 35 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-2-5` | `2.5px` | 3 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
@@ -418,7 +418,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--tint-20` | `20%` | 11 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-25` | `25%` | 6 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-30` | `30%` | 17 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
-| `--tint-35` | `35%` | 13 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
+| `--tint-35` | `35%` | 12 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-40` | `40%` | 10 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-45` | `45%` | 10 | Tint strengths (2026-12-04): how much of a colour shows when it is mixed with nothing (a wash behind a row, a soft border, a quieter text colour, a scrim) or into another colour. Every 5% from 10… |
 | `--tint-50` | `50%` | 6 |  |
@@ -559,7 +559,7 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--gold-deep` | `var(--gold-deep-fixed)` | 39 | The deep gold: gold ink on the badge / promo cream (clears AA where --gold fails) and the pressed state of a gold button. Took over --badge-accent/-close/-deep and --promo-gold-deep 2026-09-23. |
+| `--gold-deep` | `var(--gold-deep-fixed)` | 41 | The deep gold: gold ink on the badge / promo cream (clears AA where --gold fails) and the pressed state of a gold button. Took over --badge-accent/-close/-deep and --promo-gold-deep 2026-09-23. |
 | `--gold-deep-fixed` | `#6E5514` | 4 | The same deep gold where the ground does not follow the theme (the promo band is gold in dark too). The value lives here; --gold-deep points at it in light and is overridden in dark. |
 
 
@@ -659,7 +659,7 @@ They are generated, named after the token they read, and not something a redesig
 | `.chips` | display: flex; flex-wrap: wrap; gap: var(--space-2); |
 | `.chip` | background: var(--surface2); border: var(--bw-1) solid var(--border); border-radius: var(--radius-pill); padding: var(--space-1-5) … |
 | `.chip:hover` | border-color: var(--gold); color: var(--text); |
-| `.chip.selected, .acc-chip.active` | background: var(--gold-dim); border-color: var(--gold); color: var(--gold-text); |
+| `.chip.selected, .acc-chip.active` | background: var(--gold-dim); border-color: var(--gold); color: var(--gold-deep); |
 | `.btn-loading` | opacity: var(--opacity-soft); cursor: not-allowed; |
 | `.tag-pill, .coll-tag-chip, .coll-sort-chip, .acc-chip, .chart-range-btn, .mp-pill` | background: var(--surface2); border: var(--bw-1) solid var(--border); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); … |
 | `.tag-pill:hover` | border-color: var(--badge-border); color: var(--gold-deep); |

@@ -261,3 +261,16 @@ Deno.test("calibre labels — the ones that are words are translated, a calibre'
   // An edit to the calibres is a different source, so a run in flight drops its answer.
   assertEquals(modelSource(row) === modelSource({ ...row, calibers_by_era: [{ caliber: "Quartz" }] }), false);
 });
+
+Deno.test("secondaryDue: an idle job looks for pages twice an hour, a busy one every run", async () => {
+  const { secondaryDue } = await import("./lib.ts");
+  const at = (m: number) => new Date(Date.UTC(2026, 11, 12, 10, m, 5));
+  assertEquals(secondaryDue(at(0), 0), true);
+  assertEquals(secondaryDue(at(30), 0), true);
+  assertEquals(secondaryDue(at(3), 0), false);
+  assertEquals(secondaryDue(at(27), 0), false);
+  assertEquals(secondaryDue(at(57), 0), false);
+  // Work found 6 minutes ago: keep looking. 12 minutes ago: back to the slow look.
+  assertEquals(secondaryDue(at(9), at(3).getTime()), true);
+  assertEquals(secondaryDue(at(15), at(3).getTime()), false);
+});
