@@ -52,7 +52,16 @@ async function compare(page) {
 for (const second of [false, true]) {
   test(`feed_page() matches the app's feed for ${second ? 'testuser2' : 'testuser'}`, async ({ page }) => {
     await devLogin(page, second);
-    const r = await compare(page);
+    let r = await compare(page);
+    // Other integration tests post and delete private test posts on these accounts while
+    // this one runs; a post that came or went between the two reads is not a difference
+    // between the two paths (full run, 2026-12-12). Read both again once.
+    if (!r.error && JSON.stringify(r.rpc.map(p => p.id)) !== JSON.stringify(r.app.map(p => p.id))) {
+      await page.route('**/rest/v1/rpc/feed_page*', failFeedPage);
+      await page.reload();
+      await page.waitForSelector('nav', { state: 'visible', timeout: 15_000 });
+      r = await compare(page);
+    }
     expect(r.error).toBeUndefined();
     console.log(`posts=${r.app.length} following=${r.following} friends=${r.friends} visibilities=${r.visibilities.join(',')} withLikes=${r.app.filter(p => p.likes).length} withComments=${r.app.filter(p => p.comments).length}`);
     expect(r.app.length).toBeGreaterThan(0);
