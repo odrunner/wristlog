@@ -2189,8 +2189,9 @@ export function accuracyStripSvg(summary, { width = 300, height = 18, limit = 30
 // Collection value summary (Stats card + monthly digest): sums SAVED market values only.
 // What the app cost each month, newest first, for the admin Cost tab. `google`
 // and `anthropic` are daily rows ({day, total}); `monthly` are typed bills
-// ({label, month, amount, ads}), where an amount stands for later months until a newer
-// one is entered and 0 ends it, except advertising (`ads`), which counts in its own month only; `active` is [{month, active}]. A month with no
+// ({label, month, amount, once, ads}), where an amount stands for later months until a newer
+// one is entered and 0 ends it, except a one-time fee (`once`) or advertising (`ads`), which
+// count in their own month only; `active` is [{month, active}]. A month with no
 // rows from a daily source has null there and the total leaves it out.
 export function costOverview({ google, anthropic, monthly, active, today }) {
   const ym = v => String(v).slice(0, 7);
@@ -2201,18 +2202,19 @@ export function costOverview({ google, anthropic, monthly, active, today }) {
   const act = {};
   (active || []).forEach(r => { if (r && r.month) act[ym(r.month)] = +r.active || 0; });
   const entries = (monthly || []).filter(r => r && r.label && r.month)
-    .map(r => ({ label: r.label, month: ym(r.month), amount: +r.amount || 0, ads: !!r.ads }))
+    .map(r => ({ label: r.label, month: ym(r.month), amount: +r.amount || 0, ads: !!r.ads, once: !!(r.once || r.ads) }))
     .sort((x, y) => (x.month < y.month ? -1 : 1));
   const adRows = entries.filter(e => e.ads);
-  const labels = [...new Set(entries.filter(e => !e.ads).map(e => e.label))].sort();
+  const oneOffs = entries.filter(e => e.once && !e.ads);
+  const labels = [...new Set(entries.filter(e => !e.once).map(e => e.label))].sort();
   const first = [...Object.keys(g), ...Object.keys(a), ...entries.map(e => e.month), cur].sort()[0];
   const months = [];
   for (let m = first; m <= cur && months.length < 60; m = next(m)) months.push(m);
   return months.reverse().map(m => {
     const bills = labels.map(label => {
-      const e = entries.filter(x => !x.ads && x.label === label && x.month <= m).pop();
+      const e = entries.filter(x => !x.once && x.label === label && x.month <= m).pop();
       return e && e.amount > 0 ? { label, amount: e.amount, carried: e.month !== m } : null;
-    }).filter(Boolean);
+    }).filter(Boolean).concat(oneOffs.filter(e => e.month === m && e.amount > 0).map(e => ({ label: e.label, amount: e.amount, carried: false, once: true })));
     const billsTotal = bills.reduce((s, b) => s + b.amount, 0);
     const mine = adRows.filter(e => e.month === m);
     const ads = mine.length ? mine.reduce((s, e) => s + e.amount, 0) : null;

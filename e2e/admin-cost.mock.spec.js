@@ -50,10 +50,19 @@ for (const width of [375, 1100]) test(`cost tab at ${width}px shows total and co
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0].method).toBe('POST');
   const sent = Array.isArray(writes[0].body) ? writes[0].body[0] : writes[0].body;
-  expect(sent).toMatchObject({ label: 'Claude subscription', month: '2026-12-01', amount: 100, ads: false });
+  expect(sent).toMatchObject({ label: 'Claude subscription', month: '2026-12-01', amount: 100, once: false, ads: false });
+
+  await expect(page.locator('#cost-bill-label')).toHaveValue('');   // the tab re-rendered after the save
+  await page.fill('#cost-bill-label', 'Developer fee');
+  await page.fill('#cost-bill-amount', '25');
+  await page.selectOption('#cost-bill-kind', 'once');
+  await el.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => writes.length).toBe(2);
+  const fee = Array.isArray(writes[1].body) ? writes[1].body[0] : writes[1].body;
+  expect(fee).toMatchObject({ label: 'Developer fee', amount: 25, once: true, ads: false });
 
   await el.getByRole('button', { name: 'Remove' }).first().click();
-  await expect.poll(() => writes.length).toBe(2);
-  expect(writes[1].method).toBe('DELETE');
-  expect(writes[1].url).toContain('label=eq.Apple');
+  await expect.poll(() => writes.length).toBe(3);
+  expect(writes[2].method).toBe('DELETE');
+  expect(writes[2].url).toContain('label=eq.Apple');
 });

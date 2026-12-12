@@ -124,6 +124,17 @@ describe('costOverview', () => {
     expect(m[0].bills).toEqual([{ label: 'Supabase', amount: 40, carried: true }]);
   });
 
+  it('a one-time fee sits under bills in its own month only', () => {
+    const m = costOverview({ today: '2026-12-11', monthly: [
+      { label: 'Developer fee', month: '2026-11-01', amount: 25, once: true },
+      { label: 'Free thing', month: '2026-11-01', amount: 0, once: true },
+      { label: 'Supabase', month: '2026-11-01', amount: 40 },
+    ] });
+    expect(m[1].bills).toEqual([{ label: 'Supabase', amount: 40, carried: false }, { label: 'Developer fee', amount: 25, carried: false, once: true }]);
+    expect(m.map(x => x.billsTotal)).toEqual([40, 65]);
+    expect(m.map(x => x.ads)).toEqual([null, null]);
+  });
+
   it('crosses a year end', () => {
     const m = costOverview({ today: '2027-01-05', monthly: [{ label: 'A', month: '2026-11-01', amount: 1 }] });
     expect(m.map(x => x.month)).toEqual(['2027-01', '2026-12', '2026-11']);
