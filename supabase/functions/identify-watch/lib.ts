@@ -293,9 +293,15 @@ If no watches: {"watches": []}`;
 }
 
 // Cold-identification prompt for Gemini grounded search. Static.
+// Cold identify: what a photo shows when there is no collection to match it to
+// (adding a watch, adding to the wishlist). At most two searches, and only for the
+// reference: every search is billed, and the old prompt ran about 12 a photo. The
+// specs it used to ask for come from Enhance, which follows most added watches.
+// Tried 2026-12-11 on the 7 hardest of 16 known watches: 4 right, 2 left blank,
+// 1 wrong, against 5 right for the old prompt on the same run.
 export const COLD_PROMPT = `Look at this image carefully. Identify every watch visible.
 
-For each watch: read all text on the dial, examine the logo, note the case shape, bezel style, bracelet/strap type, and any distinguishing features. Then use search to verify your identification and find the exact reference number, manufacturing years, and specifications.
+For each watch: read all text on the dial, examine the logo, note the case shape, case metal, bezel style, bracelet/strap type, and any distinguishing features. Then run ONE Google search to pin down the exact reference number. Run a second search only if the first leaves two or more references possible. Never run more than two searches, and do not search for specifications, prices or product pages.
 
 Brand identification guide:
 - Rolex: Crown logo at 12 o'clock, Cyclops lens over date, Oyster/Jubilee/President bracelets
@@ -311,11 +317,10 @@ Brand identification guide:
 - Grand Seiko: "GS" logo, zaratsu polishing
 
 Respond with ONLY a JSON object, no other text:
-{"watches": [{"brand": "BrandName", "model": "ModelName", "reference": "exact reference number or empty string", "dialText": "text you read on dial", "estimatedColor": "#hex", "confidence": "high/medium/low", "yearRange": "e.g. 2018-2023 or empty string", "movementType": "automatic/manual-wind/quartz or empty string", "caliber": "movement caliber name or empty string", "caseMaterial": "e.g. stainless steel, 18k yellow gold, titanium or empty string", "caseDiameter": "e.g. 41mm or empty string", "waterResistance": "e.g. 300m or empty string", "retailPrice": "estimated retail USD or empty string", "productUrl": "official manufacturer product page URL or empty string"}]}
+{"watches": [{"brand": "BrandName", "model": "ModelName", "reference": "exact reference number or empty string", "dialText": "text you read on dial", "estimatedColor": "#hex", "confidence": "high/medium/low"}]}
 
 Rules:
-- Only provide reference if you can confirm it via search or clear visual evidence. Do NOT guess.
-- productUrl: search for the official product page on the manufacturer's website (e.g. rolex.com, omegawatches.com, patek.com). Only provide verified URLs.
+- Only provide reference if the search or clear visual evidence confirms it. Do NOT guess.
 - estimatedColor: #c9a84c (gold), #94a3b8 (silver), #818cf8 (indigo), #fbbf24 (amber), #38bdf8 (blue), #a78bfa (purple), #f43f5e (rose), #4caf7d (teal)
 - If no watches: {"watches": []}`;
 

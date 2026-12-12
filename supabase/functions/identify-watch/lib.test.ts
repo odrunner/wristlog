@@ -201,8 +201,11 @@ Deno.test("DETECT_PROMPT — mentions bounding box JSON shape", () => {
   assertStringIncludes(DETECT_PROMPT, '{"count": N, "watches": [{"boundingBox": [x, y, w, h]}]}');
 });
 
-Deno.test("COLD_PROMPT — instructs verification via search", () => {
-  assertStringIncludes(COLD_PROMPT, "use search to verify");
+// Every search is billed (2026-12-11): two at most, and only for the reference.
+Deno.test("COLD_PROMPT — searches for the reference, twice at most", () => {
+  assertStringIncludes(COLD_PROMPT, "Never run more than two searches");
+  assertStringIncludes(COLD_PROMPT, "Do NOT guess");
+  assertEquals(/caseDiameter|productUrl|retailPrice/.test(COLD_PROMPT), false);
 });
 
 // Cold identify runs on an image the client has ALREADY cropped to one watch,
