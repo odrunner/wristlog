@@ -167,7 +167,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=fad5b1b3', it: 'i18n/it.js?v=b6b62f1f', fr: 'i18n/fr.js?v=335dbbec', tr: 'i18n/tr.js?v=446d7494', de: 'i18n/de.js?v=6ace1bed', pt: 'i18n/pt.js?v=3407390f' };
+      var FILES = { es: 'i18n/es.js?v=aab6ca76', it: 'i18n/it.js?v=1e979495', fr: 'i18n/fr.js?v=3f4ff18f', tr: 'i18n/tr.js?v=d91906c5', de: 'i18n/de.js?v=6e77e3d5', pt: 'i18n/pt.js?v=7562ec4f' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -2578,6 +2578,10 @@
       <div class="stack-3 hidden" id="wn-year-recap">
         <div class="item-title">Year on the Wrist</div>
         <div class="body-muted">Your 2026 on WRotate as a story you tap through: your numbers, your most-worn watches, your busiest month, the timegrapher, and the type your year made you. It counts the year up to the day before it arrived, and only shows the slides you have something for. Find it any time in <strong>Stats</strong>. On the last slide, <strong>Share</strong> sends a picture of your year and a link anyone can open &#8212; a private watch is never named or pictured there.</div>
+      </div>
+      <div class="stack-3">
+        <div class="item-title">Sort Your Wishlist by Price</div>
+        <div class="body-muted">The sort chips at the top of your <strong>Wishlist</strong> now include <strong>Price</strong>: the most expensive watch first, and any watch without a price at the end. Tap the chip again to go back to your own order.</div>
       </div>
       <div class="stack-3">
         <div class="item-title">Nicknames for Your Watches</div>
@@ -8643,7 +8647,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '11.19.18';
+const APP_VERSION = '11.19.41';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -35840,11 +35844,11 @@ function renderWishlist(force) {
 }
 
 // Wishlist sort pills (2026-11-06, mirrors the Collection sort bar): Rank
-// chip + Newest + My Ranking. No pill active = the user's own drag order;
+// chip + Newest + Price + My Ranking. No pill active = the user's own drag order;
 // tapping the active pill returns to it. Sorting works on a COPY, so
 // sort_order is never rewritten — but drag is suspended while a pill is
 // active, since a drop into a sorted list would be meaningless.
-let _wlSort = null; // null | 'newest' | 'ranking'
+let _wlSort = null; // null | 'newest' | 'price' | 'ranking'
 function setWlSort(key) {
   _wlSort = (_wlSort === key) ? null : key;
   renderWishlist(true);
@@ -35857,8 +35861,11 @@ function renderWlSortBar() {
   const rankChip = `<button id="wl-rank-btn" class="coll-sort-chip coll-rank-chip" onclick="startGame('wishlist')" title="Ranking Game"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg><span class="coll-rank-text">Rank</span></button>`;
   // "My Ranking" appears once the Ranking Game has been played, like Collection
   const hasRanking = wishlist.some(w => w.elo != null);
+  // "Price" (2026-12-11) appears once any wish has a price to sort by
+  const hasPrice = wishlist.some(w => w.price != null);
   const opts = [
     { key: 'newest', label: 'Newest' },
+    ...(hasPrice ? [{ key: 'price', label: 'Price' }] : []),
     ...(hasRanking ? [{ key: 'ranking', label: 'My Ranking' }] : []),
   ];
   bar.innerHTML = `<div class="coll-sort-bar">${rankChip}${opts.map(o =>
@@ -35872,8 +35879,13 @@ function _renderWishlistBody(force) {
   const viewBtn = document.getElementById('wl-view-btn');
   // Sort pills rearrange a copy; the drag order (sort_order) stays untouched
   let visible = wishlist;
+  // The Price pill goes away with the last price; so does its sort
+  if (_wlSort === 'price' && !wishlist.some(w => w.price != null)) _wlSort = null;
   if (_wlSort === 'newest') {
     visible = [...wishlist].sort((a, b) => (b.addedDate || '').localeCompare(a.addedDate || ''));
+  } else if (_wlSort === 'price') {
+    // Highest first; a wish with no price goes to the end
+    visible = [...wishlist].sort((a, b) => (b.price ?? -1) - (a.price ?? -1));
   } else if (_wlSort === 'ranking') {
     visible = [...wishlist].sort((a, b) => (b.elo ?? -1) - (a.elo ?? -1));
   }

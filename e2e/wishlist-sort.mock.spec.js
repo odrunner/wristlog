@@ -64,3 +64,19 @@ test('My Ranking pill waits for the Ranking Game, like Collection', async ({ pag
   await expect(page.locator('#wl-sort-bar .coll-sort-chip', { hasText: 'Newest' })).toBeVisible();
   await expect(page.locator('#wl-sort-bar .coll-sort-chip', { hasText: 'My Ranking' })).toHaveCount(0);
 });
+
+test('Price pill sorts highest first, unpriced last, and waits for a price', async ({ page }) => {
+  await openWishlist(page, [
+    { ...WL[0], price: 15000 }, { ...WL[1], price: null }, { ...WL[2], price: 42000 },
+  ]);
+  await page.locator('#wl-sort-bar .coll-sort-chip', { hasText: 'Price' }).click();
+  await expect(names(page)).toHaveText(['BB58', 'Daytona', 'Snoopy']);
+  await expect(page.locator('#wishlist-grid .drag-handle')).toHaveCount(0);
+  await page.locator('#wl-sort-bar .coll-sort-chip.active').click();
+  await expect(names(page)).toHaveText(['Daytona', 'Snoopy', 'BB58']);
+});
+
+test('No Price pill when no wish has a price', async ({ page }) => {
+  await openWishlist(page);
+  await expect(page.locator('#wl-sort-bar .coll-sort-chip', { hasText: 'Price' })).toHaveCount(0);
+});
