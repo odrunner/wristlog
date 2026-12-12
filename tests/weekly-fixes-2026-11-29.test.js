@@ -68,7 +68,7 @@ describe('day-12 email opens the member\'s own watch page', () => {
   it('open_my_model waits for the watches, picks the newest with a page, else Discover', () => {
     const fn = registry.slice(registry.indexOf('open_my_model:'), registry.indexOf('open_ranking_game:'));
     expect(fn).toContain('_userDataReady');
-    expect(fn).toContain('watches.filter(w => w.modelId)');
+    expect(fn).toContain('ownedWatches().filter(w => w.modelId)');
     expect(fn).toContain('openModelPage(mine.modelId)');
     expect(fn).toContain('else openDiscover()');
     expect(html).toContain('open_my_model: "Open the member\'s own watch page"');

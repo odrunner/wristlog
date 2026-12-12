@@ -171,6 +171,36 @@ describe('watch next service date and insurance cost (private, owner-only)', () 
   });
 });
 
+describe('past watches (sold, traded, gifted, lost)', () => {
+  it('round-trips the reason, date and sale price', () => {
+    const row = watchToRow({ id: 'w1', pastReason: 'sold', pastDate: '2026-12-12', soldPrice: 9800 }, 'u1');
+    expect(row.past_reason).toBe('sold');
+    expect(row.past_date).toBe('2026-12-12');
+    expect(row.sold_price).toBe(9800);
+    const w = rowToWatch({ id: 'w1', past_reason: 'sold', past_date: '2026-12-12', sold_price: '9800' });
+    expect(w.pastReason).toBe('sold');
+    expect(w.pastDate).toBe('2026-12-12');
+    expect(w.soldPrice).toBe(9800);
+  });
+  it('an owned watch stores nulls, whatever is left in the other fields', () => {
+    const row = watchToRow({ id: 'w1', pastReason: null, pastDate: '2026-12-12', soldPrice: 9800 }, 'u1');
+    expect(row.past_reason).toBeNull();
+    expect(row.past_date).toBeNull();
+    expect(row.sold_price).toBeNull();
+    const w = rowToWatch({ id: 'w1' });
+    expect(w.pastReason).toBeNull();
+    expect(w.pastDate).toBeNull();
+    expect(w.soldPrice).toBeNull();
+  });
+  it('a sale price belongs to a sale only; zero and blank are told apart', () => {
+    expect(watchToRow({ id: 'w1', pastReason: 'gifted', soldPrice: 500 }, 'u1').sold_price).toBeNull();
+    expect(watchToRow({ id: 'w1', pastReason: 'sold', soldPrice: 0 }, 'u1').sold_price).toBe(0);
+    expect(watchToRow({ id: 'w1', pastReason: 'sold', soldPrice: '' }, 'u1').sold_price).toBeNull();
+    expect(watchToRow({ id: 'w1', pastReason: 'sold', soldPrice: null }, 'u1').sold_price).toBeNull();
+    expect(watchToRow({ id: 'w1', pastReason: 'sold' }, 'u1').past_date).toBeNull();
+  });
+});
+
 describe('watch nickname (private, owner-only)', () => {
   it('round-trips, trimmed and capped at 40 characters; empty saves as null', () => {
     expect(watchToRow({ id: 'w1', nickname: '  Blue dial  ' }, 'u1').nickname).toBe('Blue dial');

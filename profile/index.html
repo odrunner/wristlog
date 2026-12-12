@@ -32,7 +32,7 @@
   <script>
     (function () {
       try {
-        var FILES = { es: 'i18n/es.js?v=5cdf5485', it: 'i18n/it.js?v=86ddae19', fr: 'i18n/fr.js?v=30327d9b', tr: 'i18n/tr.js?v=fb2e1814', de: 'i18n/de.js?v=eeeb3660', pt: 'i18n/pt.js?v=e72bfcd5' };
+        var FILES = { es: 'i18n/es.js?v=c73d1535', it: 'i18n/it.js?v=a9082bc1', fr: 'i18n/fr.js?v=5170e91e', tr: 'i18n/tr.js?v=5ca57ebf', de: 'i18n/de.js?v=5bf461ee', pt: 'i18n/pt.js?v=d9591d62' };
         var RUNTIME = 'i18n/page.js?v=431de334';
         var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
         if (m) localStorage.setItem('wr_lang', m[1]);
@@ -376,6 +376,7 @@
         .from('watches')
         .select('id, brand, name, image, watch_privacy')
         .eq('user_id', profile.id)
+        .eq('is_past', false)   // sold / given away: not part of the collection any more
         .or('watch_privacy.eq.public,watch_privacy.is.null');
 
       const watches = watchErr ? [] : (watchRows || []);

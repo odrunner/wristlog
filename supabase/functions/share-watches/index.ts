@@ -65,6 +65,7 @@ async function fetchShareData(db: any, token: string) {
     db.from("watches")
       .select(WATCHES_SHARE_SELECT)
       .eq("user_id", row.user_id)
+      .eq("is_past", false) // sold or given away since the link was made: drops out
       .in("id", row.item_ids.length ? row.item_ids : ["__none__"]),
   ]);
   if (profErr || !profile) return null;

@@ -50,6 +50,7 @@ async function fetchCollectionData(db: ReturnType<typeof createClient>, username
     db.from("watches")
       .select("id, brand, name, image, watch_privacy")
       .eq("user_id", profile.id)
+      .eq("is_past", false) // a watch the member no longer owns is not in the collection
       .or("watch_privacy.eq.public,watch_privacy.is.null"),
     db.from("logs")
       .select("watch_id, date")

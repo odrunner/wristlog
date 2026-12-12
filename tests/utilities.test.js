@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   todayStr, fmtDate, fmtMonYear, initials, escHtml, escAttr,
-  profileInitials, formatFeedDate, formatCommentTime, warrantyStatus, serviceStatus,
+  profileInitials, formatFeedDate, formatCommentTime, warrantyStatus, serviceStatus, saleResult, pastSummary,
 } from '../wrotate_test.js';
 
 // ── todayStr ─────────────────────────────────────────────────────────────────
@@ -304,6 +304,40 @@ describe('formatCommentTime', () => {
     const result = formatCommentTime(ts, now);
     expect(result).toContain('Jun');
     expect(result).toContain('1');
+  });
+});
+
+// ── past watches ─────────────────────────────────────────────────────────────
+describe('saleResult', () => {
+  it('is the sale price minus the price paid', () => {
+    expect(saleResult({ pastReason: 'sold', price: 9150, soldPrice: 9800 })).toBe(650);
+    expect(saleResult({ pastReason: 'sold', price: 9150, soldPrice: 8000 })).toBe(-1150);
+    expect(saleResult({ pastReason: 'sold', price: 500, soldPrice: 0 })).toBe(-500);
+  });
+  it('is null without a sale, a sale price or a price paid', () => {
+    expect(saleResult(null)).toBeNull();
+    expect(saleResult({ price: 9150, soldPrice: 9800 })).toBeNull();
+    expect(saleResult({ pastReason: 'gifted', price: 9150, soldPrice: 9800 })).toBeNull();
+    expect(saleResult({ pastReason: 'sold', price: 9150 })).toBeNull();
+    expect(saleResult({ pastReason: 'sold', price: 9150, soldPrice: '' })).toBeNull();
+    expect(saleResult({ pastReason: 'sold', soldPrice: 9800 })).toBeNull();
+    expect(saleResult({ pastReason: 'sold', price: 0, soldPrice: 9800 })).toBeNull();
+    expect(saleResult({ pastReason: 'sold', price: 9150, soldPrice: 'abc' })).toBeNull();
+  });
+});
+describe('pastSummary', () => {
+  it('counts every past watch, the sold ones, and sums the known results', () => {
+    expect(pastSummary([
+      { pastReason: 'sold', price: 9150, soldPrice: 9800 },
+      { pastReason: 'sold', price: 600, soldPrice: 1100 },
+      { pastReason: 'sold', soldPrice: 300 },
+      { pastReason: 'gifted', price: 700 },
+    ])).toEqual({ count: 4, sold: 3, result: 1150 });
+  });
+  it('has no result when no sale has both prices, and survives an empty list', () => {
+    expect(pastSummary([{ pastReason: 'lost' }, { pastReason: 'sold' }])).toEqual({ count: 2, sold: 1, result: null });
+    expect(pastSummary([])).toEqual({ count: 0, sold: 0, result: null });
+    expect(pastSummary()).toEqual({ count: 0, sold: 0, result: null });
   });
 });
 

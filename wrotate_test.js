@@ -869,6 +869,8 @@ export function watchToRow(w, userId, eloRatings = {}) {
     nickname: (w.nickname||'').trim().slice(0, 40)||null,
     notes: (w.notes||'').trim().slice(0, 2000)||null,
     next_service: w.nextService||null, insurance_cost: w.insuranceCost||null,
+    past_reason: w.pastReason||null, past_date: w.pastReason ? (w.pastDate||null) : null,
+    sold_price: w.pastReason === 'sold' && w.soldPrice != null && w.soldPrice !== '' ? Number(w.soldPrice) : null,
   };
 }
 
@@ -907,6 +909,7 @@ export function rowToWatch(r) {
     nickname: r.nickname||'',
     notes: r.notes||'',
     nextService: r.next_service||null, insuranceCost: r.insurance_cost||null,
+    pastReason: r.past_reason||null, pastDate: r.past_date||null, soldPrice: r.sold_price != null ? Number(r.sold_price) : null,
   };
 }
 
@@ -1497,6 +1500,20 @@ export function monthRevNav(year, month, dir) {
   if (m < 0)  { m = 11; y--; }
   if (m > 11) { m = 0;  y++; }
   return { year: y, month: m };
+}
+
+// What a sale made or lost against the price paid; null unless both are known.
+export function saleResult(w) {
+  if (!w || w.pastReason !== 'sold' || w.soldPrice == null || w.soldPrice === '') return null;
+  const paid = Number(w.price), sold = Number(w.soldPrice);
+  if (!(paid > 0) || !Number.isFinite(sold)) return null;
+  return sold - paid;
+}
+// The closed "Past watches" row: how many, how many sold, and what the sales made in all.
+export function pastSummary(list) {
+  const sold = (list || []).filter(w => w.pastReason === 'sold');
+  const results = sold.map(saleResult).filter(r => r != null);
+  return { count: (list || []).length, sold: sold.length, result: results.length ? results.reduce((t, r) => t + r, 0) : null };
 }
 
 // Next service date, the warranty's twin: a card line in the last 60 days and after the

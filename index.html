@@ -167,7 +167,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=5cdf5485', it: 'i18n/it.js?v=86ddae19', fr: 'i18n/fr.js?v=30327d9b', tr: 'i18n/tr.js?v=fb2e1814', de: 'i18n/de.js?v=eeeb3660', pt: 'i18n/pt.js?v=e72bfcd5' };
+      var FILES = { es: 'i18n/es.js?v=c73d1535', it: 'i18n/it.js?v=a9082bc1', fr: 'i18n/fr.js?v=5170e91e', tr: 'i18n/tr.js?v=5ca57ebf', de: 'i18n/de.js?v=5bf461ee', pt: 'i18n/pt.js?v=d9591d62' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -2581,6 +2581,10 @@
         <div class="body-muted">Your 2026 on WRotate as a story you tap through: your numbers, your most-worn watches, your busiest month, the timegrapher, and the type your year made you. It counts the year up to the day before it arrived, and only shows the slides you have something for. Find it any time in <strong>Stats</strong>. On the last slide, <strong>Share</strong> sends a picture of your year and a link anyone can open &#8212; a private watch is never named or pictured there.</div>
       </div>
       <div class="stack-3">
+        <div class="item-title">Past Watches: Keep a Record of What You Sold</div>
+        <div class="body-muted">Sold a watch, traded it or gave it away? Open it and tap <strong>No longer own this watch?</strong> instead of deleting it. It moves to <strong>Past watches</strong> at the bottom of your <strong>Collection</strong> with the date and, for a sale, the price and what you made or lost. Its wears and readings stay in your history. Only you see your past watches.</div>
+      </div>
+      <div class="stack-3">
         <div class="item-title">Next Service Date and Insurance Cost</div>
         <div class="body-muted">Two new fields under <strong>Docs &amp; Warranty</strong> on every watch. Set a <strong>Next Service</strong> date and the watch&#8217;s card reminds you when it is 60 days away, with a banner in the last 30. For an insured watch, add what the insurance costs you per year. Only you see both.</div>
       </div>
@@ -3321,6 +3325,8 @@
     <div id="coll-sort-bar"></div>
     <div id="coll-tag-filter-bar"></div>
     <div id="watches-grid" class="watches-grid"></div>
+    <!-- Watches the member no longer owns (sold, traded, gifted, lost): one closed row -->
+    <div id="coll-past" class="wishlist-list u-mt-4 hidden"></div>
   </div>
 
   <!-- ════ FEED PAGE ════ -->
@@ -3981,6 +3987,13 @@
             <div class="help-step-body">
               <div class="help-step-title">Track the next service and the insurance cost</div>
               <div class="help-step-desc">Open a watch, then <strong>Docs &amp; Warranty</strong>. Set <strong>Next Service</strong> and the watch&#8217;s card shows &#8220;Service due&#8221; in the last 60 days and &#8220;Service overdue&#8221; after; a banner appears in the last 30 days. Mark a watch as Insured to add its insured value and its yearly insurance cost. Only you see these.</div>
+            </div>
+          </div>
+          <div class="help-step">
+            <div class="help-step-num">10</div>
+            <div class="help-step-body">
+              <div class="help-step-title">Sold a watch? Move it to Past watches</div>
+              <div class="help-step-desc">Open the watch and tap <strong>No longer own this watch?</strong> Choose Sold, Traded, Gifted or Lost, set the date and, for a sale, the price. The watch leaves your Collection, pickers, reminders and value, and moves to <strong>Past watches</strong> at the bottom of the Collection; its wears and readings stay in your history. Open a past watch and tap <strong>Back in my collection</strong> to undo. Delete is still there for a watch added by mistake, and it erases the watch with all its wears.</div>
             </div>
           </div>
           <div class="row-start help-tip"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span><strong>Tip:</strong> "From Photo" works great for a quick start — snap your watch box and add everything in one go. For the most accurate data, use brand website URLs (rolex.com, omegawatches.com…) with the Fetch button.</span></div>
@@ -5094,6 +5107,14 @@
         <div id="w-img-thumb"></div>
       </div>
       <button type="button" id="watch-modal-wear" class="btn-quicklog watch-wear-btn u-mt-2-5" onclick="collWearTap(editingId, 'watch')" aria-pressed="false">Wear today</button>
+      <!-- A past watch: what happened to it, and the way back -->
+      <div id="wm-past" class="panel panel-pad-3 u-mt-2-5 hidden">
+        <div id="wm-past-text" class="text-body"></div>
+        <div class="u-d-flex u-gap-2 u-mt-2">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="openPastSheet(editingId)">Edit</button>
+          <button type="button" class="btn btn-primary btn-sm" id="wm-past-restore" onclick="restorePastWatch(editingId)">Back in my collection</button>
+        </div>
+      </div>
       <div class="u-bdb-0p5px-solid-border u-mt-2-5 u-mb-3"></div>
     </div>
     <div id="wm-also-owned" class="u-cur-pointer u-mt-0 u-mr-0 u-mb-3 u-ml-0 u-pt-2-5 u-pr-3 u-pb-2-5 u-pl-3 u-bd-0p5px-solid-border u-r-btn u-fs-base" style="display:none;" role="button" tabindex="0"></div>
@@ -5460,6 +5481,7 @@
       </div>
     </div>
 
+    <button type="button" id="wm-past-link" class="btn-plain text-meta u-td-underline u-mt-3 hidden" onclick="openPastSheet(editingId)">No longer own this watch?</button>
     <div class="modal-actions u-fw--nowrap u-gap-1-5">
       <button id="save-watch-btn" class="btn btn-primary btn-lg btn-grow" onclick="saveWatch()">Save</button>
       <button type="button" id="footer-enhance-btn" onclick="enhanceSingleWatch()" class="btn btn-ai btn-sm u-ws-nowrap" style="display:none;">★ Enhance</button>
@@ -5480,9 +5502,45 @@
     <p class="text-body-lg u-mb-5">
       This will permanently remove the watch and <strong>all its wear logs</strong>. This cannot be undone.
     </p>
+    <div id="del-modal-past" class="panel panel-pad-3 u-mb-5">
+      <div class="text-body">Sold it or gave it away? Move it to Past watches and keep its history.</div>
+      <button type="button" class="btn btn-ghost btn-sm u-mt-2" onclick="openPastSheet(deletingId)">Move to Past watches</button>
+    </div>
     <div class="modal-actions">
       <button class="btn btn-danger btn-lg" onclick="confirmDelete()">Yes, Delete</button>
       <button class="btn btn-ghost btn-lg"  onclick="closeDelModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ════ PAST WATCH SHEET (sold / traded / gifted / lost) ════ -->
+<div id="past-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="past-modal-title">
+  <div class="modal u-maxw-90">
+    <div class="modal-title" id="past-modal-title">No longer own it</div>
+    <p id="past-modal-sub" class="text-meta u-mb-3"></p>
+    <div class="form-group">
+      <label id="past-reason-label">What happened</label>
+      <div class="chips" id="past-reasons" role="group" aria-labelledby="past-reason-label">
+        <button type="button" class="chip" data-reason="sold" aria-pressed="false" onclick="pickPastReason('sold')">Sold</button>
+        <button type="button" class="chip" data-reason="traded" aria-pressed="false" onclick="pickPastReason('traded')">Traded</button>
+        <button type="button" class="chip" data-reason="gifted" aria-pressed="false" onclick="pickPastReason('gifted')">Gifted</button>
+        <button type="button" class="chip" data-reason="lost" aria-pressed="false" onclick="pickPastReason('lost')">Lost or stolen</button>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label for="past-date">Date</label>
+        <input type="date" id="past-date" max="9999-12-31">
+      </div>
+      <div class="form-group" id="past-price-group">
+        <label for="past-price">Sold for</label>
+        <input type="text" inputmode="decimal" id="past-price" placeholder="$" autocomplete="off" oninput="fmtPriceInput(this)">
+      </div>
+    </div>
+    <p class="text-meta u-mb-5">Its wears, photos and readings are kept.</p>
+    <div class="modal-actions">
+      <button class="btn btn-primary btn-lg" id="past-save-btn" onclick="savePastWatch()">Move to Past watches</button>
+      <button class="btn btn-ghost btn-lg" onclick="closePastSheet()">Cancel</button>
     </div>
   </div>
 </div>
@@ -7757,7 +7815,7 @@ async function checkAndAwardBadges(context, postId) {
     }
     if (!alreadyEarned(62)) {
       const measuredWatches = new Set(tgResults.map(r => r.watch_id));
-      if (fullAuditEarned(watches, measuredWatches)) { if (await awardBadge(62)) newlyEarned.push(BADGE_BY_REF[62]); }
+      if (fullAuditEarned(ownedWatches(), measuredWatches)) { if (await awardBadge(62)) newlyEarned.push(BADGE_BY_REF[62]); }
     }
     if (!alreadyEarned(63)) {
       const byWatch = {};
@@ -8335,6 +8393,8 @@ function watchToRow(w) {
     nickname: (w.nickname||'').trim().slice(0, 40)||null,
     notes: (w.notes||'').trim().slice(0, 2000)||null,
     next_service: w.nextService||null, insurance_cost: w.insuranceCost||null,
+    past_reason: w.pastReason||null, past_date: w.pastReason ? (w.pastDate||null) : null,
+    sold_price: w.pastReason === 'sold' && w.soldPrice != null && w.soldPrice !== '' ? Number(w.soldPrice) : null,
   };
 }
 function rowToWatch(r) {
@@ -8368,6 +8428,7 @@ function rowToWatch(r) {
     nickname: r.nickname||'',
     notes: r.notes||'',
     nextService: r.next_service||null, insuranceCost: r.insurance_cost||null,
+    pastReason: r.past_reason||null, pastDate: r.past_date||null, soldPrice: r.sold_price != null ? Number(r.sold_price) : null,
   };
 }
 function logToRow(l) {
@@ -8456,7 +8517,7 @@ async function loadUserData() {
   const brandsFresh = brands.length > 0 &&
     (Date.now() - (+safeLS.get('wr_brandsFetchedAt') || 0)) < 86400000;
   const [wRes, lRes, wlRes, brRes] = await withTimeout(Promise.all([
-    _q(db.rpc('my_watches').select('id,created_at,brand,name,ref,movement,price,purchase_date,color,image,url,tags,straps,owner,market_price,market_price_date,market_price_src,watch_charts_url,price_history,warranty_expiry,has_box,has_papers,insurance,insured_value,insurance_notes,receipts,watch_privacy,elo_rating,year_range,movement_type,caliber,case_material,case_diameter,case_length,case_thickness,weight,water_resistance,crystal_type,gender,origin,description,background,functions,bph,model_id,nickname,notes,next_service,insurance_cost').range(0, 9999)),
+    _q(db.rpc('my_watches').select('id,created_at,brand,name,ref,movement,price,purchase_date,color,image,url,tags,straps,owner,market_price,market_price_date,market_price_src,watch_charts_url,price_history,warranty_expiry,has_box,has_papers,insurance,insured_value,insurance_notes,receipts,watch_privacy,elo_rating,year_range,movement_type,caliber,case_material,case_diameter,case_length,case_thickness,weight,water_resistance,crystal_type,gender,origin,description,background,functions,bph,model_id,nickname,notes,next_service,insurance_cost,past_reason,past_date,sold_price').range(0, 9999)),
     // .range(): PostgREST caps an unbounded select at 1000 rows silently. A
     // truncated log set would quietly re-rank the Most Worn leaderboard rather
     // than fail, so ask for a bound well above the current max (422/user).
@@ -8727,7 +8788,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '12.05.33';
+const APP_VERSION = '12.07.56';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -9613,7 +9674,7 @@ async function loadAndRenderProfile(userId) {
   if (isOwn || visibility !== 'none') {
     let q = db.from('watches')
       .select('id, brand, name, color, image, ref, url, watch_privacy, description, background, functions, model_id')
-      .eq('user_id', userId);
+      .eq('user_id', userId).eq('is_past', false);
     if (!isOwn) {
       const vis = profile.collection_visibility || 'followers';
       const collectionGated =
@@ -9839,7 +9900,7 @@ function renderProfilePageHTML(profile, isOwn, isFollowing, logCount, recentLogs
     : '';
 
   // Stats
-  const watchCount = isOwn ? watches.length : (showcase.length || '—');
+  const watchCount = isOwn ? ownedWatches().length : (showcase.length || '—');
   const watchLabel = isOwn ? 'Watches' : 'Shared';
   const statsHtml = `
     <div class="profile-stats-row">
@@ -14314,7 +14375,7 @@ function maybeShowFactModal() {
       // of its own callback, before this one runs — so ask the real gate instead.
       if (_firstWearPending || shouldPromptFirstWear(_firstWearState())) return;
 
-      const watch = pickFactModalWatch(watches, logs);
+      const watch = pickFactModalWatch(ownedWatches(), logs);
       if (!watch) return;
 
       let fact;
@@ -14903,7 +14964,7 @@ const PROMO_ACTIONS = {
   // The member's own watch page: the newest watch that has one. Their watches may
   // still be loading when an email link lands, so wait for them; no page → Discover.
   open_my_model:      () => (_userDataReady || Promise.resolve()).then(() => {
-    const mine = watches.filter(w => w.modelId)
+    const mine = ownedWatches().filter(w => w.modelId)
       .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0];
     if (mine) openModelPage(mine.modelId); else openDiscover();
   }),
@@ -17667,7 +17728,7 @@ function _firstWearState() {
     loggedIn: !!currentUser,
     isDemo: !!_isDemoMode,
     isNewAccount: ageDays <= FIRST_WEAR_MAX_AGE_DAYS,
-    watchCount: (typeof watches !== 'undefined' && watches) ? watches.length : 0,
+    watchCount: (typeof watches !== 'undefined' && watches) ? ownedWatches().length : 0,
     logCount: (typeof logs !== 'undefined' && logs) ? logs.length : 0,
     alreadyShown: safeLS.get(_firstWearKey()) === '1',
   };
@@ -17677,6 +17738,7 @@ function _firstWearState() {
 // eligibility AND that no overlay/sheet is open first, so it never stacks on top of
 // the add-watch flow's own follow-up screens (e.g. af2 "See details").
 function maybePromptFirstWear() {
+  const watches = ownedWatches();   // past watches are not part of this
   if (_firstWearPending) return;
   if (!shouldPromptFirstWear(_firstWearState())) return;
   _firstWearPending = true;
@@ -18923,7 +18985,8 @@ function renderEpWatchDisplay() {
   const display = document.getElementById('ep-watch-display');
   const picker = document.getElementById('ep-watch-picker');
   if (!field || !display) return;
-  if (!watches.length) { field.style.display = 'none'; return; }
+  // The field is for tagging a watch you own; a post already tagged with a past watch still shows it.
+  if (!ownedWatches().length) { field.style.display = 'none'; return; }
   field.style.display = '';
 
   // Determine effective watch
@@ -19015,6 +19078,7 @@ function selectEpStrap(id) {
 }
 
 function toggleEpWatchPicker() {
+  const watches = ownedWatches();   // past watches are not part of this
   const picker = document.getElementById('ep-watch-picker');
   if (!picker) return;
   if (picker.style.display !== 'none') { picker.style.display = 'none'; return; }
@@ -19285,7 +19349,7 @@ function openNewPost(opts) {
   setPostLocationField('np', null);
   setPostDate('np', todayStr());
   // Pre-select a watch if caller passed context (e.g. after measurement)
-  if (o.watchId && watches.some(w => w.id === o.watchId)) {
+  if (o.watchId && ownedWatches().some(w => w.id === o.watchId)) {
     npIdentifiedWatchId = o.watchId;
     renderNpWatchDisplay();
   } else {
@@ -19552,6 +19616,7 @@ const NP_MSG_UNRECOGNIZED = "Couldn't recognize this one";
 const NP_MSG_UNAVAILABLE = "Couldn't check right now";
 
 async function npIdentifyWatch(file) {
+  // Reads ownedWatches() at each use, not once: a cold start waits here for the collection to load.
   _npIdentifyFile = file;
   _npIdentifyNote = null;
   if (!currentUser) { logNpIdentifyOutcome('no_user'); return; }
@@ -19562,7 +19627,7 @@ async function npIdentifyWatch(file) {
   // lost silently — no request, no error, no spinner, straight to the manual
   // picker (2026-08-27). Wait for the load instead; it is already in flight.
   let waited = 0;
-  if (!watches.length) {
+  if (!ownedWatches().length) {
     const t0 = Date.now();
     // Which of these wins tells us whether the collection is genuinely empty or
     // simply never arrived — opposite situations that need opposite messages.
@@ -19571,7 +19636,7 @@ async function npIdentifyWatch(file) {
       new Promise(r => setTimeout(() => r('timeout'), 8000)),
     ]);
     waited = Date.now() - t0;
-    if (!watches.length) {
+    if (!ownedWatches().length) {
       if (outcome === 'timeout') {
         // Our failure: the collection never landed. Retrying can genuinely fix it.
         _npIdentifyNote = { text: NP_MSG_UNAVAILABLE, retry: true };
@@ -19594,7 +19659,7 @@ async function npIdentifyWatch(file) {
     const base64 = await blobToResizedBase64Fast(file);
     const resp = await authedFetch(`${SUPABASE_URL}/functions/v1/identify-watch`, {
       method: 'POST',
-      body: JSON.stringify({ image: base64, collection: watches.map(w => ({ brand: w.brand, name: w.name, ref: w.ref || '' })) }),
+      body: JSON.stringify({ image: base64, collection: ownedWatches().map(w => ({ brand: w.brand, name: w.name, ref: w.ref || '' })) }),
     }, 90000);
     if (!resp.ok) { console.error('[WRotate] NP identify API error:', resp.status); logNpIdentifyOutcome('http_error', { status: resp.status, waited_ms: waited }); _npIdentifyNote = { text: NP_MSG_UNAVAILABLE, retry: true }; npIdentifiedWatchId = null; renderNpWatchDisplay(); return; }
     const data = await resp.json();
@@ -19777,6 +19842,7 @@ function selectNpStrap(id) {
 }
 
 function toggleNpWatchPicker() {
+  const watches = ownedWatches();   // past watches are not part of this
   const picker = document.getElementById('np-watch-picker');
   if (!picker) return;
   if (picker.style.display !== 'none') { picker.style.display = 'none'; return; }
@@ -21067,6 +21133,7 @@ function closeRecSettings() {
 }
 
 function renderRecSettingsBody() {
+  const watches = ownedWatches();   // past watches are not part of this
   const el = document.getElementById('rec-settings-body');
   if (!el) return;
   const s = getRecSettings();
@@ -21546,6 +21613,7 @@ document.addEventListener('experiments:loaded', updateWnBadge);
 // ── Anniversary check ──────────────────────────────────────────────────────
 let _annivQueue = []; // watches with anniversaries today, shown one at a time
 function checkAnniversary() {
+  const watches = ownedWatches();   // past watches are not part of this
   if (!watches || !watches.length) return;
   const now = new Date();
   const todayM = now.getMonth(), todayD = now.getDate(), todayY = now.getFullYear();
@@ -25712,7 +25780,7 @@ function nav(btn) {
   }
   if (page === 'measure') {
     if (!currentUser) { toast('Sign in to measure accuracy', 'error'); return; }
-    if (!watches || watches.length === 0) {
+    if (!watches || ownedWatches().length === 0) {
       document.getElementById('measure-no-watches').style.display = '';
       document.getElementById('measure-content').style.display = 'none';
       const histBtn0 = document.getElementById('msr-history-btn'); if (histBtn0) histBtn0.style.display = 'none';
@@ -27134,6 +27202,7 @@ function renderTrack(force) {
 // dated today silences the 5pm reminder server-side (wear_reminder_targets()
 // skips anyone with any logs row dated today).
 function renderNoWatchRow() {
+  const watches = ownedWatches();   // past watches are not part of this
   const el = document.getElementById('no-watch-row');
   if (!el) return;
   if (_isDemoMode || !currentUser || !watches.length) { el.innerHTML = ''; return; }
@@ -27195,6 +27264,7 @@ function renderWornNotice() {
 }
 
 function renderWatchSelector() {
+  const watches = ownedWatches();   // past watches are not part of this
   const el = document.getElementById('watch-selector');
   if (!el) return;
   const snapCard = document.getElementById('snap-to-track-card');
@@ -28338,6 +28408,7 @@ function logSnapIdentifyOutcome(outcome, extra) {
 }
 
 function snapToTrack() {
+  const watches = ownedWatches();   // past watches are not part of this
   if (!currentUser) { toast('Sign in to use Snap to Track', 'error'); return; }
   if (!watches.length) { toast('Add watches to your collection first', 'error'); return; }
   const input = document.createElement('input');
@@ -28399,7 +28470,7 @@ function lookAlikeMatches(matches) {
   return out.length > 1 ? out : [];
 }
 
-function matchIdentifiedToCollection(identifiedWatches) {
+function matchIdentifiedToCollection(identifiedWatches, watches = ownedWatches()) {
   const results = [];
   const seen = new Set();
   for (const identified of identifiedWatches) {
@@ -28767,7 +28838,7 @@ function buildGameQueue(watchList) {
 // The game runs over one of two pools. Collection scores live in eloRatings
 // (watches.elo_rating); wishlist scores live on each wishlist item as w.elo
 // (wishlist.elo_rating) — the two never mix.
-function gamePool() { return gameMode === 'wishlist' ? wishlist : watches; }
+function gamePool() { return gameMode === 'wishlist' ? wishlist : ownedWatches(); }
 function gameElo(id) {
   if (gameMode === 'wishlist') return wishlist.find(w => w.id === id)?.elo ?? ELO_DEFAULT;
   return eloRatings[id] ?? ELO_DEFAULT;
@@ -28991,6 +29062,7 @@ const COLL_SORTS = [
 let _collSortMenuCleanup = null;
 
 function toggleCollSortMenu() {
+  const watches = ownedWatches();   // past watches are not part of this
   const menu = document.getElementById('coll-sort-menu');
   const chip = document.getElementById('coll-sort-chip');
   if (!menu || !chip) return;
@@ -29023,6 +29095,7 @@ function closeCollSortMenu() {
 }
 
 function renderCollSortBar() {
+  const watches = ownedWatches();   // past watches are not part of this
   const bar = document.getElementById('coll-sort-bar');
   if (!bar) return;
   // A redraw replaces the menu; drop its outside-click listeners with it
@@ -29127,6 +29200,7 @@ function _updatePriceSubtotals() {
 }
 
 async function openUpdatePrices() {
+  const watches = ownedWatches();   // past watches are not part of this
   _priceUpdateResults = {};
   const _uprT0 = Date.now();
   const modal = document.getElementById('update-prices-modal');
@@ -29390,6 +29464,7 @@ function setTagFilter(tag) {
 }
 
 function renderTagFilterBar() {
+  const watches = ownedWatches();   // past watches are not part of this
   const bar = document.getElementById('coll-tag-filter-bar');
   if (!bar) return;
   if (collTagsHidden) { bar.innerHTML = ''; return; }
@@ -29407,6 +29482,8 @@ function renderTagFilterBar() {
 }
 
 function renderCollection(force) {
+  const watches = ownedWatches();   // past watches are not part of this
+  renderPastSection();
   maybePromptFirstWear();
   maybeShowFactModal();
   if (!force && _lastRenderedGen.collection === _dataGen) return;
@@ -29894,6 +29971,7 @@ function simTileHTML(w, kind) {
 }
 
 function renderCollectionSim() {
+  const watches = ownedWatches();   // past watches are not part of this
   const el = document.getElementById('watches-grid');
   const tagBar = document.getElementById('coll-tag-filter-bar');
   if (tagBar) tagBar.innerHTML = '';
@@ -29993,7 +30071,7 @@ function recKey() { return currentUser ? 'wr_rec_' + currentUser.id + (i18nLang(
 let _recKeyLoaded = null;
 function primeRecommendations() {
   if (!currentUser || _isDemoMode) return;
-  const payload = buildRecommendPayload(watches, logs, wishlist, Date.now());
+  const payload = buildRecommendPayload(ownedWatches(), logs, wishlist, Date.now());
   if (payload.wishlist.length < 2) { _recResult = null; return; }
   const key = recommendCacheKey(payload);
   if (_recKeyLoaded === key) return;
@@ -30600,6 +30678,9 @@ function openAddWatch() {
   document.getElementById('w-ins-cost-row').style.display = 'none';
   document.getElementById('watch-modal-title').textContent = tx('Add Watch');
   document.getElementById('modal-delete-btn').style.display = 'none';
+  document.getElementById('wm-past').classList.add('hidden');
+  document.getElementById('wm-past-link').classList.add('hidden');
+  document.getElementById('watch-modal-wear').classList.remove('hidden');
   document.getElementById('footer-enhance-btn').style.display = 'none';
   document.getElementById('footer-value-btn').style.display = 'none';
   document.getElementById('edit-identity-strip').style.display = 'none';
@@ -30883,6 +30964,17 @@ function openEditWatch(id) {
   updateIdentityStrip(w.name, w.brand, w.ref);
   document.getElementById('edit-identity-strip').style.display = '';
   syncWatchModalWear();
+  // A past watch: say what happened and offer the way back; wearing, Enhance and
+  // Value are for watches still owned.
+  const _past = !!w.pastReason;
+  document.getElementById('wm-past').classList.toggle('hidden', !_past);
+  document.getElementById('wm-past-link').classList.toggle('hidden', _past);
+  document.getElementById('watch-modal-wear').classList.toggle('hidden', _past);
+  if (_past) {
+    document.getElementById('wm-past-text').innerHTML = pastRowMeta(w, true);
+    document.getElementById('footer-enhance-btn').style.display = 'none';
+    document.getElementById('footer-value-btn').style.display = 'none';
+  }
   loadModelOwnersRow(w);
   buildBrandSelect(w.brand);
   document.getElementById('w-name').value               = w.name;
@@ -31599,9 +31691,162 @@ async function saveWatch() {
   } finally { if (_swBtn) { _swBtn.disabled = false; _swBtn.textContent = tx('Save Watch'); } }
 }
 
+// ══════════════════════════════════════════
+//  PAST WATCHES (sold, traded, gifted, lost)
+// ══════════════════════════════════════════
+// A watch the member no longer owns keeps its row, wears and readings: `pastReason` marks
+// it. `watches` still holds every watch, so history and old posts resolve their names;
+// anything that is about what the member owns NOW reads ownedWatches() instead.
+const PAST_REASONS = [['sold', 'Sold'], ['traded', 'Traded'], ['gifted', 'Gifted'], ['lost', 'Lost or stolen']];
+function ownedWatches() { return watches.filter(w => !w.pastReason); }
+function pastWatches() {
+  return watches.filter(w => w.pastReason)
+    .sort((a, b) => String(b.pastDate || '').localeCompare(String(a.pastDate || '')));
+}
+// What a sale made or lost against the price paid; null unless both are known.
+function saleResult(w) {
+  if (!w || w.pastReason !== 'sold' || w.soldPrice == null || w.soldPrice === '') return null;
+  const paid = Number(w.price), sold = Number(w.soldPrice);
+  if (!(paid > 0) || !Number.isFinite(sold)) return null;
+  return sold - paid;
+}
+// The closed "Past watches" row: how many, how many sold, and what the sales made in all.
+function pastSummary(list) {
+  const sold = (list || []).filter(w => w.pastReason === 'sold');
+  const results = sold.map(saleResult).filter(r => r != null);
+  return { count: (list || []).length, sold: sold.length, result: results.length ? results.reduce((t, r) => t + r, 0) : null };
+}
+// "+$650" / "-$1,200" / "$0", coloured like a market gain.
+function signedMoneyHtml(n) {
+  const txt = n === 0 ? '$0' : (n > 0 ? '+' : '-') + fmtMoney(Math.abs(n));
+  return `<span class="${n >= 0 ? 'u-c-success-text' : 'u-c-danger-text'}">${txt}</span>`;
+}
+// What happened and when, for a row (month and year) or the watch screen (long = full date).
+function pastWhatWhen(w, long) {
+  const d = w.pastDate ? new Date(w.pastDate + 'T00:00:00') : null;
+  const date = d && !isNaN(d) ? d.toLocaleDateString(I18N_LOCALE, long ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', year: 'numeric' }) : '';
+  if (w.pastReason === 'sold')   return date ? tx('Sold {date}', { date })   : tx('Sold');
+  if (w.pastReason === 'traded') return date ? tx('Traded {date}', { date }) : tx('Traded');
+  if (w.pastReason === 'gifted') return date ? tx('Gifted {date}', { date }) : tx('Gifted');
+  return date ? tx('Lost {date}', { date }) : tx('Lost or stolen');
+}
+function pastRowMeta(w, long) {
+  const parts = [escHtml(pastWhatWhen(w, long))];
+  if (w.pastReason === 'sold' && w.soldPrice != null) parts.push(fmtMoney(w.soldPrice) === '—' ? '$0' : fmtMoney(w.soldPrice));
+  const r = saleResult(w);
+  if (r != null) parts.push(signedMoneyHtml(r));
+  else if (w.pastReason !== 'sold') { const n = wearsForWatch(w.id); if (n) parts.push(escHtml(n === 1 ? tx('worn once') : tx('worn {n} times', { n }))); }
+  return parts.join(' · ');
+}
+
+// The closed section under the Collection. Open state is remembered on the device.
+let _collPastOpen = safeLS.get('wr_coll_past_open') === '1';
+function toggleCollPast() {
+  _collPastOpen = !_collPastOpen;
+  safeLS.set('wr_coll_past_open', _collPastOpen ? '1' : '0');
+  renderPastSection();
+}
+function renderPastSection() {
+  const el = document.getElementById('coll-past');
+  if (!el) return;
+  const list = pastWatches();
+  // Not while picking watches to share, and not in the What-if sandbox: neither is about the past.
+  if (!list.length || _collSelect || simMode) { el.innerHTML = ''; el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  const sum = pastSummary(list);
+  const bits = [];
+  if (sum.sold) bits.push(escHtml(tx('{n} sold', { n: sum.sold })));
+  if (sum.result != null) bits.push(signedMoneyHtml(sum.result));
+  el.innerHTML = `<div class="wl-folder${_collPastOpen ? ' open' : ''}" id="coll-past-folder">
+    <div class="wl-folder-header" onclick="toggleCollPast()" role="button" tabindex="0" aria-expanded="${_collPastOpen}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+      <span class="wl-folder-name">${escHtml(tx('Past watches'))}</span>
+      <span class="wl-folder-count">${sum.count}</span>
+      ${bits.length ? `<span class="text-meta u-ws-nowrap u-ml-1-5" id="coll-past-sum">${bits.join(' · ')}</span>` : ''}
+      <span class="wl-folder-thumbs"></span>
+      <span class="wl-folder-chevron"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>
+    </div>
+    <div class="wl-folder-items panel watch-rows">${list.map(w => watchRowHtml({
+      id: w.id, image: w.image, brand: w.brand, name: w.name,
+      title: `<span class="text-muted">${escUser(w.brand)} ${escUser(watchModelName(w))}</span>`,
+      meta: pastRowMeta(w),
+      click: `openEditWatch('${w.id}')`,
+    })).join('')}</div>
+  </div>`;
+}
+
+// The sheet: what happened, when, and for a sale the price.
+let _pastSheetId = null, _pastSheetReason = 'sold';
+function openPastSheet(id) {
+  if (demoGuard()) return;
+  const w = watches.find(x => x.id === id);
+  if (!w) return;
+  _pastSheetId = id;
+  document.getElementById('del-modal').classList.add('hidden');
+  document.getElementById('past-modal-sub').textContent =
+    `${w.brand} ${watchModelName(w)}` + (w.price ? ' · ' + tx('paid {price}', { price: fmtMoney(w.price) }) : '');
+  document.getElementById('past-date').value = w.pastDate || todayStr();
+  setPriceInput('past-price', w.soldPrice != null ? w.soldPrice : '');
+  document.getElementById('past-save-btn').textContent = w.pastReason ? tx('Save') : tx('Move to Past watches');
+  pickPastReason(w.pastReason || 'sold');
+  document.getElementById('past-modal').classList.remove('hidden');
+}
+function closePastSheet() {
+  document.getElementById('past-modal').classList.add('hidden');
+  _pastSheetId = null;
+}
+function pickPastReason(r) {
+  _pastSheetReason = r;
+  document.querySelectorAll('#past-reasons .chip').forEach(b => {
+    const on = b.dataset.reason === r;
+    b.classList.toggle('selected', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  document.getElementById('past-price-group').classList.toggle('hidden', r !== 'sold');
+}
+function savePastWatch() {
+  if (demoGuard()) return;
+  const idx = watches.findIndex(x => x.id === _pastSheetId);
+  if (idx === -1) { closePastSheet(); return; }
+  const wasPast = !!watches[idx].pastReason;
+  watches[idx] = {
+    ...watches[idx],
+    pastReason: _pastSheetReason,
+    pastDate: document.getElementById('past-date').value || todayStr(),
+    soldPrice: _pastSheetReason === 'sold' ? readPrice('past-price') : null,
+  };
+  const id = watches[idx].id;
+  delete eloRatings[id];             // out of the ranking game
+  safeSetJSON(STORE_ELO, eloRatings);
+  if (selWatchId === id) selWatchId = null;
+  markDirty('watches', id);
+  save();
+  cloudSync();
+  closePastSheet();
+  if (!document.getElementById('watch-modal').classList.contains('hidden')) closeWatchModal();
+  _dataGen++;
+  renderCollection(true);
+  if (window.posthog && !wasPast) posthog.capture('watch_marked_past', { reason: _pastSheetReason });
+  toast(wasPast ? 'Saved' : 'Moved to Past watches');
+}
+function restorePastWatch(id) {
+  if (demoGuard()) return;
+  const idx = watches.findIndex(x => x.id === id);
+  if (idx === -1) return;
+  watches[idx] = { ...watches[idx], pastReason: null, pastDate: null, soldPrice: null };
+  markDirty('watches', id);
+  save();
+  cloudSync();
+  closeWatchModal();
+  _dataGen++;
+  renderCollection(true);
+  toast('Back in your collection');
+}
+
 function openDelModal(id) {
   if (demoGuard()) return;
   deletingId = id;
+  const _dw = watches.find(x => x.id === id);
+  document.getElementById('del-modal-past').classList.toggle('hidden', !_dw || !!_dw.pastReason);
   document.getElementById('del-modal').classList.remove('hidden');
 }
 function closeDelModal() {
@@ -31689,7 +31934,7 @@ function renderYearInReview() {
   const newWatches = watches.filter(w => w.purchaseDate && w.purchaseDate.startsWith(yr)).length;
   // Unworn watches (no log this year)
   const wornSet = new Set(yLogs.map(l => l.watchId));
-  const unworn  = watches.filter(w => !wornSet.has(w.id)).length;
+  const unworn  = ownedWatches().filter(w => !wornSet.has(w.id)).length;
 
   // Most worn watch
   const wearMap = {};
@@ -31923,6 +32168,7 @@ async function fetchWeather() {
 }
 
 function computeWatchRec(skipSet) {
+  const watches = ownedWatches();   // past watches are not part of this
   if (!watches.length) return null;
   const rs = getRecSettings();
   const excludedSet = new Set(rs.excluded || []);
@@ -32095,6 +32341,7 @@ function computeWatchRec(skipSet) {
 let _currentRecWatchId = null;
 
 function skipRec() {
+  const watches = ownedWatches();   // past watches are not part of this
   if (_currentRecWatchId) recSkips.add(_currentRecWatchId);
   let next = computeWatchRec(recSkips);
   if (!next) { recSkips = new Set(); next = computeWatchRec(recSkips); }
@@ -32212,6 +32459,7 @@ function recCardHTML(rec) {
 // they were added), longest first, excluding today's pick. Tap → the log sheet for that
 // watch. 22% of active loggers' watches had never been logged on 2026-08-15.
 function renderNeglectedStrip() {
+  const watches = ownedWatches();   // past watches are not part of this
   const wrap = document.getElementById('neglected-strip');
   const el = document.getElementById('neglected-chips');
   if (!wrap || !el) return;
@@ -32230,6 +32478,7 @@ function renderNeglectedStrip() {
 }
 
 function renderWatchRecommendation() {
+  const watches = ownedWatches();   // past watches are not part of this
   const el = document.getElementById('rec-container');
   if (!el) return;
   if (!watches.length) { el.innerHTML = ''; return; }
@@ -32366,6 +32615,7 @@ function lbToggleAll() {
 }
 
 function renderStatsRow(fl) {
+  const watches = ownedWatches();   // past watches are not part of this
   const el     = document.getElementById('stats-row');
   const total  = uniqueWears(fl);
   const days   = new Set(fl.map(l=>l.date)).size;
@@ -32510,6 +32760,7 @@ function setCollValueRange(range) {
 }
 
 function renderChCollectionValue() {
+  const watches = ownedWatches();   // past watches are not part of this
   if (chCollValue) { chCollValue.destroy(); chCollValue = null; }
   const dms = d => new Date(d + 'T12:00:00').getTime();
   const rangeEl = document.getElementById('ch-collvalue-range');
@@ -32629,7 +32880,7 @@ function renderCollectionReport(fl) {
   const wm = {};
   const _crSeen = new Set();
   fl.forEach(l => { const k = l.watchId + '|' + l.date; if (!_crSeen.has(k)) { _crSeen.add(k); wm[l.watchId] = (wm[l.watchId]||0) + 1; } });
-  const owned = watches;
+  const owned = ownedWatches();
 
   // Build row data
   const _crNow = new Date(todayStr() + 'T12:00:00');
@@ -34344,7 +34595,7 @@ async function af2RunDetectAndIdentify(base64) {
             caseDiameter: id.caseDiameter || '',
           });
           w._af2Identified = { brand: w.brand, model: w.model, reference: w.reference, confidence: w.confidence };
-          w._af2Duplicate = watches.some(ew =>
+          w._af2Duplicate = ownedWatches().some(ew =>
             ew.brand && w.brand && ew.brand.toLowerCase() === w.brand.toLowerCase()
             && ew.name && w.model && ew.name.toLowerCase() === w.model.toLowerCase()
             && w.reference && ew.ref && ew.ref.toLowerCase() === w.reference.toLowerCase()
@@ -35121,6 +35372,7 @@ function maybeShowEnhanceNudge(watch, surface) {
 }
 
 async function enhanceAllWatches(scopedIds) {
+  const watches = ownedWatches();   // past watches are not part of this
   if (demoGuard()) return;
   if (!watches.length) { toast('No watches to enhance', 'info'); return; }
   let target;
@@ -35707,6 +35959,7 @@ function toggleCollSelect(id) {
 // A folder's tick takes all of its watches (or drops them when all are in),
 // within what the watch-type filter shows.
 function toggleCollFolderSelect(brandKey) {
+  const watches = ownedWatches();   // past watches are not part of this
   if (!_collSelect) return;
   const visible = collTagFilter ? watches.filter(w => (w.tags || []).includes(collTagFilter)) : watches;
   const folder = groupWishlistByBrand(visible).folders.find(f => f.key === brandKey);
@@ -35715,6 +35968,7 @@ function toggleCollFolderSelect(brandKey) {
   renderCollection(true);
 }
 function collSelectAll() {
+  const watches = ownedWatches();   // past watches are not part of this
   if (!_collSelect) return;
   const visible = collTagFilter ? watches.filter(w => (w.tags || []).includes(collTagFilter)) : watches;
   _collSelect = new Set(visible.map(w => w.id));
@@ -35817,8 +36071,8 @@ function closeCollectionShareSheet() {
 
 function openCollectionShareSheet() {
   if (!_collSelect || _collSelect.size === 0) return;
-  const items = collShareItems(watches, _collSelect);
-  const priv = collSharePrivateCount(watches, _collSelect);
+  const items = collShareItems(ownedWatches(), _collSelect);
+  const priv = collSharePrivateCount(ownedWatches(), _collSelect);
   const n = items.length;
   document.getElementById('coll-share-done').style.display = 'none';
   const compose = document.getElementById('coll-share-compose');
@@ -35884,7 +36138,7 @@ async function mintCollectionShare() {
   if (btn) btn.disabled = true;
   const label = (document.getElementById('coll-share-label')?.value || '').trim();
   // Gate on the RESOLVED items, not the tick count (see mintWishlistShare).
-  const ids = collShareItems(watches, _collSelect).map(i => i.id);
+  const ids = collShareItems(ownedWatches(), _collSelect).map(i => i.id);
   if (!ids.length) {
     if (btn) btn.disabled = false;
     toast('Nothing left to share', 'error');
@@ -37179,6 +37433,7 @@ function initReminder() {
 
 // ── Warranty expiry alerts ───────────────────────────────────────────────────
 function checkWarrantyAlerts() {
+  const watches = ownedWatches();   // past watches are not part of this
   if (safeSS.get('wl_warranty_dismissed')) return;
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const expiring = watches.filter(w => {
@@ -37203,6 +37458,7 @@ function dismissWarrantyBanner() {
 
 // ── Service-due alerts (the warranty banner's twin) ─────────────────────────
 function checkServiceAlerts() {
+  const watches = ownedWatches();   // past watches are not part of this
   if (safeSS.get('wl_service_dismissed')) return;
   const due = watches.filter(w => { const s = serviceStatus(w); return s && s.days >= 0 && s.days <= 30; });
   if (!due.length) return;
@@ -37239,7 +37495,7 @@ function maybeShowLogAgainBanner(force = false, watchId = null) {
   // A push tap (force) skips the 5pm gate — the reminder itself was sent at 5pm local, and
   // "wearing it again today?" still holds if it's opened the next morning with nothing logged.
   const hour = force ? 24 : new Date().getHours();
-  const cand = (watchId && watches.find(w => w.id === watchId)) || logAgainCandidate({ logs, watches, today, hour });
+  const cand = (watchId && watches.find(w => w.id === watchId)) || logAgainCandidate({ logs, watches: ownedWatches(), today, hour });
   if (!cand || hasWornToday(logs, cand.id, today)) return;
   const label = [cand.brand, watchModelName(cand)].filter(Boolean).join(' ');
   const title = document.getElementById('logagain-title');
@@ -37724,6 +37980,7 @@ const _overlayCloseMap = {
   'following-modal':     closeFollowingModal,
   'watch-modal':         closeWatchModal,
   'del-modal':           closeDelModal,
+  'past-modal':          closePastSheet,
   'confirm-modal':       _confirmCancel,
   'photo-paste-modal':   closePhotoPasteModal,
   'af2-sheet':            closeAf2Sheet,
@@ -39492,6 +39749,7 @@ function msrHistBack() {
 }
 // From a watch with no readings: back to Measure with that watch already picked.
 function msrMeasureWatch(id) {
+  const watches = ownedWatches();   // past watches are not part of this
   if (!id || !watches.some(w => w.id === id)) return;
   _msrHistWatchId = null;
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
@@ -40494,6 +40752,7 @@ function openMeasureModal() {
 }
 
 function openMeasureInline() {
+  const watches = ownedWatches();   // past watches are not part of this
   flushMeasureWrites(); // drain any measurement writes that failed to upload earlier
   _tgDebugSessionId = null;
   _msrKeptReading = null;
@@ -40554,6 +40813,7 @@ function renderMsrWatchCard() {
     <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="u-c-muted u-shrink-0"><path d="M6 9l6 6 6-6"/></svg>`;
 }
 async function openMsrWatchPicker() {
+  const watches = ownedWatches();   // past watches are not part of this
   const search = document.getElementById('msr-watch-picker-search');
   if (search) search.value = '';
   document.getElementById('msr-watch-picker-search-row')?.classList.toggle('hidden', watches.length < MSR_PICKER_SEARCH_MIN);
@@ -40569,7 +40829,7 @@ function renderMsrWatchPicker() {
   const list = document.getElementById('msr-watch-picker-list');
   if (!list) return;
   const cur = document.getElementById('msr-watch-select')?.value;
-  const items = msrPickerList(watches, _msrPickerRows, document.getElementById('msr-watch-picker-search')?.value || '');
+  const items = msrPickerList(ownedWatches(), _msrPickerRows, document.getElementById('msr-watch-picker-search')?.value || '');
   if (!items.length) { list.innerHTML = `<div class="empty empty-compact">${tx('No watches match')}</div>`; return; }
   list.innerHTML = items.map(({ w, latest }) => {
     const l = latest ? unsavedReadingLabel(latest) : null;
@@ -40587,6 +40847,7 @@ function closeMsrWatchPicker() {
   document.getElementById('msr-watch-picker')?.classList.add('hidden');
 }
 function pickMsrWatch(id) {
+  const watches = ownedWatches();   // past watches are not part of this
   closeMsrWatchPicker();
   const sel = document.getElementById('msr-watch-select');
   if (!sel || !watches.some(w => w.id === id) || sel.value === id) return;
