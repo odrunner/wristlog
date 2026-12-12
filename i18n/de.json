@@ -3179,5 +3179,17 @@
  "Notes on Your Watches": "Notizen zu deinen Uhren",
  "Every watch now has a <strong>Notes</strong> section: open a watch in your <strong>Collection</strong> and write anything you want to remember, like where you bought it or when it was last serviced. Only you see your notes.": "Jede Uhr hat jetzt einen Bereich <strong>Notizen</strong>: Öffne eine Uhr in deiner <strong>Sammlung</strong> und schreib auf, was du dir merken willst, etwa wo du sie gekauft hast oder wann sie zuletzt beim Service war. Nur du siehst deine Notizen.",
  "Keep your own notes on a watch": "Eigene Notizen zu einer Uhr festhalten",
- "Open a watch and tap <strong>Notes</strong> to write anything you want to remember: where you bought it, its service history, the story behind it. Only you see your notes; they are never shown on your profile or in a shared link.": "Öffne eine Uhr und tippe auf <strong>Notizen</strong>, um aufzuschreiben, was du dir merken willst: wo du sie gekauft hast, ihre Servicehistorie, die Geschichte dahinter. Nur du siehst deine Notizen; sie erscheinen nie in deinem Profil oder in einem geteilten Link."
+ "Open a watch and tap <strong>Notes</strong> to write anything you want to remember: where you bought it, its service history, the story behind it. Only you see your notes; they are never shown on your profile or in a shared link.": "Öffne eine Uhr und tippe auf <strong>Notizen</strong>, um aufzuschreiben, was du dir merken willst: wo du sie gekauft hast, ihre Servicehistorie, die Geschichte dahinter. Nur du siehst deine Notizen; sie erscheinen nie in deinem Profil oder in einem geteilten Link.",
+ "{0} — service due within {1} days": "{0} — Service in den nächsten {1} Tagen fällig",
+ "{0} watches with a service due soon: {1}": "{0} Uhren mit bald fälligem Service: {1}",
+ "Insurance Cost ($ per year)": "Versicherungskosten ($ pro Jahr)",
+ "Next Service": "Nächster Service",
+ "Next Service Date and Insurance Cost": "Nächster Servicetermin und Versicherungskosten",
+ "Open a watch, then <strong>Docs &amp; Warranty</strong>. Set <strong>Next Service</strong> and the watch’s card shows “Service due” in the last 60 days and “Service overdue” after; a banner appears in the last 30 days. Mark a watch as Insured to add its insured value and its yearly insurance cost. Only you see these.": "Öffne eine Uhr, dann <strong>Papiere &amp; Garantie</strong>. Trag den <strong>Nächsten Service</strong> ein, und die Karte der Uhr zeigt in den letzten 60 Tagen „Service fällig“ und danach „Service überfällig“; in den letzten 30 Tagen erscheint ein Hinweis. Markiere eine Uhr als Versichert, um ihren Versicherungswert und die jährlichen Versicherungskosten einzutragen. Nur du siehst diese Angaben.",
+ "service {date}": "Service {date}",
+ "Service Due Soon": "Service bald fällig",
+ "Service due: {0}d": "Service fällig: {0} T.",
+ "Service overdue": "Service überfällig",
+ "Track the next service and the insurance cost": "Nächsten Service und Versicherungskosten im Blick behalten",
+ "Two new fields under <strong>Docs &amp; Warranty</strong> on every watch. Set a <strong>Next Service</strong> date and the watch’s card reminds you when it is 60 days away, with a banner in the last 30. For an insured watch, add what the insurance costs you per year. Only you see both.": "Zwei neue Felder unter <strong>Papiere &amp; Garantie</strong> bei jeder Uhr. Trag ein Datum für den <strong>Nächsten Service</strong> ein, und die Karte der Uhr erinnert dich 60 Tage vorher, mit einem Hinweis in den letzten 30 Tagen. Bei einer versicherten Uhr kannst du eintragen, was die Versicherung pro Jahr kostet. Nur du siehst beides."
 }

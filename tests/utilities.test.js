@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   todayStr, fmtDate, fmtMonYear, initials, escHtml, escAttr,
-  profileInitials, formatFeedDate, formatCommentTime, warrantyStatus,
+  profileInitials, formatFeedDate, formatCommentTime, warrantyStatus, serviceStatus,
 } from '../wrotate_test.js';
 
 // ── todayStr ─────────────────────────────────────────────────────────────────
@@ -304,6 +304,28 @@ describe('formatCommentTime', () => {
     const result = formatCommentTime(ts, now);
     expect(result).toContain('Jun');
     expect(result).toContain('1');
+  });
+});
+
+// ── serviceStatus ────────────────────────────────────────────────────────────
+describe('serviceStatus', () => {
+  const today = new Date('2024-06-15T12:00:00');
+  it('is null without a date, with a bad date, or more than 60 days out', () => {
+    expect(serviceStatus({}, today)).toBeNull();
+    expect(serviceStatus({ nextService: null }, today)).toBeNull();
+    expect(serviceStatus({ nextService: 'not-a-date' }, today)).toBeNull();
+    expect(serviceStatus({ nextService: '2024-08-15' }, today)).toBeNull();
+  });
+  it('counts the days in the last 60, today included', () => {
+    expect(serviceStatus({ nextService: '2024-07-05' }, today)).toEqual({ days: 20, text: 'Service due: 20d' });
+    expect(serviceStatus({ nextService: '2024-08-14' }, today)).toEqual({ days: 60, text: 'Service due: 60d' });
+    expect(serviceStatus({ nextService: '2024-06-15' }, today)).toEqual({ days: 0, text: 'Service due: 0d' });
+  });
+  it('says overdue once the date has passed', () => {
+    expect(serviceStatus({ nextService: '2024-06-14' }, today)).toEqual({ days: -1, text: 'Service overdue' });
+  });
+  it('defaults to the real today', () => {
+    expect(serviceStatus({ nextService: '2000-01-01' }).text).toBe('Service overdue');
   });
 });
 

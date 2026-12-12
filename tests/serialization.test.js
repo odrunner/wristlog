@@ -156,6 +156,21 @@ describe('watch notes (private, owner-only)', () => {
   });
 });
 
+describe('watch next service date and insurance cost (private, owner-only)', () => {
+  it('round-trips both, and stores blanks as null', () => {
+    const row = watchToRow({ id: 'w1', nextService: '2027-03-15', insuranceCost: 210 }, 'u1');
+    expect(row.next_service).toBe('2027-03-15');
+    expect(row.insurance_cost).toBe(210);
+    expect(watchToRow({ id: 'w1' }, 'u1').next_service).toBeNull();
+    expect(watchToRow({ id: 'w1', insuranceCost: 0 }, 'u1').insurance_cost).toBeNull();
+    const w = rowToWatch({ id: 'w1', next_service: '2027-03-15', insurance_cost: 210 });
+    expect(w.nextService).toBe('2027-03-15');
+    expect(w.insuranceCost).toBe(210);
+    expect(rowToWatch({ id: 'w1' }).nextService).toBeNull();
+    expect(rowToWatch({ id: 'w1' }).insuranceCost).toBeNull();
+  });
+});
+
 describe('watch nickname (private, owner-only)', () => {
   it('round-trips, trimmed and capped at 40 characters; empty saves as null', () => {
     expect(watchToRow({ id: 'w1', nickname: '  Blue dial  ' }, 'u1').nickname).toBe('Blue dial');

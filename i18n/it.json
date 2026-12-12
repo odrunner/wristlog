@@ -3180,5 +3180,17 @@
  "Notes on Your Watches": "Note sui tuoi orologi",
  "Every watch now has a <strong>Notes</strong> section: open a watch in your <strong>Collection</strong> and write anything you want to remember, like where you bought it or when it was last serviced. Only you see your notes.": "Ogni orologio ha ora una sezione <strong>Note</strong>: apri un orologio nella tua <strong>Collezione</strong> e scrivi quello che vuoi ricordare, come dove l'hai comprato o quando è stata fatta l'ultima revisione. Le tue note le vedi solo tu.",
  "Keep your own notes on a watch": "Tieni le tue note su un orologio",
- "Open a watch and tap <strong>Notes</strong> to write anything you want to remember: where you bought it, its service history, the story behind it. Only you see your notes; they are never shown on your profile or in a shared link.": "Apri un orologio e tocca <strong>Note</strong> per scrivere quello che vuoi ricordare: dove l'hai comprato, la cronologia delle revisioni, la sua storia. Le tue note le vedi solo tu; non compaiono mai nel tuo profilo né in un link condiviso."
+ "Open a watch and tap <strong>Notes</strong> to write anything you want to remember: where you bought it, its service history, the story behind it. Only you see your notes; they are never shown on your profile or in a shared link.": "Apri un orologio e tocca <strong>Note</strong> per scrivere quello che vuoi ricordare: dove l'hai comprato, la cronologia delle revisioni, la sua storia. Le tue note le vedi solo tu; non compaiono mai nel tuo profilo né in un link condiviso.",
+ "{0} — service due within {1} days": "{0} — revisione prevista entro {1} giorni",
+ "{0} watches with a service due soon: {1}": "{0} orologi con una revisione in arrivo: {1}",
+ "Insurance Cost ($ per year)": "Costo assicurazione ($ all'anno)",
+ "Next Service": "Prossima revisione",
+ "Next Service Date and Insurance Cost": "Data della prossima revisione e costo dell'assicurazione",
+ "Open a watch, then <strong>Docs &amp; Warranty</strong>. Set <strong>Next Service</strong> and the watch’s card shows “Service due” in the last 60 days and “Service overdue” after; a banner appears in the last 30 days. Mark a watch as Insured to add its insured value and its yearly insurance cost. Only you see these.": "Apri un orologio, poi <strong>Documenti e garanzia</strong>. Imposta la <strong>Prossima revisione</strong> e la scheda dell'orologio mostra «Revisione tra» negli ultimi 60 giorni e «Revisione scaduta» dopo; negli ultimi 30 giorni compare un avviso. Segna un orologio come Assicurato per aggiungere il valore assicurato e il costo annuo dell'assicurazione. Questi dati li vedi solo tu.",
+ "service {date}": "revisione {date}",
+ "Service Due Soon": "Revisione in arrivo",
+ "Service due: {0}d": "Revisione tra: {0} g",
+ "Service overdue": "Revisione scaduta",
+ "Track the next service and the insurance cost": "Tieni traccia della prossima revisione e del costo dell'assicurazione",
+ "Two new fields under <strong>Docs &amp; Warranty</strong> on every watch. Set a <strong>Next Service</strong> date and the watch’s card reminds you when it is 60 days away, with a banner in the last 30. For an insured watch, add what the insurance costs you per year. Only you see both.": "Due nuovi campi in <strong>Documenti e garanzia</strong> su ogni orologio. Imposta la data della <strong>Prossima revisione</strong> e la scheda dell'orologio te lo ricorda quando mancano 60 giorni, con un avviso negli ultimi 30. Per un orologio assicurato, aggiungi quanto ti costa l'assicurazione all'anno. Li vedi solo tu."
 }

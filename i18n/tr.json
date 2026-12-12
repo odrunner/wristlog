@@ -3182,5 +3182,17 @@
  "Notes on Your Watches": "Saatlerin için notlar",
  "Every watch now has a <strong>Notes</strong> section: open a watch in your <strong>Collection</strong> and write anything you want to remember, like where you bought it or when it was last serviced. Only you see your notes.": "Artık her saatin bir <strong>Notlar</strong> bölümü var: <strong>Koleksiyonundan</strong> bir saat aç ve hatırlamak istediğin her şeyi yaz; örneğin nereden aldığını veya en son ne zaman servise gittiğini. Notlarını yalnızca sen görürsün.",
  "Keep your own notes on a watch": "Bir saat için kendi notlarını tut",
- "Open a watch and tap <strong>Notes</strong> to write anything you want to remember: where you bought it, its service history, the story behind it. Only you see your notes; they are never shown on your profile or in a shared link.": "Bir saati aç ve hatırlamak istediklerini yazmak için <strong>Notlar</strong>'a dokun: nereden aldığın, servis geçmişi, ardındaki hikâye. Notlarını yalnızca sen görürsün; profilinde veya paylaşılan bir bağlantıda asla gösterilmez."
+ "Open a watch and tap <strong>Notes</strong> to write anything you want to remember: where you bought it, its service history, the story behind it. Only you see your notes; they are never shown on your profile or in a shared link.": "Bir saati aç ve hatırlamak istediklerini yazmak için <strong>Notlar</strong>'a dokun: nereden aldığın, servis geçmişi, ardındaki hikâye. Notlarını yalnızca sen görürsün; profilinde veya paylaşılan bir bağlantıda asla gösterilmez.",
+ "{0} — service due within {1} days": "{0} — servis tarihi {1} gün içinde",
+ "{0} watches with a service due soon: {1}": "Servisi yaklaşan {0} saat: {1}",
+ "Insurance Cost ($ per year)": "Sigorta maliyeti (yıllık $)",
+ "Next Service": "Sonraki servis",
+ "Next Service Date and Insurance Cost": "Sonraki servis tarihi ve sigorta maliyeti",
+ "Open a watch, then <strong>Docs &amp; Warranty</strong>. Set <strong>Next Service</strong> and the watch’s card shows “Service due” in the last 60 days and “Service overdue” after; a banner appears in the last 30 days. Mark a watch as Insured to add its insured value and its yearly insurance cost. Only you see these.": "Bir saati aç, ardından <strong>Belgeler ve garanti</strong> bölümüne gir. <strong>Sonraki servis</strong> tarihini gir; saatin kartı son 60 günde “Servise kalan”, tarih geçince “Servis gecikti” yazar; son 30 günde bir bildirim şeridi çıkar. Sigorta değerini ve yıllık sigorta maliyetini eklemek için saati Sigortalı olarak işaretle. Bunları yalnızca sen görürsün.",
+ "service {date}": "servis {date}",
+ "Service Due Soon": "Servis yaklaşıyor",
+ "Service due: {0}d": "Servise kalan: {0} g",
+ "Service overdue": "Servis gecikti",
+ "Track the next service and the insurance cost": "Sonraki servisi ve sigorta maliyetini takip et",
+ "Two new fields under <strong>Docs &amp; Warranty</strong> on every watch. Set a <strong>Next Service</strong> date and the watch’s card reminds you when it is 60 days away, with a banner in the last 30. For an insured watch, add what the insurance costs you per year. Only you see both.": "Her saatte <strong>Belgeler ve garanti</strong> altında iki yeni alan var. <strong>Sonraki servis</strong> tarihini gir; saatin kartı 60 gün kala hatırlatır, son 30 günde de bir bildirim şeridi çıkar. Sigortalı bir saat için sigortanın sana yıllık maliyetini ekle. İkisini de yalnızca sen görürsün."
 }

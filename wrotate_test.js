@@ -868,6 +868,7 @@ export function watchToRow(w, userId, eloRatings = {}) {
     functions: w.functions||null, bph: w.bph||null,
     nickname: (w.nickname||'').trim().slice(0, 40)||null,
     notes: (w.notes||'').trim().slice(0, 2000)||null,
+    next_service: w.nextService||null, insurance_cost: w.insuranceCost||null,
   };
 }
 
@@ -905,6 +906,7 @@ export function rowToWatch(r) {
     functions: r.functions||null, bph: r.bph||null,
     nickname: r.nickname||'',
     notes: r.notes||'',
+    nextService: r.next_service||null, insuranceCost: r.insurance_cost||null,
   };
 }
 
@@ -1495,6 +1497,20 @@ export function monthRevNav(year, month, dir) {
   if (m < 0)  { m = 11; y--; }
   if (m > 11) { m = 0;  y++; }
   return { year: y, month: m };
+}
+
+// Next service date, the warranty's twin: a card line in the last 60 days and after the
+// date has passed, nothing before that.
+export function serviceStatus(w, today = new Date()) {
+  if (!w.nextService) return null;
+  const todayNorm = new Date(today); todayNorm.setHours(0, 0, 0, 0);
+  // Midnight to midnight, so the count is whole days whatever the hour.
+  const due = new Date(w.nextService + 'T00:00:00');
+  const days = Math.round((due - todayNorm) / 86400000);
+  if (isNaN(days)) return null;
+  if (days < 0)   return { days, text: 'Service overdue' };
+  if (days <= 60) return { days, text: `Service due: ${days}d` };
+  return null;
 }
 
 // ══════════════════════════════════════════

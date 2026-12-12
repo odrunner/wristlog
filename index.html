@@ -167,7 +167,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=423a67c1', it: 'i18n/it.js?v=0fa2b033', fr: 'i18n/fr.js?v=8c27dd42', tr: 'i18n/tr.js?v=c9a70970', de: 'i18n/de.js?v=81f94bcf', pt: 'i18n/pt.js?v=4581d1a8' };
+      var FILES = { es: 'i18n/es.js?v=5cdf5485', it: 'i18n/it.js?v=86ddae19', fr: 'i18n/fr.js?v=30327d9b', tr: 'i18n/tr.js?v=fb2e1814', de: 'i18n/de.js?v=eeeb3660', pt: 'i18n/pt.js?v=e72bfcd5' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -2581,6 +2581,10 @@
         <div class="body-muted">Your 2026 on WRotate as a story you tap through: your numbers, your most-worn watches, your busiest month, the timegrapher, and the type your year made you. It counts the year up to the day before it arrived, and only shows the slides you have something for. Find it any time in <strong>Stats</strong>. On the last slide, <strong>Share</strong> sends a picture of your year and a link anyone can open &#8212; a private watch is never named or pictured there.</div>
       </div>
       <div class="stack-3">
+        <div class="item-title">Next Service Date and Insurance Cost</div>
+        <div class="body-muted">Two new fields under <strong>Docs &amp; Warranty</strong> on every watch. Set a <strong>Next Service</strong> date and the watch&#8217;s card reminds you when it is 60 days away, with a banner in the last 30. For an insured watch, add what the insurance costs you per year. Only you see both.</div>
+      </div>
+      <div class="stack-3">
         <div class="item-title">Notes on Your Watches</div>
         <div class="body-muted">Every watch now has a <strong>Notes</strong> section: open a watch in your <strong>Collection</strong> and write anything you want to remember, like where you bought it or when it was last serviced. Only you see your notes.</div>
       </div>
@@ -3214,6 +3218,16 @@
       </div>
     </div>
     <button class="btn-close reminder-banner-close btn-plain-touch" onclick="dismissReminder()" title="Dismiss" aria-label="Dismiss">✕</button>
+  </div>
+
+  <!-- ════ SERVICE REMINDER BANNER (a next-service date within 30 days) ════ -->
+  <div id="service-banner" class="reminder-banner hidden u-bdc-mix-success-35 u-bg-mix-success-6">
+    <div class="reminder-banner-icon"></div>
+    <div class="reminder-banner-body">
+      <div class="reminder-banner-title u-c-success-text">Service Due Soon</div>
+      <div class="reminder-banner-sub" id="service-banner-sub"></div>
+    </div>
+    <button class="btn-close reminder-banner-close btn-plain-touch" aria-label="Dismiss" onclick="dismissServiceBanner()" title="Dismiss">✕</button>
   </div>
 
   <!-- ════ WARRANTY REMINDER BANNER ════ -->
@@ -3960,6 +3974,13 @@
             <div class="help-step-body">
               <div class="help-step-title">Keep your own notes on a watch</div>
               <div class="help-step-desc">Open a watch and tap <strong>Notes</strong> to write anything you want to remember: where you bought it, its service history, the story behind it. Only you see your notes; they are never shown on your profile or in a shared link.</div>
+            </div>
+          </div>
+          <div class="help-step">
+            <div class="help-step-num">9</div>
+            <div class="help-step-body">
+              <div class="help-step-title">Track the next service and the insurance cost</div>
+              <div class="help-step-desc">Open a watch, then <strong>Docs &amp; Warranty</strong>. Set <strong>Next Service</strong> and the watch&#8217;s card shows &#8220;Service due&#8221; in the last 60 days and &#8220;Service overdue&#8221; after; a banner appears in the last 30 days. Mark a watch as Insured to add its insured value and its yearly insurance cost. Only you see these.</div>
             </div>
           </div>
           <div class="row-start help-tip"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span><strong>Tip:</strong> "From Photo" works great for a quick start — snap your watch box and add everything in one go. For the most accurate data, use brand website URLs (rolex.com, omegawatches.com…) with the Fetch button.</span></div>
@@ -5178,11 +5199,17 @@
         <span class="modal-section-chevron" id="chv-sec-condition">▶</span>
       </button>
       <div class="modal-section-body collapsed" id="sec-condition">
-        <div class="form-row-3">
+        <div class="form-row">
           <div class="form-group">
             <label for="w-warranty">Warranty Expires</label>
             <input type="date" id="w-warranty">
           </div>
+          <div class="form-group">
+            <label for="w-service">Next Service</label>
+            <input type="date" id="w-service" max="9999-12-31" onchange="updateDocsSummary()">
+          </div>
+        </div>
+        <div class="form-row">
           <div class="form-group">
             <label for="w-box">Box</label>
             <select id="w-box">
@@ -5212,6 +5239,13 @@
           <div class="form-group" id="w-ins-value-group" style="display:none;">
             <label for="w-ins-value">Insured Value ($)</label>
             <input type="text" inputmode="decimal" id="w-ins-value" placeholder="0" autocomplete="off" oninput="fmtPriceInput(this)">
+          </div>
+        </div>
+        <!-- Insurance cost (yearly premium) and Next Service: private like price, no column grant -->
+        <div class="form-row" id="w-ins-cost-row" style="display:none;">
+          <div class="form-group">
+            <label for="w-ins-cost">Insurance Cost ($ per year)</label>
+            <input type="text" inputmode="decimal" id="w-ins-cost" placeholder="0" autocomplete="off" oninput="fmtPriceInput(this)">
           </div>
         </div>
       </div>
@@ -8300,6 +8334,7 @@ function watchToRow(w) {
     functions: w.functions||null, bph: w.bph||null,
     nickname: (w.nickname||'').trim().slice(0, 40)||null,
     notes: (w.notes||'').trim().slice(0, 2000)||null,
+    next_service: w.nextService||null, insurance_cost: w.insuranceCost||null,
   };
 }
 function rowToWatch(r) {
@@ -8332,6 +8367,7 @@ function rowToWatch(r) {
     functions: r.functions||null, bph: r.bph||null,
     nickname: r.nickname||'',
     notes: r.notes||'',
+    nextService: r.next_service||null, insuranceCost: r.insurance_cost||null,
   };
 }
 function logToRow(l) {
@@ -8420,7 +8456,7 @@ async function loadUserData() {
   const brandsFresh = brands.length > 0 &&
     (Date.now() - (+safeLS.get('wr_brandsFetchedAt') || 0)) < 86400000;
   const [wRes, lRes, wlRes, brRes] = await withTimeout(Promise.all([
-    _q(db.rpc('my_watches').select('id,created_at,brand,name,ref,movement,price,purchase_date,color,image,url,tags,straps,owner,market_price,market_price_date,market_price_src,watch_charts_url,price_history,warranty_expiry,has_box,has_papers,insurance,insured_value,insurance_notes,receipts,watch_privacy,elo_rating,year_range,movement_type,caliber,case_material,case_diameter,case_length,case_thickness,weight,water_resistance,crystal_type,gender,origin,description,background,functions,bph,model_id,nickname,notes').range(0, 9999)),
+    _q(db.rpc('my_watches').select('id,created_at,brand,name,ref,movement,price,purchase_date,color,image,url,tags,straps,owner,market_price,market_price_date,market_price_src,watch_charts_url,price_history,warranty_expiry,has_box,has_papers,insurance,insured_value,insurance_notes,receipts,watch_privacy,elo_rating,year_range,movement_type,caliber,case_material,case_diameter,case_length,case_thickness,weight,water_resistance,crystal_type,gender,origin,description,background,functions,bph,model_id,nickname,notes,next_service,insurance_cost').range(0, 9999)),
     // .range(): PostgREST caps an unbounded select at 1000 rows silently. A
     // truncated log set would quietly re-rank the Most Worn leaderboard rather
     // than fail, so ask for a bound well above the current max (422/user).
@@ -8459,6 +8495,9 @@ async function loadUserData() {
   // content until the next navigation (e.g. Track stuck on "Nothing to track yet"
   // even though watches loaded).
   _dataGen++;
+  // The boot checks ran on the cached list; a new device has none.
+  checkWarrantyAlerts();
+  checkServiceAlerts();
   const _activePage = document.querySelector('.page.active')?.id;
   if (_activePage === 'page-collection') renderCollection(true);
   else if (_activePage === 'page-track') renderTrack(true);
@@ -8688,7 +8727,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '11.22.11';
+const APP_VERSION = '12.05.33';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -30125,6 +30164,11 @@ function updateDocsSummary() {
     const d = new Date(warranty + 'T00:00:00');
     if (!isNaN(d)) parts.push(tx('expires {date}', { date: d.toLocaleDateString(I18N_LOCALE, { month: 'short', year: 'numeric' }) }));
   }
+  const service = document.getElementById('w-service')?.value;
+  if (service) {
+    const d = new Date(service + 'T00:00:00');
+    if (!isNaN(d)) parts.push(tx('service {date}', { date: d.toLocaleDateString(I18N_LOCALE, { month: 'short', year: 'numeric' }) }));
+  }
   sum.textContent = parts.length ? parts.join(' · ') : '—';
 }
 // The Notes header shows the note's first line, so a note is visible without opening it.
@@ -30548,11 +30592,12 @@ function openAddWatch() {
   selColor          = DEFAULT_WATCH_COLOR;
   wPendingImage     = null;
   wPendingFile      = null;
-  ['w-name','w-ref','w-nickname','w-notes','w-price','w-date','w-url','w-ins-value','w-warranty','w-manual-mp','w-caliber','w-case-diameter','w-case-length','w-case-thickness','w-case-material','w-crystal-type','w-water-resistance','w-weight','w-year-range','w-origin','w-functions-input','w-description','w-background'].forEach(id => document.getElementById(id).value = '');
+  ['w-name','w-ref','w-nickname','w-notes','w-price','w-date','w-url','w-ins-value','w-ins-cost','w-warranty','w-service','w-manual-mp','w-caliber','w-case-diameter','w-case-length','w-case-thickness','w-case-material','w-crystal-type','w-water-resistance','w-weight','w-year-range','w-origin','w-functions-input','w-description','w-background'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('w-insurance').value = '';
   document.getElementById('w-box').value = '';
   document.getElementById('w-papers').value = '';
   document.getElementById('w-ins-value-group').style.display = 'none';
+  document.getElementById('w-ins-cost-row').style.display = 'none';
   document.getElementById('watch-modal-title').textContent = tx('Add Watch');
   document.getElementById('modal-delete-btn').style.display = 'none';
   document.getElementById('footer-enhance-btn').style.display = 'none';
@@ -30851,9 +30896,12 @@ function openEditWatch(id) {
   // Insurance
   document.getElementById('w-insurance').value = w.insurance || '';
   setPriceInput('w-ins-value', w.insuredValue || '');
+  setPriceInput('w-ins-cost', w.insuranceCost || '');
+  document.getElementById('w-ins-cost-row').style.display = w.insurance === 'insured' ? '' : 'none';
   document.getElementById('w-ins-value-group').style.display = w.insurance === 'insured'     ? '' : 'none';
   // Warranty + Box/Papers
   document.getElementById('w-warranty').value = w.warrantyExpiry || '';
+  document.getElementById('w-service').value = w.nextService || '';
   document.getElementById('w-box').value    = w.hasBox    || '';
   document.getElementById('w-papers').value = w.hasPapers || '';
   // Market Pricing
@@ -30953,6 +31001,7 @@ function pickWatchModalImage() {
 function onInsuranceChange() {
   const v = document.getElementById('w-insurance').value;
   document.getElementById('w-ins-value-group').style.display  = v === 'insured'     ? '' : 'none';
+  document.getElementById('w-ins-cost-row').style.display     = v === 'insured'     ? '' : 'none';
 }
 
 // ── Warranty status helper ───────────────────────────────────────────────────
@@ -30965,6 +31014,20 @@ function warrantyStatus(w) {
   if (days <= 60) return { cls: 'warranty-expiring', text: `Warranty: ${days}d left` };
   const mo = Math.round(days / 30);
   return { cls: 'warranty-active', text: `✓ Warranty: ${mo}mo left` };
+}
+
+// Next service date, the warranty's twin: a card line in the last 60 days and after the
+// date has passed, nothing before that.
+function serviceStatus(w, today = new Date()) {
+  if (!w.nextService) return null;
+  const todayNorm = new Date(today); todayNorm.setHours(0, 0, 0, 0);
+  // Midnight to midnight, so the count is whole days whatever the hour.
+  const due = new Date(w.nextService + 'T00:00:00');
+  const days = Math.round((due - todayNorm) / 86400000);
+  if (isNaN(days)) return null;
+  if (days < 0)   return { days, text: 'Service overdue' };
+  if (days <= 60) return { days, text: `Service due: ${days}d` };
+  return null;
 }
 
 // ── Unified card tags (clean, no colors) ─────────────────────────────────────
@@ -30998,9 +31061,13 @@ function watchCardTagsHTML(w, wLogs) {
   // Warranty (active or expiring only, clean text)
   const ws = warrantyStatus(w);
   if (ws && ws.cls !== 'warranty-expired') {
-    const txt = ws.text.replace(/^Warranty:\s*/, '');
+    // Both texts carry their own "Warranty:" (the active one after a tick); keep one.
+    const txt = ws.text.replace(/^(?:✓\s*)?Warranty:\s*/, '');
     tags.push(`Warranty: ${txt}`);
   }
+  // Next service (due within 60 days, or overdue)
+  const sv = serviceStatus(w);
+  if (sv) tags.push(sv.text);
   // Purchase anniversary (same month+day as today)
   if (w.purchaseDate) {
     const pd = new Date(w.purchaseDate + 'T12:00:00');
@@ -31432,6 +31499,8 @@ async function saveWatch() {
     color:          selColor,
     insurance:      insStatus,
     insuredValue:   insStatus === 'insured'     ? readPrice('w-ins-value')                              : null,
+    insuranceCost:  insStatus === 'insured'     ? readPrice('w-ins-cost')                               : null,
+    nextService:    document.getElementById('w-service').value || null,
     insuranceNotes: '',
     warrantyExpiry: document.getElementById('w-warranty').value || null,
     hasBox:         document.getElementById('w-box').value    || null,
@@ -37105,6 +37174,7 @@ function initReminder() {
     Notification.requestPermission();
   }
   checkWarrantyAlerts();
+  checkServiceAlerts();
 }
 
 // ── Warranty expiry alerts ───────────────────────────────────────────────────
@@ -37129,6 +37199,24 @@ function checkWarrantyAlerts() {
 function dismissWarrantyBanner() {
   safeSS.set('wl_warranty_dismissed', '1');
   document.getElementById('warranty-banner').classList.add('hidden');
+}
+
+// ── Service-due alerts (the warranty banner's twin) ─────────────────────────
+function checkServiceAlerts() {
+  if (safeSS.get('wl_service_dismissed')) return;
+  const due = watches.filter(w => { const s = serviceStatus(w); return s && s.days >= 0 && s.days <= 30; });
+  if (!due.length) return;
+  const names = due.map(w => `${w.brand} ${watchModelName(w)}`);
+  const sub   = names.length === 1
+    ? `${names[0]} — service due within 30 days`
+    : `${names.length} watches with a service due soon: ${names.join(', ')}`;
+  document.getElementById('service-banner-sub').textContent = sub;
+  document.getElementById('service-banner').classList.remove('hidden');
+}
+
+function dismissServiceBanner() {
+  safeSS.set('wl_service_dismissed', '1');
+  document.getElementById('service-banner').classList.add('hidden');
 }
 
 function showReminderBanner() {
