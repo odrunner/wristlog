@@ -171,7 +171,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=049a6128', it: 'i18n/it.js?v=edee4139', fr: 'i18n/fr.js?v=2def2a2e', tr: 'i18n/tr.js?v=208ec2c2', de: 'i18n/de.js?v=bac70eaf', pt: 'i18n/pt.js?v=558343da' };
+      var FILES = { es: 'i18n/es.js?v=6f533567', it: 'i18n/it.js?v=18840bec', fr: 'i18n/fr.js?v=38b4cab8', tr: 'i18n/tr.js?v=52df7242', de: 'i18n/de.js?v=123d831d', pt: 'i18n/pt.js?v=f2b85f16' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -6408,8 +6408,8 @@
 <div id="toast" class="toast" aria-live="polite" role="status"></div>
 <div id="wear-strip" class="toast success wear-strip" aria-live="polite" role="status" inert><span id="wear-strip-msg" class="wear-strip-msg"></span><button class="btn btn-ghost btn-sm" id="wear-strip-undo" onclick="undoWearLog()">Undo</button><button class="btn btn-primary btn-sm" onclick="wearStripDetails()">Add details</button></div>
 <div id="badge-toast" class="toast toast-tap" aria-live="polite"></div>
-<div id="badge-wall-modal" class="overlay hidden"><div class="modal u-bdc-badge-border u-maxw-130 u-bg-badge-bg" style="position:relative;"><button onclick="closeBadgeWall()" class="btn-close modal-close" aria-label="Close">&times;</button><div id="badge-wall-content"></div></div></div>
-<div id="badge-detail-modal" class="overlay hidden" style="z-index:var(--z-modal-top);"><div class="modal u-bdc-badge-border u-maxw-90 u-bg-badge-bg" style="position:relative;"><button onclick="closeBadgeDetail()" class="btn-close modal-close" aria-label="Close">&times;</button><div id="badge-detail-content"></div></div></div>
+<div id="badge-wall-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Badges"><div class="modal u-bdc-badge-border u-maxw-130 u-bg-badge-bg" style="position:relative;"><button onclick="closeBadgeWall()" class="btn-close modal-close" aria-label="Close">&times;</button><div id="badge-wall-content"></div></div></div>
+<div id="badge-detail-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Badge" style="z-index:var(--z-modal-top);"><div class="modal u-bdc-badge-border u-maxw-90 u-bg-badge-bg" style="position:relative;"><button onclick="closeBadgeDetail()" class="btn-close modal-close" aria-label="Close">&times;</button><div id="badge-detail-content"></div></div></div>
 <div id="badge-reveal-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="badge-reveal-title">
   <div class="modal u-bdc-badge-border u-maxw-85 u-bg-badge-bg u-ta-center">
     <div class="modal-title u-justify-center u-c-badge-text" id="badge-reveal-title"><span id="badge-reveal-count"></span></div>
@@ -7759,6 +7759,8 @@ async function checkAndAwardBadges(context, postId) {
   }
 
   // Collection milestones
+  // Every watch ever owned, past ones included: a badge is not taken back when a
+  // watch is sold (owner's decision 2026-12-12). Only Full Audit looks at today's collection.
   const wCount = watches.length;
   if (!alreadyEarned(20) && wCount >= 5) { if (await awardBadge(20)) newlyEarned.push(BADGE_BY_REF[20]); }
   if (!alreadyEarned(21) && wCount >= 10) { if (await awardBadge(21)) newlyEarned.push(BADGE_BY_REF[21]); }
@@ -8795,7 +8797,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '12.10.58';
+const APP_VERSION = '12.12.34';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -18249,7 +18251,7 @@ function renderFeedCard(item) {
         ${heroIsPhoto ? '' : visBadgeInline}
         <div class="feed-dots-wrap" style="position:relative;">
           ${isMe
-            ? `<button class="feed-edit-btn" onclick="event.stopPropagation();toggleFeedMenu('${item.id}')" title="Edit post" aria-label="Edit post"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>
+            ? `<button class="feed-edit-btn" onclick="event.stopPropagation();toggleFeedMenu('${item.id}')" title="Post options" aria-label="Post options" aria-haspopup="menu" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>
               <div class="feed-menu hidden" id="feed-menu-${item.id}">
                 ${(vis === 'public' || isMe) ? `<div class="feed-menu-item" role="button" tabindex="0" onclick="sharePost('${item.id}');closeFeedMenu('${item.id}')">Share post</div>` : ''}
                 ${dmEnabled() ? `<div class="feed-menu-item" role="button" tabindex="0" onclick="openDmSendTo('${item.id}');closeFeedMenu('${item.id}')">Send to…</div>` : ''}
@@ -18259,7 +18261,7 @@ function renderFeedCard(item) {
                   ? `<div class="feed-menu-item" role="button" tabindex="0" onclick="unfeaturePost('${item.id}');closeFeedMenu('${item.id}')">Un-feature this post</div>`
                   : `<div class="feed-menu-item" role="button" tabindex="0" onclick="featurePost('${item.id}');closeFeedMenu('${item.id}')">★ Feature this post</div>`) : ''}
               </div>`
-            : `<button class="feed-edit-btn" onclick="event.stopPropagation();toggleFeedMenu('${item.id}')" title="More options" aria-label="More options"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
+            : `<button class="feed-edit-btn" onclick="event.stopPropagation();toggleFeedMenu('${item.id}')" title="More options" aria-label="More options" aria-haspopup="menu" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
               <div class="feed-menu hidden" id="feed-menu-${item.id}">
                 <div class="feed-menu-item" role="button" tabindex="0" data-pid="${escAttr(item.id)}" data-uid="${escAttr(item.user_id)}" data-uname="${escAttr(p?.username || '')}" data-dname="${escAttr(p?.display_name || '')}" onclick="viewUserFeed(this.dataset.uid,this.dataset.uname,this.dataset.dname);closeFeedMenu(this.dataset.pid)">Posts by this member</div>
                 ${(vis === 'public' || isMe) ? `<div class="feed-menu-item" role="button" tabindex="0" onclick="sharePost('${item.id}');closeFeedMenu('${item.id}')">Share post</div>` : ''}
@@ -18458,18 +18460,33 @@ function toggleFeedMenu(logId) {
   // Close all other open menus first
   document.querySelectorAll('.feed-menu:not(.hidden)').forEach(m => { if (m.id !== el.id) m.classList.add('hidden'); });
   el.classList.toggle('hidden');
-  if (!el.classList.contains('hidden')) {
-    const floated = placeFeedMenu(el);
-    const done  = () => { document.removeEventListener('click', close); window.removeEventListener('scroll', shut, true); };
-    // Close on outside click
-    const close = e => { if (!el.contains(e.target)) { el.classList.add('hidden'); done(); } };
-    // A floated menu is pinned to the screen, so it would drift off its button.
-    const shut  = () => { el.classList.add('hidden'); done(); };
-    setTimeout(() => {
-      document.addEventListener('click', close);
-      if (floated) window.addEventListener('scroll', shut, true);
-    }, 0);
-  }
+  // The button that opened it, to say open / closed and to take focus back on Escape.
+  const opener = (document.activeElement && document.activeElement.hasAttribute && document.activeElement.hasAttribute('aria-haspopup')) ? document.activeElement : null;
+  if (el.classList.contains('hidden')) { if (opener) opener.setAttribute('aria-expanded', 'false'); return; }
+  if (opener) opener.setAttribute('aria-expanded', 'true');
+  const floated = placeFeedMenu(el);
+  const done  = () => {
+    document.removeEventListener('click', close); document.removeEventListener('keydown', esc, true);
+    window.removeEventListener('scroll', shut, true);
+    if (opener) opener.setAttribute('aria-expanded', 'false');
+  };
+  // Close on outside click
+  const close = e => { if (!el.contains(e.target)) { el.classList.add('hidden'); done(); } };
+  // A floated menu is pinned to the screen, so it would drift off its button.
+  const shut  = () => { el.classList.add('hidden'); done(); };
+  // Escape closes the menu only (not the dialog or page behind it).
+  const esc   = e => {
+    if (e.key !== 'Escape' || el.classList.contains('hidden')) return;
+    e.stopPropagation(); e.preventDefault(); shut();
+    if (opener && opener.isConnected) opener.focus();
+  };
+  // Only the click listener has to wait (for the click that opened the menu to finish).
+  document.addEventListener('keydown', esc, true);
+  setTimeout(() => {
+    if (el.classList.contains('hidden')) return;   // closed again before this ran
+    document.addEventListener('click', close);
+    if (floated) window.addEventListener('scroll', shut, true);
+  }, 0);
 }
 // A feed card clips whatever hangs outside it, and a wear with no photo is
 // shorter than its own menu: "Edit post" sat below the card's edge, unreachable.
@@ -30381,6 +30398,9 @@ function renderStorySection() {
   const sum  = document.getElementById('sum-sec-story');
   if (!el) return;
   const hasContent = desc || bg || fns;
+  // Enhance is for a watch still owned (the footer button is hidden for a past one too).
+  const _pastW = editingId ? !!(watches.find(x => x.id === editingId) || {}).pastReason : false;
+  if (!hasContent && _pastW) { if (sum) sum.textContent = '—'; el.innerHTML = ''; return; }
   if (sum) sum.textContent = hasContent ? (desc ? (desc.length > 40 ? desc.slice(0, 40) + '…' : desc) : '—') : '—';
   if (!hasContent) {
     el.innerHTML = `<div class="u-bg-badge-bg u-r-btn u-pt-2-5 u-pr-3 u-pb-2-5 u-pl-3">
@@ -31195,7 +31215,7 @@ function _getTagNow() { const t = Date.now(); if (t - _tagNow.ts > 60000) { _tag
 // Muted per-card affordance to fill in the missing specs (enhance_nudge, won 2026-10).
 function enhChipHTML(w) {
   if (!needsEnhance(w)) return '';
-  return `<button type="button" class="enh-chip" title="Add movement, case size and history" data-wid="${escAttr(w.id)}" onclick="event.stopPropagation();enhanceFromGrid(this.dataset.wid)">&#65291; details</button>`;
+  return `<button type="button" class="enh-chip" title="Add movement, case size and history" data-wid="${escAttr(w.id)}" onclick="event.stopPropagation();enhanceFromGrid(this.dataset.wid)">${tx('＋ details')}</button>`;
 }
 
 function watchCardTagsHTML(w, wLogs) {
@@ -31409,6 +31429,11 @@ function renderValueSection() {
   const sum = document.getElementById('sum-sec-market');
   if (!el) return;
   const w = editingId ? watches.find(x => x.id === editingId) : null;
+  // A past watch shows what it sold for (the line at the top). Today's market value
+  // against the price paid beside it read as a second, different gain.
+  const _valSec = el.closest('.modal-section');
+  if (_valSec) _valSec.classList.toggle('hidden', !!(w && w.pastReason));
+  if (w && w.pastReason) { el.innerHTML = ''; if (sum) sum.textContent = ''; return; }
   const savedPrice = w?.marketPrice ? Number(w.marketPrice) : null;
   const paid = w?.price ? Number(w.price) : null;
   const pending = w?._pendingPrice;
@@ -38135,6 +38160,9 @@ const _overlayCloseMap = {
   'dm-new-modal':        closeDmNewMessage,
   'msr-watch-picker':    closeMsrWatchPicker,
   'dm-send-modal':       closeDmSendTo,
+  // Added 2026-12-12 (audit N11): the last two member dialogs outside this map.
+  'badge-wall-modal':    closeBadgeWall,
+  'badge-detail-modal':  closeBadgeDetail,
   // Escape counts as a decline on these two, same as pressing "Not now".
   'push-ask-modal':      pushAskNotNow,
   'follow-sugg-modal':   () => dismissFollowSuggest('add'),
@@ -38224,7 +38252,9 @@ new MutationObserver(mutations => {
     if (m.type !== 'attributes' || m.attributeName !== 'class') continue;
     const el = m.target;
     if (!el.classList.contains('overlay') || !_overlayCloseMap[el.id]) continue;
-    if (el.id === 'confirm-modal') continue;
+    // These two open on top of another dialog. Giving them a history entry of their own
+    // made closing them step back once more and close the dialog underneath as well.
+    if (el.id === 'confirm-modal' || el.id === 'badge-detail-modal') continue;
     if (!el.classList.contains('hidden')) opens++;
     else closes++;
   }
@@ -39892,7 +39922,11 @@ function renderMsrHistOverview() {
   const ax = (v) => (6 + (v + 30) / 60 * (W - 12)).toFixed(1);
   const axis = `<svg viewBox="0 0 ${W} 12" class="acc-strip" aria-hidden="true">${[-15, -5, 0, 5, 15].map(v => `<text class="acc-label" x="${ax(v)}" y="10" text-anchor="middle">${v > 0 ? '+' : ''}${v}</text>`).join('')}</svg>`;
   const dayKey = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-  const rows = buildAccuracyOverview(watches, _msrHistAllRows, _msrHistRange, _msrHistSort).map(w => {
+  // A past watch keeps its history here, but one never measured has nothing to show
+  // and cannot be measured any more, so it is not listed as "Not measured yet".
+  const _measured = new Set((_msrHistAllRows || []).map(r => r.watch_id));
+  const _listed = watches.filter(w => !w.pastReason || _measured.has(w.id));
+  const rows = buildAccuracyOverview(_listed, _msrHistAllRows, _msrHistRange, _msrHistSort).map(w => {
     const name = watchNameClipHTML(watches.find(x => x.id === w.id), true);
     const act = `data-watch-id="${escAttr(w.id)}" role="button" tabindex="0" onclick="openMsrHistWatch(this.dataset.watchId)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMsrHistWatch(this.dataset.watchId);}"`;
     if (!w.latest) {
@@ -42348,6 +42382,7 @@ let _viewerOpen = false;
 let _viewerUrls = [];
 let _viewerIdx = 0;
 
+let _viewerOpener = null;
 function openImageViewer(urls, startIdx) {
   if (!urls || !urls.length) return;
   _viewerUrls = urls;
@@ -42358,11 +42393,18 @@ function openImageViewer(urls, startIdx) {
   document.body.appendChild(_viewerOverlay);
   requestAnimationFrame(() => _viewerOverlay.classList.add('visible'));
   document.addEventListener('keydown', _viewerKeydown);
+  // Focus moves into the viewer and goes back to what opened it.
+  _viewerOpener = document.activeElement;
+  const x = _viewerOverlay.querySelector('.img-viewer-close');
+  if (x) x.focus({ preventScroll: true });
 }
 
 function _buildViewer() {
   _viewerOverlay = document.createElement('div');
   _viewerOverlay.className = 'img-viewer-overlay';
+  _viewerOverlay.setAttribute('role', 'dialog');
+  _viewerOverlay.setAttribute('aria-modal', 'true');
+  _viewerOverlay.setAttribute('aria-label', tx('Photo'));
   _viewerOverlay.innerHTML = `
     <button class="img-viewer-close" aria-label="Close" onclick="closeImageViewer()">✕</button>
     <span class="img-viewer-counter"></span>
@@ -42407,7 +42449,7 @@ function _renderViewer() {
   _viewerOverlay.querySelector('.img-viewer-next').style.display = _viewerUrls.length > 1 ? '' : 'none';
   const dots = _viewerOverlay.querySelector('.img-viewer-dots');
   if (_viewerUrls.length > 1) {
-    dots.innerHTML = _viewerUrls.map((_, i) => `<button class="img-viewer-dot${i === _viewerIdx ? ' active' : ''}" onclick="viewerJump(${i})"></button>`).join('');
+    dots.innerHTML = _viewerUrls.map((_, i) => `<button class="img-viewer-dot${i === _viewerIdx ? ' active' : ''}" onclick="viewerJump(${i})" tabindex="-1" aria-hidden="true"></button>`).join('');
     dots.style.display = '';
   } else {
     dots.style.display = 'none';
@@ -42426,6 +42468,8 @@ function closeImageViewer() {
   _viewerOpen = false;
   _viewerOverlay.classList.remove('visible');
   document.removeEventListener('keydown', _viewerKeydown);
+  if (_viewerOpener && _viewerOpener.isConnected && _viewerOpener.focus) _viewerOpener.focus({ preventScroll: true });
+  _viewerOpener = null;
   setTimeout(() => { if (_viewerOverlay?.parentNode) _viewerOverlay.parentNode.removeChild(_viewerOverlay); }, 200);
 }
 

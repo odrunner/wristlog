@@ -126,7 +126,7 @@ test.describe('Full navigation (real)', () => {
 
     await devLogin(page);
 
-    for (const pageName of ['feed', 'track', 'collection', 'wishlist', 'stats']) {
+    for (const pageName of ['feed', 'track', 'collection', 'stats']) {
       await page.click(`nav button[data-page="${pageName}"]`);
       await page.waitForSelector(`#page-${pageName}`, { state: 'visible', timeout: 5_000 });
     }

@@ -3226,5 +3226,8 @@
  "{name}: the service date has passed": "{name}: la data della revisione è passata",
  "{name}: service due within 30 days": "{name}: revisione entro 30 giorni",
  "Discard changes?": "Scartare le modifiche?",
- "Your changes to this watch are not saved.": "Le modifiche a questo orologio non sono salvate."
+ "Your changes to this watch are not saved.": "Le modifiche a questo orologio non sono salvate.",
+ "Post options": "Opzioni del post",
+ "Badges": "Badge",
+ "Badge": "Badge"
 }

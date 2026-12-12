@@ -13,8 +13,11 @@
 
 import { test, expect } from '@playwright/test';
 
+// Money, and everything else on a watch that only its owner may read.
 const MONEY_FIELDS = ['price', 'insured_value', 'insurance', 'insurance_notes',
-                      'receipts', 'purchase_date', 'market_price'];
+                      'receipts', 'purchase_date', 'market_price',
+                      'insurance_cost', 'next_service', 'notes', 'nickname',
+                      'past_reason', 'past_date', 'sold_price'];
 
 test.beforeEach(async ({ page }) => {
   const response = await page.goto('/dev-config.js');
@@ -34,9 +37,15 @@ async function devLogin(page, useSecond = false) {
 test('feed still resolves watches, and the payload carries no financial fields', async ({ page }) => {
   // Capture what the RPC actually returns over the wire.
   const payloads = [];
+  const pagePayloads = [];
   page.on('response', async (res) => {
     if (res.url().includes('/rpc/feed_watch_display')) {
       try { payloads.push(await res.json()); } catch { /* non-JSON */ }
+    }
+    // The first page has come from feed_page() since 2026-09-18, with the watches
+    // inside its own payload; feed_watch_display is only the fallback and load-more.
+    if (res.url().includes('/rpc/feed_page')) {
+      try { const j = await res.json(); pagePayloads.push((j && j.watches) || []); } catch { /* non-JSON */ }
     }
   });
 
@@ -44,9 +53,10 @@ test('feed still resolves watches, and the payload carries no financial fields',
   await page.evaluate(() => window.loadFeed && window.loadFeed());
   await page.waitForTimeout(6000);
 
-  const rows = payloads.flat();
-  console.log('[feed] feed_watch_display calls:', payloads.length, 'rows:', rows.length);
-  expect(payloads.length, 'feed must call the RPC').toBeGreaterThan(0);
+  const rows = [...payloads.flat(), ...pagePayloads.flat()];
+  console.log('[feed] feed_page calls:', pagePayloads.length, 'feed_watch_display calls:', payloads.length, 'watch rows:', rows.length);
+  expect(pagePayloads.length + payloads.length, 'feed must load its watches through an RPC').toBeGreaterThan(0);
+  expect(rows.length, 'the feed payload must carry watches to check').toBeGreaterThan(0);
 
   if (rows.length) {
     console.log('[feed] sample row keys:', Object.keys(rows[0]).join(', '));

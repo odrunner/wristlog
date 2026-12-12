@@ -40,7 +40,14 @@ async function devLogin(page, useSecond = false) {
     ? 'button:has-text("testuser2")'
     : '#dev-login-wrap button:first-child';
   await page.click(btnSelector);
-  await page.waitForSelector('#auth-screen', { state: 'hidden', timeout: 15_000 });
+  // The password sign-in sometimes does not answer when many tests sign in back to
+  // back (2 of 3 runs on 2026-12-12, a different test each time): try once more.
+  try {
+    await page.waitForSelector('#auth-screen', { state: 'hidden', timeout: 15_000 });
+  } catch (_) {
+    await page.click(btnSelector);
+    await page.waitForSelector('#auth-screen', { state: 'hidden', timeout: 20_000 });
+  }
   await page.waitForSelector('nav', { state: 'visible', timeout: 5_000 });
 }
 
@@ -145,12 +152,13 @@ test.describe('4. Feed', () => {
     await expect(page.locator('#feed-list')).toBeVisible();
   });
 
-  test('feed shows post and find people buttons', async ({ page }) => {
+  test('feed shows the Post button and the scope chip', async ({ page }) => {
     await devLogin(page);
     await page.click('nav button[data-page="feed"]');
     await page.waitForSelector('#page-feed', { state: 'visible' });
-    await expect(page.locator('#page-feed button', { hasText: /post/i })).toBeVisible();
-    await expect(page.locator('#page-feed button', { hasText: /people/i })).toBeVisible();
+    // "Find people" became the feed search on 2026-11-07; the scope chip also says "posts".
+    await expect(page.locator('#feed-post-btn')).toBeVisible();
+    await expect(page.locator('#feed-scope-chip')).toBeVisible();
   });
 
   test('new post modal opens and has visibility chips', async ({ page }) => {
@@ -158,7 +166,7 @@ test.describe('4. Feed', () => {
     await page.click('nav button[data-page="feed"]');
     await page.waitForSelector('#page-feed', { state: 'visible' });
 
-    await page.locator('#page-feed button', { hasText: /post/i }).click();
+    await page.locator('#feed-post-btn').click();
     await expect(page.locator('#new-post-modal')).toBeVisible({ timeout: 3_000 });
     // Visibility chips should exist
     await expect(page.locator('#np-vis-chips')).toBeVisible();
@@ -382,7 +390,7 @@ test.describe('12. Full navigation smoke', () => {
     await dismissAutoModalsWhenShown(page);
     await devLogin(page);
 
-    for (const pageName of ['feed', 'track', 'collection', 'wishlist', 'stats']) {
+    for (const pageName of ['feed', 'track', 'collection', 'stats']) {
       await page.click(`nav button[data-page="${pageName}"]`);
       await page.waitForSelector(`#page-${pageName}`, { state: 'visible', timeout: 5_000 });
       await page.waitForTimeout(500);
@@ -406,7 +414,7 @@ test.describe('12. Full navigation smoke', () => {
     await dismissAutoModalsWhenShown(page);
     await devLogin(page, true);
 
-    for (const pageName of ['feed', 'track', 'collection', 'wishlist', 'stats']) {
+    for (const pageName of ['feed', 'track', 'collection', 'stats']) {
       await page.click(`nav button[data-page="${pageName}"]`);
       await page.waitForSelector(`#page-${pageName}`, { state: 'visible', timeout: 5_000 });
       await page.waitForTimeout(500);

@@ -3225,5 +3225,8 @@
  "{name}: the service date has passed": "{name}: Der Servicetermin ist verstrichen",
  "{name}: service due within 30 days": "{name}: Service in den nächsten 30 Tagen fällig",
  "Discard changes?": "Änderungen verwerfen?",
- "Your changes to this watch are not saved.": "Deine Änderungen an dieser Uhr sind nicht gespeichert."
+ "Your changes to this watch are not saved.": "Deine Änderungen an dieser Uhr sind nicht gespeichert.",
+ "Post options": "Beitragsoptionen",
+ "Badges": "Abzeichen",
+ "Badge": "Abzeichen"
 }

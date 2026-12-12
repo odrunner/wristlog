@@ -3226,5 +3226,8 @@
  "{name}: the service date has passed": "{name} : la date de révision est passée",
  "{name}: service due within 30 days": "{name} : révision à prévoir dans les 30 jours",
  "Discard changes?": "Abandonner les modifications ?",
- "Your changes to this watch are not saved.": "Vos modifications sur cette montre ne sont pas enregistrées."
+ "Your changes to this watch are not saved.": "Vos modifications sur cette montre ne sont pas enregistrées.",
+ "Post options": "Options de la publication",
+ "Badges": "Badges",
+ "Badge": "Badge"
 }

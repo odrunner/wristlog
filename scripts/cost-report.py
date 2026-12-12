@@ -907,6 +907,26 @@ def prev_ratings_row(lines, day):
     return best
 
 
+# "Sign in with Apple" runs on a secret that lasts six months. The last expiry
+# broke every Apple sign-in from Sep 3 to Oct 25 2026 before anyone noticed, so
+# the daily email counts down to the next one. After renewing (procedure in the
+# memory note "Apple client secret renewal"), move this date.
+APPLE_SECRET_EXPIRES = "2027-04-22"
+
+
+def apple_secret_html(today, expires=APPLE_SECRET_EXPIRES):
+    """'' until 45 days before the expiry; red in the last 14 days and after it."""
+    from datetime import date
+    left = (date.fromisoformat(expires) - today).days
+    if left > 45:
+        return ""
+    colour = "#f85149" if left <= 14 else "#d29922"
+    what = (f"expires in {left} days ({expires})" if left > 0
+            else f"EXPIRED on {expires}: Apple sign-in is broken until it is renewed")
+    return (f'<p style="font-size:13px;color:{colour};"><b>Apple sign-in secret</b> '
+            f'{what}. Renew it before then.</p>')
+
+
 def ratings_email_line(row, prev):
     if prev is None:
         return (f"App Store ratings: US {row['us']} · tracked worldwide "
@@ -1346,6 +1366,7 @@ def main():
     html += email_health()
     html += cron_health()
     html += jobs_health()
+    html += apple_secret_html(datetime.now().date())
     send_email(f"WRotate API cost — {yday}: ${y_total:.2f}", html)
 
 

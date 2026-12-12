@@ -44,6 +44,12 @@ const CORS_HEADERS = {
 };
 
 Deno.serve(async (req: Request) => {
+  // The gateway cuts a request off at about 150 s with a bare 502. A full Gemini
+  // timeout followed by an unbounded Claude call got there about once in a
+  // hundred calls (audit 2026-12-12 L3), so every Claude call ends by this point
+  // and the member gets a plain "try again" instead.
+  const deadline = Date.now() + 110_000;
+  const claudeSignal = () => AbortSignal.timeout(Math.max(1000, deadline - Date.now()));
   // Handle CORS preflight
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: CORS_HEADERS });
@@ -632,6 +638,7 @@ Deno.serve(async (req: Request) => {
     if (mode === "detect") {
       const response = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
+        signal: claudeSignal(),
         headers: apiHeaders,
         body: JSON.stringify({
           model: "claude-sonnet-4-6",
@@ -688,6 +695,7 @@ Deno.serve(async (req: Request) => {
 
       const response = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
+        signal: claudeSignal(),
         headers: apiHeaders,
         body: JSON.stringify({
           model: "claude-sonnet-4-6",
@@ -789,6 +797,7 @@ Deno.serve(async (req: Request) => {
 
     const response = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
+      signal: claudeSignal(),
       headers: apiHeaders,
       body: JSON.stringify({
         model: "claude-opus-4-6",
@@ -829,10 +838,11 @@ Deno.serve(async (req: Request) => {
     });
   } catch (err) {
     console.error("[identify-watch] Error:", err);
-    await logAttempt(null, `exception:${(err as Error).message?.slice(0, 100) || "unknown"}`);
+    const timedOut = (err as Error)?.name === "TimeoutError";
+    await logAttempt(null, timedOut ? "timeout" : `exception:${(err as Error).message?.slice(0, 100) || "unknown"}`);
     return new Response(
-      JSON.stringify({ error: "Something went wrong — please try again." }),
-      { status: 500, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
+      JSON.stringify({ error: timedOut ? "That took too long — please try again." : "Something went wrong — please try again." }),
+      { status: timedOut ? 504 : 500, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
     );
   }
 });

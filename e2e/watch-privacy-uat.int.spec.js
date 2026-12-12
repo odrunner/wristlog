@@ -86,6 +86,18 @@ test.describe('Friends-only watch privacy (S2 regression)', () => {
     expect(error?.message || '').toMatch(/permission denied/);
   });
 
+  // Audit 2026-12-12: every owner-only column, one by one. Each relies on "no column
+  // grant", so a new column granted by mistake shows up here.
+  for (const col of ['insured_value', 'insurance_cost', 'market_price', 'receipts',   // purchase_date is readable on purpose (2026-09-25)
+                     'notes', 'nickname', 'next_service', 'past_reason', 'past_date', 'sold_price']) {
+    test(`friend cannot read ${col}`, async ({ page }) => {
+      await devLogin(page, true);
+      const { error } = await page.evaluate(async ([id, c]) =>
+        db.from('watches').select(c).eq('id', id), [FIXTURE_WATCH_ID, col]);
+      expect(error?.message || '', col).toMatch(/permission denied/);
+    });
+  }
+
   // Skipped 2026-10-30: the demo account was the suite's only "stranger"
   // (neither follows nor is friends) and the demo is retired — demoLogin()
   // clicked a landing button that no longer exists. Restore on demo revival

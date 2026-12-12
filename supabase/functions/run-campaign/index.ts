@@ -249,7 +249,8 @@ async function resolveFact(
 
   type WatchRow = { brand: string | null; name: string | null; ref: string | null; created_at: string | null };
   const { data: watches, error: wErr } = await supabase
-    .from("watches").select("brand, name, ref, created_at").eq("user_id", uid);
+    .from("watches").select("brand, name, ref, created_at").eq("user_id", uid)
+    .eq("is_past", false);   // a watch the member no longer owns is not "your watch"
   if (wErr) {
     console.error(`[run-campaign] watches fetch failed for ${uid}:`, wErr);
     return fallback;

@@ -3225,5 +3225,8 @@
  "{name}: the service date has passed": "{name}: a data da revisão já passou",
  "{name}: service due within 30 days": "{name}: revisão nos próximos 30 dias",
  "Discard changes?": "Descartar as alterações?",
- "Your changes to this watch are not saved.": "As tuas alterações a este relógio não estão guardadas."
+ "Your changes to this watch are not saved.": "As tuas alterações a este relógio não estão guardadas.",
+ "Post options": "Opções da publicação",
+ "Badges": "Emblemas",
+ "Badge": "Emblema"
 }

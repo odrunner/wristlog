@@ -549,6 +549,30 @@ class JobsFreshness(unittest.TestCase):
         self.assertEqual(rows[0]["age_h"], 0.0)
 
 
+class AppleSecretCountdown(unittest.TestCase):
+    """The daily email warns before the Apple sign-in secret expires."""
+
+    def _fn(self):
+        ns = {}
+        exec(_extract("cost-report.py", "APPLE_SECRET_EXPIRES = ", "def ratings_email_line"), ns)
+        return ns["apple_secret_html"]
+
+    def test_silent_until_45_days_out(self):
+        from datetime import date
+        f = self._fn()
+        self.assertEqual(f(date(2027, 3, 7), "2027-04-22"), "")
+        self.assertIn("expires in 45 days", f(date(2027, 3, 8), "2027-04-22"))
+
+    def test_red_in_the_last_two_weeks_and_after(self):
+        from datetime import date
+        f = self._fn()
+        self.assertIn("#d29922", f(date(2027, 4, 1), "2027-04-22"))
+        self.assertIn("#f85149", f(date(2027, 4, 8), "2027-04-22"))
+        late = f(date(2027, 4, 25), "2027-04-22")
+        self.assertIn("EXPIRED", late)
+        self.assertIn("#f85149", late)
+
+
 class TickArchiveRetention(unittest.TestCase):
     """scripts/tick_archive.py: 30 days in the database, everything on disk."""
 

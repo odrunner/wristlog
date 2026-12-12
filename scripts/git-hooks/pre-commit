@@ -1,0 +1,25 @@
+#!/bin/bash
+# Stamps APP_VERSION (DD.HH.MM, local time) into index.html on a commit that
+# already includes index.html.
+#
+# It stamps the STAGED copy and leaves every other unstaged change alone. The
+# old hook ran `git add index.html` on every commit, so a commit of one SQL file
+# also published whatever half-finished page was in the working tree: live for
+# 11 minutes on 2026-12-12, and it reverted an admin commit on 2026-10-16.
+#
+# Source: scripts/git-hooks/pre-commit. Install after editing:
+#   cp scripts/git-hooks/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+
+FILE="index.html"
+git diff --cached --name-only --diff-filter=AM | grep -qx "$FILE" || exit 0
+
+NEW_VERSION="$(date +'%d.%H.%M')"
+STAMP="s/const APP_VERSION = '.*';/const APP_VERSION = '${NEW_VERSION}';/"
+
+MODE="$(git ls-files -s -- "$FILE" | cut -d' ' -f1)"
+BLOB="$(git show ":$FILE" | sed "$STAMP" | git hash-object -w --stdin)" || exit 1
+[ -n "$MODE" ] && [ -n "$BLOB" ] || exit 1
+git update-index --cacheinfo "$MODE,$BLOB,$FILE" || exit 1
+
+# Keep the working copy's stamp in step, so the line does not show as a change.
+sed -i '' "$STAMP" "$FILE"

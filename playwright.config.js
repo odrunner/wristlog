@@ -11,7 +11,8 @@ export default defineConfig({
     ignoreHTTPSErrors: true,
   },
   webServer: {
-    command: 'npx serve . -l 3000 -s',
+    // Never the repo root (it holds .git and local config): only the published files.
+    command: 'node scripts/dev-site.mjs',
     port: 3000,
     reuseExistingServer: true,
     timeout: 10_000,

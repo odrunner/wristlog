@@ -30,7 +30,9 @@ export function buildDevSite() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   buildDevSite();
   const port = process.env.PORT || '3000';
-  const child = spawn('npx', ['serve', out, '--symlinks', '-p', port, '-l', `tcp://0.0.0.0:${port}`],
+  // -L: no line per request. The log reached 338 MB in 28 days (each e2e run
+  // adds thousands of lines); errors still print.
+  const child = spawn('npx', ['serve', out, '--symlinks', '-L', '-p', port, '-l', `tcp://0.0.0.0:${port}`],
     { stdio: 'inherit', cwd: root });
   child.on('exit', (code) => process.exit(code ?? 1));
   for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => child.kill(sig));
