@@ -167,7 +167,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=aab6ca76', it: 'i18n/it.js?v=1e979495', fr: 'i18n/fr.js?v=3f4ff18f', tr: 'i18n/tr.js?v=d91906c5', de: 'i18n/de.js?v=6e77e3d5', pt: 'i18n/pt.js?v=7562ec4f' };
+      var FILES = { es: 'i18n/es.js?v=ee363ad4', it: 'i18n/it.js?v=005041f9', fr: 'i18n/fr.js?v=c47275a1', tr: 'i18n/tr.js?v=466df105', de: 'i18n/de.js?v=6ffbd235', pt: 'i18n/pt.js?v=a4d5ba7e' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -2580,6 +2580,10 @@
         <div class="body-muted">Your 2026 on WRotate as a story you tap through: your numbers, your most-worn watches, your busiest month, the timegrapher, and the type your year made you. It counts the year up to the day before it arrived, and only shows the slides you have something for. Find it any time in <strong>Stats</strong>. On the last slide, <strong>Share</strong> sends a picture of your year and a link anyone can open &#8212; a private watch is never named or pictured there.</div>
       </div>
       <div class="stack-3">
+        <div class="item-title">Sort Your Collection by Brand, Price or Value</div>
+        <div class="body-muted">The sort chips above your <strong>Collection</strong> are now one <strong>Sort</strong> button. Tap it to choose the order, with three new ones: <strong>Brand</strong> (A to Z), <strong>Price paid</strong> and <strong>Market value</strong> (highest first).</div>
+      </div>
+      <div class="stack-3">
         <div class="item-title">Sort Your Wishlist by Price</div>
         <div class="body-muted">The sort chips at the top of your <strong>Wishlist</strong> now include <strong>Price</strong>: the most expensive watch first, and any watch without a price at the end. Tap the chip again to go back to your own order.</div>
       </div>
@@ -4080,7 +4084,7 @@
           </div>
           <div class="help-mini-card">
             <div class="help-mini-title row-tight"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5h10"/><path d="M11 9h7"/><path d="M11 13h4"/><path d="m3 17 3 3 3-3"/><path d="M6 18V4"/></svg> Sorting</div>
-            <div class="help-mini-desc">The chips above the grid sort by <strong>Newest</strong> (purchase date), <strong>Most Worn</strong>, <strong>Last Worn</strong> (freshest on the wrist first, never-worn last, with a &#8220;how long ago&#8221; note on each card) and, once you&#8217;ve played the Ranking Game, <strong>My Ranking</strong>. For price, market value and cost-per-wear sorting, tap the <strong>report icon</strong> next to Share to open the sortable table in Stats.</div>
+            <div class="help-mini-desc">Tap <strong>Sort</strong> above the grid to choose the order: <strong>Newest</strong> (purchase date), <strong>Most Worn</strong>, <strong>Last Worn</strong> (freshest on the wrist first, never-worn last, with a &#8220;how long ago&#8221; note on each card), <strong>Brand</strong> (A to Z), <strong>Price paid</strong> and <strong>Market value</strong> (highest first; watches without a figure go last) and, once you&#8217;ve played the Ranking Game, <strong>My Ranking</strong>. For cost-per-wear and gain or loss, use the sortable table in <strong>Stats</strong>.</div>
           </div>
           <div class="help-mini-card">
             <div class="help-mini-title row-tight"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> Ranking Game</div>
@@ -8647,7 +8651,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '11.19.41';
+const APP_VERSION = '11.20.13';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -21126,7 +21130,7 @@ let chUsecase = null, chCollValue = null;
 let _collValueRange = 'max';   // time horizon for the Collection Value chart
 let collSort     = 'wears-desc';  // unified collection report sort: field-dir
 let collView     = collViewFromStore(safeLS.get('wr_coll_view')); // 'grid' | 'gallery' ('list' is legacy, unreachable)
-let collGridSort = 'purchase';    // 'purchase' | 'ranking' | 'wears' | 'lastworn'
+let collGridSort = 'purchase';    // a key of COLL_SORTS
 let collSortedWatches = [];       // current sorted order for drag-and-drop
 let collTagFilter = null;         // active tag filter in Collection page (null = all)
 let collTagsHidden = safeLS.get('collTagsHidden') !== '0'; // watch-type pills tucked away (hidden by default)
@@ -28895,15 +28899,63 @@ function setCollGridSort(s) {
   renderCollection(true);
 }
 
+// Collection sorts (2026-12-11): [key, label, hint]. They live in one menu
+// behind a single "Sort: <name>" chip, because the bar had no room left for
+// another chip on a phone. Brand, Price paid and Market value were asked for
+// by a member with a large collection.
+const COLL_SORTS = [
+  ['purchase', 'Newest'],
+  ['ranking',  'My Ranking'],
+  ['wears',    'Most Worn'],
+  ['lastworn', 'Last Worn'],
+  ['brand',    'Brand',        'A to Z'],
+  ['paid',     'Price paid',   'highest first'],
+  ['value',    'Market value', 'highest first'],
+];
+let _collSortMenuCleanup = null;
+
+function toggleCollSortMenu() {
+  const menu = document.getElementById('coll-sort-menu');
+  const chip = document.getElementById('coll-sort-chip');
+  if (!menu || !chip) return;
+  if (!menu.classList.contains('hidden')) { closeCollSortMenu(); return; }
+  // "My Ranking" appears once the Ranking Game has been played
+  const hasRanking = Object.keys(eloRatings).some(id => watches.some(w => w.id === id));
+  menu.innerHTML = COLL_SORTS.filter(([k]) => k !== 'ranking' || hasRanking).map(([k, label, hint]) =>
+    `<div class="feed-menu-item row-between row-lg${k === collGridSort ? ' selected' : ''}" role="menuitem" tabindex="0" data-sort="${k}"
+      onclick="closeCollSortMenu();setCollGridSort(this.dataset.sort)"
+      onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();closeCollSortMenu();setCollGridSort(this.dataset.sort)}"><span>${label}</span>${hint ? `<span class="text-meta">${hint}</span>` : ''}</div>`
+  ).join('');
+  menu.classList.remove('hidden');
+  chip.setAttribute('aria-expanded', 'true');
+  // Outside click / Escape close. Attached at once (no next-tick wait, which
+  // ran late on a busy page): the opening click is on the chip, and a click
+  // on the chip is never an outside click.
+  const close = e => { if (!menu.contains(e.target) && !chip.contains(e.target)) closeCollSortMenu(); };
+  const esc = e => { if (e.key === 'Escape') closeCollSortMenu(); };
+  document.addEventListener('click', close);
+  document.addEventListener('keydown', esc);
+  _collSortMenuCleanup = () => { document.removeEventListener('click', close); document.removeEventListener('keydown', esc); _collSortMenuCleanup = null; };
+}
+
+function closeCollSortMenu() {
+  const menu = document.getElementById('coll-sort-menu');
+  const chip = document.getElementById('coll-sort-chip');
+  if (menu) menu.classList.add('hidden');
+  if (chip) chip.setAttribute('aria-expanded', 'false');
+  if (_collSortMenuCleanup) _collSortMenuCleanup();
+}
+
 function renderCollSortBar() {
   const bar = document.getElementById('coll-sort-bar');
   if (!bar) return;
+  // A redraw replaces the menu; drop its outside-click listeners with it
+  if (_collSortMenuCleanup) _collSortMenuCleanup();
   if (!watches.length) { bar.innerHTML = ''; return; }
   // In What-if the sort bar disappears entirely — the header segmented chips
   // switch modes, and sort/photo toggles would act on the grid the user isn't
   // looking at.
   if (simMode) { bar.innerHTML = ''; return; }
-  const hasRanking = Object.keys(eloRatings).some(id => watches.some(w => w.id === id));
   // Photo toggle: show if any watch has a post with a photo (cards and gallery tiles)
   const anyPostPhoto = (collView === 'grid' || collView === 'gallery' || collView === 'compact') && _anyLogHasPhoto;
   const _postOn = collPhotoMode === 'post';
@@ -28912,24 +28964,16 @@ function renderCollSortBar() {
   // Ranking Game lives here (next to the "My Ranking" sort it produces) so the
   // header keeps a single row of icons on phones.
   const rankChip = `<button class="coll-sort-chip coll-rank-chip" onclick="startGame()" title="Ranking Game"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg><span class="coll-rank-text">Rank</span></button>`;
-  // Sorts that need no ranking always show; "My Ranking" appears once the
-  // Ranking Game has been played (before 2026-09-29 the whole bar was gated
-  // on hasRanking, so users who never ranked saw no sort options at all).
-  const opts = [
-    { key: 'purchase', label: 'Newest' },
-    ...(hasRanking ? [{ key: 'ranking', label: 'My Ranking' }] : []),
-    { key: 'wears',    label: 'Most Worn' },
-    { key: 'lastworn', label: 'Last Worn' },
-  ];
+  // One chip names the current sort and opens the menu (toggleCollSortMenu)
+  const curSort = COLL_SORTS.find(o => o[0] === collGridSort) || COLL_SORTS[0];
+  const sortChip = `<div class="feed-scope-wrap"><button id="coll-sort-chip" class="coll-sort-chip active" aria-haspopup="menu" aria-expanded="false" onclick="toggleCollSortMenu()" data-i18n-skip>${escHtml(tx('Sort: {name}', { name: tx(curSort[1]) }))} <span class="feed-scope-caret">&#9662;</span></button><div id="coll-sort-menu" class="feed-menu hidden" role="menu"></div></div>`;
   // Watch-type pills (Daily Beater, Dive, …) tuck away behind this chevron;
   // it only shows when there are pills to hide.
   const anyTags = watches.some(w => (w.tags || []).length);
   const tagsLbl = collTagsHidden ? 'Show watch type filters' : 'Hide watch type filters';
   const tagsToggle = anyTags
     ? `<button class="coll-sort-chip coll-tags-toggle" onclick="toggleCollTagsBar()" title="${tagsLbl}" aria-label="${tagsLbl}" aria-expanded="${!collTagsHidden}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${collTagsHidden ? '<polyline points="6 9 12 15 18 9"/>' : '<polyline points="18 15 12 9 6 15"/>'}</svg></button>` : '';
-  bar.innerHTML = `<div class="coll-sort-bar">${rankChip}${opts.map(o =>
-    `<button class="coll-sort-chip${collGridSort === o.key ? ' active' : ''}" onclick="setCollGridSort('${o.key}')">${o.label}</button>`
-  ).join('')}${tagsToggle}${photoToggle}</div>`;
+  bar.innerHTML = `<div class="coll-sort-bar">${rankChip}${sortChip}${tagsToggle}${photoToggle}</div>`;
 }
 
 function toggleCollTagsBar() {
@@ -29360,6 +29404,13 @@ function renderCollection(force) {
       if (!la && lb) return 1;
       return lb.localeCompare(la); // never-worn ties keep collection order
     }
+    if (collGridSort === 'brand') {
+      return (a.brand || '').localeCompare(b.brand || '', undefined, { sensitivity: 'base' })
+        || watchModelName(a).localeCompare(watchModelName(b), undefined, { sensitivity: 'base' });
+    }
+    // Highest first; a watch with no figure goes to the end, in collection order
+    if (collGridSort === 'paid')  return (b.price ?? -1) - (a.price ?? -1);
+    if (collGridSort === 'value') return (b.marketPrice ?? -1) - (a.marketPrice ?? -1);
     // default: purchase date descending
     if (!a.purchaseDate && !b.purchaseDate) return 0;
     if (!a.purchaseDate) return 1;

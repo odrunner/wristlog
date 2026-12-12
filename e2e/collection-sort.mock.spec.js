@@ -35,13 +35,55 @@ async function openCollection(page) {
   await expect(page.locator('#watches-grid .watch-card').first()).toBeVisible();
 }
 
-test('sort chips show without a ranking; My Ranking appears only once ranked', async ({ page }) => {
+// Since 2026-12-11 the sorts live in one menu behind a "Sort: <name>" chip
+// (the bar had no room for another chip on a phone), joined by Brand, Price
+// paid and Market value.
+const sortChip = page => page.locator('#coll-sort-chip');
+const sortItems = page => page.locator('#coll-sort-menu .feed-menu-item > span:first-child');
+async function pickSort(page, label) {
+  await sortChip(page).click();
+  await page.locator('#coll-sort-menu .feed-menu-item', { hasText: label }).click();
+}
+
+test('one Sort chip opens the menu; My Ranking appears only once ranked', async ({ page }) => {
   await openCollection(page);
-  const chips = page.locator('#coll-sort-bar .coll-sort-chip:not(.coll-rank-chip):not(.coll-tags-toggle):not(.coll-photo-toggle)');
-  await expect(chips).toHaveText(['Newest', 'Most Worn', 'Last Worn']);
-  // Playing the Ranking Game adds the My Ranking chip
+  await expect(sortChip(page)).toContainText('Sort: Newest');
+  await expect(page.locator('#coll-sort-menu')).toBeHidden();
+  await sortChip(page).click();
+  await expect(sortItems(page)).toHaveText(['Newest', 'Most Worn', 'Last Worn', 'Brand', 'Price paid', 'Market value']);
+  await expect(page.locator('#coll-sort-menu .feed-menu-item.selected')).toContainText('Newest');
+  // Escape closes it
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#coll-sort-menu')).toBeHidden();
+  // Playing the Ranking Game adds My Ranking
   await page.evaluate(() => { eloRatings[watches[0].id] = 1500; renderCollection(true); });
-  await expect(chips).toHaveText(['Newest', 'My Ranking', 'Most Worn', 'Last Worn']);
+  await sortChip(page).click();
+  await expect(sortItems(page)).toHaveText(['Newest', 'My Ranking', 'Most Worn', 'Last Worn', 'Brand', 'Price paid', 'Market value']);
+  // A tap outside closes it
+  await page.evaluate(() => document.body.click());
+  await expect(page.locator('#coll-sort-menu')).toBeHidden();
+});
+
+test('Brand sorts A to Z; Price paid and Market value put the highest first, blanks last', async ({ page }) => {
+  await openCollection(page);
+  await page.evaluate(() => {
+    const by = n => watches.find(w => w.name === n);
+    Object.assign(by('Black Bay 58'), { price: 3700, marketPrice: null });
+    Object.assign(by('Submariner Date'), { price: null, marketPrice: 13400 });
+    Object.assign(by('Speedmaster Professional'), { price: 6200, marketPrice: 7100 });
+    renderCollection(true);
+  });
+  const names = page.locator('#watches-grid .watch-card .watch-card-name');
+  await pickSort(page, 'Brand');
+  await expect(sortChip(page)).toContainText('Sort: Brand');
+  await expect(names).toHaveText(['Speedmaster Professional', 'Submariner Date', 'Black Bay 58']); // Omega, Rolex, Tudor
+  await pickSort(page, 'Price paid');
+  await expect(names).toHaveText(['Speedmaster Professional', 'Black Bay 58', 'Submariner Date']);
+  await pickSort(page, 'Market value');
+  await expect(names).toHaveText(['Submariner Date', 'Speedmaster Professional', 'Black Bay 58']);
+  // The bar stays on one row on a phone
+  const tops = await page.evaluate(() => [...document.querySelector('#coll-sort-bar .coll-sort-bar').children].map(c => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2)));
+  expect(new Set(tops).size).toBe(1);
 });
 
 test('Last Worn sorts most-recent first, never-worn last, with recency badges', async ({ page }) => {
@@ -50,7 +92,7 @@ test('Last Worn sorts most-recent first, never-worn last, with recency badges', 
   const names = page.locator('#watches-grid .watch-card .watch-card-name');
   await expect(names.first()).toHaveText('Black Bay 58');
 
-  await page.locator('#coll-sort-bar .coll-sort-chip', { hasText: 'Last Worn' }).click();
+  await pickSort(page, 'Last Worn');
   await expect(names).toHaveText(['Submariner Date', 'Speedmaster Professional', 'Black Bay 58']);
   // Recency badge on worn cards, "Never" on the unworn one
   const badges = page.locator('#watches-grid .watch-card .rank-badge-card');
