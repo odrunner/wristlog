@@ -45,20 +45,28 @@ async function pickSort(page, label) {
   await page.locator('#coll-sort-menu .feed-menu-item', { hasText: label }).click();
 }
 
-test('one Sort chip opens the menu; My Ranking appears only once ranked', async ({ page }) => {
+test('one Sort chip opens the menu; My Ranking is offered before the Ranking Game too', async ({ page }) => {
   await openCollection(page);
   await expect(sortChip(page)).toContainText('Sort: Newest');
   await expect(page.locator('#coll-sort-menu')).toBeHidden();
   await sortChip(page).click();
-  await expect(sortItems(page)).toHaveText(['Newest', 'Most Worn', 'Last Worn', 'Brand', 'Price paid', 'Market value']);
+  await expect(sortItems(page)).toHaveText(['Newest', 'My Ranking', 'Most Worn', 'Last Worn', 'Brand', 'Price paid', 'Market value']);
   await expect(page.locator('#coll-sort-menu .feed-menu-item.selected')).toContainText('Newest');
   // Escape closes it
   await page.keyboard.press('Escape');
   await expect(page.locator('#coll-sort-menu')).toBeHidden();
-  // Playing the Ranking Game adds My Ranking
-  await page.evaluate(() => { eloRatings[watches[0].id] = 1500; renderCollection(true); });
+  // Never ranked: My Ranking starts as the collection's own order and a drop makes it the member's
+  await pickSort(page, 'My Ranking');
+  await expect(sortChip(page)).toContainText('Sort: My Ranking');
+  const r = await page.evaluate(() => {
+    const before = collSortedWatches.map(w => w.id);
+    const last = collSortedWatches.pop(); collSortedWatches.unshift(last);
+    collSaveRankOrder();
+    return { before, after: collSortedWatches.map(w => w.id), top: Object.entries(eloRatings).sort((a, b) => b[1] - a[1])[0][0] };
+  });
+  expect(r.after[0]).toBe(r.before[r.before.length - 1]);
+  expect(r.top).toBe(r.after[0]);
   await sortChip(page).click();
-  await expect(sortItems(page)).toHaveText(['Newest', 'My Ranking', 'Most Worn', 'Last Worn', 'Brand', 'Price paid', 'Market value']);
   // A tap outside closes it
   await page.evaluate(() => document.body.click());
   await expect(page.locator('#coll-sort-menu')).toBeHidden();
@@ -133,4 +141,32 @@ test('type pills start hidden; the chevron shows them and collapsing clears an a
   await toggle.click();
   await expect(page.locator('#coll-tag-filter-bar .coll-tag-chip')).toHaveCount(0);
   await expect(cards).toHaveCount(3);
+});
+
+test('the Ranking Game asks before it replaces My Ranking; Keep leaves it alone', async ({ page }) => {
+  await openCollection(page);
+  const ids = await page.evaluate(() => {
+    const o = ownedWatches(); o.forEach((w, i) => { eloRatings[w.id] = 2000 - i * 100; });
+    safeSetJSON(STORE_ELO, eloRatings);
+    return o.map(w => w.id);
+  });
+  const finish = () => page.evaluate((ids) => {
+    startGame('collection');
+    eloRatings[ids[ids.length - 1]] = 5000;          // the game put the last watch on top
+    clearGameTimer();
+    document.getElementById('game-intro-screen').style.display = 'none';
+    document.getElementById('game-play-screen').style.display = 'none';
+    document.getElementById('game-result-screen').style.display = 'flex';
+  }, ids);
+  await finish();
+  await expect(page.locator('#game-result-ask')).toHaveText('Replace My Ranking with this result?');
+  await page.locator('#game-result-screen button', { hasText: 'Keep my ranking' }).click();
+  await expect(page.locator('#game-overlay')).toBeHidden();
+  expect(await page.evaluate((id) => eloRatings[id], ids[ids.length - 1])).toBe(2000 - (ids.length - 1) * 100);
+
+  await finish();
+  await page.locator('#game-result-screen button', { hasText: 'Replace My Ranking' }).click();
+  await expect(page.locator('#game-overlay')).toBeHidden();
+  expect(await page.evaluate((id) => eloRatings[id], ids[ids.length - 1])).toBe(5000);
+  await expect(sortChip(page)).toContainText('Sort: My Ranking');
 });

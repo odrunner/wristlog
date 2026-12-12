@@ -6,7 +6,7 @@
 //
 // FIXTURES:
 //   e2e/fixtures/IMG_4155.jpeg — single watch (wrist shot)
-//   e2e/fixtures/IMG_4174.jpeg — 12-watch collection box
+//   e2e/fixtures/three-watches.png — three watches in a box (local only, like every fixture)
 //
 // CLEANUP: all watches added during tests are deleted in afterEach.
 
@@ -14,7 +14,7 @@ import { test, expect } from '@playwright/test';
 import path from 'path';
 
 const SINGLE_WATCH = path.resolve('e2e/fixtures/IMG_4155.jpeg');
-const MULTI_WATCH = path.resolve('e2e/fixtures/IMG_4174.jpeg');
+const MULTI_WATCH = path.resolve('e2e/fixtures/three-watches.png');
 
 // Track watch IDs added during tests for cleanup
 let addedWatchIds = [];
@@ -246,15 +246,11 @@ test.describe('1. Single watch — full flow', () => {
 //  2. MULTI WATCH — DETECT MULTIPLE, CONFIRM SOME, SKIP SOME
 // ═══════════════════════════════════════════════════════════════════════════
 
-// Skipped 2026-12-12, on purpose. Until that day this test (and test 4) skipped
-// itself on every run for the wrong reason: its wait was satisfied by the
-// "Scanning photo…" placeholder row, so it read "1 watch" and bailed out. With the
-// wait fixed, detection finds all 12 watches in the fixture and the steps below
-// fail (the skipped row's state is read before it settles). Each run on that photo
-// also pays for a dozen identifications. To bring it back: a fixture photo with two
-// or three watches, then fix the steps against real detection.
+// Tests 2 and 4 run on a three-watch photo since 2026-12-12. Before that they used a
+// 12-watch box: each run paid for a dozen identifications, and for months both skipped
+// themselves because their wait was satisfied by the "Scanning photo…" placeholder row.
 test.describe('2. Multi watch — selective confirm/skip', () => {
-  test.skip('detect multiple watches, skip some, confirm rest', async ({ page }) => {
+  test('detect multiple watches, skip some, confirm rest', async ({ page }) => {
     test.setTimeout(600_000);
     await devLogin(page);
     await dismissModals(page);
@@ -306,7 +302,7 @@ test.describe('2. Multi watch — selective confirm/skip', () => {
     // Verify skip state + undo timer
     const skippedState = await page.evaluate(() => {
       const s = _af2Watches.find(w => w._af2State === 'skipped');
-      return s ? { state: s.state, hasUndo: !!s._af2UndoTimer } : null;
+      return s ? { state: s._af2State, hasUndo: !!s._af2UndoTimer } : null;
     });
     if (skippedState) {
       expect(skippedState.state).toBe('skipped');
@@ -412,7 +408,7 @@ test.describe('3. Skip during identification', () => {
 // Skipped 2026-12-12 for the same reason as test 2 (12-watch fixture, never run
 // against real detection before; timed out at 3 minutes).
 test.describe('4. Skip from waiting state', () => {
-  test.skip('skip watches before they start identifying', async ({ page }) => {
+  test('skip watches before they start identifying', async ({ page }) => {
     test.setTimeout(180_000);
     await devLogin(page);
     await dismissModals(page);

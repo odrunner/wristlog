@@ -171,7 +171,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=793cb0db', it: 'i18n/it.js?v=4c2ed3ba', fr: 'i18n/fr.js?v=cebc1b8d', tr: 'i18n/tr.js?v=a63981b6', de: 'i18n/de.js?v=886822fd', pt: 'i18n/pt.js?v=206f7d77' };
+      var FILES = { es: 'i18n/es.js?v=6238ac3c', it: 'i18n/it.js?v=92ce8d96', fr: 'i18n/fr.js?v=c9f19106', tr: 'i18n/tr.js?v=d9bd61f4', de: 'i18n/de.js?v=0edd56ac', pt: 'i18n/pt.js?v=727b971f' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -5862,10 +5862,12 @@
       <div class="text-secondary u-mt-1">Based on your head-to-head choices</div>
     </div>
     <div id="game-result-list" class="game-result-list"></div>
-    <div class="u-gap-2-5 u-mt-5 u-fw--wrap u-justify-center u-d-flex">
-      <button class="btn btn-primary btn-lg" onclick="saveRanking()">Save Ranking</button>
+    <!-- My Ranking is the member's own order (they can drag it), so the game asks before it takes over -->
+    <p id="game-result-ask" class="text-body-lg u-ta-center u-mt-5">Replace My Ranking with this result?</p>
+    <div class="u-gap-2-5 u-mt-3 u-fw--wrap u-justify-center u-d-flex">
+      <button class="btn btn-primary btn-lg" onclick="saveRanking()">Replace My Ranking</button>
+      <button class="btn btn-ghost btn-lg" onclick="dismissGame()">Keep my ranking</button>
       <button class="btn btn-ghost btn-lg" onclick="startGame(gameMode)">Play Again</button>
-      <button class="btn btn-ghost btn-lg" onclick="closeGame()">✕ Close</button>
     </div>
   </div>
 
@@ -8806,7 +8808,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '12.13.19';
+const APP_VERSION = '12.13.33';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -29150,9 +29152,9 @@ function toggleCollSortMenu() {
   const chip = document.getElementById('coll-sort-chip');
   if (!menu || !chip) return;
   if (!menu.classList.contains('hidden')) { closeCollSortMenu(); return; }
-  // "My Ranking" appears once the Ranking Game has been played
-  const hasRanking = Object.keys(eloRatings).some(id => watches.some(w => w.id === id));
-  menu.innerHTML = COLL_SORTS.filter(([k]) => k !== 'ranking' || hasRanking).map(([k, label, hint]) =>
+  // "My Ranking" is always offered (since 2026-12-12): it is the member's own order,
+  // dragged by hand or taken from the Ranking Game when they say so.
+  menu.innerHTML = COLL_SORTS.map(([k, label, hint]) =>
     `<div class="feed-menu-item row-between row-lg${k === collGridSort ? ' selected' : ''}" role="menuitemradio" aria-checked="${k === collGridSort}" tabindex="0" data-sort="${k}"
       onclick="closeCollSortMenu();setCollGridSort(this.dataset.sort)"
       onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();closeCollSortMenu();setCollGridSort(this.dataset.sort)}"><span>${label}</span>${hint ? `<span class="text-meta">${hint}</span>` : ''}</div>`
