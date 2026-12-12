@@ -8643,7 +8643,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '11.17.23';
+const APP_VERSION = '11.17.36';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -24902,7 +24902,7 @@ async function loadAdminCost() {
   if (!el) return;
   try {
     const [googleR, anthropicR, monthlyR, activeR] = await withTimeout(Promise.all([
-      db.from('google_cost_daily').select('day,total,search_cost,searches').order('day', { ascending: false }).limit(400),
+      db.from('google_cost_daily').select('day,total,search_cost,searches,paid:by_sku->payment').order('day', { ascending: false }).limit(400),
       db.from('anthropic_cost_daily').select('day,total').order('day', { ascending: false }).limit(400),
       db.from('cost_monthly').select('label,month,amount').order('month', { ascending: false }),
       db.rpc('admin_monthly_active', { p_months: 12 }),
@@ -24925,20 +24925,23 @@ function _costRow(label, value, note) {
 }
 function renderCostMonths(months) {
   const full = months.find(m => !m.partial && m.active);
-  const cell = v => `<td class="u-ta-right u-fvn-tabular-nums u-pt-1 u-pb-1">${v}</td>`;
-  const head = ['Google', 'Claude API', 'Bills', 'Total', 'Active', 'Each'].map(h => `<th class="u-ta-right text-meta u-pb-1">${h}</th>`).join('');
+  // Whole dollars in the table so seven columns fit a phone; cents stay on Each.
+  const whole = n => n == null ? '–' : '$' + Math.round(+n).toLocaleString('en-US');
+  const mon = m => new Date(m + '-15T00:00:00Z').toLocaleDateString('en-US', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+  const cell = v => `<td class="u-ta-right u-fvn-tabular-nums u-pt-1 u-pb-1 u-pl-1 u-pr-0">${v}</td>`;
+  const head = ['Google', 'API', 'Bills', 'Total', 'Users', 'Each'].map(h => `<th class="u-ta-right text-meta u-pb-1 u-pl-1 u-pr-0">${h}</th>`).join('');
   return `<div class="admin-card">
     <div class="eyebrow stack-2">Cost by month</div>
-    ${full ? _costRow('Last full month · ' + escHtml(full.month), _costUsd(full.total), `${full.active} active · ${_costUsd(full.perActive)} each`) : ''}
+    ${full ? _costRow('Last full month · ' + escHtml(mon(full.month)), _costUsd(full.total), `${full.active} active · ${_costUsd(full.perActive)} each`) : ''}
     <table class="u-w-100pct u-bc-collapse u-fs-sm u-mt-2">
-      <tr><th class="u-ta-left text-meta u-pb-1">Month</th>${head}</tr>
+      <tr><th class="u-ta-left text-meta u-pb-1 u-pl-0 u-pr-0">Month</th>${head}</tr>
       ${months.map(m => `<tr class="u-bdt-0p5px-solid-border">
-        <td class="u-ws-nowrap u-pt-1 u-pb-1">${escHtml(m.month)}${m.partial ? ' <span class="text-meta">so far</span>' : ''}</td>
-        ${cell(_costUsd(m.google))}${cell(_costUsd(m.anthropic))}${cell(_costUsd(m.billsTotal))}
-        ${cell('<span class="u-fw-semibold">' + _costUsd(m.total) + '</span>')}${cell(m.active == null ? '–' : m.active)}${cell(_costUsd(m.perActive))}
+        <td class="u-ws-nowrap u-pt-1 u-pb-1 u-pl-0 u-pr-0">${escHtml(mon(m.month))}${m.partial ? '<span class="text-meta">*</span>' : ''}</td>
+        ${cell(whole(m.google))}${cell(whole(m.anthropic))}${cell(whole(m.billsTotal))}
+        ${cell('<span class="u-fw-semibold">' + whole(m.total) + '</span>')}${cell(m.active == null ? '–' : m.active)}${cell(_costUsd(m.perActive))}
       </tr>`).join('')}
     </table>
-    <div class="text-meta u-mt-2">Active = members who did something that month (logged, added, measured, identified, priced, liked, commented, followed); internal accounts left out. Each = total ÷ active. – = no data for that month, and the total leaves it out. Bills count in full in the month so far.</div>
+    <div class="text-meta u-mt-2">* = this month so far; bills count in full. API = the app's Claude API calls. Google = payments received by Google until its billing export has that day, then the real bill. Users = active members, who did something that month (logged, added, measured, identified, priced, liked, commented, followed); internal accounts left out. Each = total ÷ active. – = no data for that month, and the total leaves it out.</div>
   </div>`;
 }
 function renderCostBills(rows) {
@@ -25024,7 +25027,9 @@ function renderGoogleCost(rows) {
   if (!rows || !rows.length) return '';
   const s = googleCostSummary(rows, todayStr());
   const usd = n => '$' + (+n).toFixed(2);
-  const sub = x => `${Math.round(x.searches).toLocaleString()} searches · ${usd(x.search)} of it`;
+  const paid = {};
+  rows.forEach(r => { if (r.paid) paid[r.day] = 1; });
+  const sub = x => (x.day && paid[x.day]) ? 'payment received' : x.searches ? `${Math.round(x.searches).toLocaleString()} searches · ${usd(x.search)} of it` : '';
   const row = (label, value, note) => `<div class="u-justify-space-between u-items-baseline u-fs-base row-pad u-bdb-1px-solid-border u-d-flex"><span>${label}</span><span class="u-fw-semibold"><span class="text-gold">${value}</span>${note ? `<span class="text-meta u-ml-1">${note}</span>` : ''}</span></div>`;
   return `<div class="admin-card">
     <div class="eyebrow stack-2">Google Bill (Gemini)</div>

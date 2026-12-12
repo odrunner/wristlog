@@ -8,7 +8,8 @@ import { mockSupabase, injectSession, waitForAppBoot } from './helpers.js';
 const ADMIN_ID = 'd70b1a85-4f31-4431-b3b7-db76543daaf5';
 const json = body => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
 
-test('cost tab shows total and cost per active member, and saves a bill', async ({ page }) => {
+for (const width of [375, 1100]) test(`cost tab at ${width}px shows total and cost per active member, and saves a bill`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
   await mockSupabase(page);
   const writes = [];
   await page.route('**/rest/v1/google_cost_daily*', r => r.fulfill(json([{ day: '2026-11-10', total: 60, search_cost: 50, searches: 3500 }])));
@@ -30,13 +31,11 @@ test('cost tab shows total and cost per active member, and saves a bill', async 
   const el = page.locator('#admin-cost');
   await expect(el).toContainText('Cost by month');
   // 60 Google + 15 Claude API + 25 Supabase = 100, over 200 active = $0.50 each
-  const nov = el.locator('tr', { hasText: '2026-11' });
-  await expect(nov).toContainText('$60.00');
-  await expect(nov).toContainText('$15.00');
-  await expect(nov).toContainText('$25.00');
-  await expect(nov).toContainText('$100.00');
-  await expect(nov).toContainText('200');
-  await expect(nov).toContainText('$0.50');
+  const nov = el.locator('tr', { hasText: 'Nov 26' });
+  await expect(nov.locator('td')).toHaveText(['Nov 26', '$60', '$15', '$25', '$100', '200', '$0.50']);
+  // seven columns fit the card without sideways scrolling
+  const fit = await page.evaluate(() => { const c = document.querySelector('#admin-cost .admin-card'); return c.scrollWidth <= c.clientWidth; });
+  expect(fit).toBe(true);
 
   await page.fill('#cost-bill-label', 'Claude subscription');
   await page.fill('#cost-bill-month', '2026-12');
