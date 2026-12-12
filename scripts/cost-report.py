@@ -1145,11 +1145,18 @@ def push_google_cost(days):
     return upsert_days("google_cost_daily", [{**d, "updated_at": stamp} for d in days])
 
 
+# Anthropic's cost report is usage before tax; the card is charged 10.5% sales
+# tax on every credit purchase. The Cost tab stores what was paid, like its
+# other columns (the Max plan row is $100 + tax too). The email stays pre-tax.
+ANTHROPIC_SALES_TAX = 0.105
+
+
 def push_anthropic_cost(daily):
-    """Upsert the Anthropic API bill by day ({day: dollars}) for the admin Cost tab."""
+    """Upsert the Anthropic API bill by day ({day: dollars}, tax added) for the admin Cost tab."""
     stamp = datetime.now(timezone.utc).isoformat()
     return upsert_days("anthropic_cost_daily",
-                       [{"day": d, "total": round(v, 4), "updated_at": stamp}
+                       [{"day": d, "total": round(v * (1 + ANTHROPIC_SALES_TAX), 4),
+                         "updated_at": stamp}
                         for d, v in sorted(daily.items())])
 
 
