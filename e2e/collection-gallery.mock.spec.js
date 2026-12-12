@@ -24,12 +24,12 @@ test.describe('collection gallery view', () => {
     await openCollection(page);
     const btn = page.locator('#coll-view-btn');
     await expect(btn).toHaveAttribute('data-view', 'grid');
-    await expect(btn).toHaveAttribute('aria-label', 'List view');
+    await expect(btn).toHaveAttribute('aria-label', 'Switch to List view');
 
     // First in the ring: the dense list (2026-12-11), the Wishlist's row
     await btn.click();
     await expect(btn).toHaveAttribute('data-view', 'rows');
-    await expect(btn).toHaveAttribute('aria-label', 'Brand folders');
+    await expect(btn).toHaveAttribute('aria-label', 'Switch to Brand folders');
     const rows = page.locator('#watches-grid .wl-card');
     await expect(rows).toHaveCount(SAMPLE_WATCHES.length);
     await expect(page.locator('#watches-grid .watch-card')).toHaveCount(0);
@@ -46,12 +46,12 @@ test.describe('collection gallery view', () => {
     // Next: brand folders (2026-12-11), the Wishlist's
     await btn.click();
     await expect(btn).toHaveAttribute('data-view', 'folders');
-    await expect(btn).toHaveAttribute('aria-label', 'Gallery view');
+    await expect(btn).toHaveAttribute('aria-label', 'Switch to Gallery view');
     await expect(page.locator('#watches-grid .wl-folder').first()).toBeVisible();
 
     await btn.click();
     await expect(btn).toHaveAttribute('data-view', 'gallery');
-    await expect(btn).toHaveAttribute('aria-label', 'Compact view');
+    await expect(btn).toHaveAttribute('aria-label', 'Switch to Compact view');
     const grid = page.locator('#watches-grid');
     await expect(grid).toHaveClass(/wl-gallery/);
     const tiles = grid.locator('.wl-tile');
@@ -77,7 +77,7 @@ test.describe('collection gallery view', () => {
     // Next in the ring: compact — tiny image-only tiles, name in the tooltip only
     await page.locator('#coll-view-btn').click();
     await expect(page.locator('#coll-view-btn')).toHaveAttribute('data-view', 'compact');
-    await expect(page.locator('#coll-view-btn')).toHaveAttribute('aria-label', 'Card view');
+    await expect(page.locator('#coll-view-btn')).toHaveAttribute('aria-label', 'Switch to Card view');
     await expect(page.locator('#watches-grid')).toHaveClass(/wl-compact/);
     const cTiles = page.locator('#watches-grid .wl-tile');
     await expect(cTiles).toHaveCount(SAMPLE_WATCHES.length);

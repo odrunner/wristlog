@@ -4,10 +4,11 @@ import {
   SAMPLE_WATCHES, SAMPLE_LOGS,
 } from './helpers.js';
 
-// Wishlist sort pills (2026-11-06): the Ranking Game moved from the header
-// into a Collection-style sort bar, joined by Newest and My Ranking pills.
-// No pill active = the user's own drag order; the active pill toggles off;
-// drag-reorder is suspended while a sort is applied.
+// Wishlist sort (2026-11-06; one Sort menu like Collection since 2026-12-12):
+// the Rank chip and a "Sort: <name>" chip sit in the sort bar. "My order" is the
+// member's own drag order and the default; drag-reorder is suspended while
+// another sort is applied. Price and My Ranking appear once there is something
+// to sort by.
 
 const WL = [
   { id: 'wl1', brand: 'Rolex', name: 'Daytona', wish_privacy: 'public',
@@ -40,44 +41,98 @@ test('Rank chip lives in the sort bar (not the header) and opens the Ranking Gam
   await expect(page.locator('#game-overlay')).toBeVisible();
 });
 
-test('Newest and My Ranking pills sort a copy; toggling off restores drag order', async ({ page }) => {
+const chip = page => page.locator('#wl-sort-chip');
+const item = (page, key) => page.locator(`#wl-sort-menu [data-sort="${key}"]`);
+async function pick(page, key) {
+  await chip(page).click();
+  await expect(page.locator('#wl-sort-menu')).toBeVisible();
+  await item(page, key).click();
+  await expect(page.locator('#wl-sort-menu')).toBeHidden();
+}
+
+test('Sort menu: My order is the default; Newest and My Ranking sort a copy; My order restores the drag order', async ({ page }) => {
   await openWishlist(page);
-  // Default: the user's own sort_order
   await expect(names(page)).toHaveText(['Rolex Daytona', 'Omega Snoopy', 'Tudor BB58']);
   await expect(page.locator('#wishlist-grid .drag-handle').first()).toBeVisible();
+  await expect(chip(page)).toContainText('Sort: My order');
 
-  await page.locator('#wl-sort-bar .coll-sort-chip', { hasText: 'Newest' }).click();
+  // The open menu marks the sort in use
+  await chip(page).click();
+  await expect(chip(page)).toHaveAttribute('aria-expanded', 'true');
+  await expect(item(page, 'manual')).toHaveAttribute('aria-checked', 'true');
+  await expect(item(page, 'newest')).toHaveAttribute('aria-checked', 'false');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#wl-sort-menu')).toBeHidden();
+  await expect(chip(page)).toHaveAttribute('aria-expanded', 'false');
+
+  await pick(page, 'newest');
+  await expect(chip(page)).toContainText('Sort: Newest');
   await expect(names(page)).toHaveText(['Omega Snoopy', 'Tudor BB58', 'Rolex Daytona']);
   // Reordering a sorted list is meaningless, so the handles go away
   await expect(page.locator('#wishlist-grid .drag-handle')).toHaveCount(0);
 
-  await page.locator('#wl-sort-bar .coll-sort-chip', { hasText: 'My Ranking' }).click();
+  await pick(page, 'ranking');
+  await expect(names(page)).toHaveText(['Tudor BB58', 'Rolex Daytona', 'Omega Snoopy']);
+  // Picking the sort already in use keeps it (the old pills toggled off)
+  await pick(page, 'ranking');
   await expect(names(page)).toHaveText(['Tudor BB58', 'Rolex Daytona', 'Omega Snoopy']);
 
-  // Tapping the active pill returns to the drag order, handles back
-  await page.locator('#wl-sort-bar .coll-sort-chip.active').click();
+  await pick(page, 'manual');
   await expect(names(page)).toHaveText(['Rolex Daytona', 'Omega Snoopy', 'Tudor BB58']);
   await expect(page.locator('#wishlist-grid .drag-handle').first()).toBeVisible();
 });
 
-test('My Ranking pill waits for the Ranking Game, like Collection', async ({ page }) => {
+test('My Ranking waits for the Ranking Game, like Collection', async ({ page }) => {
   await openWishlist(page, WL.map(w => ({ ...w, elo_rating: null })));
-  await expect(page.locator('#wl-sort-bar .coll-sort-chip', { hasText: 'Newest' })).toBeVisible();
-  await expect(page.locator('#wl-sort-bar .coll-sort-chip', { hasText: 'My Ranking' })).toHaveCount(0);
+  await chip(page).click();
+  await expect(item(page, 'newest')).toBeVisible();
+  await expect(item(page, 'ranking')).toHaveCount(0);
 });
 
-test('Price pill sorts highest first, unpriced last, and waits for a price', async ({ page }) => {
+test('Price sorts highest first, unpriced last, and waits for a price', async ({ page }) => {
   await openWishlist(page, [
     { ...WL[0], price: 15000 }, { ...WL[1], price: null }, { ...WL[2], price: 42000 },
   ]);
-  await page.locator('#wl-sort-bar .coll-sort-chip', { hasText: 'Price' }).click();
+  await pick(page, 'price');
   await expect(names(page)).toHaveText(['Tudor BB58', 'Rolex Daytona', 'Omega Snoopy']);
   await expect(page.locator('#wishlist-grid .drag-handle')).toHaveCount(0);
-  await page.locator('#wl-sort-bar .coll-sort-chip.active').click();
+  await pick(page, 'manual');
   await expect(names(page)).toHaveText(['Rolex Daytona', 'Omega Snoopy', 'Tudor BB58']);
 });
 
-test('No Price pill when no wish has a price', async ({ page }) => {
+test('No Price choice when no wish has a price', async ({ page }) => {
   await openWishlist(page);
-  await expect(page.locator('#wl-sort-bar .coll-sort-chip', { hasText: 'Price' })).toHaveCount(0);
+  await chip(page).click();
+  await expect(item(page, 'price')).toHaveCount(0);
+});
+
+test('View buttons show the view on screen and name the next one', async ({ page }) => {
+  await openWishlist(page);
+  const wl = page.locator('#wl-view-btn');
+  const before = await wl.innerHTML();
+  const label = await wl.getAttribute('aria-label');
+  expect(label).toMatch(/^Switch to /);
+  await wl.click();
+  await expect(wl).not.toHaveAttribute('aria-label', label);
+  expect(await wl.innerHTML()).not.toBe(before);
+  // Collection: the icon equals the icon table's entry for the current view
+  await navigateTo(page, 'collection');
+  const same = await page.evaluate(() => {
+    const b = document.getElementById('coll-view-btn');
+    const t = document.createElement('span'); t.innerHTML = COLL_VIEW_ICONS[collView].svg;
+    return b.innerHTML === t.innerHTML && b.dataset.view === collView;
+  });
+  expect(same).toBe(true);
+});
+
+test('Past sheet fields use the underlined style', async ({ page }) => {
+  await openWishlist(page);
+  const r = await page.evaluate(() => {
+    document.getElementById('past-modal').classList.remove('hidden');
+    return ['past-date', 'past-price'].map(id => {
+      const c = getComputedStyle(document.getElementById(id));
+      return [c.borderBottomStyle, c.borderTopStyle, c.backgroundColor];
+    });
+  });
+  for (const f of r) expect(f).toEqual(['dotted', 'none', 'rgba(0, 0, 0, 0)']);
 });

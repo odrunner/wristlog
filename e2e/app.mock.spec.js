@@ -285,14 +285,14 @@ test.describe('Wishlist page (mocked)', () => {
     const vb = page.locator('#wl-view-btn');
     await expect(vb).toBeVisible();
     await expect(vb).toHaveAttribute('data-view', 'list');
-    await expect(vb).toHaveAttribute('aria-label', 'Brand folders');
+    await expect(vb).toHaveAttribute('aria-label', 'Switch to Brand folders');
     await vb.click();
     await expect(page.locator('.wl-folder')).toHaveCount(2);   // every named brand gets a folder
     await expect(vb).toHaveAttribute('data-view', 'folders');
-    await expect(vb).toHaveAttribute('aria-label', 'Gallery view');
+    await expect(vb).toHaveAttribute('aria-label', 'Switch to Gallery view');
     await vb.click();
     await expect(vb).toHaveAttribute('data-view', 'gallery');
-    await expect(vb).toHaveAttribute('aria-label', 'Compact view');
+    await expect(vb).toHaveAttribute('aria-label', 'Switch to Compact view');
 
     // Two photo tiles with names + domain URLs
     await expect(page.locator('.wl-gallery .wl-tile')).toHaveCount(2);
@@ -339,7 +339,7 @@ test.describe('Wishlist page (mocked)', () => {
     await expect(tiles.first()).toHaveAttribute('data-priv', 'public');
     // The view button names the NEXT view (compact → list)
     await expect(page.locator('#wl-view-btn')).toHaveAttribute('data-view', 'compact');
-    await expect(page.locator('#wl-view-btn')).toHaveAttribute('aria-label', 'List view');
+    await expect(page.locator('#wl-view-btn')).toHaveAttribute('aria-label', 'Switch to List view');
 
     // Tapping a tile opens the edit modal
     await tiles.first().locator('.wl-tile-imglink').click();

@@ -171,7 +171,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=a47b2990', it: 'i18n/it.js?v=1b935a96', fr: 'i18n/fr.js?v=847cf1ae', tr: 'i18n/tr.js?v=2cb34681', de: 'i18n/de.js?v=1acd8685', pt: 'i18n/pt.js?v=a0b67a78' };
+      var FILES = { es: 'i18n/es.js?v=7f323973', it: 'i18n/it.js?v=3cb2de41', fr: 'i18n/fr.js?v=12a32378', tr: 'i18n/tr.js?v=eb1bce23', de: 'i18n/de.js?v=d8edaa18', pt: 'i18n/pt.js?v=c95dcda4' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -4212,7 +4212,7 @@
             <div class="help-step-num">4</div>
             <div class="help-step-body">
               <div class="help-step-title">Switch views: list, brand folders, or gallery</div>
-              <div class="help-step-desc">Tap the view icon at the top to cycle <strong>list → brand folders → gallery → compact</strong> — like the Collection toggle, the icon shows the view you'll get next. The <strong>folder view</strong> groups watches from the same brand into collapsible folders — every brand gets one, even if you only have a single watch from it — handy when several grails share a maker. The <strong>gallery view</strong> shows a photo-first grid, and <strong>compact</strong> shrinks it to tiny tiles so the whole wishlist fits on one screen.</div>
+              <div class="help-step-desc">Tap the view icon at the top to cycle <strong>list → brand folders → gallery → compact</strong> — like the Collection toggle, the icon shows the view you are in. The <strong>folder view</strong> groups watches from the same brand into collapsible folders — every brand gets one, even if you only have a single watch from it — handy when several grails share a maker. The <strong>gallery view</strong> shows a photo-first grid, and <strong>compact</strong> shrinks it to tiny tiles so the whole wishlist fits on one screen.</div>
             </div>
           </div>
           <div class="help-step">
@@ -5546,11 +5546,11 @@
     <div class="form-row">
       <div class="form-group">
         <label for="past-date">Date</label>
-        <input type="date" id="past-date" max="9999-12-31">
+        <input type="date" id="past-date" class="field-underline" max="9999-12-31">
       </div>
       <div class="form-group" id="past-price-group">
         <label for="past-price">Sold for</label>
-        <input type="text" inputmode="decimal" id="past-price" placeholder="$" autocomplete="off" oninput="fmtPriceInput(this)">
+        <input type="text" inputmode="decimal" id="past-price" class="field-underline" placeholder="$" autocomplete="off" oninput="fmtPriceInput(this)">
       </div>
     </div>
     <p class="text-meta u-mb-5">Its wears, photos and readings are kept.</p>
@@ -8806,7 +8806,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '12.12.50';
+const APP_VERSION = '12.13.08';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -29932,7 +29932,7 @@ function setCollListSort(field) {
 }
 
 const COLL_VIEW_ICONS = {
-  // Icon shows the view you'd switch TO — the button is a single-slot ring.
+  // One button, a ring of views: it shows the current view's icon (since 2026-12-12).
   folders: { label: 'Brand folders', svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>' },
   rows:    { label: 'List view', svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>' },
   gallery: { label: 'Gallery view', svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>' },
@@ -29944,10 +29944,12 @@ function syncCollViewBtn() {
   if (!btn) return;
   // The sim view is none of the ring's views, so the button has nothing to say there.
   btn.style.display = simMode ? 'none' : '';
-  const next = nextCollView(collView);
-  const ic = COLL_VIEW_ICONS[next];
-  btn.innerHTML = ic.svg;
-  btn.title = ic.label; btn.setAttribute('aria-label', ic.label);
+  // The icon is the view on screen now (it used to be the next one, which read as
+  // the wrong state); the name says what a tap does.
+  const lbl = tx('Switch to {name}', { name: tx(COLL_VIEW_ICONS[nextCollView(collView)].label) });
+  btn.innerHTML = (COLL_VIEW_ICONS[collView] || COLL_VIEW_ICONS.grid).svg;
+  btn.title = lbl; btn.setAttribute('aria-label', lbl);
+  btn.setAttribute('data-i18n-skip', '');
   btn.dataset.view = collView;
 }
 function setCollView(mode) {
@@ -36374,13 +36376,13 @@ const WL_VIEW_ICONS = {
   gallery: { label: 'Gallery view',  svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>' },
   compact: { label: 'Compact view',  svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="4.8" height="4.8" rx="1"/><rect x="9.6" y="3" width="4.8" height="4.8" rx="1"/><rect x="16.2" y="3" width="4.8" height="4.8" rx="1"/><rect x="3" y="9.6" width="4.8" height="4.8" rx="1"/><rect x="9.6" y="9.6" width="4.8" height="4.8" rx="1"/><rect x="16.2" y="9.6" width="4.8" height="4.8" rx="1"/><rect x="3" y="16.2" width="4.8" height="4.8" rx="1"/><rect x="9.6" y="16.2" width="4.8" height="4.8" rx="1"/><rect x="16.2" y="16.2" width="4.8" height="4.8" rx="1"/></svg>' },
 };
-// The button shows the NEXT view (what a tap gives you), same convention as the
-// Collection toggle; data-view records the CURRENT view for tests/CSS.
+// The button shows the CURRENT view's icon and is named for what a tap does, same
+// convention as the Collection toggle; data-view records the current view for tests/CSS.
 function updateWishlistViewBtn(btn) {
-  const next = nextWishlistView(_wishlistView);
-  const ic = WL_VIEW_ICONS[next];
-  btn.innerHTML = ic.svg;
-  btn.title = ic.label; btn.setAttribute('aria-label', ic.label);
+  const lbl = tx('Switch to {name}', { name: tx(WL_VIEW_ICONS[nextWishlistView(_wishlistView)].label) });
+  btn.innerHTML = (WL_VIEW_ICONS[_wishlistView] || WL_VIEW_ICONS.list).svg;
+  btn.title = lbl; btn.setAttribute('aria-label', lbl);
+  btn.setAttribute('data-i18n-skip', '');
   btn.dataset.view = _wishlistView;
 }
 
@@ -36518,15 +36520,55 @@ function renderWishlist(force) {
   decorateWishlistPicks();   // rank badges + rings on AI-picked tiles, any view
 }
 
-// Wishlist sort pills (2026-11-06, mirrors the Collection sort bar): Rank
+// Wishlist sort bar (2026-11-06, mirrors the Collection sort bar; a menu since 2026-12-12): Rank
 // chip + Newest + Price + My Ranking. No pill active = the user's own drag order;
 // tapping the active pill returns to it. Sorting works on a COPY, so
 // sort_order is never rewritten — but drag is suspended while a pill is
 // active, since a drop into a sorted list would be meaningless.
 let _wlSort = null; // null | 'newest' | 'price' | 'ranking'
+// The Collection's Sort menu, on the Wishlist (2026-12-12). The loose pills never
+// said which order was on when it was the member's own; the button now always does.
+const WL_SORTS = [
+  ['manual',  'My order',   'drag to reorder'],
+  ['newest',  'Newest'],
+  ['price',   'Price',      'highest first'],
+  ['ranking', 'My Ranking'],
+];
+let _wlSortMenuCleanup = null;
 function setWlSort(key) {
-  _wlSort = (_wlSort === key) ? null : key;
+  _wlSort = (key === 'manual' || !key) ? null : key;
   renderWishlist(true);
+}
+function wlSortChoices() {
+  const hasRanking = wishlist.some(w => w.elo != null);    // once the Ranking Game has been played
+  const hasPrice = wishlist.some(w => w.price != null);    // once any wish has a price
+  return WL_SORTS.filter(([k]) => (k !== 'ranking' || hasRanking) && (k !== 'price' || hasPrice));
+}
+function toggleWlSortMenu() {
+  const menu = document.getElementById('wl-sort-menu');
+  const chip = document.getElementById('wl-sort-chip');
+  if (!menu || !chip) return;
+  if (!menu.classList.contains('hidden')) { closeWlSortMenu(); return; }
+  const cur = _wlSort || 'manual';
+  menu.innerHTML = wlSortChoices().map(([k, label, hint]) =>
+    `<div class="feed-menu-item row-between row-lg${k === cur ? ' selected' : ''}" role="menuitemradio" aria-checked="${k === cur}" tabindex="0" data-sort="${k}" data-i18n-skip
+      onclick="closeWlSortMenu();setWlSort(this.dataset.sort)"
+      onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();closeWlSortMenu();setWlSort(this.dataset.sort)}"><span>${escHtml(tx(label))}</span>${hint ? `<span class="text-meta">${escHtml(tx(hint))}</span>` : ''}</div>`
+  ).join('');
+  menu.classList.remove('hidden');
+  chip.setAttribute('aria-expanded', 'true');
+  const close = e => { if (!menu.contains(e.target) && !chip.contains(e.target)) closeWlSortMenu(); };
+  const esc = e => { if (e.key === 'Escape') closeWlSortMenu(); };
+  document.addEventListener('click', close);
+  document.addEventListener('keydown', esc);
+  _wlSortMenuCleanup = () => { document.removeEventListener('click', close); document.removeEventListener('keydown', esc); _wlSortMenuCleanup = null; };
+}
+function closeWlSortMenu() {
+  const menu = document.getElementById('wl-sort-menu');
+  const chip = document.getElementById('wl-sort-chip');
+  if (menu) menu.classList.add('hidden');
+  if (chip) chip.setAttribute('aria-expanded', 'false');
+  if (_wlSortMenuCleanup) _wlSortMenuCleanup();
 }
 
 function renderWlSortBar() {
@@ -36534,18 +36576,10 @@ function renderWlSortBar() {
   if (!bar) return;
   if (wishlist.length < 2 || _wlSelect) { bar.innerHTML = ''; return; }
   const rankChip = `<button id="wl-rank-btn" class="coll-sort-chip coll-rank-chip" onclick="startGame('wishlist')" title="Ranking Game"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg><span class="coll-rank-text">Rank</span></button>`;
-  // "My Ranking" appears once the Ranking Game has been played, like Collection
-  const hasRanking = wishlist.some(w => w.elo != null);
-  // "Price" (2026-12-11) appears once any wish has a price to sort by
-  const hasPrice = wishlist.some(w => w.price != null);
-  const opts = [
-    { key: 'newest', label: 'Newest' },
-    ...(hasPrice ? [{ key: 'price', label: 'Price' }] : []),
-    ...(hasRanking ? [{ key: 'ranking', label: 'My Ranking' }] : []),
-  ];
-  bar.innerHTML = `<div class="coll-sort-bar">${rankChip}${opts.map(o =>
-    `<button class="coll-sort-chip${_wlSort === o.key ? ' active' : ''}" onclick="setWlSort('${o.key}')">${o.label}</button>`
-  ).join('')}</div>`;
+  if (_wlSortMenuCleanup) _wlSortMenuCleanup();   // the bar is rebuilt: drop the old menu's listeners
+  const cur = WL_SORTS.find(o => o[0] === (_wlSort || 'manual')) || WL_SORTS[0];
+  const sortChip = `<div class="feed-scope-wrap"><button id="wl-sort-chip" class="coll-sort-chip active" aria-haspopup="menu" aria-expanded="false" onclick="toggleWlSortMenu()" data-i18n-skip>${escHtml(tx('Sort: {name}', { name: tx(cur[1]) }))} <span class="feed-scope-caret">&#9662;</span></button><div id="wl-sort-menu" class="feed-menu hidden" role="menu"></div></div>`;
+  bar.innerHTML = `<div class="coll-sort-bar">${rankChip}${sortChip}</div>`;
 }
 function _renderWishlistBody(force) {
   if (!force && _lastRenderedGen.wishlist === _dataGen) return;
