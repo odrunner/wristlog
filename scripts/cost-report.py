@@ -1119,19 +1119,38 @@ def fetch_google_cost():
     return [dict(zip(cols, [c["v"] for c in row["f"]])) for row in res.get("rows", [])]
 
 
-def push_google_cost(days):
+def upsert_days(table, rows):
+    """Upsert rows keyed by `day` into a cost table with the service-role key.
+
+    Asks for the rows back: an empty reply is not JSON, and an error comes back
+    as an object, so anything but a list means nothing was saved."""
     url, key = supabase_creds()
-    if not url or not key or not days:
+    if not url or not key or not rows:
         return False
-    curl_json(
-        f"{url}/rest/v1/google_cost_daily?on_conflict=day",
+    res = curl_json(
+        f"{url}/rest/v1/{table}?on_conflict=day&select=day",
         headers=[f"apikey: {key}", f"Authorization: Bearer {key}",
                  "Content-Type: application/json",
-                 "Prefer: resolution=merge-duplicates,return=minimal"],
+                 "Prefer: resolution=merge-duplicates,return=representation"],
         method="POST",
-        body=json.dumps([{**d, "updated_at": datetime.now(timezone.utc).isoformat()} for d in days]),
+        body=json.dumps(rows),
     )
+    if not isinstance(res, list):
+        raise RuntimeError(f"{table} not saved: {str(res)[:300]}")
     return True
+
+
+def push_google_cost(days):
+    stamp = datetime.now(timezone.utc).isoformat()
+    return upsert_days("google_cost_daily", [{**d, "updated_at": stamp} for d in days])
+
+
+def push_anthropic_cost(daily):
+    """Upsert the Anthropic API bill by day ({day: dollars}) for the admin Cost tab."""
+    stamp = datetime.now(timezone.utc).isoformat()
+    return upsert_days("anthropic_cost_daily",
+                       [{"day": d, "total": round(v, 4), "updated_at": stamp}
+                        for d, v in sorted(daily.items())])
 
 
 def google_cost_section(yday):
@@ -1184,6 +1203,10 @@ def main():
     since = (today - timedelta(days=DAYS)).strftime("%Y-%m-%dT00:00:00Z")
 
     daily = wrotate_daily_cost(key, since)
+    try:   # admin Cost tab; must never cost the report itself
+        push_anthropic_cost(daily)
+    except Exception as e:
+        print(f"[anthropic] cost table not updated: {e}")
     attr, searches = wrotate_attribution(key, since)
 
     y_total = daily.get(yday, 0.0)

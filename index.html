@@ -3410,6 +3410,7 @@
     <div class="chips u-items-center stack-4" id="admin-tabs" role="tablist" aria-label="Admin sections">
       <button type="button" class="chip selected" data-tab="usage" role="tab" aria-selected="true" aria-controls="admin-tab-usage" onclick="switchAdminTab('usage')">Usage</button>
       <button type="button" class="chip" data-tab="traffic" role="tab" aria-selected="false" aria-controls="admin-tab-traffic" onclick="switchAdminTab('traffic')">Traffic</button>
+      <button type="button" class="chip" data-tab="cost" role="tab" aria-selected="false" aria-controls="admin-tab-cost" onclick="switchAdminTab('cost')">Cost</button>
       <button type="button" class="chip" data-tab="promos" role="tab" aria-selected="false" aria-controls="admin-tab-promos" onclick="switchAdminTab('promos')">Promos</button>
       <button type="button" class="chip" data-tab="broadcast" role="tab" aria-selected="false" aria-controls="admin-tab-broadcast" onclick="switchAdminTab('broadcast')">Broadcast</button>
       <button type="button" class="chip" data-tab="campaigns" role="tab" aria-selected="false" aria-controls="admin-tab-campaigns" onclick="switchAdminTab('campaigns')">Campaigns</button>
@@ -3444,6 +3445,11 @@
     <!-- Tab: Traffic -->
     <div id="admin-tab-traffic" class="admin-tab" role="tabpanel" style="display:none;">
       <div id="admin-traffic" class="u-c-muted u-fs-md">Loading…</div>
+    </div>
+
+    <!-- Tab: Cost -->
+    <div id="admin-tab-cost" class="admin-tab" role="tabpanel" hidden>
+      <div id="admin-cost" class="u-c-muted u-fs-md">Loading…</div>
     </div>
 
     <!-- Tab: Usage -->
@@ -8637,7 +8643,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '11.17.11';
+const APP_VERSION = '11.17.23';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -22508,7 +22514,8 @@ function switchAdminTab(tab) {
     c.setAttribute('aria-selected', isSelected);
   });
   const target = document.getElementById('admin-tab-' + tab);
-  if (target) target.style.display = '';
+  if (target) { target.style.display = ''; target.hidden = false; }
+  if (tab === 'cost') loadAdminCost();
   if (tab === 'campaigns') loadCampaigns();
   if (tab === 'featured') loadAdminFeatured();
   if (tab === 'promos') loadPromoAdmin();
@@ -23723,7 +23730,7 @@ async function renderAdminTraffic() {
   if (!el) return;
   el.innerHTML = '<div class="note">Loading traffic…</div>';
   try {
-    const [trafficR, emailEventsR, clickR, bootR, watchR, exploreR, modelAppR, ratingsR, unsubR, snapR, googleR] = await withTimeout(Promise.all([
+    const [trafficR, emailEventsR, clickR, bootR, watchR, exploreR, modelAppR, ratingsR, unsubR, snapR] = await withTimeout(Promise.all([
       db.rpc('admin_traffic_stats'),
       // All-time per-subject aggregates + recent opens, computed server-side.
       // (Was a raw 500-row fetch, which only covered the last ~week and
@@ -23758,9 +23765,6 @@ async function renderAdminTraffic() {
       db.rpc('admin_unsub_stats'),
       // When the cached admin_traffic_stats was computed (stale-snapshot note).
       db.rpc('admin_stats_snapshot_at', { p_keys: ADMIN_TRAFFIC_CACHE_KEYS }),
-      // Google's bill by day, written daily by cost-report.py. Admin-only RLS
-      // (sql/2026-12-11-google-cost-daily.sql).
-      db.from('google_cost_daily').select('day,total,search_cost,searches').order('day', { ascending: false }).limit(120),
     ]), 20000);
     if (trafficR.error) throw trafficR.error;
     const t = trafficR.data;
@@ -23872,8 +23876,7 @@ async function renderAdminTraffic() {
       ${_adminStaleNote(trafficSnapAt)}
       ${section('Site', siteHtml)}
       ${section('Acquisition', acquisitionHtml)}
-      ${section('Email', emailHtml)}
-      ${section('Cost', renderGoogleCost((googleR && !googleR.error) ? googleR.data : null))}`;
+      ${section('Email', emailHtml)}`;
     _adminWatchSnapshot('traffic', el, ADMIN_TRAFFIC_CACHE_KEYS, trafficSnapAt, renderAdminTraffic);
   } catch(e) {
     el.innerHTML = `<div class="u-ta-center u-pt-6 u-pr-0 u-pb-6 u-pl-0">
@@ -24889,7 +24892,131 @@ async function submitDmReport() {
   }
 }
 
-// Google's bill — written daily at 9:15 by cost-report.py into google_cost_daily
+// ── Admin Cost tab ──────────────────────────────────────────────────────────
+// What the app costs, by month and per active member. Three sources: Google's
+// bill and the Anthropic API bill by day (written at 9:15 by cost-report.py),
+// and bills that come once a month, typed here (cost_monthly). Tables and the
+// active-member count: sql/2026-12-11-cost-tab.sql.
+async function loadAdminCost() {
+  const el = document.getElementById('admin-cost');
+  if (!el) return;
+  try {
+    const [googleR, anthropicR, monthlyR, activeR] = await withTimeout(Promise.all([
+      db.from('google_cost_daily').select('day,total,search_cost,searches').order('day', { ascending: false }).limit(400),
+      db.from('anthropic_cost_daily').select('day,total').order('day', { ascending: false }).limit(400),
+      db.from('cost_monthly').select('label,month,amount').order('month', { ascending: false }),
+      db.rpc('admin_monthly_active', { p_months: 12 }),
+    ]), 20000);
+    const bad = [googleR, anthropicR, monthlyR, activeR].find(r => r.error);
+    if (bad) throw bad.error;
+    const months = costOverview({ google: googleR.data, anthropic: anthropicR.data, monthly: monthlyR.data, active: activeR.data, today: todayStr() }).slice(0, 12);
+    el.innerHTML = renderCostMonths(months) + renderCostBills(monthlyR.data || [])
+      + renderGoogleCost(googleR.data) + renderAnthropicCost(anthropicR.data || []);
+  } catch (e) {
+    el.innerHTML = `<div class="u-ta-center u-pt-6 u-pr-0 u-pb-6 u-pl-0">
+      <div class="text-alert u-mb-3">Failed to load costs: ${escHtml(e.message)}</div>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="loadAdminCost()">↻ Retry</button>
+    </div>`;
+  }
+}
+function _costUsd(n) { return n == null ? '–' : '$' + (+n).toFixed(2); }
+function _costRow(label, value, note) {
+  return `<div class="u-justify-space-between u-items-baseline u-fs-base row-pad u-bdb-1px-solid-border u-d-flex"><span>${label}</span><span class="u-fw-semibold"><span class="text-gold">${value}</span>${note ? `<span class="text-meta u-ml-1">${note}</span>` : ''}</span></div>`;
+}
+function renderCostMonths(months) {
+  const full = months.find(m => !m.partial && m.active);
+  const cell = v => `<td class="u-ta-right u-fvn-tabular-nums u-pt-1 u-pb-1">${v}</td>`;
+  const head = ['Google', 'Claude API', 'Bills', 'Total', 'Active', 'Each'].map(h => `<th class="u-ta-right text-meta u-pb-1">${h}</th>`).join('');
+  return `<div class="admin-card">
+    <div class="eyebrow stack-2">Cost by month</div>
+    ${full ? _costRow('Last full month · ' + escHtml(full.month), _costUsd(full.total), `${full.active} active · ${_costUsd(full.perActive)} each`) : ''}
+    <table class="u-w-100pct u-bc-collapse u-fs-sm u-mt-2">
+      <tr><th class="u-ta-left text-meta u-pb-1">Month</th>${head}</tr>
+      ${months.map(m => `<tr class="u-bdt-0p5px-solid-border">
+        <td class="u-ws-nowrap u-pt-1 u-pb-1">${escHtml(m.month)}${m.partial ? ' <span class="text-meta">so far</span>' : ''}</td>
+        ${cell(_costUsd(m.google))}${cell(_costUsd(m.anthropic))}${cell(_costUsd(m.billsTotal))}
+        ${cell('<span class="u-fw-semibold">' + _costUsd(m.total) + '</span>')}${cell(m.active == null ? '–' : m.active)}${cell(_costUsd(m.perActive))}
+      </tr>`).join('')}
+    </table>
+    <div class="text-meta u-mt-2">Active = members who did something that month (logged, added, measured, identified, priced, liked, commented, followed); internal accounts left out. Each = total ÷ active. – = no data for that month, and the total leaves it out. Bills count in full in the month so far.</div>
+  </div>`;
+}
+function renderCostBills(rows) {
+  const list = rows.slice().sort((x, y) => (x.month < y.month ? 1 : x.month > y.month ? -1 : x.label < y.label ? -1 : 1));
+  return `<div class="admin-card">
+    <div class="eyebrow stack-2">Monthly bills</div>
+    <div class="text-meta u-mb-2">For anything charged once a month (Supabase, a subscription). An amount stands for the following months until you enter a newer one; enter 0 to end it.</div>
+    <div class="row u-fw--wrap u-mb-2">
+      <input type="text" id="cost-bill-label" class="u-flex-1 u-minw-30" placeholder="What (e.g. Supabase)" aria-label="What the bill is for" maxlength="60">
+      <input type="text" id="cost-bill-month" class="u-flex-1 u-minw-30" placeholder="Month (YYYY-MM)" aria-label="Month" value="${escAttr(todayStr().slice(0, 7))}" maxlength="7">
+      <input type="text" id="cost-bill-amount" class="u-flex-1 u-minw-30" placeholder="Amount in USD" aria-label="Amount in US dollars" inputmode="decimal">
+      <button type="button" class="btn btn-primary btn-sm" onclick="saveCostBill()">Save</button>
+    </div>
+    ${list.map(r => `<div class="u-justify-space-between u-items-baseline u-fs-base row-pad u-bdb-1px-solid-border u-d-flex"><span>${escHtml(r.label)} <span class="text-meta">${escHtml(String(r.month).slice(0, 7))}</span></span><span><span class="text-gold u-fw-semibold">${_costUsd(r.amount)}</span> <button type="button" class="btn-plain text-meta u-ml-1" data-label="${escAttr(r.label)}" data-month="${escAttr(r.month)}" onclick="removeCostBill(this.dataset.label, this.dataset.month)">Remove</button></span></div>`).join('')}
+  </div>`;
+}
+async function saveCostBill() {
+  const label = document.getElementById('cost-bill-label').value.trim();
+  const month = document.getElementById('cost-bill-month').value.trim();
+  const amount = Number(document.getElementById('cost-bill-amount').value.replace(/[$,\s]/g, ''));
+  if (!label) { toast('Say what the bill is for', 'error'); return; }
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) { toast('Month looks like 2026-12', 'error'); return; }
+  if (!Number.isFinite(amount) || amount < 0 || document.getElementById('cost-bill-amount').value.trim() === '') { toast('Enter the amount in dollars', 'error'); return; }
+  const { error } = await db.from('cost_monthly').upsert({ label, month: month + '-01', amount, updated_at: new Date().toISOString() });
+  if (error) { toast('Could not save: ' + error.message, 'error'); return; }
+  toast('Saved', 'success');
+  loadAdminCost();
+}
+async function removeCostBill(label, month) {
+  const { error } = await db.from('cost_monthly').delete().eq('label', label).eq('month', month);
+  if (error) { toast('Could not remove: ' + error.message, 'error'); return; }
+  toast('Removed');
+  loadAdminCost();
+}
+function renderAnthropicCost(rows) {
+  if (!rows.length) return '';
+  return `<div class="admin-card">
+    <div class="eyebrow stack-2">Anthropic API bill</div>
+    <div class="text-meta u-mb-2">What the app's own API calls were charged, by day. A Claude subscription is not in here; add it under Monthly bills.</div>
+    ${rows.slice(0, 21).map(r => _costRow(escHtml(r.day), _costUsd(r.total), '')).join('')}
+  </div>`;
+}
+
+// VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
+// What the app cost each month, newest first, for the admin Cost tab. `google`
+// and `anthropic` are daily rows ({day, total}); `monthly` are typed bills
+// ({label, month, amount}), where an amount stands for later months until a newer
+// one is entered and 0 ends it; `active` is [{month, active}]. A month with no
+// rows from a daily source has null there and the total leaves it out.
+function costOverview({ google, anthropic, monthly, active, today }) {
+  const ym = v => String(v).slice(0, 7);
+  const cur = ym(today);
+  const next = m => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`; };
+  const byMonth = rows => { const o = {}; (rows || []).forEach(r => { if (r && r.day) o[ym(r.day)] = (o[ym(r.day)] || 0) + (+r.total || 0); }); return o; };
+  const g = byMonth(google), a = byMonth(anthropic);
+  const act = {};
+  (active || []).forEach(r => { if (r && r.month) act[ym(r.month)] = +r.active || 0; });
+  const entries = (monthly || []).filter(r => r && r.label && r.month)
+    .map(r => ({ label: r.label, month: ym(r.month), amount: +r.amount || 0 }))
+    .sort((x, y) => (x.month < y.month ? -1 : 1));
+  const labels = [...new Set(entries.map(e => e.label))].sort();
+  const first = [...Object.keys(g), ...Object.keys(a), ...entries.map(e => e.month), cur].sort()[0];
+  const months = [];
+  for (let m = first; m <= cur && months.length < 60; m = next(m)) months.push(m);
+  return months.reverse().map(m => {
+    const bills = labels.map(label => {
+      const e = entries.filter(x => x.label === label && x.month <= m).pop();
+      return e && e.amount > 0 ? { label, amount: e.amount, carried: e.month !== m } : null;
+    }).filter(Boolean);
+    const billsTotal = bills.reduce((s, b) => s + b.amount, 0);
+    const total = (g[m] || 0) + (a[m] || 0) + billsTotal;
+    const users = m in act ? act[m] : null;
+    return { month: m, partial: m === cur, google: m in g ? g[m] : null, anthropic: m in a ? a[m] : null,
+      bills, billsTotal, total, active: users, perActive: users ? total / users : null };
+  });
+}
+
+// Google's bill (admin Cost tab) — written daily at 9:15 by cost-report.py into google_cost_daily
 // from the billing export (sql/2026-12-11-google-cost-daily.sql). Google runs
 // about a day behind. Searches are counted free ones included; the dollars are
 // what was charged.
@@ -24910,7 +25037,7 @@ function renderGoogleCost(rows) {
 }
 
 // VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
-// Google's bill by day for the admin Traffic tab. `rows` are google_cost_daily
+// Google's bill by day for the admin Cost tab. `rows` are google_cost_daily
 // rows (any order); `today` is YYYY-MM-DD. Costs are after credits. `months`
 // covers only the days the rows hold, so the oldest month can be partial.
 function googleCostSummary(rows, today) {

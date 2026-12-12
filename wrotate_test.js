@@ -2187,7 +2187,40 @@ export function accuracyStripSvg(summary, { width = 300, height = 18, limit = 30
 }
 
 // Collection value summary (Stats card + monthly digest): sums SAVED market values only.
-// Google's bill by day for the admin Traffic tab. `rows` are google_cost_daily
+// What the app cost each month, newest first, for the admin Cost tab. `google`
+// and `anthropic` are daily rows ({day, total}); `monthly` are typed bills
+// ({label, month, amount}), where an amount stands for later months until a newer
+// one is entered and 0 ends it; `active` is [{month, active}]. A month with no
+// rows from a daily source has null there and the total leaves it out.
+export function costOverview({ google, anthropic, monthly, active, today }) {
+  const ym = v => String(v).slice(0, 7);
+  const cur = ym(today);
+  const next = m => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`; };
+  const byMonth = rows => { const o = {}; (rows || []).forEach(r => { if (r && r.day) o[ym(r.day)] = (o[ym(r.day)] || 0) + (+r.total || 0); }); return o; };
+  const g = byMonth(google), a = byMonth(anthropic);
+  const act = {};
+  (active || []).forEach(r => { if (r && r.month) act[ym(r.month)] = +r.active || 0; });
+  const entries = (monthly || []).filter(r => r && r.label && r.month)
+    .map(r => ({ label: r.label, month: ym(r.month), amount: +r.amount || 0 }))
+    .sort((x, y) => (x.month < y.month ? -1 : 1));
+  const labels = [...new Set(entries.map(e => e.label))].sort();
+  const first = [...Object.keys(g), ...Object.keys(a), ...entries.map(e => e.month), cur].sort()[0];
+  const months = [];
+  for (let m = first; m <= cur && months.length < 60; m = next(m)) months.push(m);
+  return months.reverse().map(m => {
+    const bills = labels.map(label => {
+      const e = entries.filter(x => x.label === label && x.month <= m).pop();
+      return e && e.amount > 0 ? { label, amount: e.amount, carried: e.month !== m } : null;
+    }).filter(Boolean);
+    const billsTotal = bills.reduce((s, b) => s + b.amount, 0);
+    const total = (g[m] || 0) + (a[m] || 0) + billsTotal;
+    const users = m in act ? act[m] : null;
+    return { month: m, partial: m === cur, google: m in g ? g[m] : null, anthropic: m in a ? a[m] : null,
+      bills, billsTotal, total, active: users, perActive: users ? total / users : null };
+  });
+}
+
+// Google's bill by day for the admin Cost tab. `rows` are google_cost_daily
 // rows (any order); `today` is YYYY-MM-DD. Costs are after credits. `months`
 // covers only the days the rows hold, so the oldest month can be partial.
 export function googleCostSummary(rows, today) {
