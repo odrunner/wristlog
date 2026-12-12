@@ -109,7 +109,19 @@ describe('costOverview', () => {
 
   it('with nothing on file there is one empty current month', () => {
     expect(costOverview({ today: '2026-12-11' })).toEqual([{ month: '2026-12', partial: true, google: null, anthropic: null,
-      bills: [], billsTotal: 0, total: 0, active: null, perActive: null }]);
+      bills: [], billsTotal: 0, ads: null, total: 0, active: null, perActive: null }]);
+  });
+
+  it('advertising counts in its own month only and never carries forward', () => {
+    const m = costOverview({ today: '2026-12-11', monthly: [
+      { label: 'Apple Ads', month: '2026-10-01', amount: 30, ads: true },
+      { label: 'Apple Ads', month: '2026-12-01', amount: '12.5', ads: true },
+      { label: 'Other ads', month: '2026-12-01', amount: 2.5, ads: true },
+      { label: 'Supabase', month: '2026-10-01', amount: 40 },
+    ] });
+    expect(m.map(x => x.ads)).toEqual([15, null, 30]);
+    expect(m.map(x => x.total)).toEqual([55, 40, 70]);
+    expect(m[0].bills).toEqual([{ label: 'Supabase', amount: 40, carried: true }]);
   });
 
   it('crosses a year end', () => {
