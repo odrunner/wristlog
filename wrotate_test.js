@@ -315,7 +315,7 @@ export function wearDefaultVis(watch, fallback) {
 // small for it, and Share's select mode and What-if own the tap on a watch.
 export function collWearMarkShown(s) {
   if (!s || s.selecting || s.sim) return false;
-  return s.view !== 'compact' && s.view !== 'rows';
+  return s.view !== 'compact' && s.view !== 'rows' && s.view !== 'folders';
 }
 
 // Can this no-watch entry move to newDate? null = fine, else why not:
@@ -538,15 +538,15 @@ export function nextWishlistView(v) {
   return v === 'list' ? 'folders' : v === 'folders' ? 'gallery' : v === 'gallery' ? 'compact' : 'list';
 }
 // Collection view persisted in localStorage: 'grid' (full cards), 'rows' (the
-// dense list), 'gallery' (images only, same tiles as the wishlist gallery) or
-// 'compact' (tiny image-only tiles, the whole collection on one screen).
-// Anything else → 'grid'.
+// dense list), 'folders' (the list in brand folders), 'gallery' (images only,
+// same tiles as the wishlist gallery) or 'compact' (tiny image-only tiles, the
+// whole collection on one screen). Anything else → 'grid'.
 export function collViewFromStore(raw) {
-  return raw === 'rows' || raw === 'gallery' || raw === 'compact' ? raw : 'grid';
+  return raw === 'rows' || raw === 'folders' || raw === 'gallery' || raw === 'compact' ? raw : 'grid';
 }
-// Ring order for the single view button: grid → rows → gallery → compact → grid
+// Ring order for the single view button: grid → rows → folders → gallery → compact → grid
 export function nextCollView(v) {
-  return v === 'grid' ? 'rows' : v === 'rows' ? 'gallery' : v === 'gallery' ? 'compact' : v === 'compact' ? 'grid' : 'rows';
+  return v === 'grid' ? 'rows' : v === 'rows' ? 'folders' : v === 'folders' ? 'gallery' : v === 'gallery' ? 'compact' : v === 'compact' ? 'grid' : 'rows';
 }
 // Collection simulation ("what-if", shipped to everyone 2026-09-28): the scenario is
 // persisted per-user as {hidden:[], added:[]} — watch ids marked as potential

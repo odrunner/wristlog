@@ -63,6 +63,10 @@ test.describe('one-tap wear log on Collection', () => {
     await page.locator('#coll-view-btn').click();
     await expect(page.locator('#watches-grid .wl-card').first()).toBeVisible();
     await expect(page.locator('#watches-grid .wear-mark')).toHaveCount(0);
+    // folders: none either
+    await page.locator('#coll-view-btn').click();
+    await expect(page.locator('#watches-grid .wl-folder').first()).toBeVisible();
+    await expect(page.locator('#watches-grid .wear-mark')).toHaveCount(0);
     await page.locator('#coll-view-btn').click();
     const tile = page.locator('#watches-grid .wl-tile[data-id="watch-001"]');
     const mark = tile.locator('.wear-mark');

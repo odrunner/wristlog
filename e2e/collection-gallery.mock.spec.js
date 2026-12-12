@@ -29,7 +29,7 @@ test.describe('collection gallery view', () => {
     // First in the ring: the dense list (2026-12-11), the Wishlist's row
     await btn.click();
     await expect(btn).toHaveAttribute('data-view', 'rows');
-    await expect(btn).toHaveAttribute('aria-label', 'Gallery view');
+    await expect(btn).toHaveAttribute('aria-label', 'Brand folders');
     const rows = page.locator('#watches-grid .wl-card');
     await expect(rows).toHaveCount(SAMPLE_WATCHES.length);
     await expect(page.locator('#watches-grid .watch-card')).toHaveCount(0);
@@ -42,6 +42,12 @@ test.describe('collection gallery view', () => {
     await expect(page.locator('#watch-modal')).toBeVisible();
     await page.locator('#watch-modal [aria-label="Close"]').click();
     await expect(page.locator('#watch-modal')).not.toBeVisible();
+
+    // Next: brand folders (2026-12-11), the Wishlist's
+    await btn.click();
+    await expect(btn).toHaveAttribute('data-view', 'folders');
+    await expect(btn).toHaveAttribute('aria-label', 'Gallery view');
+    await expect(page.locator('#watches-grid .wl-folder').first()).toBeVisible();
 
     await btn.click();
     await expect(btn).toHaveAttribute('data-view', 'gallery');
