@@ -1251,8 +1251,10 @@ export function buildSaveWatchData({ formData, editingId, watches, todayFn = tod
 
   // Market price logic
   const manualMp = formData.manualMp || 0;
+  // The field is pre-filled with the price on file: untouched means not typed.
+  const mpOnFile = editingId ? Number((watches.find(x => x.id === editingId) || {}).marketPrice) : NaN;
 
-  if (manualMp) {
+  if (manualMp && manualMp !== mpOnFile) {
     data.marketPrice = manualMp;
     data.marketPriceDate = todayFn();
     data.marketPriceSrc = 'User Entry';

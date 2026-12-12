@@ -8788,7 +8788,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '12.08.29';
+const APP_VERSION = '12.08.46';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -31618,8 +31618,11 @@ async function saveWatch() {
     bph:             parseInt(document.getElementById('w-bph').value) || null,
   };
 
-  // Market price: if field has a value, save it as User Entry.
-  if (manualMp) {
+  // Market price: a value the member typed is saved as User Entry. The field is
+  // pre-filled with the price on file, so an untouched one is not a typed price:
+  // re-stamping it relabelled every looked-up price as typed (and due again in 7 days).
+  const _mpOnFile = editingId ? Number((watches.find(x => x.id === editingId) || {}).marketPrice) : NaN;
+  if (manualMp && manualMp !== _mpOnFile) {
     data.marketPrice     = manualMp;
     data.marketPriceDate = todayStr();
     data.marketPriceSrc  = 'User Entry';

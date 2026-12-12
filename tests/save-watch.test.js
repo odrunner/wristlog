@@ -146,6 +146,28 @@ describe('buildSaveWatchData', () => {
     expect(result.data.marketPriceSrc).toBe('User Entry');
   });
 
+  it('keeps a looked-up price as it is when the pre-filled field is untouched', () => {
+    const existing = { id: 'w1', brand: 'Rolex', name: 'Explorer II', marketPrice: 9900, marketPriceDate: '2024-05-01', marketPriceSrc: 'WRotate', priceHistory: [] };
+    const result = buildSaveWatchData({
+      formData: { ...baseFormData, manualMp: 9900 },
+      editingId: 'w1', watches: [existing], todayFn: baseTodayFn,
+    });
+    expect(result.data.marketPrice).toBe(9900);
+    expect(result.data.marketPriceSrc).toBe('WRotate');
+    expect(result.data.marketPriceDate).toBe('2024-05-01');
+    expect(result.data.priceHistory).toEqual([]);
+  });
+
+  it('a changed price on an existing watch is the member\'s own entry', () => {
+    const existing = { id: 'w1', brand: 'Rolex', name: 'Explorer II', marketPrice: 9900, marketPriceDate: '2024-05-01', marketPriceSrc: 'WRotate', priceHistory: [] };
+    const result = buildSaveWatchData({
+      formData: { ...baseFormData, manualMp: 12300 },
+      editingId: 'w1', watches: [existing], todayFn: baseTodayFn,
+    });
+    expect(result.data.marketPrice).toBe(12300);
+    expect(result.data.marketPriceSrc).toBe('User Entry');
+  });
+
   it('does not set market price when manual is 0', () => {
     const result = buildSaveWatchData({
       formData: { ...baseFormData, manualMp: 0 },
