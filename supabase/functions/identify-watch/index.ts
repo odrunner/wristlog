@@ -100,20 +100,36 @@ Deno.serve(async (req: Request) => {
 
   // The ops scripts (enrich-models / gen-facts) run hundreds of sequential
   // calls under the admin id; the per-user hourly cap is for the app.
+  // A day's ceiling as well (audit 2026-12-12, S-6): the hourly cap alone allowed
+  // 2,400 paid calls a day from one account. Counted per UTC day, like watch-value.
+  const DAILY_LIMIT = isDemo ? 20 : 150;
+  const dayStartIso = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
   if (!viaOpsSecret) try {
-    const { data: rlCount } = await supabase.rpc("bump_rate_limit", {
-      p_user: user.id, p_fn: "identify-watch",
-      p_window_floor: windowFloor.toISOString(), p_now: now.toISOString(),
-    });
-    if (typeof rlCount === "number" && rlCount > RATE_LIMIT) {
+    const [hour, day] = await Promise.all([
+      supabase.rpc("bump_rate_limit", {
+        p_user: user.id, p_fn: "identify-watch",
+        p_window_floor: windowFloor.toISOString(), p_now: now.toISOString(),
+      }),
+      supabase.rpc("bump_rate_limit", {
+        p_user: user.id, p_fn: "identify-watch:day",
+        p_window_floor: dayStartIso, p_now: dayStartIso,
+      }),
+    ]);
+    // supabase-js returns the error, it does not throw: an unread error left the
+    // count undefined and the call went through uncounted.
+    if (hour.error || day.error || typeof hour.data !== "number" || typeof day.data !== "number") {
+      throw new Error(hour.error?.message || day.error?.message || "no count");
+    }
+    if (hour.data > RATE_LIMIT || day.data > DAILY_LIMIT) {
+      const overDay = day.data > DAILY_LIMIT;
       return new Response(
-        JSON.stringify({ error: "Rate limit exceeded. Try again later." }),
+        JSON.stringify({ error: overDay ? "Daily limit reached. Try again tomorrow." : "Rate limit exceeded. Try again later." }),
         {
           status: 429,
           headers: {
             ...CORS_HEADERS,
             "Content-Type": "application/json",
-            "Retry-After": String(Math.ceil(WINDOW_MS / 1000)),
+            "Retry-After": String(overDay ? Math.ceil((Date.parse(dayStartIso) + 86400000 - now.getTime()) / 1000) : Math.ceil(WINDOW_MS / 1000)),
           },
         }
       );

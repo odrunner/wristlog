@@ -20,6 +20,9 @@ import json, re, subprocess, sys, os, traceback
 from datetime import datetime, timedelta, timezone
 from collections import defaultdict
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tick_archive
+
 BASE_URL = "https://api.wrotate.com"
 ANON_KEY = "sb_publishable_pxXMl4LD0xTLEqNKCZyQ5Q_qQfhNYbz"
 AUTH_EMAIL = "test@wrotate.com"
@@ -148,9 +151,14 @@ def main():
         pass
 
     since = f"{cache_through or APPROVAL_DATE + 'T00:00:00'}"
-    rows = fetch_paginated(
-        f"/rest/v1/timegrapher_tick_logs?created_at=gte.{since}&order=created_at.asc&select=session_id,created_at,messages",
-        hdrs,
+    # A cache rebuild reaches past the 30 days the database keeps; the older
+    # debug rows are in the local archive (scripts/tick_archive.py).
+    rows = tick_archive.rows_since(
+        since,
+        lambda flt: fetch_paginated(
+            f"/rest/v1/timegrapher_tick_logs?{flt}&order=created_at.asc&select=id,session_id,created_at,messages",
+            hdrs,
+        ),
     )
 
     # Group by session; classify 2.0 (V2_MARKERS) + extract user_id from summary

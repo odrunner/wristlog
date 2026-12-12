@@ -96,3 +96,28 @@ native build is already touching the timegrapher — then fold in option C. Unti
 then, Stage 1 (`scripts/archive-tick-logs.py`) can be re-run manually to
 archive+prune pre-approval-style bulk if needed. `session_summary` rows should be
 kept indefinitely regardless (cheap; several consumers depend on them).
+
+## Stage 2 — BUILT 2026-12-12 (30-day retention, nothing discarded)
+
+Asked for by the owner after the 2026-12-12 audit (the table was 218 MB of a 464 MB
+database). `scripts/tick_archive.py` replaces `scripts/archive-tick-logs.py`.
+
+- **Weekly, Saturdays 6:30** (LaunchAgent `com.wrotate.tick-archive`, deployed copy
+  `~/.local/bin/tick_archive.py`, log `~/.local/share/wrotate-logs/tick-archive.log`):
+  download every row older than 30 days to `~/.local/share/wrotate-logs/tick-archive/YYYY-MM.ndjson.gz`,
+  read the files back and check each row about to be deleted is in them, then delete
+  the debug rows. A row missing from disk stops the run before any delete.
+- **`session_summary` rows are archived too but never deleted**: every admin count in SQL
+  reads them, all-time.
+- **Readers**: `tick_archive.rows_since()` returns archive rows up to the watermark
+  (`retention-state.json`, `through_id`) plus database rows after it. The Sunday review
+  uses it for its whole-era figures, the rollout tracker when its cache is rebuilt. So the
+  open decision above (how the rollout cumulative count is computed) did not arise: the
+  numbers are computed from the same rows as before.
+- Paging is by id, 500 rows a page with a pause. The table is readable only by an internal
+  account, so the job runs on the service-role key.
+- **First run 2026-12-12**: 139,856 rows archived (June to November), 125,776 debug rows
+  deleted, 14,081 summaries kept. The Sunday review's look-only output was byte-identical
+  before the switch, after it, and after the delete. `VACUUM FULL` afterwards: table
+  218 MB to 68 MB, database 464 MB to 314 MB.
+- The archive lives only on the Mac Mini (36 MB). It is the only copy of the old debug rows.

@@ -426,6 +426,11 @@ class GoogleCostHelpers(unittest.TestCase):
         self.assertEqual(ns["google_cost_line"](days, "2026-12-11"),
                          "Google bill: $0.25 on 2026-12-11, 0 searches ($0.00) · month so far $8.25")
         self.assertIn("(Google is behind)", ns["google_cost_line"](days, "2026-12-12"))
+        # More than 3 days: say how many, and name the month the total is for.
+        late = ns["google_cost_line"](days, "2027-01-05")
+        self.assertIn("(Google is 25 days behind: the export is still loading or has stopped)", late)
+        self.assertIn("· December up to that day $8.25", late)
+        self.assertNotIn("month so far", late)
 
 
 class AppStoreRatingsHelpers(unittest.TestCase):
@@ -542,6 +547,49 @@ class JobsFreshness(unittest.TestCase):
         rows = self._fn()([("j", now + 3600, 30)], now)
         self.assertFalse(rows[0]["stale"])
         self.assertEqual(rows[0]["age_h"], 0.0)
+
+
+class TickArchiveRetention(unittest.TestCase):
+    """scripts/tick_archive.py: 30 days in the database, everything on disk."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "tick_archive", os.path.join(os.path.dirname(os.path.abspath(__file__)), "tick_archive.py"))
+        cls.ta = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.ta)
+
+    def test_cutoff_is_thirty_days_back(self):
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 12, 18, 0, 0, tzinfo=timezone.utc)
+        self.assertEqual(self.ta.cutoff_iso(now), "2026-11-12T18:00:00")
+
+    def test_summary_rows_are_never_deletable(self):
+        rows = [{"id": 1, "messages": '{"type":"session_summary","user_id":"x"}'},
+                {"id": 2, "messages": "[TGALGO] tick"},
+                {"id": 3, "messages": None}]
+        self.assertTrue(self.ta.is_summary(rows[0]["messages"]))
+        self.assertFalse(self.ta.is_summary(None))
+        self.assertEqual(self.ta.deletable_ids(rows), [2, 3])
+
+    def test_a_row_not_on_disk_blocks_the_delete(self):
+        self.assertEqual(self.ta.missing_from_archive([1, 2, 3], {1, 3}), [2])
+        self.assertEqual(self.ta.missing_from_archive([1, 3], {1, 2, 3}), [])
+
+    def test_merge_cuts_both_sides_at_the_watermark(self):
+        archived = [{"id": 5, "created_at": "2026-07-30T00:00:00"},      # before the era
+                    {"id": 10, "created_at": "2026-08-05T00:00:00"},
+                    {"id": 12, "created_at": "2026-08-06T00:00:00"}]
+        live = [{"id": 12, "created_at": "2026-08-06T00:00:00"},         # a kept summary, also on disk
+                {"id": 20, "created_at": "2026-12-01T00:00:00"}]
+        out = self.ta.merge_rows(archived, live, "2026-08-02T00:00:00", 12)
+        self.assertEqual([r["id"] for r in out], [10, 12, 20])
+
+    def test_chunks_and_months(self):
+        self.assertEqual(self.ta.chunks([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]])
+        self.assertEqual(self.ta.month_of({"created_at": "2026-09-14T03:00:00+00:00"}), "2026-09")
+        self.assertEqual(self.ta.month_of({}), "unknown")
 
 
 if __name__ == "__main__":

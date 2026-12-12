@@ -47,6 +47,7 @@ from collections import defaultdict
 import statistics as st
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import accuracy_loop as al
+import tick_archive
 
 BASE_URL = "https://api.wrotate.com"
 ANON_KEY = "sb_publishable_pxXMl4LD0xTLEqNKCZyQ5Q_qQfhNYbz"
@@ -710,8 +711,12 @@ def main():
     H = [f"apikey: {ANON_KEY}", f"Authorization: Bearer {token}"]
     internal = {r["user_id"] for r in curl(f"{BASE_URL}/rest/v1/internal_accounts?select=user_id", H) if isinstance(r, dict)}
 
-    rows = fetch_paginated(
-        f"/rest/v1/timegrapher_tick_logs?created_at=gte.{RELEASE_DATE}T00:00:00&order=created_at.asc&select=session_id,created_at,messages", H)
+    # Debug rows older than 30 days live in the local archive, not the database
+    # (scripts/tick_archive.py): the whole-era figures read both.
+    rows = tick_archive.rows_since(
+        f"{RELEASE_DATE}T00:00:00",
+        lambda flt: fetch_paginated(
+            f"/rest/v1/timegrapher_tick_logs?{flt}&order=created_at.asc&select=id,session_id,created_at,messages", H))
     sess = defaultdict(lambda: {"msgs": [], "t": None})
     for r in rows:
         sid = r.get("session_id")

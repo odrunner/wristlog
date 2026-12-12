@@ -77,15 +77,28 @@ test('home banner names the watch due within 30 days, and Dismiss hides it', asy
   const banner = page.locator('#service-banner');
   await expect(banner).toBeVisible();
   await expect(banner).toContainText('Service Due Soon');
-  await expect(page.locator('#service-banner-sub')).toHaveText('Rolex Soon One — service due within 30 days');
+  await expect(page.locator('#service-banner-sub')).toHaveText('Rolex Soon One: service due within 30 days');
   await banner.locator('button').click();
   await expect(banner).toBeHidden();
 });
 
 test('no banner when nothing is due within 30 days', async ({ page }) => {
-  await boot(page, [W('w-far', 'Far One', { next_service: iso(45) }), W('w-late', 'Late One', { next_service: iso(-5) })]);
+  await boot(page, [W('w-far', 'Far One', { next_service: iso(45) })]);
   await page.waitForTimeout(500);
   await expect(page.locator('#service-banner')).toBeHidden();
+});
+
+// Audit 2026-12-12 row 18: the banner used to vanish the day the service came due.
+test('the banner stays once the date has passed, and a tap opens that watch at its service date', async ({ page }) => {
+  await boot(page, [W('w-far', 'Far One', { next_service: iso(45) }), W('w-late', 'Late One', { next_service: iso(-5) })]);
+  const banner = page.locator('#service-banner');
+  await expect(banner).toBeVisible();
+  await expect(banner).toContainText('Service Overdue');
+  await expect(page.locator('#service-banner-sub')).toHaveText('Rolex Late One: the service date has passed');
+  await banner.locator('.reminder-banner-body').click();
+  await expect(page.locator('#watch-modal')).toBeVisible();
+  await expect(page.locator('#w-service')).toBeVisible();
+  await expect(page.locator('#w-service')).toHaveValue(iso(-5));
 });
 
 // Two warranty fixes that rode along (2026-12-12).

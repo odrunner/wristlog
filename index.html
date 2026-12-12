@@ -171,7 +171,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=c73d1535', it: 'i18n/it.js?v=a9082bc1', fr: 'i18n/fr.js?v=5170e91e', tr: 'i18n/tr.js?v=5ca57ebf', de: 'i18n/de.js?v=5bf461ee', pt: 'i18n/pt.js?v=d9591d62' };
+      var FILES = { es: 'i18n/es.js?v=049a6128', it: 'i18n/it.js?v=edee4139', fr: 'i18n/fr.js?v=2def2a2e', tr: 'i18n/tr.js?v=208ec2c2', de: 'i18n/de.js?v=bac70eaf', pt: 'i18n/pt.js?v=558343da' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -3231,11 +3231,11 @@
     <button class="btn-close reminder-banner-close btn-plain-touch" onclick="dismissReminder()" title="Dismiss" aria-label="Dismiss">✕</button>
   </div>
 
-  <!-- ════ SERVICE REMINDER BANNER (a next-service date within 30 days) ════ -->
+  <!-- ════ SERVICE REMINDER BANNER (a next-service date within 30 days, or passed) ════ -->
   <div id="service-banner" class="reminder-banner hidden u-bdc-mix-success-35 u-bg-mix-success-6">
     <div class="reminder-banner-icon"></div>
-    <div class="reminder-banner-body">
-      <div class="reminder-banner-title u-c-success-text">Service Due Soon</div>
+    <div class="reminder-banner-body u-cur-pointer" onclick="openServiceWatch()">
+      <div class="reminder-banner-title u-c-success-text" id="service-banner-title">Service Due Soon</div>
       <div class="reminder-banner-sub" id="service-banner-sub"></div>
     </div>
     <button class="btn-close reminder-banner-close btn-plain-touch" aria-label="Dismiss" onclick="dismissServiceBanner()" title="Dismiss">✕</button>
@@ -3993,7 +3993,7 @@
             <div class="help-step-num">9</div>
             <div class="help-step-body">
               <div class="help-step-title">Track the next service and the insurance cost</div>
-              <div class="help-step-desc">Open a watch, then <strong>Docs &amp; Warranty</strong>. Set <strong>Next Service</strong> and the watch&#8217;s card shows &#8220;Service due&#8221; in the last 60 days and &#8220;Service overdue&#8221; after; a banner appears in the last 30 days. Mark a watch as Insured to add its insured value and its yearly insurance cost. Only you see these.</div>
+              <div class="help-step-desc">Open a watch, then <strong>Docs &amp; Warranty</strong>. Set <strong>Next Service</strong> and the watch&#8217;s card shows &#8220;Service due&#8221; in the last 60 days and &#8220;Service overdue&#8221; after; a banner appears in the last 30 days and stays once the date has passed; tap it to open the watch. Mark a watch as Insured to add its insured value and its yearly insurance cost. Only you see these.</div>
             </div>
           </div>
           <div class="help-step">
@@ -5493,7 +5493,7 @@
       <button id="save-watch-btn" class="btn btn-primary btn-lg btn-grow" onclick="saveWatch()">Save</button>
       <button type="button" id="footer-enhance-btn" onclick="enhanceSingleWatch()" class="btn btn-ai btn-sm u-ws-nowrap" style="display:none;">★ Enhance</button>
       <button type="button" id="footer-value-btn" onclick="checkSingleWatchValue()" class="btn btn-ai btn-sm u-ws-nowrap" style="display:none;">$ Value</button>
-      <button class="btn btn-danger btn-lg" id="modal-delete-btn" style="display:none;" onclick="openDelModal(editingId);closeWatchModal();" aria-label="Delete watch">
+      <button class="btn btn-danger btn-lg" id="modal-delete-btn" style="display:none;" onclick="openDelModal(editingId);closeWatchModal(true);" aria-label="Delete watch">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>
       </button>
     </div>
@@ -8795,7 +8795,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '12.10.29';
+const APP_VERSION = '12.10.58';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -25089,6 +25089,8 @@ async function loadAdminCost() {
     ]), 20000);
     const bad = [googleR, anthropicR, monthlyR, activeR].find(r => r.error);
     if (bad) throw bad.error;
+    // A payment row stands in for a day only until the billing export has reached it.
+    googleR.data = googleBillRows(googleR.data);
     const months = costOverview({ google: googleR.data, anthropic: anthropicR.data, monthly: monthlyR.data, active: activeR.data, today: todayStr() }).slice(0, 12);
     el.innerHTML = renderCostMonths(months) + renderCostBills(monthlyR.data || [])
       + renderGoogleCost(googleR.data) + renderAnthropicCost(anthropicR.data || []);
@@ -25216,9 +25218,21 @@ function costOverview({ google, anthropic, monthly, active, today }) {
 // from the billing export (sql/2026-12-11-google-cost-daily.sql). Google runs
 // about a day behind. Searches are counted free ones included; the dollars are
 // what was charged.
+// Payment rows dated on or before the newest real bill day are dropped: the export
+// has covered those days, so counting the payment as well would count them twice.
+function googleBillRows(rows) {
+  const realLast = googleBillThrough(rows);
+  return (rows || []).filter(r => r && !(r.paid && r.day <= realLast));
+}
+// The newest day the billing export has delivered ('' when it has delivered none).
+function googleBillThrough(rows) {
+  return (rows || []).reduce((m, r) => (r && !r.paid && r.day > m ? r.day : m), '');
+}
 function renderGoogleCost(rows) {
   if (!rows || !rows.length) return '';
   const s = googleCostSummary(rows, todayStr());
+  const through = googleBillThrough(rows);
+  const behind = through ? Math.round((new Date(todayStr() + 'T00:00:00') - new Date(through + 'T00:00:00')) / 86400000) : null;
   const usd = n => '$' + (+n).toFixed(2);
   const paid = {};
   rows.forEach(r => { if (r.paid) paid[r.day] = 1; });
@@ -25226,6 +25240,7 @@ function renderGoogleCost(rows) {
   const row = (label, value, note) => `<div class="u-justify-space-between u-items-baseline u-fs-base row-pad u-bdb-1px-solid-border u-d-flex"><span>${label}</span><span class="u-fw-semibold"><span class="text-gold">${value}</span>${note ? `<span class="text-meta u-ml-1">${note}</span>` : ''}</span></div>`;
   return `<div class="admin-card">
     <div class="eyebrow stack-2">Google Bill (Gemini)</div>
+    ${row('Real bill through', through ? escHtml(through) : 'no day yet', behind > 3 ? `${behind} days behind · later days are payments` : '')}
     ${row('Latest day · ' + escHtml(s.latest.day), usd(s.latest.total), sub(s.latest))}
     ${row('Last 7 days', usd(s.last7.total), sub(s.last7))}
     ${s.months.map(m => row(escHtml(m.month) + ' · ' + m.days + ' days', usd(m.total), sub(m))).join('')}
@@ -30740,6 +30755,7 @@ function openAddWatch() {
   clearInlineEdits();
   renderWatchModalImg();
   document.getElementById('watch-modal').querySelectorAll('input[type=date]').forEach(d => d.classList.toggle('empty-date', !d.value));
+  _wmDirty = false;
   document.getElementById('watch-modal').classList.remove('hidden');
 }
 
@@ -31074,10 +31090,32 @@ function openEditWatch(id) {
   if (w.image) { wPendingImage = w.image; wPendingFile = null; }
   renderWatchModalImg();
   document.getElementById('watch-modal').querySelectorAll('input[type=date]').forEach(d => d.classList.toggle('empty-date', !d.value));
+  _wmDirty = false;
   document.getElementById('watch-modal').classList.remove('hidden');
 }
 
-function closeWatchModal() {
+// ── Unsaved edits on the watch screen ──
+// A member's own typing, a type pill or a new photo marks the form as changed; the
+// values the screen fills in by itself when it opens do not. Closing a changed form
+// (the ×, Escape, a tap outside, Back) asks first. Saving, deleting and moving the
+// watch to Past close it with force.
+let _wmDirty = false;
+function _wmMarkDirty(e) {
+  const t = e.target;
+  if (!t || !t.closest || !t.closest('#watch-modal')) return;
+  if (e.type === 'click' ? !!t.closest('#watch-tag-picker .tag-pill') : (t.id || '').startsWith('w-')) _wmDirty = true;
+}
+document.addEventListener('input', _wmMarkDirty);
+document.addEventListener('change', _wmMarkDirty);
+document.addEventListener('click', _wmMarkDirty);
+function confirmDiscardWatchEdits() {
+  if (!document.getElementById('confirm-modal').classList.contains('hidden')) return;   // already asking
+  showConfirm(tx('Your changes to this watch are not saved.'), { title: tx('Discard changes?'), confirmLabel: tx('Discard') })
+    .then(ok => { if (ok) closeWatchModal(true); });
+}
+function closeWatchModal(force) {
+  if (force !== true && _wmDirty) { confirmDiscardWatchEdits(); return; }
+  _wmDirty = false;
   const _wmR = document.getElementById('wm-also-owned');
   if (_wmR) _wmR.style.display = 'none';
   clearInlineEdits();
@@ -31700,7 +31738,8 @@ async function saveWatch() {
   }
   const pendingWlId = movingFromWishlistId;  // capture before closeWatchModal clears it
   save();
-  closeWatchModal();
+  closeWatchModal(true);
+  checkServiceAlerts();   // the service date may have moved
   renderCollection();
   // A/B enhance_nudge — after the modal closed and the grid re-rendered.
   if (_addedWatchId) { const _aid = _addedWatchId; maybeShowEnhanceNudge(watches.find(x => x.id === _aid) || null, 'add'); _addedWatchId = null; showFollowSuggestAfterAdd(_aid); }
@@ -31853,7 +31892,8 @@ function savePastWatch() {
   save();
   cloudSync();
   closePastSheet();
-  if (!document.getElementById('watch-modal').classList.contains('hidden')) closeWatchModal();
+  if (!document.getElementById('watch-modal').classList.contains('hidden')) closeWatchModal(true);
+  checkServiceAlerts();   // a past watch is not reminded about
   _dataGen++;
   renderCollection(true);
   if (window.posthog && !wasPast) posthog.capture('watch_marked_past', { reason: _pastSheetReason });
@@ -31867,7 +31907,8 @@ function restorePastWatch(id) {
   markDirty('watches', id);
   save();
   cloudSync();
-  closeWatchModal();
+  closeWatchModal(true);
+  checkServiceAlerts();
   _dataGen++;
   renderCollection(true);
   toast('Back in your collection');
@@ -37503,17 +37544,36 @@ function dismissWarrantyBanner() {
 }
 
 // ── Service-due alerts (the warranty banner's twin) ─────────────────────────
+let _serviceDueIds = [];   // the watches the banner is about, most pressing first
 function checkServiceAlerts() {
-  const watches = ownedWatches();   // past watches are not part of this
-  if (safeSS.get('wl_service_dismissed')) return;
-  const due = watches.filter(w => { const s = serviceStatus(w); return s && s.days >= 0 && s.days <= 30; });
-  if (!due.length) return;
-  const names = due.map(w => `${w.brand} ${watchModelName(w)}`);
-  const sub   = names.length === 1
-    ? `${names[0]} — service due within 30 days`
-    : `${names.length} watches with a service due soon: ${names.join(', ')}`;
+  const banner = document.getElementById('service-banner');
+  if (!banner) return;
+  // Due within 30 days, or already past: the reminder must not go quiet on the day it matters.
+  const due = ownedWatches()   // past watches are not part of this
+    .map(w => ({ w, s: serviceStatus(w) }))
+    .filter(x => x.s && x.s.days <= 30)
+    .sort((a, b) => a.s.days - b.s.days);
+  _serviceDueIds = due.map(x => x.w.id);
+  // Run again after a save: a date moved out, or a watch moved to Past, takes the banner down.
+  if (!due.length || safeSS.get('wl_service_dismissed')) { banner.classList.add('hidden'); return; }
+  const overdue = due[0].s.days < 0;
+  const names = due.map(x => `${x.w.brand} ${watchModelName(x.w)}`);
+  const sub = names.length > 1
+    ? tx('{n} watches need a service: {names}', { n: names.length, names: names.join(', ') })
+    : overdue ? tx('{name}: the service date has passed', { name: names[0] })
+              : tx('{name}: service due within 30 days', { name: names[0] });
+  document.getElementById('service-banner-title').textContent = overdue ? tx('Service Overdue') : tx('Service Due Soon');
   document.getElementById('service-banner-sub').textContent = sub;
-  document.getElementById('service-banner').classList.remove('hidden');
+  banner.classList.remove('hidden');
+}
+// A tap on the banner opens the watch it is about, on the section that holds the date.
+function openServiceWatch() {
+  const id = _serviceDueIds.find(x => ownedWatches().some(w => w.id === x));
+  if (!id) return;
+  openEditWatch(id);
+  openSection('sec-condition');
+  const f = document.getElementById('w-service');
+  if (f && f.scrollIntoView) f.scrollIntoView({ block: 'center' });
 }
 
 function dismissServiceBanner() {

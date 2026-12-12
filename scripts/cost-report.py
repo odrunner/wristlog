@@ -326,13 +326,15 @@ JOB_WATCH = [
      os.path.expanduser("~/.local/share/wrotate-logs/weekly-review.log"), 192),
     ("weekly agent team (Sun 7:12)",
      os.path.expanduser("~/.local/share/wrotate-logs/weekly-agents.log"), 192),
+    ("tick-log archive (Sat 6:30)",
+     os.path.expanduser("~/.local/share/wrotate-logs/tick-archive/retention-state.json"), 192),
 ]
 # Loaded-in-launchd is checked separately: it catches a silently-unloaded
 # plist the same morning, before its artifact even has time to go stale.
 JOB_LABELS = [
     "com.wrotate.rollout-check", "com.wrotate.cost-report",
     "com.wrotate.weekly-review", "com.wrotate.weekly-agents",
-    "com.wrotate.devserver",
+    "com.wrotate.devserver", "com.wrotate.tick-archive",
 ]
 
 
@@ -1045,10 +1047,22 @@ def google_cost_line(days, yday):
         return "Google bill: the billing export has no data yet."
     latest = days[0]
     month = sum(d["total"] for d in days if d["day"][:7] == latest["day"][:7])
-    late = "" if latest["day"] >= yday else " (Google is behind)"
+    # How far behind, in days. A day or so is normal; more than 3 means the export
+    # is still loading its history or has stopped, and the line must say so: on
+    # 2026-12-12 a 19-day-old figure read as yesterday's bill.
+    from datetime import datetime   # local: the tests run this function on its own
+    try:
+        behind = (datetime.strptime(yday, "%Y-%m-%d") - datetime.strptime(latest["day"], "%Y-%m-%d")).days
+    except ValueError:
+        behind = 0
+    late = ("" if behind <= 0 else " (Google is behind)" if behind <= 3
+            else f" (Google is {behind} days behind: the export is still loading or has stopped)")
+    # "month so far" only when it is the month the report is about.
+    so_far = ("month so far" if latest["day"][:7] == yday[:7]
+              else datetime.strptime(latest["day"][:7], "%Y-%m").strftime("%B") + " up to that day")
     return (f"Google bill: ${latest['total']:.2f} on {latest['day']}{late}, "
             f"{latest['searches']:,} searches (${latest['search_cost']:.2f}) "
-            f"· month so far ${month:.2f}")
+            f"· {so_far} ${month:.2f}")
 
 
 def _b64url(raw):
