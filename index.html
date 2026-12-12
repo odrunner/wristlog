@@ -167,7 +167,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=b54a02be', it: 'i18n/it.js?v=a6f40fba', fr: 'i18n/fr.js?v=73eb104e', tr: 'i18n/tr.js?v=004a0104', de: 'i18n/de.js?v=ea0635ee', pt: 'i18n/pt.js?v=03785123' };
+      var FILES = { es: 'i18n/es.js?v=9c30fb4c', it: 'i18n/it.js?v=9b0f68d2', fr: 'i18n/fr.js?v=b0219ab7', tr: 'i18n/tr.js?v=11ec0483', de: 'i18n/de.js?v=2955f500', pt: 'i18n/pt.js?v=44dc4f72' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -2582,7 +2582,7 @@
       </div>
       <div class="stack-3">
         <div class="item-title">A List View for Your Collection</div>
-        <div class="body-muted">Tap the view button at the top of your <strong>Collection</strong> for the new <strong>list</strong>: one short row per watch with its photo, brand and model, reference and price paid, so a large collection takes a few screens, not dozens. Tap a row to open the watch. The <strong>Wishlist</strong> list uses the same compact rows.</div>
+        <div class="body-muted">Tap the view button at the top of your <strong>Collection</strong> for the new <strong>list</strong>: one short row per watch with its photo, brand and model, reference and price paid, so a large collection takes a few screens, not dozens. Tap a row to open the watch, and when sorted by <strong>My Ranking</strong>, drag the rows to reorder them. The <strong>Wishlist</strong> list uses the same compact rows.</div>
       </div>
       <div class="stack-3">
         <div class="item-title">Sort Your Collection by Brand, Price or Value</div>
@@ -8656,7 +8656,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '11.21.03';
+const APP_VERSION = '11.21.12';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -29429,9 +29429,19 @@ function renderCollection(force) {
     el.innerHTML = renderCollectionList(visible, today);  // list does its own sort
   } else if (collView === 'rows') {
     // The dense list (2026-12-11), the same row as the Wishlist's list. Honours
-    // sort, tag filter and share selection; no wear mark, no drag-reorder.
+    // sort, tag filter and share selection; no wear mark. Under My Ranking the
+    // rows drag to reorder, with the Wishlist's handle and the card view's
+    // handlers (suspended while selecting, like there).
     el.className = 'panel watch-rows';
+    const rowDrag = collGridSort === 'ranking' && !selecting;
+    if (rowDrag) collSortedWatches = sorted;
     el.innerHTML = sorted.map(w => watchRowHtml({
+      attrs: rowDrag ? ` draggable="true"
+        ondragstart="collDragStart(event,'${w.id}')"
+        ondragover="collDragOver(event)"
+        ondrop="collDrop(event,'${w.id}')"
+        ondragend="collDragEnd(event)"` : '',
+      handle: rowDrag ? `<span class="drag-handle" title="Drag to reorder" ontouchstart="collTouchStart(event,'${w.id}')">⠿</span>` : '',
       id: w.id, image: w.image, brand: w.brand, name: w.name,
       title: watchNameClipHTML(w, true),
       meta: watchRowMeta(w.ref, w.price),
@@ -36249,15 +36259,15 @@ function collDragStart(e, id) {
 function collDragOver(e) {
   e.preventDefault();
   e.dataTransfer.dropEffect = 'move';
-  document.querySelectorAll('.watch-card.drag-over').forEach(c => c.classList.remove('drag-over'));
-  const card = e.currentTarget.closest('.watch-card');
+  document.querySelectorAll('.watch-card.drag-over, #watches-grid .wl-card.drag-over').forEach(c => c.classList.remove('drag-over'));
+  const card = e.currentTarget.closest('.watch-card, .wl-card');
   if (card && card.dataset.id !== collDraggingId) card.classList.add('drag-over');
 }
 
 function collDrop(e, targetId) {
   e.preventDefault();
   if (!collDraggingId || collDraggingId === targetId) return;
-  document.querySelectorAll('.watch-card').forEach(c => c.classList.remove('drag-over', 'dragging'));
+  document.querySelectorAll('.watch-card, #watches-grid .wl-card').forEach(c => c.classList.remove('drag-over', 'dragging'));
   const fromIdx = collSortedWatches.findIndex(w => w.id === collDraggingId);
   const toIdx   = collSortedWatches.findIndex(w => w.id === targetId);
   if (fromIdx < 0 || toIdx < 0) return;
@@ -36269,11 +36279,11 @@ function collDrop(e, targetId) {
 
 function collDragEnd(e) {
   collDraggingId = null;
-  document.querySelectorAll('.watch-card').forEach(c => c.classList.remove('drag-over', 'dragging'));
+  document.querySelectorAll('.watch-card, #watches-grid .wl-card').forEach(c => c.classList.remove('drag-over', 'dragging'));
 }
 
 function collTouchStart(e, id) {
-  const card = e.currentTarget.closest('.watch-card');
+  const card = e.currentTarget.closest('.watch-card, .wl-card');
   if (!card) return;
   e.preventDefault();
   collTouchId = id;
@@ -36299,7 +36309,7 @@ function collTouchMove(e) {
   collTouchGhost.style.visibility = 'hidden';
   const under = document.elementFromPoint(touch.clientX, touch.clientY);
   collTouchGhost.style.visibility = '';
-  const targetCard = under?.closest('.watch-card');
+  const targetCard = under?.closest('.watch-card, .wl-card');
   const validTarget = (targetCard && targetCard.dataset.id !== collTouchId && targetCard.dataset.id) ? targetCard : null;
   if (_collDragOverCard !== validTarget) {
     if (_collDragOverCard) _collDragOverCard.classList.remove('drag-over');
@@ -36313,7 +36323,7 @@ function collTouchEnd() {
   document.removeEventListener('touchcancel', collTouchEnd);
   const targetId = _collDragOverCard?.dataset.id;
   if (_collDragOverCard) { _collDragOverCard.classList.remove('drag-over'); _collDragOverCard = null; }
-  document.querySelectorAll('.watch-card.dragging').forEach(c => c.classList.remove('dragging'));
+  document.querySelectorAll('.watch-card.dragging, #watches-grid .wl-card.dragging').forEach(c => c.classList.remove('dragging'));
   collTouchGhost?.remove();
   collTouchGhost = null;
   if (targetId && collTouchId && targetId !== collTouchId) {

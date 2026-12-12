@@ -376,14 +376,14 @@ test.describe('Wishlist page (mocked)', () => {
     const omega = page.locator('.wl-folder[data-folder="omega"]');
     await omega.locator('.wl-folder-header').click();
     await expect(omega.locator('.wl-card')).toHaveCount(1);
-    await expect(omega.locator('.wl-card .wl-name')).toHaveText('Speedmaster');
+    await expect(omega.locator('.wl-card .wl-name')).toHaveText('Omega Speedmaster');
 
     // Expand Patek: both watches appear, alphabetical (Aquanaut first)
     const patek = page.locator('.wl-folder[data-folder="patek philippe"]');
     await patek.locator('.wl-folder-header').click();
     await expect(patek.locator('.wl-card').first()).toBeVisible();
     await expect(patek.locator('.wl-card').nth(1)).toBeVisible();
-    await expect(patek.locator('.wl-card .wl-name').first()).toHaveText('Aquanaut 5167');
+    await expect(patek.locator('.wl-card .wl-name').first()).toHaveText('Patek Philippe Aquanaut 5167');
 
     // Expanded state persists across re-render
     await page.evaluate(() => setWishlistView('list'));

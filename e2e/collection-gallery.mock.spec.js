@@ -24,7 +24,24 @@ test.describe('collection gallery view', () => {
     await openCollection(page);
     const btn = page.locator('#coll-view-btn');
     await expect(btn).toHaveAttribute('data-view', 'grid');
+    await expect(btn).toHaveAttribute('aria-label', 'List view');
+
+    // First in the ring: the dense list (2026-12-11), the Wishlist's row
+    await btn.click();
+    await expect(btn).toHaveAttribute('data-view', 'rows');
     await expect(btn).toHaveAttribute('aria-label', 'Gallery view');
+    const rows = page.locator('#watches-grid .wl-card');
+    await expect(rows).toHaveCount(SAMPLE_WATCHES.length);
+    await expect(page.locator('#watches-grid .watch-card')).toHaveCount(0);
+    // Brand and model on one line, reference and price paid under it
+    const row = page.locator(`#watches-grid .wl-card[data-id="${SAMPLE_WATCHES[0].id}"]`);
+    await expect(row.locator('.wl-name')).toHaveText(`${SAMPLE_WATCHES[0].brand} ${SAMPLE_WATCHES[0].name}`);
+    await expect(row.locator('.wl-meta')).toContainText(SAMPLE_WATCHES[0].ref);
+    // Tapping a row opens Edit
+    await rows.first().locator('.wl-info').click();
+    await expect(page.locator('#watch-modal')).toBeVisible();
+    await page.locator('#watch-modal [aria-label="Close"]').click();
+    await expect(page.locator('#watch-modal')).not.toBeVisible();
 
     await btn.click();
     await expect(btn).toHaveAttribute('data-view', 'gallery');

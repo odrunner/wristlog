@@ -720,10 +720,10 @@ textarea { resize: vertical; min-height: var(--size-16); }
 .avatar-2xs.avatar-2xs.avatar-2xs.avatar-2xs.avatar-2xs, .feed-wearing-watch-avatar, .club-member-chip-avatar { width: var(--size-6); height: var(--size-6); }
 .avatar-xs.avatar-xs.avatar-xs.avatar-xs.avatar-xs, .comment-avatar, .mention-ac-avatar { width: var(--size-7); height: var(--size-7); }
 .avatar-sm.avatar-sm.avatar-sm.avatar-sm.avatar-sm, .profile-btn { width: var(--size-8); height: var(--size-8); }
-.avatar-md.avatar-md.avatar-md.avatar-md.avatar-md, .feed-user-avatar, .post-avatar { width: var(--size-9); height: var(--size-9); }
+.avatar-md.avatar-md.avatar-md.avatar-md.avatar-md, .feed-user-avatar, .post-avatar, .wl-card-avatar { width: var(--size-9); height: var(--size-9); }
 .avatar-lg.avatar-lg.avatar-lg.avatar-lg.avatar-lg, .af2-avatar, .club-card-avatar, .mp-owner-av { width: var(--size-10); height: var(--size-10); }
 .avatar-xl.avatar-xl.avatar-xl.avatar-xl.avatar-xl, .showcase-card-avatar { width: var(--size-12); height: var(--size-12); }
-.avatar-2xl.avatar-2xl.avatar-2xl.avatar-2xl.avatar-2xl, .profile-avatar-lg, .wl-card-avatar { width: var(--size-18); height: var(--size-18); }
+.avatar-2xl.avatar-2xl.avatar-2xl.avatar-2xl.avatar-2xl, .profile-avatar-lg { width: var(--size-18); height: var(--size-18); }
 .img-avatar-sm.img-avatar-sm.img-avatar-sm.img-avatar-sm.img-avatar-sm { width: var(--size-8); height: var(--size-8); border-radius: var(--radius-round); object-fit: cover; flex-shrink: 0; }
 .img-cover.img-cover.img-cover.img-cover.img-cover, .profile-post-cell img, .tl-hero-thumb img, .shots-cell img,
   .feed-card-photo img, .feed-card-thumb img, .feed-card-thumb video, .np-thumb img, .np-thumb video,
@@ -731,7 +731,7 @@ textarea { resize: vertical; min-height: var(--size-16); }
   .mp-shot img, .bp-card-img img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .modal-section-summary.modal-section-summary.modal-section-summary.modal-section-summary.modal-section-summary { font-weight: var(--fw-normal); letter-spacing: 0; text-overflow: ellipsis; white-space: nowrap; flex: 1; margin-left: var(--space-2); }
 .panel.panel.panel.panel.panel, .admin-card, .profile-page-card, .friend-popover, .brand-card, .watch-card,
-  .enhance-nudge-card, .fb-card, .help-card, .help-mini-card, .stat-card, .wl-card, .wl-folder-header, .yir-card,
+  .enhance-nudge-card, .fb-card, .help-card, .help-mini-card, .stat-card, .wl-folder-header, .yir-card,
   .rec-card, .pi-card, .af2-row, .snap-match-card, .mention-ac, .club-card, .feed-stale, .notif-panel, .ob-card,
   .mp-yours, .mp-list, .mp-spec, .mp-rel-card, .bp-card, .post-card, .stats-bar, .section-card { background: var(--surface); border: var(--bw-1) solid var(--border); border-radius: var(--radius); }
 /* Menu: the box that opens from a "more" button. A menu keeps its own position, layer, width and type size. */
@@ -742,9 +742,9 @@ textarea { resize: vertical; min-height: var(--size-16); }
 .panel-pad-2-5x3.panel-pad-2-5x3.panel-pad-2-5x3.panel-pad-2-5x3.panel-pad-2-5x3, .enhance-nudge-card, .mp-spec { padding: var(--space-2-5) var(--space-3); }
 .panel-pad-3.panel-pad-3.panel-pad-3.panel-pad-3.panel-pad-3, .admin-card, .brand-card, .mp-rel-card { padding: var(--space-3); }
 .panel-pad-3x3-5.panel-pad-3x3-5.panel-pad-3x3-5.panel-pad-3x3-5.panel-pad-3x3-5, .ob-card { padding: var(--space-3) var(--space-3-5); }
-/* 3x4 is the panel row: a card that holds one row (photo match, add-flow watch, club, wishlist item). */
+/* 3x4 is the panel row: a card that holds one row (photo match, add-flow watch, club, wishlist folder). */
 .panel-pad-3x4.panel-pad-3x4.panel-pad-3x4.panel-pad-3x4.panel-pad-3x4, .wl-folder-header, .snap-match-card, .pi-card,
-  .af2-row, .club-card, .wl-card { padding: var(--space-3) var(--space-4); }
+  .af2-row, .club-card { padding: var(--space-3) var(--space-4); }
 .panel-pad-3-5x4.panel-pad-3-5x4.panel-pad-3-5x4.panel-pad-3-5x4.panel-pad-3-5x4, .help-mini-card { padding: var(--space-3-5) var(--space-4); }
 .panel-pad-4x5.panel-pad-4x5.panel-pad-4x5.panel-pad-4x5.panel-pad-4x5, .profile-page-card, .help-card, .stat-card,
   .section-card { padding: var(--space-4) var(--space-5); }
@@ -756,7 +756,7 @@ textarea { resize: vertical; min-height: var(--size-16); }
    row, hover and top alignment stay with each list. They sit before the row rules so that .row-between and
    .row-start-lg, worn together with one of these, keep their own alignment. */
 .list-row.list-row.list-row.list-row.list-row, .user-card, .notif-item, .mp-owner, .help-step { display: flex; align-items: center; gap: var(--space-3); padding-top: var(--space-3); padding-bottom: var(--space-3); }
-.list-row-compact.list-row-compact.list-row-compact.list-row-compact.list-row-compact, .strap-row, .ob-row { display: flex; align-items: center; gap: var(--space-2); padding-top: var(--space-1-5); padding-bottom: var(--space-1-5); }
+.list-row-compact.list-row-compact.list-row-compact.list-row-compact.list-row-compact, .strap-row, .ob-row, .wl-card { display: flex; align-items: center; gap: var(--space-2); padding-top: var(--space-1-5); padding-bottom: var(--space-1-5); }
 .row.row.row.row.row, .mp-stores, .url-row, .ptr-indicator, .fb-footer, .help-section-title, .wear-strip,
   .wl-actions, .rec-card-top, .mention-ac-item, .ob-head { display: flex; align-items: center; gap: var(--space-2); }
 .row-between.row-between.row-between.row-between.row-between, .msr-slider-label, .fb-footer, .yir-header,
@@ -770,7 +770,7 @@ textarea { resize: vertical; min-height: var(--size-16); }
   .feed-chip-row, .feed-badge-ribbon, .club-member-chip { display: flex; align-items: center; gap: var(--space-1-5); }
 /* Three gaps between things in a row: 6 (.row-tight), 8 (.row) and 12 (.row-lg). There is no 10 or 14. */
 .row-lg.row-lg.row-lg.row-lg.row-lg, .shots-head, .wl-folder-header, .pi-card, .af2-row, .snap-match-card, .feed-card-header, .promo-card-header,
-  .feed-caught-up, .club-card, .wl-card, .topbar-actions, .post-header, .enhance-nudge-card, .fb-card-header,
+  .feed-caught-up, .club-card, .topbar-actions, .post-header, .enhance-nudge-card, .fb-card-header,
   .stats-filters, .yir-year-nav, .snap-btn, .watch-suggestion, .promo-tag-strip, .promo-recap-vote, .feed-stale,
   .tl-hero, .watch-card-top, .promo-band--nudge { display: flex; align-items: center; gap: var(--space-3); }
 .row-baseline.row-baseline.row-baseline.row-baseline.row-baseline, .mp-sec-hrow, .mp-yours-top, .mp-ref-top,
@@ -792,7 +792,7 @@ textarea { resize: vertical; min-height: var(--size-16); }
 .text-meta.text-meta.text-meta.text-meta.text-meta, .caption, .btn-signout, .msr-slider-val, .reminder-banner-sub,
   .ptr-indicator, .no-watch-row button, .watch-info-sub, .brand-card-meta, .watch-card-brand,
   .enhance-nudge-card .enh-nudge-body, .fb-meta, .help-mini-desc, .strap-mat, .strap-edit-btn, .strap-empty, .stat-lbl,
-  .rank-th, .receipt-date, .wl-brand, .wl-meta, .wl-folder-count, .wl-tile-url, .sim-stat-delta,
+  .rank-th, .receipt-date, .wl-meta, .wl-folder-count, .wl-tile-url, .sim-stat-delta,
   .sim-unvalued, .sim-helper, .rec-gap, .btn-rec-skip, .yir-hl-sub, .streak-cal-freezes, .rec-watch-brand,
   .rec-explanation, .pi-card-brand, .enh-preview-note, .af2-brand, .af2-ref, .feed-meta, .np-photo-counter,
   .draft-meta .draft-info, .draft-form-row > label, .feed-watch-chip, .promo-recap-row b small, .promo-recap-send-line,
@@ -804,9 +804,9 @@ textarea { resize: vertical; min-height: var(--size-16); }
   .yir-year-btn, .snap-btn, .official-photo-drop, .promo-recap-hero-sub, .feed-edit-btn, .feed-badge-flavor,
   .log-photo-placeholder, .streak-chip, .ob-chevron, .mp-desc, .username-lbl { color: var(--muted); font-size: var(--fs-base); }
 .title-lg.title-lg.title-lg.title-lg.title-lg, .shots-title, .mp-sec-h { color: var(--text); font-size: var(--fs-xl); font-weight: var(--fw-bold); }
-.title-sm.title-sm.title-sm.title-sm.title-sm, .watch-card-name, .wl-name, .wl-folder-name, .yir-year-label,
+.title-sm.title-sm.title-sm.title-sm.title-sm, .watch-card-name, .wl-folder-name, .yir-year-label,
   .streak-cal-head, .rec-watch-name, .promo-heading, .feed-badge-name, .post-name { font-size: var(--fs-body); font-weight: var(--fw-bold); }
-.title-xs.title-xs.title-xs.title-xs.title-xs, .watch-info-name, .game-result-watch, .fb-title, .help-step-title,
+.title-xs.title-xs.title-xs.title-xs.title-xs, .watch-info-name, .wl-name, .game-result-watch, .fb-title, .help-step-title,
   .yir-hl-val, .pi-card-name, .club-card-name, .mp-spec .v, .mp-rel-name { font-size: var(--fs-md); font-weight: var(--fw-semibold); }
 .label-xs.label-xs.label-xs.label-xs.label-xs, .adm-panel-head, .meta-lbl, .mp-label, .sim-stat-lbl, .yir-stat-lbl,
   .yir-hl-lbl, .dow-day-name { color: var(--muted); font-size: var(--fs-2xs); letter-spacing: var(--ls-tight); text-transform: uppercase; }

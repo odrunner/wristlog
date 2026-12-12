@@ -5,6 +5,7 @@ describe('collViewFromStore', () => {
   it("returns 'gallery' / 'compact' only for the exact strings", () => {
     expect(collViewFromStore('gallery')).toBe('gallery');
     expect(collViewFromStore('compact')).toBe('compact');
+    expect(collViewFromStore('rows')).toBe('rows');
   });
   it("defaults to 'grid' for 'grid', null, missing and junk", () => {
     expect(collViewFromStore('grid')).toBe('grid');
@@ -19,12 +20,13 @@ describe('collViewFromStore', () => {
 
 describe('nextCollView — single view button ring', () => {
   it('cycles grid → gallery → compact → grid', () => {
-    expect(nextCollView('grid')).toBe('gallery');
+    expect(nextCollView('grid')).toBe('rows');
+    expect(nextCollView('rows')).toBe('gallery');
     expect(nextCollView('gallery')).toBe('compact');
     expect(nextCollView('compact')).toBe('grid');
   });
   it('unknown/legacy values fall back to the start of the ring', () => {
-    expect(nextCollView(undefined)).toBe('gallery');
-    expect(nextCollView('list')).toBe('gallery');
+    expect(nextCollView(undefined)).toBe('rows');
+    expect(nextCollView('list')).toBe('rows');
   });
 });

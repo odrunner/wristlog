@@ -59,6 +59,10 @@ test.describe('one-tap wear log on Collection', () => {
 
   test('gallery: the corner mark logs without opening the watch, and cards agree', async ({ page }) => {
     await openCollection(page);
+    // list: rows carry no wear mark
+    await page.locator('#coll-view-btn').click();
+    await expect(page.locator('#watches-grid .wl-card').first()).toBeVisible();
+    await expect(page.locator('#watches-grid .wear-mark')).toHaveCount(0);
     await page.locator('#coll-view-btn').click();
     const tile = page.locator('#watches-grid .wl-tile[data-id="watch-001"]');
     const mark = tile.locator('.wear-mark');

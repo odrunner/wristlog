@@ -47,6 +47,7 @@ describe('collWearMarkShown', () => {
     expect(collWearMarkShown({ ...base, selecting: true })).toBe(false);
     expect(collWearMarkShown({ ...base, sim: true })).toBe(false);
     expect(collWearMarkShown({ ...base, view: 'compact' })).toBe(false);
+    expect(collWearMarkShown({ ...base, view: 'rows' })).toBe(false);
     expect(collWearMarkShown(null)).toBe(false);
   });
 });

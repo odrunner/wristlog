@@ -28,6 +28,7 @@ async function openWishlist(page, wl = WL) {
   await expect(page.locator('#wishlist-grid .wl-card').first()).toBeVisible();
 }
 
+// A row's title is the brand and the model on one line (dense row, 2026-12-11)
 const names = page => page.locator('#wishlist-grid .wl-card .wl-name');
 
 test('Rank chip lives in the sort bar (not the header) and opens the Ranking Game', async ({ page }) => {
@@ -42,20 +43,20 @@ test('Rank chip lives in the sort bar (not the header) and opens the Ranking Gam
 test('Newest and My Ranking pills sort a copy; toggling off restores drag order', async ({ page }) => {
   await openWishlist(page);
   // Default: the user's own sort_order
-  await expect(names(page)).toHaveText(['Daytona', 'Snoopy', 'BB58']);
+  await expect(names(page)).toHaveText(['Rolex Daytona', 'Omega Snoopy', 'Tudor BB58']);
   await expect(page.locator('#wishlist-grid .drag-handle').first()).toBeVisible();
 
   await page.locator('#wl-sort-bar .coll-sort-chip', { hasText: 'Newest' }).click();
-  await expect(names(page)).toHaveText(['Snoopy', 'BB58', 'Daytona']);
+  await expect(names(page)).toHaveText(['Omega Snoopy', 'Tudor BB58', 'Rolex Daytona']);
   // Reordering a sorted list is meaningless, so the handles go away
   await expect(page.locator('#wishlist-grid .drag-handle')).toHaveCount(0);
 
   await page.locator('#wl-sort-bar .coll-sort-chip', { hasText: 'My Ranking' }).click();
-  await expect(names(page)).toHaveText(['BB58', 'Daytona', 'Snoopy']);
+  await expect(names(page)).toHaveText(['Tudor BB58', 'Rolex Daytona', 'Omega Snoopy']);
 
   // Tapping the active pill returns to the drag order, handles back
   await page.locator('#wl-sort-bar .coll-sort-chip.active').click();
-  await expect(names(page)).toHaveText(['Daytona', 'Snoopy', 'BB58']);
+  await expect(names(page)).toHaveText(['Rolex Daytona', 'Omega Snoopy', 'Tudor BB58']);
   await expect(page.locator('#wishlist-grid .drag-handle').first()).toBeVisible();
 });
 
@@ -70,10 +71,10 @@ test('Price pill sorts highest first, unpriced last, and waits for a price', asy
     { ...WL[0], price: 15000 }, { ...WL[1], price: null }, { ...WL[2], price: 42000 },
   ]);
   await page.locator('#wl-sort-bar .coll-sort-chip', { hasText: 'Price' }).click();
-  await expect(names(page)).toHaveText(['BB58', 'Daytona', 'Snoopy']);
+  await expect(names(page)).toHaveText(['Tudor BB58', 'Rolex Daytona', 'Omega Snoopy']);
   await expect(page.locator('#wishlist-grid .drag-handle')).toHaveCount(0);
   await page.locator('#wl-sort-bar .coll-sort-chip.active').click();
-  await expect(names(page)).toHaveText(['Daytona', 'Snoopy', 'BB58']);
+  await expect(names(page)).toHaveText(['Rolex Daytona', 'Omega Snoopy', 'Tudor BB58']);
 });
 
 test('No Price pill when no wish has a price', async ({ page }) => {
