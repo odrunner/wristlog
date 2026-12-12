@@ -529,7 +529,10 @@ test.describe('5. Edit before confirm', () => {
       _af2Watches.some(w => w._af2State === 'confirmed' || w._af2State === 'enhancing'),
     { timeout: 10_000 });
 
-    // Track for cleanup
+    // Track for cleanup. The id arrives when the save answers, a moment after the row
+    // turns "confirmed": reading it at once got nothing, and one TestBrand watch was
+    // left in the test account on every run (15 by 2026-12-12).
+    await page.waitForFunction(() => _af2Watches.some(w => w._af2WatchId), { timeout: 15_000 }).catch(() => {});
     const newId = await page.evaluate(() => {
       const w = _af2Watches.find(w => w._af2WatchId);
       return w?._af2WatchId;

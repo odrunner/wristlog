@@ -163,7 +163,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=a6045176">
+  <link rel="stylesheet" href="/design-system.css?v=4083e4bc">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -171,7 +171,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=6f533567', it: 'i18n/it.js?v=18840bec', fr: 'i18n/fr.js?v=38b4cab8', tr: 'i18n/tr.js?v=52df7242', de: 'i18n/de.js?v=123d831d', pt: 'i18n/pt.js?v=f2b85f16' };
+      var FILES = { es: 'i18n/es.js?v=a47b2990', it: 'i18n/it.js?v=1b935a96', fr: 'i18n/fr.js?v=847cf1ae', tr: 'i18n/tr.js?v=2cb34681', de: 'i18n/de.js?v=1acd8685', pt: 'i18n/pt.js?v=a0b67a78' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -923,6 +923,8 @@
       gap: var(--space-4);
       margin-bottom: var(--space-6);
     }
+    /* The Paid / Market table does not wrap: on the narrowest phones the tile gives it its side padding. */
+    @media (max-width: 375px) { .stats-row > .stat-card { padding-left: var(--space-2); padding-right: var(--space-2); } }
     .stat-val  { font-size: var(--fs-display); font-weight: var(--fw-heavy); color: var(--gold-text); line-height: var(--lh-none); }
     .stat-lbl  { margin-top: var(--space-1-5); text-transform: uppercase; letter-spacing: var(--ls-tight); }
     .stat-sub  { font-size: var(--fs-base); font-weight: var(--fw-semibold); margin-top: var(--space-1); }
@@ -1208,7 +1210,8 @@
 
     /* ── YEAR-IN-REVIEW ── */
     .yir-card { padding:var(--space-5); margin-bottom:var(--space-5); }
-    .yir-header { margin-bottom: var(--space-4); }
+    /* The pager drops under a long title ("Dezember 2026" at 375 px pushed the page 3 px sideways). */
+    .yir-header { margin-bottom: var(--space-4); flex-wrap: wrap; gap: var(--space-2); }
     .yir-title { font-size:var(--fs-base); font-weight:var(--fw-bold); text-transform:uppercase; letter-spacing:var(--ls-eyebrow); color:var(--gold-text); }
     .yir-year-btn { background:none; border:var(--bw-1) solid var(--border); padding:var(--space-1) var(--space-2); border-radius:var(--radius-sm); cursor:pointer; font-family:inherit; transition:all var(--dur-fast); }
     .yir-year-btn:hover { border-color:var(--gold); color:var(--gold-text); }
@@ -1435,7 +1438,9 @@
          costs no horizontal space. */
 
       /* Stats: 2 cols */
-      .stats-row { grid-template-columns: repeat(2, 1fr); }
+      /* minmax(0, …): a long word ("Erfasste Tage") may not widen a column past the screen. */
+      .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .stats-row > .stat-card { min-width: 0; overflow-wrap: anywhere; }
 
       /* Charts: shorter */
       .chart-wrap { height: var(--size-50) !important; }
@@ -2568,6 +2573,9 @@
         <button type="button" class="btn-close yr-close" id="year-recap-close" aria-label="Close" onclick="closeYearRecap()">&times;</button>
       </div>
       <div class="yr-slide" id="year-recap-slide" role="group" aria-live="polite"></div>
+      <!-- A screen reader or switch control activates elements, not screen halves. -->
+      <button type="button" class="btn-plain sr-only" onclick="yearRecapGo(-1)">Previous slide</button>
+      <button type="button" class="btn-plain sr-only" onclick="yearRecapNext()">Next slide</button>
     </div>
   </div>
 </div>
@@ -5215,6 +5223,7 @@
       <div class="modal-section-body collapsed" id="sec-notes">
         <div class="form-group">
           <textarea id="w-notes" aria-label="Notes" placeholder="Only you see it, e.g. where you bought it, service history, the story behind it" rows="4" maxlength="2000" oninput="updateNotesSummary()"></textarea>
+          <div class="caption u-mt-1">Only you see this</div>
         </div>
       </div>
     </div>
@@ -8797,7 +8806,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '12.12.34';
+const APP_VERSION = '12.12.50';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -16169,6 +16178,10 @@ function loadYearRecap() {
       if (_yearRecap) { injectPromoCards(); renderYearRecapEntry(); if (wanted) openYearRecap(wanted); }
     } catch (e) {
       console.warn('[year recap] load failed:', e && e.message);
+      // Someone tapped a link or a button for the story: say it did not open.
+      const wanted = _yearRecapOpenWanted;
+      _yearRecapOpenWanted = null;
+      if (wanted && currentUser?.id === uid) toast("Couldn't load your year. Try again.", 'error');
     } finally {
       _yearRecapLoading = null;
     }
@@ -16522,11 +16535,14 @@ function yearRecapCountUp(root) {
     el.textContent = Math.round(Number(el.dataset.yrCount) * k).toLocaleString(I18N_DATE_LOCALE);
   });
   const t0 = performance.now();
+  // The count rewrites numbers many times a second inside a live region: hold the
+  // announcement until they have landed.
+  root.setAttribute('aria-busy', 'true');
   const step = (now) => {
     if (gen !== _yearRecapCountGen) return;
     const k = Math.min(1, (now - t0) / ms);
     show(1 - Math.pow(1 - k, 3));
-    if (k < 1) requestAnimationFrame(step);
+    if (k < 1) requestAnimationFrame(step); else root.removeAttribute('aria-busy');
   };
   show(0);
   requestAnimationFrame(step);
@@ -16574,6 +16590,13 @@ function yearRecapGo(dir) {
 // (A "Done" button was tried instead: with the note under Share it pushed the
 // six-row summary past a 375 x 667 screen.) A control inside a slide (the
 // close button, the share block with its picture, buttons and note) keeps its own tap.
+// Forward one slide; past the last one the story closes (what a tap on the right half does).
+function yearRecapNext() {
+  const st = _yearRecapStory;
+  if (!st) return;
+  if (st.index === st.deck.length - 1) { closeYearRecap(); return; }
+  yearRecapGo(1);
+}
 function yearRecapTap(e) {
   const st = _yearRecapStory;
   if (!st || e.target.closest('button, a, [data-yr-stop]')) return;
@@ -29130,7 +29153,7 @@ function toggleCollSortMenu() {
   // "My Ranking" appears once the Ranking Game has been played
   const hasRanking = Object.keys(eloRatings).some(id => watches.some(w => w.id === id));
   menu.innerHTML = COLL_SORTS.filter(([k]) => k !== 'ranking' || hasRanking).map(([k, label, hint]) =>
-    `<div class="feed-menu-item row-between row-lg${k === collGridSort ? ' selected' : ''}" role="menuitem" tabindex="0" data-sort="${k}"
+    `<div class="feed-menu-item row-between row-lg${k === collGridSort ? ' selected' : ''}" role="menuitemradio" aria-checked="${k === collGridSort}" tabindex="0" data-sort="${k}"
       onclick="closeCollSortMenu();setCollGridSort(this.dataset.sort)"
       onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();closeCollSortMenu();setCollGridSort(this.dataset.sort)}"><span>${label}</span>${hint ? `<span class="text-meta">${hint}</span>` : ''}</div>`
   ).join('');
@@ -31880,6 +31903,7 @@ function openPastSheet(id) {
   document.getElementById('past-modal-sub').textContent =
     `${w.brand} ${watchModelName(w)}` + (w.price ? ' · ' + tx('paid {price}', { price: fmtMoney(w.price) }) : '');
   document.getElementById('past-date').value = w.pastDate || todayStr();
+  document.getElementById('past-date').max = todayStr();
   setPriceInput('past-price', w.soldPrice != null ? w.soldPrice : '');
   document.getElementById('past-save-btn').textContent = w.pastReason ? tx('Save') : tx('Move to Past watches');
   pickPastReason(w.pastReason || 'sold');
@@ -31903,6 +31927,11 @@ function savePastWatch() {
   const idx = watches.findIndex(x => x.id === _pastSheetId);
   if (idx === -1) { closePastSheet(); return; }
   const wasPast = !!watches[idx].pastReason;
+  // Not in the future, and not before the watch was bought.
+  const _pd = document.getElementById('past-date').value || todayStr();
+  const _bought = /^\d{4}-\d{2}-\d{2}$/.test(watches[idx].purchaseDate || '') ? watches[idx].purchaseDate : '';
+  if (_pd > todayStr()) { toast("That date is in the future", 'error'); return; }
+  if (_bought && _pd < _bought) { toast("That date is before you bought the watch", 'error'); return; }
   watches[idx] = {
     ...watches[idx],
     pastReason: _pastSheetReason,

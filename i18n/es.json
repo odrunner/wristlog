@@ -3230,5 +3230,11 @@
  "Your changes to this watch are not saved.": "Tus cambios en este reloj no están guardados.",
  "Post options": "Opciones de la publicación",
  "Badges": "Insignias",
- "Badge": "Insignia"
+ "Badge": "Insignia",
+ "Only you see this": "Solo tú lo ves",
+ "That date is in the future": "Esa fecha está en el futuro",
+ "That date is before you bought the watch": "Esa fecha es anterior a la compra del reloj",
+ "Previous slide": "Diapositiva anterior",
+ "Next slide": "Diapositiva siguiente",
+ "Couldn't load your year. Try again.": "No se pudo cargar tu año. Inténtalo de nuevo."
 }

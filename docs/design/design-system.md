@@ -400,7 +400,7 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--bw-hair` | `.5px` | 7 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
-| `--bw-1` | `1px` | 120 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+| `--bw-1` | `1px` | 122 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-1-5` | `1.5px` | 15 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-2` | `2px` | 35 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-2-5` | `2.5px` | 3 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
@@ -742,6 +742,7 @@ They are generated, named after the token they read, and not something a redesig
 | `.btn-md` | font-size: var(--fs-base); padding: var(--space-2) var(--space-3); |
 | `.field.field-compact` | width: 100%; padding: var(--space-1); border-radius: var(--radius-sm); border: var(--bw-1) solid var(--border); background: var(--surface); color: … |
 | `.btn-plain` | background: none; border: none; color: var(--muted); cursor: pointer; padding: var(--space-1); |
+| `.sr-only` | position: absolute; width: var(--bw-1); height: var(--bw-1); padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; |
 | `.btn-ghost-gold, .btn-ghost-gold:hover` | border-color: var(--gold); color: var(--gold-text); |
 | `.btn-ghost-muted, .btn-ghost-muted:hover` | border-color: var(--border); color: var(--muted); |
 | `.btn-ghost-danger, .btn-ghost-danger:hover` | border-color: var(--danger); color: var(--danger-text); |

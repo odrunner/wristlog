@@ -377,3 +377,12 @@ export function ownsFactModel(
   const want = factModelKey(brand, model);
   return (watchRows || []).some((w) => factModelKey(w?.brand ?? "", w?.name ?? "") === want);
 }
+
+// How long a "Google knows nothing about this model" answer stands before the
+// searches are paid for again.
+export const FACT_MISS_DAYS = 30;
+export function factMissFresh(missedAt: string | null | undefined, nowMs: number): boolean {
+  if (!missedAt) return false;
+  const t = new Date(missedAt).getTime();
+  return Number.isFinite(t) && nowMs - t < FACT_MISS_DAYS * 86400000;
+}

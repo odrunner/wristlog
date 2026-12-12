@@ -3231,5 +3231,11 @@
  "Your changes to this watch are not saved.": "Bu saatte yaptığın değişiklikler kaydedilmedi.",
  "Post options": "Gönderi seçenekleri",
  "Badges": "Rozetler",
- "Badge": "Rozet"
+ "Badge": "Rozet",
+ "Only you see this": "Bunu yalnızca sen görürsün",
+ "That date is in the future": "Bu tarih gelecekte",
+ "That date is before you bought the watch": "Bu tarih saati satın almandan önce",
+ "Previous slide": "Önceki slayt",
+ "Next slide": "Sonraki slayt",
+ "Couldn't load your year. Try again.": "Yılın yüklenemedi. Tekrar dene."
 }

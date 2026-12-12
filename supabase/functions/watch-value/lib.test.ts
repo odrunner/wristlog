@@ -202,9 +202,17 @@ Deno.test("isCacheFresh — null/empty date is not fresh", () => {
   assertEquals(isCacheFresh(undefined, Date.now(), 30), false);
 });
 
-Deno.test("isCacheFresh — future date is not treated as fresh (negative age)", () => {
+Deno.test("isCacheFresh — a date days in the future is not fresh", () => {
   const now = Date.parse("2026-06-01T00:00:00Z");
   assertEquals(isCacheFresh("2026-06-05T00:00:00Z", now, 30), false);
+  assertEquals(isCacheFresh("2026-06-02T00:00:00Z", now, 30), false); // a full day ahead
+});
+
+// The client stamps its local date; east of UTC that is "tomorrow" for some hours.
+Deno.test("isCacheFresh — a local date up to a day ahead of UTC is fresh", () => {
+  const now = Date.parse("2026-06-01T15:30:00Z"); // 00:30 on June 2 in Tokyo
+  assertEquals(isCacheFresh("2026-06-02", now, 30), true);
+  assertEquals(isCacheFresh("2026-06-02", now, 7), true);
 });
 
 Deno.test("freshDays — 30 for a price we looked up, 7 for a typed one or a changed watch", () => {

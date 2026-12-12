@@ -162,3 +162,53 @@ describe('a watch no longer owned (row 20, owner decisions 2026-12-12)', () => {
     expect(html).toMatch(/wCount = watches\.length/);
   });
 });
+
+describe('row 20, the remaining small items (2026-12-12)', () => {
+  const css = read('design-system.css');
+  it('B10: a model Google knows nothing about is not searched again for 30 days', () => {
+    const src = read('supabase', 'functions', 'identify-watch', 'index.ts');
+    expect(src).toContain('factMissFresh(miss?.missed_at, Date.now())');
+    expect(src).toMatch(/from\("watch_fact_misses"\)\s*\.upsert\(/);
+    const sql = read('sql', '2026-12-12-watch-fact-misses.sql');
+    expect(sql).toContain('ENABLE ROW LEVEL SECURITY');
+    expect(sql).toMatch(/GRANT SELECT, INSERT, UPDATE ON public\.watch_fact_misses TO service_role/);
+    expect(sql).not.toMatch(/TO (anon|authenticated)/);
+  });
+  it('L6: a year link that fails to load says so', () => {
+    const i = html.indexOf('function loadYearRecap(');
+    expect(html.slice(i, i + 1900)).toContain(`toast("Couldn't load your year. Try again.", 'error')`);
+  });
+  it('N13: the year story has real Next and Previous controls and holds the count-up announcement', () => {
+    expect(html).toContain('<button type="button" class="btn-plain sr-only" onclick="yearRecapGo(-1)">Previous slide</button>');
+    expect(html).toContain('<button type="button" class="btn-plain sr-only" onclick="yearRecapNext()">Next slide</button>');
+    expect(css).toMatch(/\.sr-only \{[^}]*clip-path: inset\(50%\)/);
+    const i = html.indexOf('function yearRecapCountUp(');
+    const fn = html.slice(i, i + 1100);
+    expect(fn).toContain("root.setAttribute('aria-busy', 'true')");
+    expect(fn).toContain("root.removeAttribute('aria-busy')");
+  });
+  it('N8: Stats cannot be pushed sideways by a long month name or a long label', () => {
+    expect(html).toMatch(/\.yir-header \{[^}]*flex-wrap: wrap/);
+    expect(html).toContain('.stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }');
+  });
+  it('N15: Sort says its current choice, Notes keeps its privacy line, a past date is a real one', () => {
+    expect(html).toContain('role="menuitemradio" aria-checked="${k === collGridSort}"');
+    expect(html).toContain('<div class="caption u-mt-1">Only you see this</div>');
+    expect(html).toContain("document.getElementById('past-date').max = todayStr();");
+    expect(html).toContain('toast("That date is in the future", \'error\')');
+    expect(html).toContain('toast("That date is before you bought the watch", \'error\')');
+  });
+  it('the new lines are translated in every language', () => {
+    for (const l of ['de', 'es', 'fr', 'it', 'pt', 'tr']) {
+      const d = JSON.parse(read('i18n', `${l}.json`));
+      for (const k of ['Only you see this', 'That date is in the future', 'That date is before you bought the watch',
+        'Previous slide', 'Next slide', "Couldn't load your year. Try again."]) expect(d[k], `${l}: ${k}`).toBeTruthy();
+    }
+  });
+  it('old email events keep only the four timestamps the admin stats read', () => {
+    const sql = read('sql', '2026-12-12-email-events-raw-trim.sql');
+    for (const k of ["'open'", "'delivery'", "'mail'", "'created_at'"]) expect(sql).toContain(k);
+    expect(sql).toMatch(/event_type IN \('sent', 'delivered', 'opened'\)/);   // never bounce / complaint
+    expect(sql).toContain("interval '90 days'");
+  });
+});

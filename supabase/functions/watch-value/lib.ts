@@ -111,7 +111,10 @@ export function isCacheFresh(
 ): boolean {
   if (!marketPriceDate) return false;
   const ageMs = nowMs - new Date(marketPriceDate).getTime();
-  return ageMs >= 0 && ageMs < maxDays * 24 * 60 * 60 * 1000;
+  // The client stamps its LOCAL date and this reads it as UTC midnight, so east of
+  // UTC a price saved just after midnight is up to a day "in the future". That is
+  // fresh, not invalid (it used to pay for a second lookup).
+  return ageMs > -24 * 60 * 60 * 1000 && ageMs < maxDays * 24 * 60 * 60 * 1000;
 }
 
 // Start-of-UTC-day ISO string for a given moment.

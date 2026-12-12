@@ -13,6 +13,7 @@ import {
   buildEnhancePrompt,
   buildFactsPrompt,
   factModelKey,
+  factMissFresh,
   factsFromAnswer,
   buildModelPrompt,
   COLD_PROMPT,
@@ -504,6 +505,19 @@ Deno.serve(async (req: Request) => {
         });
       }
 
+      // Google had nothing for this model within the last 30 days: do not pay for
+      // the same searches again (the ops path, which names a model on purpose, still asks).
+      const missKey = factsStoreKey ? null : factModelKey(brand, model);
+      if (missKey) {
+        const { data: miss } = await supabase.from("watch_fact_misses").select("missed_at").eq("model_key", missKey).maybeSingle();
+        if (factMissFresh(miss?.missed_at, Date.now())) {
+          await logAttempt(null, "facts_none_remembered");
+          return new Response(JSON.stringify({ fact: null, fact_id: null, error: "facts_none" }), {
+            headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+          });
+        }
+      }
+
       const existingFacts: string[] = Array.isArray(factsInfo.existingFacts) ? factsInfo.existingFacts : [];
       const factsPrompt = buildFactsPrompt({ brand, model, reference }, existingFacts);
       const parts: any[] = [{ text: factsPrompt }];
@@ -542,6 +556,11 @@ Deno.serve(async (req: Request) => {
             // and say so. The client shows no fact; gen-facts.py reports
             // "not stored" and moves to the next model.
             if (facts && !facts.length) {
+              if (missKey) {
+                const { error: mErr } = await supabase.from("watch_fact_misses")
+                  .upsert({ model_key: missKey, missed_at: new Date().toISOString() });
+                if (mErr) console.error("[identify-watch] fact miss not remembered:", mErr.message);
+              }
               await logAttempt(null, "facts_none");
               return new Response(JSON.stringify({ fact: null, fact_id: null, error: "facts_none" }), {
                 headers: { ...CORS_HEADERS, "Content-Type": "application/json" },

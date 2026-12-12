@@ -14,6 +14,7 @@ import {
   extractJson,
   stripCitations,
   factModelKey,
+  factMissFresh,
   factsFromAnswer,
   hasCollection,
   ownsFactModel,
@@ -372,4 +373,13 @@ Deno.test("isFactDisclaimer — real facts pass, including ones with similar wor
 });
 Deno.test("buildFactsPrompt — asks for an empty list when the model is unknown", () => {
   assertEquals(buildFactsPrompt({ brand: "Mido", model: "G", reference: "" } as any, []).includes('return {"facts": []}'), true);
+});
+
+Deno.test("factMissFresh — a miss stands for 30 days, then the model is asked about again", () => {
+  const now = Date.parse("2026-12-12T00:00:00Z");
+  assertEquals(factMissFresh("2026-12-01T00:00:00Z", now), true);
+  assertEquals(factMissFresh("2026-11-12T00:00:01Z", now), true);
+  assertEquals(factMissFresh("2026-11-12T00:00:00Z", now), false);
+  assertEquals(factMissFresh(null, now), false);
+  assertEquals(factMissFresh("not a date", now), false);
 });
