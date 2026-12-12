@@ -159,7 +159,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=b1d3ded1">
+  <link rel="stylesheet" href="/design-system.css?v=14992ed8">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -167,7 +167,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=ee363ad4', it: 'i18n/it.js?v=005041f9', fr: 'i18n/fr.js?v=c47275a1', tr: 'i18n/tr.js?v=466df105', de: 'i18n/de.js?v=6ffbd235', pt: 'i18n/pt.js?v=a4d5ba7e' };
+      var FILES = { es: 'i18n/es.js?v=b54a02be', it: 'i18n/it.js?v=a6f40fba', fr: 'i18n/fr.js?v=73eb104e', tr: 'i18n/tr.js?v=004a0104', de: 'i18n/de.js?v=ea0635ee', pt: 'i18n/pt.js?v=03785123' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -1042,22 +1042,25 @@
     /* The link gets the whole width: beside Open, half a column showed only "https://wv". */
     .wishlist-modal .wl-url-group { grid-column: 1 / -1; }
     .wl-story-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
-    .wl-card { transition: border-color var(--dur-fast); cursor: default; }
-    .wl-card:hover { border-color: color-mix(in srgb, var(--gold) var(--tint-35), transparent); }
-    .wl-card.drag-over { border-color: var(--gold); background: var(--gold-dim); }
+    /* Watch list (2026-12-11): the dense list on the Wishlist and the Collection.
+       One panel, a line between rows; .wl-card is one row of it. */
+    .watch-rows { overflow: hidden; }
+    .wl-card { padding-left: var(--space-3); padding-right: var(--space-3); border-bottom: var(--bw-1) solid var(--border); transition: background var(--dur-fast); cursor: default; }
+    .wl-card:last-child { border-bottom: none; }
+    .wl-card:hover { background: var(--surface2); }
+    .wl-card.drag-over { background: var(--gold-dim); }
     .wl-card.dragging  { opacity: var(--opacity-dim); }
     /* Gallery tiles reorder the same way; the ⠿ handle sits over the photo's
        top-left corner (like the Collection ranking handle) for touch drags. */
     .wl-tile.drag-over { border-color: var(--gold) !important; background: var(--gold-dim); }
     .wl-tile.dragging  { opacity: var(--opacity-dim); }
     .wl-tile-handle { position: absolute; top: var(--size-2); left: var(--size-2); z-index: var(--z-raised-2); padding: var(--space-0-5) var(--space-1); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--surface) var(--tint-70), transparent); color: var(--muted); touch-action: none; line-height: var(--lh-none); }
-    .wl-card-img    { width: var(--size-18); height: var(--size-18); border-radius: var(--radius-btn); object-fit: cover; flex-shrink: 0; }
-    .wl-card-avatar { font-weight: var(--fw-heavy); color: var(--black); font-size: var(--fs-xl); }
+    .wl-card-img    { width: var(--size-9); height: var(--size-9); border-radius: var(--radius-btn); object-fit: cover; flex-shrink: 0; }
+    .wl-card-avatar { font-weight: var(--fw-heavy); color: var(--black); font-size: var(--fs-sm); }
     .drag-handle { color: var(--border); cursor: grab; font-size: var(--fs-xl); padding: 0 var(--space-1); user-select: none; flex-shrink: 0; }
     .drag-handle:hover { color: var(--muted); }
     .wl-info { flex: 1; min-width: 0; }
-    .wl-brand { margin-top: var(--space-0-5); }
-    .wl-meta  { margin-top: var(--space-1); }
+    .wl-name, .wl-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     .wl-select-box { appearance:none; -webkit-appearance:none; width:var(--size-5); height:var(--size-5); flex-shrink:0; border:var(--bw-2) solid var(--border); border-radius:var(--radius-sm); background:var(--surface); cursor:pointer; position:relative; }
     .wl-select-box:checked { background:var(--gold); border-color:var(--gold); }
@@ -1090,8 +1093,8 @@
     .wl-folder-thumbs > :first-child { margin-left: 0; }
     .wl-folder-chevron { color: var(--muted); flex-shrink: 0; display: flex; transition: transform var(--dur-fast); }
     .wl-folder.open .wl-folder-chevron { transform: rotate(90deg); }
-    .wl-folder-items { display: none; flex-direction: column; gap: var(--space-3); margin: var(--space-3) 0 var(--space-1) var(--space-5); }
-    .wl-folder.open .wl-folder-items { display: flex; }
+    .wl-folder-items { display: none; margin: var(--space-3) 0 var(--space-1) var(--space-5); }
+    .wl-folder.open .wl-folder-items { display: block; }
 
     /* Wishlist gallery (photo-first) */
     .wl-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--size-37-5), 1fr)); gap: var(--space-3); }
@@ -1434,8 +1437,6 @@
       .wear-strip { bottom: calc(var(--size-20) + var(--size-16)); }
 
       /* Wishlist cards: wrap actions onto their own row */
-      .wl-card { flex-wrap: wrap; row-gap: var(--space-2); }
-      .wl-card-img, .wl-card-avatar { width: var(--size-12); height: var(--size-12); font-size: var(--fs-body); }
       .drag-handle { touch-action: none; } /* keep visible; touch drag handled in JS */
     }
 
@@ -2578,6 +2579,10 @@
       <div class="stack-3 hidden" id="wn-year-recap">
         <div class="item-title">Year on the Wrist</div>
         <div class="body-muted">Your 2026 on WRotate as a story you tap through: your numbers, your most-worn watches, your busiest month, the timegrapher, and the type your year made you. It counts the year up to the day before it arrived, and only shows the slides you have something for. Find it any time in <strong>Stats</strong>. On the last slide, <strong>Share</strong> sends a picture of your year and a link anyone can open &#8212; a private watch is never named or pictured there.</div>
+      </div>
+      <div class="stack-3">
+        <div class="item-title">A List View for Your Collection</div>
+        <div class="body-muted">Tap the view button at the top of your <strong>Collection</strong> for the new <strong>list</strong>: one short row per watch with its photo, brand and model, reference and price paid, so a large collection takes a few screens, not dozens. Tap a row to open the watch. The <strong>Wishlist</strong> list uses the same compact rows.</div>
       </div>
       <div class="stack-3">
         <div class="item-title">Sort Your Collection by Brand, Price or Value</div>
@@ -4080,7 +4085,7 @@
           </div>
           <div class="help-mini-card">
             <div class="help-mini-title row-tight"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg> Gallery View</div>
-            <div class="help-mini-desc">The toggle in the Collection header cycles <strong>cards → gallery → compact</strong>. The gallery is an images-only grid; <strong>compact</strong> shrinks it to tiny tiles so the whole collection fits on one screen (touch and hold a tile for the name). Both follow your sort, tag filter and Post Pics setting; tap a tile to edit. Your choice is remembered.</div>
+            <div class="help-mini-desc">The toggle in the Collection header cycles <strong>cards → list → gallery → compact</strong>. The <strong>list</strong> is one short row per watch (photo, brand and model, reference and price paid), so a large collection is quick to scan. The gallery is an images-only grid; <strong>compact</strong> shrinks it to tiny tiles so the whole collection fits on one screen (touch and hold a tile for the name). Both follow your sort, tag filter and Post Pics setting; tap a tile to edit. Your choice is remembered.</div>
           </div>
           <div class="help-mini-card">
             <div class="help-mini-title row-tight"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5h10"/><path d="M11 9h7"/><path d="M11 13h4"/><path d="m3 17 3 3 3-3"/><path d="M6 18V4"/></svg> Sorting</div>
@@ -8651,7 +8656,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '11.20.13';
+const APP_VERSION = '11.21.01';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -8764,7 +8769,7 @@ function wearDefaultVis(watch, fallback) {
 // small for it, and Share's select mode and What-if own the tap on a watch.
 function collWearMarkShown(s) {
   if (!s || s.selecting || s.sim) return false;
-  return s.view !== 'compact';
+  return s.view !== 'compact' && s.view !== 'rows';
 }
 
 // Can this no-watch entry move to newDate? null = fine, else why not:
@@ -21129,7 +21134,7 @@ let movingFromWishlistData = null;  // extra fields (watchChartsUrl, market data
 let chUsecase = null, chCollValue = null;
 let _collValueRange = 'max';   // time horizon for the Collection Value chart
 let collSort     = 'wears-desc';  // unified collection report sort: field-dir
-let collView     = collViewFromStore(safeLS.get('wr_coll_view')); // 'grid' | 'gallery' ('list' is legacy, unreachable)
+let collView     = collViewFromStore(safeLS.get('wr_coll_view')); // 'grid' | 'rows' | 'gallery' | 'compact' ('list' is the old table, unreachable)
 let collGridSort = 'purchase';    // a key of COLL_SORTS
 let collSortedWatches = [];       // current sorted order for drag-and-drop
 let collTagFilter = null;         // active tag filter in Collection page (null = all)
@@ -29422,6 +29427,19 @@ function renderCollection(force) {
   if (collView === 'list') {
     el.className = '';
     el.innerHTML = renderCollectionList(visible, today);  // list does its own sort
+  } else if (collView === 'rows') {
+    // The dense list (2026-12-11), the same row as the Wishlist's list. Honours
+    // sort, tag filter and share selection; no wear mark, no drag-reorder.
+    el.className = 'panel watch-rows';
+    el.innerHTML = sorted.map(w => watchRowHtml({
+      id: w.id, image: w.image, brand: w.brand, name: w.name,
+      title: watchNameClipHTML(w, true),
+      meta: watchRowMeta(w.ref, w.price),
+      click: selecting ? `toggleCollSelect('${w.id}')` : `openEditWatch('${w.id}')`,
+      box: selecting
+        ? `<input type="checkbox" class="wl-select-box coll-select-box" ${_collSelect.has(w.id) ? 'checked' : ''} onclick="event.stopPropagation();toggleCollSelect('${w.id}')" aria-label="${escAttr(tx('Select {name}', { name: (w.brand||'') + ' ' + watchModelName(w) }))}">`
+        : '',
+    })).join('');
   } else if (collView === 'gallery' || collView === 'compact') {
     // Images only — same tiles as the wishlist gallery. Honours sort, tag
     // filter and Post Pics; ranking badges / drag-reorder are card-view only.
@@ -29662,6 +29680,7 @@ function setCollListSort(field) {
 
 const COLL_VIEW_ICONS = {
   // Icon shows the view you'd switch TO — the button is a single-slot ring.
+  rows:    { label: 'List view', svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>' },
   gallery: { label: 'Gallery view', svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>' },
   compact: { label: 'Compact view', svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="4.8" height="4.8" rx="1"/><rect x="9.6" y="3" width="4.8" height="4.8" rx="1"/><rect x="16.2" y="3" width="4.8" height="4.8" rx="1"/><rect x="3" y="9.6" width="4.8" height="4.8" rx="1"/><rect x="9.6" y="9.6" width="4.8" height="4.8" rx="1"/><rect x="16.2" y="9.6" width="4.8" height="4.8" rx="1"/><rect x="3" y="16.2" width="4.8" height="4.8" rx="1"/><rect x="9.6" y="16.2" width="4.8" height="4.8" rx="1"/><rect x="16.2" y="16.2" width="4.8" height="4.8" rx="1"/></svg>' },
   grid:    { label: 'Card view', svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="12" y1="12" x2="12" y2="21"/></svg>' },
@@ -35189,15 +35208,16 @@ function cropWatchFromPhoto(blob, bbox, padding = 0.15) {
 function wishlistViewFromStore(raw) {
   return raw === 'gallery' || raw === 'folders' || raw === 'compact' ? raw : 'list';
 }
-// Collection view persisted in localStorage: 'grid' (full cards), 'gallery'
-// (images only, same tiles as the wishlist gallery) or 'compact' (tiny
-// image-only tiles, the whole collection on one screen). Anything else → 'grid'.
+// Collection view persisted in localStorage: 'grid' (full cards), 'rows' (the
+// dense list), 'gallery' (images only, same tiles as the wishlist gallery) or
+// 'compact' (tiny image-only tiles, the whole collection on one screen).
+// Anything else → 'grid'.
 function collViewFromStore(raw) {
-  return raw === 'gallery' || raw === 'compact' ? raw : 'grid';
+  return raw === 'rows' || raw === 'gallery' || raw === 'compact' ? raw : 'grid';
 }
-// Ring order for the single view button: grid → gallery → compact → grid
+// Ring order for the single view button: grid → rows → gallery → compact → grid
 function nextCollView(v) {
-  return v === 'grid' ? 'gallery' : v === 'gallery' ? 'compact' : v === 'compact' ? 'grid' : 'gallery';
+  return v === 'grid' ? 'rows' : v === 'rows' ? 'gallery' : v === 'gallery' ? 'compact' : v === 'compact' ? 'grid' : 'rows';
 }
 // Groups wishlist items by brand (trimmed, case-insensitive). Brands with 2+
 // watches become folders; single-watch and blank-brand items stay standalone.
@@ -35838,20 +35858,34 @@ function toggleWishlistFolder(key) {
   renderWishlist(true);
 }
 
+// One row of the dense watch list (2026-12-11): the Wishlist's list and brand
+// folders, and the Collection's list view. o = { id, image, brand, name,
+// title (HTML), meta (HTML), click (JS), box, handle, attrs }.
+function watchRowHtml(o) {
+  const thumb = o.image
+    ? `<img loading="lazy" ${thumbSrcAttrs(o.image)} class="wl-card-img" alt="" onerror="this.style.display='none'">`
+    : `<div class="wl-card-avatar" style="background:${escHtml(DEFAULT_WATCH_COLOR)};color:${initialsTextColor(DEFAULT_WATCH_COLOR)}">${initials(o.brand,o.name)}</div>`;
+  return `<div class="wl-card" data-id="${o.id}"${o.attrs || ''}>
+    ${o.box || ''}
+    ${o.handle || ''}
+    ${thumb}
+    <div class="wl-info u-cur-pointer" onclick="${o.click}">
+      <div class="wl-name">${o.title}</div>
+      ${o.meta ? `<div class="wl-meta">${o.meta}</div>` : ''}
+    </div>
+  </div>`;
+}
+// Second line of a row: reference, then price
+function watchRowMeta(ref, price) {
+  return [ref ? escUser(ref) : '', price != null ? fmtMoney(price) : ''].filter(Boolean).join(' · ');
+}
+
 function wlCardHtml(w, draggable) {
   const selecting = !!_wlSelect;
   const checked = selecting && _wlSelect.has(w.id);
-  const thumb = w.image
-    ? `<img loading="lazy" src="${escHtml(w.image)}" class="wl-card-img" alt="" onerror="this.style.display='none'">`
-    : `<div class="wl-card-avatar" style="background:${escHtml(DEFAULT_WATCH_COLOR)};color:${initialsTextColor(DEFAULT_WATCH_COLOR)}">${initials(w.brand,w.name)}</div>`;
-  const meta = [
-    w.price != null ? fmtMoney(w.price) : '',
-    w.ref   ? w.ref : '',
-    w.addedDate ? fmtDate(w.addedDate) : ''
-  ].filter(Boolean).join(' · ');
-  // Dragging and selecting are different gestures on the same card, so
+  // Dragging and selecting are different gestures on the same row, so
   // reordering is suspended while a share selection is in progress.
-  const dragAttrs = (draggable && !selecting) ? ` draggable="true"
+  const attrs = (draggable && !selecting) ? ` draggable="true"
     ondragstart="wlDragStart(event,'${w.id}')"
     ondragover="wlDragOver(event)"
     ondrop="wlDrop(event,'${w.id}')"
@@ -35860,19 +35894,15 @@ function wlCardHtml(w, draggable) {
   const box = selecting
     ? `<input type="checkbox" class="wl-select-box" ${checked ? 'checked' : ''} onclick="event.stopPropagation();toggleWlSelect('${w.id}')" aria-label="${escAttr(tx('Select {name}', { name: w.brand + ' ' + w.name }))}">`
     : '';
-  // In selection mode the whole card is a toggle: a tap that opened the editor
+  // In selection mode the whole row is a toggle: a tap that opened the editor
   // would make picking watches impossible.
-  const infoClick = selecting ? `toggleWlSelect('${w.id}')` : `openEditWishlist('${w.id}')`;
-  return `<div class="wl-card" data-id="${w.id}"${dragAttrs}>
-    ${box}
-    ${handle}
-    ${thumb}
-    <div class="wl-info u-cur-pointer" onclick="${infoClick}">
-      <div class="wl-name"><span class="inline-val"><span>${escUser(w.name)}</span></span></div>
-      <div class="wl-brand">${escUser(w.brand)}</div>
-      ${meta ? `<div class="wl-meta">${meta}</div>` : ''}
-    </div>
-  </div>`;
+  return watchRowHtml({
+    id: w.id, image: w.image, brand: w.brand, name: w.name,
+    title: escUser([w.brand, w.name].filter(Boolean).join(' ')),
+    meta: watchRowMeta(w.ref, w.price),
+    click: selecting ? `toggleWlSelect('${w.id}')` : `openEditWishlist('${w.id}')`,
+    box, handle, attrs,
+  });
 }
 
 // Swap a wishlist gallery image that failed to load for the initials avatar the
@@ -36077,12 +36107,12 @@ function _renderWishlistBody(force) {
           <span class="wl-folder-thumbs">${thumbs}</span>
           <span class="wl-folder-chevron"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>
         </div>
-        <div class="wl-folder-items">${f.items.map(w => wlCardHtml(w, false)).join('')}</div>
+        <div class="wl-folder-items panel watch-rows">${f.items.map(w => wlCardHtml(w, false)).join('')}</div>
       </div>`;
-    }).join('') + singles.map(w => wlCardHtml(w, false)).join('');
+    }).join('') + (singles.length ? `<div class="panel watch-rows">${singles.map(w => wlCardHtml(w, false)).join('')}</div>` : '');
     return;
   }
-  el.className = 'wishlist-list';
+  el.className = 'panel watch-rows';
   el.innerHTML = visible.map(w => wlCardHtml(w, !_wlSort)).join('');
 }
 
