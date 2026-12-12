@@ -867,6 +867,7 @@ export function watchToRow(w, userId, eloRatings = {}) {
     description: w.description||null, background: w.background||null,
     functions: w.functions||null, bph: w.bph||null,
     nickname: (w.nickname||'').trim().slice(0, 40)||null,
+    notes: (w.notes||'').trim().slice(0, 2000)||null,
   };
 }
 
@@ -903,6 +904,7 @@ export function rowToWatch(r) {
     description: r.description||null, background: r.background||null,
     functions: r.functions||null, bph: r.bph||null,
     nickname: r.nickname||'',
+    notes: r.notes||'',
   };
 }
 

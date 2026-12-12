@@ -145,6 +145,17 @@ describe('watchToRow', () => {
   });
 });
 
+describe('watch notes (private, owner-only)', () => {
+  it('trims, caps at 2000, stores blank as null, and reads back as text', () => {
+    expect(watchToRow({ id: 'w1', notes: '  Bought in Geneva\nServiced 2024  ' }, 'u1').notes).toBe('Bought in Geneva\nServiced 2024');
+    expect(watchToRow({ id: 'w1', notes: 'x'.repeat(2500) }, 'u1').notes).toHaveLength(2000);
+    expect(watchToRow({ id: 'w1', notes: '   ' }, 'u1').notes).toBeNull();
+    expect(watchToRow({ id: 'w1' }, 'u1').notes).toBeNull();
+    expect(rowToWatch({ id: 'w1', notes: 'Bought in Geneva' }).notes).toBe('Bought in Geneva');
+    expect(rowToWatch({ id: 'w1', notes: null }).notes).toBe('');
+  });
+});
+
 describe('watch nickname (private, owner-only)', () => {
   it('round-trips, trimmed and capped at 40 characters; empty saves as null', () => {
     expect(watchToRow({ id: 'w1', nickname: '  Blue dial  ' }, 'u1').nickname).toBe('Blue dial');

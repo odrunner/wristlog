@@ -167,7 +167,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=42d34256', it: 'i18n/it.js?v=e72af203', fr: 'i18n/fr.js?v=0e25c3bc', tr: 'i18n/tr.js?v=b20558c7', de: 'i18n/de.js?v=802e8e2d', pt: 'i18n/pt.js?v=b941e182' };
+      var FILES = { es: 'i18n/es.js?v=423a67c1', it: 'i18n/it.js?v=0fa2b033', fr: 'i18n/fr.js?v=8c27dd42', tr: 'i18n/tr.js?v=c9a70970', de: 'i18n/de.js?v=81f94bcf', pt: 'i18n/pt.js?v=4581d1a8' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -2581,6 +2581,10 @@
         <div class="body-muted">Your 2026 on WRotate as a story you tap through: your numbers, your most-worn watches, your busiest month, the timegrapher, and the type your year made you. It counts the year up to the day before it arrived, and only shows the slides you have something for. Find it any time in <strong>Stats</strong>. On the last slide, <strong>Share</strong> sends a picture of your year and a link anyone can open &#8212; a private watch is never named or pictured there.</div>
       </div>
       <div class="stack-3">
+        <div class="item-title">Notes on Your Watches</div>
+        <div class="body-muted">Every watch now has a <strong>Notes</strong> section: open a watch in your <strong>Collection</strong> and write anything you want to remember, like where you bought it or when it was last serviced. Only you see your notes.</div>
+      </div>
+      <div class="stack-3">
         <div class="item-title">Brand Folders for Your Collection</div>
         <div class="body-muted">The view button at the top of your <strong>Collection</strong> has a new stop: <strong>brand folders</strong>, the same as on the Wishlist. Every maker gets a folder showing how many watches you have from it and what you paid for them in total; tap a folder to see them.</div>
       </div>
@@ -3951,6 +3955,13 @@
               <div class="help-step-desc">On the Collection tab, tap <strong>Share</strong>, tick the watches you want to show, then <strong>Create link</strong>. Add a note first if you like &#8212; who it&#8217;s for, what you&#8217;re asking &#8212; and it appears at the top of the page they open. The page shows each watch&#8217;s photo, brand, model, reference number and any link you saved &#8212; never what you paid, its market value, wears, notes or tags &#8212; and works for anyone, with or without a WRotate account. Tap <strong>Shared links</strong> any time to see what you&#8217;ve sent, how often it was opened, and to revoke a link. Anyone with the link can also leave a <strong>comment</strong> with their name &#8212; you&#8217;ll see it under <strong>Shared links</strong> and in the bell (and by email, unless you turn that off under Notifications).</div>
             </div>
           </div>
+          <div class="help-step">
+            <div class="help-step-num">8</div>
+            <div class="help-step-body">
+              <div class="help-step-title">Keep your own notes on a watch</div>
+              <div class="help-step-desc">Open a watch and tap <strong>Notes</strong> to write anything you want to remember: where you bought it, its service history, the story behind it. Only you see your notes; they are never shown on your profile or in a shared link.</div>
+            </div>
+          </div>
           <div class="row-start help-tip"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span><strong>Tip:</strong> "From Photo" works great for a quick start — snap your watch box and add everything in one go. For the most accurate data, use brand website URLs (rolex.com, omegawatches.com…) with the Fetch button.</span></div>
         </div>
       </div>
@@ -5140,6 +5151,21 @@
               <a id="url-open-btn" href="#" target="_blank" rel="noopener noreferrer" class="url-open-btn hidden">Open ↗</a>
             </div>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Notes (collapsible): the owner's own free text. Private like price:
+         watches.notes has no column grant, so nobody else can read it. ── -->
+    <div class="modal-section">
+      <button type="button" class="modal-section-hdr" onclick="toggleSection('sec-notes')">
+        <span class="modal-section-hdr-label">Notes</span>
+        <span class="text-caption modal-section-summary" id="sum-sec-notes" style="overflow:hidden;"></span>
+        <span class="modal-section-chevron" id="chv-sec-notes">▶</span>
+      </button>
+      <div class="modal-section-body collapsed" id="sec-notes">
+        <div class="form-group">
+          <textarea id="w-notes" aria-label="Notes" placeholder="Only you see it, e.g. where you bought it, service history, the story behind it" rows="4" maxlength="2000" oninput="updateNotesSummary()"></textarea>
         </div>
       </div>
     </div>
@@ -8273,6 +8299,7 @@ function watchToRow(w) {
     description: w.description||null, background: w.background||null,
     functions: w.functions||null, bph: w.bph||null,
     nickname: (w.nickname||'').trim().slice(0, 40)||null,
+    notes: (w.notes||'').trim().slice(0, 2000)||null,
   };
 }
 function rowToWatch(r) {
@@ -8304,6 +8331,7 @@ function rowToWatch(r) {
     description: r.description||null, background: r.background||null,
     functions: r.functions||null, bph: r.bph||null,
     nickname: r.nickname||'',
+    notes: r.notes||'',
   };
 }
 function logToRow(l) {
@@ -8392,7 +8420,7 @@ async function loadUserData() {
   const brandsFresh = brands.length > 0 &&
     (Date.now() - (+safeLS.get('wr_brandsFetchedAt') || 0)) < 86400000;
   const [wRes, lRes, wlRes, brRes] = await withTimeout(Promise.all([
-    _q(db.rpc('my_watches').select('id,created_at,brand,name,ref,movement,price,purchase_date,color,image,url,tags,straps,owner,market_price,market_price_date,market_price_src,watch_charts_url,price_history,warranty_expiry,has_box,has_papers,insurance,insured_value,insurance_notes,receipts,watch_privacy,elo_rating,year_range,movement_type,caliber,case_material,case_diameter,case_length,case_thickness,weight,water_resistance,crystal_type,gender,origin,description,background,functions,bph,model_id,nickname').range(0, 9999)),
+    _q(db.rpc('my_watches').select('id,created_at,brand,name,ref,movement,price,purchase_date,color,image,url,tags,straps,owner,market_price,market_price_date,market_price_src,watch_charts_url,price_history,warranty_expiry,has_box,has_papers,insurance,insured_value,insurance_notes,receipts,watch_privacy,elo_rating,year_range,movement_type,caliber,case_material,case_diameter,case_length,case_thickness,weight,water_resistance,crystal_type,gender,origin,description,background,functions,bph,model_id,nickname,notes').range(0, 9999)),
     // .range(): PostgREST caps an unbounded select at 1000 rows silently. A
     // truncated log set would quietly re-rank the Most Worn leaderboard rather
     // than fail, so ask for a bound well above the current max (422/user).
@@ -8660,7 +8688,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '11.21.47';
+const APP_VERSION = '11.22.11';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -30099,6 +30127,13 @@ function updateDocsSummary() {
   }
   sum.textContent = parts.length ? parts.join(' · ') : '—';
 }
+// The Notes header shows the note's first line, so a note is visible without opening it.
+function updateNotesSummary() {
+  const sum = document.getElementById('sum-sec-notes');
+  if (!sum) return;
+  const first = (document.getElementById('w-notes')?.value || '').trim().split('\n')[0];
+  sum.textContent = first || '—';
+}
 function updateStrapsSummary() {
   const sum = document.getElementById('sum-sec-straps');
   if (!sum) return;
@@ -30513,7 +30548,7 @@ function openAddWatch() {
   selColor          = DEFAULT_WATCH_COLOR;
   wPendingImage     = null;
   wPendingFile      = null;
-  ['w-name','w-ref','w-nickname','w-price','w-date','w-url','w-ins-value','w-warranty','w-manual-mp','w-caliber','w-case-diameter','w-case-length','w-case-thickness','w-case-material','w-crystal-type','w-water-resistance','w-weight','w-year-range','w-origin','w-functions-input','w-description','w-background'].forEach(id => document.getElementById(id).value = '');
+  ['w-name','w-ref','w-nickname','w-notes','w-price','w-date','w-url','w-ins-value','w-warranty','w-manual-mp','w-caliber','w-case-diameter','w-case-length','w-case-thickness','w-case-material','w-crystal-type','w-water-resistance','w-weight','w-year-range','w-origin','w-functions-input','w-description','w-background'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('w-insurance').value = '';
   document.getElementById('w-box').value = '';
   document.getElementById('w-papers').value = '';
@@ -30541,11 +30576,12 @@ function openAddWatch() {
   updateEssentialsSummary();
   updateSpecsSummary();
   updateDocsSummary();
+  updateNotesSummary();
   updateStrapsSummary();
   updateReceiptsSummary();
   openSection('sec-story');
   openSection('sec-essentials');
-  ['sec-condition','sec-market','sec-tags','sec-specs','sec-straps','sec-receipts'].forEach(closeSection);
+  ['sec-notes','sec-condition','sec-market','sec-tags','sec-specs','sec-straps','sec-receipts'].forEach(closeSection);
   document.getElementById('sec-accuracy-wrap').style.display = 'none';
   clearInlineEdits();
   renderWatchModalImg();
@@ -30807,6 +30843,7 @@ function openEditWatch(id) {
   document.getElementById('w-name').value               = w.name;
   document.getElementById('w-ref').value                = w.ref || '';
   document.getElementById('w-nickname').value           = w.nickname || '';
+  document.getElementById('w-notes').value              = w.notes || '';
   // Movement/calibre merged into single caliber field in Specs
   setPriceInput('w-price', w.price != null ? w.price : '');
   document.getElementById('w-date').value               = w.purchaseDate || '';
@@ -30856,11 +30893,12 @@ function openEditWatch(id) {
   updateEssentialsSummary();
   updateSpecsSummary();
   updateDocsSummary();
+  updateNotesSummary();
   updateStrapsSummary();
   updateReceiptsSummary();
   // Story expanded, all others collapsed by default
   openSection('sec-story');
-  ['sec-essentials','sec-condition','sec-market','sec-tags','sec-specs','sec-straps','sec-receipts','sec-accuracy'].forEach(closeSection);
+  ['sec-essentials','sec-notes','sec-condition','sec-market','sec-tags','sec-specs','sec-straps','sec-receipts','sec-accuracy'].forEach(closeSection);
   document.getElementById('sec-accuracy-wrap').style.display = '';
   initTgSection(id);
   setupInlineEdits();
@@ -31386,6 +31424,7 @@ async function saveWatch() {
     brand, name,
     ref:            document.getElementById('w-ref').value.trim(),
     nickname:       document.getElementById('w-nickname').value.trim().slice(0, 40),
+    notes:          document.getElementById('w-notes').value.trim().slice(0, 2000),
     movement:       document.getElementById('w-caliber').value.trim(),
     price:          readPrice('w-price'),
     purchaseDate:   document.getElementById('w-date').value,
