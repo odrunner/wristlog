@@ -171,7 +171,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=6238ac3c', it: 'i18n/it.js?v=92ce8d96', fr: 'i18n/fr.js?v=c9f19106', tr: 'i18n/tr.js?v=d9bd61f4', de: 'i18n/de.js?v=0edd56ac', pt: 'i18n/pt.js?v=727b971f' };
+      var FILES = { es: 'i18n/es.js?v=eee73a30', it: 'i18n/it.js?v=c2846483', fr: 'i18n/fr.js?v=4263e559', tr: 'i18n/tr.js?v=9135c7ac', de: 'i18n/de.js?v=8c91658c', pt: 'i18n/pt.js?v=71154f81' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -2596,6 +2596,10 @@
         <div class="body-muted">Your 2026 on WRotate as a story you tap through: your numbers, your most-worn watches, your busiest month, the timegrapher, and the type your year made you. It counts the year up to the day before it arrived, and only shows the slides you have something for. Find it any time in <strong>Stats</strong>. On the last slide, <strong>Share</strong> sends a picture of your year and a link anyone can open &#8212; a private watch is never named or pictured there.</div>
       </div>
       <div class="stack-3">
+        <div class="item-title">One Sort Menu, and a Ranking You Can Drag</div>
+        <div class="body-muted">The <strong>Wishlist</strong> now has the same <strong>Sort</strong> button as the Collection, with a new <strong>Brand</strong> order. <strong>My Ranking</strong> is your own order on both: drag to rearrange it, and the Ranking Game asks before its result replaces it.</div>
+      </div>
+      <div class="stack-3">
         <div class="item-title">Past Watches: Keep a Record of What You Sold</div>
         <div class="body-muted">Sold a watch, traded it or gave it away? Open it and tap <strong>No longer own this watch?</strong> instead of deleting it. It moves to <strong>Past watches</strong> at the bottom of your <strong>Collection</strong> with the date and, for a sale, the price and what you made or lost. Its wears and readings stay in your history. Only you see your past watches.</div>
       </div>
@@ -4153,11 +4157,11 @@
           </div>
           <div class="help-mini-card">
             <div class="help-mini-title row-tight"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5h10"/><path d="M11 9h7"/><path d="M11 13h4"/><path d="m3 17 3 3 3-3"/><path d="M6 18V4"/></svg> Sorting</div>
-            <div class="help-mini-desc">Tap <strong>Sort</strong> above the grid to choose the order: <strong>Newest</strong> (purchase date), <strong>Most Worn</strong>, <strong>Last Worn</strong> (freshest on the wrist first, never-worn last, with a &#8220;how long ago&#8221; note on each card), <strong>Brand</strong> (A to Z), <strong>Price paid</strong> and <strong>Market value</strong> (highest first; watches without a figure go last) and, once you&#8217;ve played the Ranking Game, <strong>My Ranking</strong>. For cost-per-wear and gain or loss, use the sortable table in <strong>Stats</strong>.</div>
+            <div class="help-mini-desc">Tap <strong>Sort</strong> above the grid to choose the order: <strong>Newest</strong> (purchase date), <strong>Most Worn</strong>, <strong>Last Worn</strong> (freshest on the wrist first, never-worn last, with a &#8220;how long ago&#8221; note on each card), <strong>Brand</strong> (A to Z), <strong>Price paid</strong> and <strong>Market value</strong> (highest first; watches without a figure go last) and <strong>My Ranking</strong>, your own order: drag to rearrange it. For cost-per-wear and gain or loss, use the sortable table in <strong>Stats</strong>.</div>
           </div>
           <div class="help-mini-card">
             <div class="help-mini-title row-tight"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> Ranking Game</div>
-            <div class="help-mini-desc">Tap <strong>Rank</strong> in the sort bar above your collection (or at the top of your Wishlist) for head-to-head match-ups. Tap the watch you prefer within 3 seconds. Elo scores accumulate over sessions so your ranking gets more accurate over time. On the Wishlist, saving reorders the list by preference &#8212; you can still drag items afterwards.</div>
+            <div class="help-mini-desc">Tap <strong>Rank</strong> in the sort bar above your collection (or at the top of your Wishlist) for head-to-head match-ups. Tap the watch you prefer within 3 seconds. Elo scores accumulate over sessions so your ranking gets more accurate over time. When a game ends, you choose whether its result replaces <strong>My Ranking</strong>.</div>
           </div>
           <div class="help-mini-card">
             <div class="help-mini-title row-tight"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg> Tag Filtering</div>
@@ -8808,7 +8812,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '12.13.33';
+const APP_VERSION = '12.13.57';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
