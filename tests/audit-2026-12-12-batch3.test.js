@@ -75,7 +75,7 @@ describe('identify-watch daily cap (row 14)', () => {
   const src = read('supabase', 'functions', 'identify-watch', 'index.ts');
   it('counts a day as well as an hour, and fails closed', () => {
     expect(src).toContain('p_fn: "identify-watch:day"');
-    expect(src).toMatch(/DAILY_LIMIT = isDemo \? 20 : 150/);
+    expect(src).toMatch(/DAILY_LIMIT = isDemo \? 20 : 200/);
     expect(src).toMatch(/hour\.data > RATE_LIMIT \|\| day\.data > DAILY_LIMIT/);
     expect(src).toContain('Daily limit reached. Try again tomorrow.');
   });

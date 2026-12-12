@@ -109,7 +109,7 @@ Deno.serve(async (req: Request) => {
   // calls under the admin id; the per-user hourly cap is for the app.
   // A day's ceiling as well (audit 2026-12-12, S-6): the hourly cap alone allowed
   // 2,400 paid calls a day from one account. Counted per UTC day, like watch-value.
-  const DAILY_LIMIT = isDemo ? 20 : 150;
+  const DAILY_LIMIT = isDemo ? 20 : 200;
   const dayStartIso = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
   if (!viaOpsSecret) try {
     const [hour, day] = await Promise.all([
