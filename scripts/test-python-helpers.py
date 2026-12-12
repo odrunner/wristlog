@@ -394,6 +394,40 @@ class GateCandidateLadders(unittest.TestCase):
         self.assertEqual(dupes, {"tg_confirmband=6"})
 
 
+class GoogleCostHelpers(unittest.TestCase):
+    """Google bill by day (added 2026-12-11). Covers turning billing-export rows
+    into day rows and the email line; the BigQuery read and the upsert are IO."""
+
+    def _ns(self):
+        ns = {}
+        exec(_extract("cost-report.py", "def google_cost_days", "def _b64url("), ns)
+        return ns
+
+    ROWS = [
+        {"day": "2026-12-10", "sku": "Generate content search query gemini 3 paid one", "cost": "7.0", "credits": "0", "usage": "500"},
+        {"day": "2026-12-10", "sku": "Generate content search query gemini 3 free", "cost": "0", "credits": None, "usage": "200"},
+        {"day": "2026-12-10", "sku": "Generate content output token count gemini 3.8 flash text", "cost": "1.5", "credits": "-0.5", "usage": "400000"},
+        {"day": "2026-12-11", "sku": None, "cost": "0.25", "credits": "0", "usage": None},
+    ]
+
+    def test_days_are_net_of_credits_and_count_free_searches(self):
+        days = self._ns()["google_cost_days"](self.ROWS)
+        self.assertEqual([d["day"] for d in days], ["2026-12-11", "2026-12-10"])
+        d = days[1]
+        self.assertEqual((d["total"], d["search_cost"], d["searches"]), (8.0, 7.0, 700))
+        self.assertEqual(d["by_sku"], {"Generate content search query gemini 3 paid one": 7.0,
+                                       "Generate content output token count gemini 3.8 flash text": 1.0})
+        self.assertEqual(days[0]["by_sku"], {"unknown": 0.25})
+
+    def test_email_line(self):
+        ns = self._ns()
+        days = ns["google_cost_days"](self.ROWS)
+        self.assertEqual(ns["google_cost_line"]([], "2026-12-11"), "Google bill: the billing export has no data yet.")
+        self.assertEqual(ns["google_cost_line"](days, "2026-12-11"),
+                         "Google bill: $0.25 on 2026-12-11, 0 searches ($0.00) · month so far $8.25")
+        self.assertIn("(Google is behind)", ns["google_cost_line"](days, "2026-12-12"))
+
+
 class AppStoreRatingsHelpers(unittest.TestCase):
     """Daily App Store rating snapshot (added 2026-11-03).
 

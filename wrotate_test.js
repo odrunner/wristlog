@@ -2187,6 +2187,30 @@ export function accuracyStripSvg(summary, { width = 300, height = 18, limit = 30
 }
 
 // Collection value summary (Stats card + monthly digest): sums SAVED market values only.
+// Google's bill by day for the admin Traffic tab. `rows` are google_cost_daily
+// rows (any order); `today` is YYYY-MM-DD. Costs are after credits. `months`
+// covers only the days the rows hold, so the oldest month can be partial.
+export function googleCostSummary(rows, today) {
+  const days = (rows || []).filter(r => r && r.day)
+    .map(r => ({ day: r.day, total: +r.total || 0, search: +r.search_cost || 0, searches: +r.searches || 0 }))
+    .sort((a, b) => (a.day < b.day ? 1 : -1));
+  const sum = list => list.reduce((a, d) => ({ total: a.total + d.total, search: a.search + d.search, searches: a.searches + d.searches, days: a.days + 1 }),
+    { total: 0, search: 0, searches: 0, days: 0 });
+  const months = [];
+  days.forEach(d => {
+    const m = d.day.slice(0, 7);
+    if (!months.length || months[months.length - 1].month !== m) months.push({ month: m, list: [] });
+    months[months.length - 1].list.push(d);
+  });
+  return {
+    days,
+    latest: days[0] || null,
+    last7: sum(days.slice(0, 7)),
+    mtd: sum(days.filter(d => d.day.slice(0, 7) === String(today).slice(0, 7))),
+    months: months.map(m => ({ month: m.month, ...sum(m.list) })),
+  };
+}
+
 // Days before a price on file can be looked up again: 30 for one we looked up, 7 for one
 // the member typed. The same rule as freshDays() in supabase/functions/watch-value/lib.ts.
 export function priceFreshDays(w) {

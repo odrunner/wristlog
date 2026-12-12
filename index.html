@@ -8637,7 +8637,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '11.16.50';
+const APP_VERSION = '11.17.11';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -23723,7 +23723,7 @@ async function renderAdminTraffic() {
   if (!el) return;
   el.innerHTML = '<div class="note">Loading traffic…</div>';
   try {
-    const [trafficR, emailEventsR, clickR, bootR, watchR, exploreR, modelAppR, ratingsR, unsubR, snapR] = await withTimeout(Promise.all([
+    const [trafficR, emailEventsR, clickR, bootR, watchR, exploreR, modelAppR, ratingsR, unsubR, snapR, googleR] = await withTimeout(Promise.all([
       db.rpc('admin_traffic_stats'),
       // All-time per-subject aggregates + recent opens, computed server-side.
       // (Was a raw 500-row fetch, which only covered the last ~week and
@@ -23758,6 +23758,9 @@ async function renderAdminTraffic() {
       db.rpc('admin_unsub_stats'),
       // When the cached admin_traffic_stats was computed (stale-snapshot note).
       db.rpc('admin_stats_snapshot_at', { p_keys: ADMIN_TRAFFIC_CACHE_KEYS }),
+      // Google's bill by day, written daily by cost-report.py. Admin-only RLS
+      // (sql/2026-12-11-google-cost-daily.sql).
+      db.from('google_cost_daily').select('day,total,search_cost,searches').order('day', { ascending: false }).limit(120),
     ]), 20000);
     if (trafficR.error) throw trafficR.error;
     const t = trafficR.data;
@@ -23869,7 +23872,8 @@ async function renderAdminTraffic() {
       ${_adminStaleNote(trafficSnapAt)}
       ${section('Site', siteHtml)}
       ${section('Acquisition', acquisitionHtml)}
-      ${section('Email', emailHtml)}`;
+      ${section('Email', emailHtml)}
+      ${section('Cost', renderGoogleCost((googleR && !googleR.error) ? googleR.data : null))}`;
     _adminWatchSnapshot('traffic', el, ADMIN_TRAFFIC_CACHE_KEYS, trafficSnapAt, renderAdminTraffic);
   } catch(e) {
     el.innerHTML = `<div class="u-ta-center u-pt-6 u-pr-0 u-pb-6 u-pl-0">
@@ -24883,6 +24887,51 @@ async function submitDmReport() {
     const name = (_dmThread && _dmThread.otherId === reportedUserId) ? dmWho(_dmThread.profile) : 'this user';
     setTimeout(() => blockUser(reportedUserId, name), 1500);
   }
+}
+
+// Google's bill — written daily at 9:15 by cost-report.py into google_cost_daily
+// from the billing export (sql/2026-12-11-google-cost-daily.sql). Google runs
+// about a day behind. Searches are counted free ones included; the dollars are
+// what was charged.
+function renderGoogleCost(rows) {
+  if (!rows || !rows.length) return '';
+  const s = googleCostSummary(rows, todayStr());
+  const usd = n => '$' + (+n).toFixed(2);
+  const sub = x => `${Math.round(x.searches).toLocaleString()} searches · ${usd(x.search)} of it`;
+  const row = (label, value, note) => `<div class="u-justify-space-between u-items-baseline u-fs-base row-pad u-bdb-1px-solid-border u-d-flex"><span>${label}</span><span class="u-fw-semibold"><span class="text-gold">${value}</span>${note ? `<span class="text-meta u-ml-1">${note}</span>` : ''}</span></div>`;
+  return `<div class="admin-card">
+    <div class="eyebrow stack-2">Google Bill (Gemini)</div>
+    ${row('Latest day · ' + escHtml(s.latest.day), usd(s.latest.total), sub(s.latest))}
+    ${row('Last 7 days', usd(s.last7.total), sub(s.last7))}
+    ${s.months.map(m => row(escHtml(m.month) + ' · ' + m.days + ' days', usd(m.total), sub(m))).join('')}
+    <div class="text-meta u-mt-2">Search cuts shipped 2026-12-11. Daily, newest first:</div>
+    ${s.days.slice(0, 21).map(d => row(escHtml(d.day), usd(d.total), sub(d))).join('')}
+  </div>`;
+}
+
+// VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
+// Google's bill by day for the admin Traffic tab. `rows` are google_cost_daily
+// rows (any order); `today` is YYYY-MM-DD. Costs are after credits. `months`
+// covers only the days the rows hold, so the oldest month can be partial.
+function googleCostSummary(rows, today) {
+  const days = (rows || []).filter(r => r && r.day)
+    .map(r => ({ day: r.day, total: +r.total || 0, search: +r.search_cost || 0, searches: +r.searches || 0 }))
+    .sort((a, b) => (a.day < b.day ? 1 : -1));
+  const sum = list => list.reduce((a, d) => ({ total: a.total + d.total, search: a.search + d.search, searches: a.searches + d.searches, days: a.days + 1 }),
+    { total: 0, search: 0, searches: 0, days: 0 });
+  const months = [];
+  days.forEach(d => {
+    const m = d.day.slice(0, 7);
+    if (!months.length || months[months.length - 1].month !== m) months.push({ month: m, list: [] });
+    months[months.length - 1].list.push(d);
+  });
+  return {
+    days,
+    latest: days[0] || null,
+    last7: sum(days.slice(0, 7)),
+    mtd: sum(days.filter(d => d.day.slice(0, 7) === String(today).slice(0, 7))),
+    months: months.map(m => ({ month: m.month, ...sum(m.list) })),
+  };
 }
 
 // App Store ratings — snapshotted daily at 9:15 by cost-report.py into

@@ -1004,6 +1004,154 @@ def ratings_section(today_iso):
         return ""
 
 
+# ── Google bill (Gemini) ────────────────────────────────────────────────────
+# Google bills every search a Gemini 3 model runs (since 2026-12-01), and it has
+# no API for the bill. The billing export writes it to BigQuery (project
+# wristlog-488706, dataset billing_export); this reads the last 45 days with a
+# read-only service-account key, keeps one row per day in google_cost_daily
+# (admin Traffic tab, sql/2026-12-11-google-cost-daily.sql) and adds a line to
+# the email. Google is about a day behind and restates recent days, so every
+# run rewrites the whole window. Days are Pacific time, as on Google's invoice.
+GOOGLE_BILLING_KEY = os.path.expanduser("~/.config/wrotate/google-billing.json")
+GOOGLE_BILLING_DATASET = "billing_export"
+GOOGLE_COST_DAYS = 45
+
+
+def google_cost_days(rows):
+    """Export rows (day, sku, cost, credits, usage) -> one dict per day, newest
+    first. Costs are after credits; `searches` counts free searches too."""
+    days = {}
+    for r in rows:
+        d = days.setdefault(r["day"], {"day": r["day"], "total": 0.0,
+                                       "search_cost": 0.0, "searches": 0, "by_sku": {}})
+        net = float(r.get("cost") or 0) + float(r.get("credits") or 0)
+        sku = r.get("sku") or "unknown"
+        d["total"] += net
+        if "search query" in sku.lower():
+            d["search_cost"] += net
+            d["searches"] += int(round(float(r.get("usage") or 0)))
+        if abs(net) >= 0.00005:
+            d["by_sku"][sku] = round(d["by_sku"].get(sku, 0) + net, 4)
+    out = sorted(days.values(), key=lambda d: d["day"], reverse=True)
+    for d in out:
+        d["total"] = round(d["total"], 4)
+        d["search_cost"] = round(d["search_cost"], 4)
+    return out
+
+
+def google_cost_line(days, yday):
+    """The email line. `days` newest first; `yday` is the day the report covers."""
+    if not days:
+        return "Google bill: the billing export has no data yet."
+    latest = days[0]
+    month = sum(d["total"] for d in days if d["day"][:7] == latest["day"][:7])
+    late = "" if latest["day"] >= yday else " (Google is behind)"
+    return (f"Google bill: ${latest['total']:.2f} on {latest['day']}{late}, "
+            f"{latest['searches']:,} searches (${latest['search_cost']:.2f}) "
+            f"· month so far ${month:.2f}")
+
+
+def _b64url(raw):
+    import base64
+    return base64.urlsafe_b64encode(raw).rstrip(b"=")
+
+
+def google_token(key):
+    """Access token for the service account: a JWT signed with its key (openssl)."""
+    import tempfile
+    now = int(time.time())
+    msg = (_b64url(json.dumps({"alg": "RS256", "typ": "JWT"}).encode()) + b"." +
+           _b64url(json.dumps({
+               "iss": key["client_email"], "aud": key["token_uri"],
+               "scope": "https://www.googleapis.com/auth/bigquery.readonly",
+               "iat": now, "exp": now + 600}).encode()))
+    fd, path = tempfile.mkstemp()
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            fh.write(key["private_key"])
+        sig = subprocess.run(["openssl", "dgst", "-sha256", "-sign", path],
+                             input=msg, capture_output=True, check=True, timeout=30).stdout
+    finally:
+        os.unlink(path)
+    res = curl_json(key["token_uri"], method="POST",
+                    headers=["Content-Type: application/x-www-form-urlencoded"],
+                    body=urllib.parse.urlencode({
+                        "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                        "assertion": (msg + b"." + _b64url(sig)).decode()}))
+    return res.get("access_token")
+
+
+def fetch_google_cost():
+    """Per-day, per-SKU rows from the billing export. None = not set up or
+    unreadable; [] = the export has written nothing yet."""
+    if not os.path.exists(GOOGLE_BILLING_KEY):
+        return None
+    with open(GOOGLE_BILLING_KEY) as fh:
+        key = json.load(fh)
+    token = google_token(key)
+    if not token:
+        return None
+    base = f"https://bigquery.googleapis.com/bigquery/v2/projects/{key['project_id']}"
+    auth = [f"Authorization: Bearer {token}", "Content-Type: application/json"]
+    tables = curl_json(f"{base}/datasets/{GOOGLE_BILLING_DATASET}/tables", headers=auth)
+    if "error" in tables:
+        print(f"[google] {str(tables['error'])[:200]}")
+        return None
+    names = [t["tableReference"]["tableId"] for t in tables.get("tables", [])
+             if t["tableReference"]["tableId"].startswith("gcp_billing_export_v1_")]
+    if not names:
+        return []
+    sql = f"""SELECT FORMAT_DATE('%F', DATE(usage_start_time, 'America/Los_Angeles')) AS day,
+        sku.description AS sku, SUM(cost) AS cost,
+        SUM(IFNULL((SELECT SUM(c.amount) FROM UNNEST(credits) c), 0)) AS credits,
+        SUM(usage.amount) AS usage
+      FROM `{key['project_id']}.{GOOGLE_BILLING_DATASET}.{names[0]}`
+      WHERE usage_start_time >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL {GOOGLE_COST_DAYS} DAY)
+      GROUP BY 1, 2"""
+    res = curl_json(f"{base}/queries", headers=auth, method="POST",
+                    body=json.dumps({"query": sql, "useLegacySql": False,
+                                     "timeoutMs": 50000, "maxResults": 10000}))
+    if "error" in res or not res.get("jobComplete"):
+        print(f"[google] query failed: {str(res.get('error', 'not complete'))[:200]}")
+        return None
+    cols = [f["name"] for f in res["schema"]["fields"]]
+    return [dict(zip(cols, [c["v"] for c in row["f"]])) for row in res.get("rows", [])]
+
+
+def push_google_cost(days):
+    url, key = supabase_creds()
+    if not url or not key or not days:
+        return False
+    curl_json(
+        f"{url}/rest/v1/google_cost_daily?on_conflict=day",
+        headers=[f"apikey: {key}", f"Authorization: Bearer {key}",
+                 "Content-Type: application/json",
+                 "Prefer: resolution=merge-duplicates,return=minimal"],
+        method="POST",
+        body=json.dumps([{**d, "updated_at": datetime.now(timezone.utc).isoformat()} for d in days]),
+    )
+    return True
+
+
+def google_cost_section(yday):
+    """Fetch + persist + format, fail-soft like ratings_section."""
+    try:
+        rows = fetch_google_cost()
+        if rows is None:
+            print("Google bill: not readable (no key, or the export could not be read)")
+            return ("<p style='color:#888;font-size:12px;'>Google bill: could not be "
+                    "read today.</p>")
+        days = google_cost_days(rows)
+        line = google_cost_line(days, yday)
+        print(line)
+        push_google_cost(days)
+        return f"<p style='color:#666;font-size:13px;'>{line}</p>"
+    except Exception as e:
+        print(f"[google] failed: {e}")
+        return ""
+
+
 def send_email(subject, html):
     auth = curl_json(
         f"{BASE_URL}/auth/v1/token?grant_type=password",
@@ -1066,6 +1214,7 @@ def main():
                     print(f"   ! {r}")
     print(f"web searches: {y_searches}  ({search_origin(y_searches, engines)})")
     ratings_html = ratings_section(today.strftime("%Y-%m-%d"))
+    google_html = google_cost_section(yday)
     prs = open_autofix_prs()
     if prs is None:
         print("auto-fix PRs waiting: UNKNOWN — could not read the PR list")
@@ -1134,6 +1283,7 @@ def main():
     <p style="color:#666;font-size:13px;">{engine_html}</p>
     <p style="color:#888;font-size:12px;">Web searches: <b>{y_searches}</b>
     &mdash; {search_origin(y_searches, engines)}.</p>
+    {google_html}
     {ratings_html}
     <h3>Last {DAYS} days</h3>
     <table style="border-collapse:collapse;font-family:monospace;font-size:13px;">

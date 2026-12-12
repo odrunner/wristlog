@@ -59,7 +59,7 @@ const VERBATIM = [
   'wishShareItems', 'wishSharePrivateCount', 'wishShareLinkLabel',
   'collShareItems', 'collSharePrivateCount', 'groupCommentsByToken',
   'resolveExperiment', 'experimentVerdict', 'experimentSortRank', 'fmtExperimentMetric',
-  'parseTgTrialKey', 'tgTrialKnobs', 'resolveTgKnob', 'ratingsDelta',
+  'parseTgTrialKey', 'tgTrialKnobs', 'resolveTgKnob', 'ratingsDelta', 'googleCostSummary',
   'shouldNudgeEnhance', 'orderCommentsForDisplay',
   'dmValidateBody', 'dmInboxToState', 'dmGroupMessages', 'dmErrorText', 'dmCanMessage',
   'userFeedStrip', 'feedFilterLabel', 'modelFeedLabel', 'scopeChipLabel', 'fullAuditEarned',
