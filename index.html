@@ -176,7 +176,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=22ecd03c', it: 'i18n/it.js?v=d76aca46', fr: 'i18n/fr.js?v=d008d25a', tr: 'i18n/tr.js?v=5b182107', de: 'i18n/de.js?v=7bedcef3', pt: 'i18n/pt.js?v=063946fb' };
+      var FILES = { es: 'i18n/es.js?v=f10732e7', it: 'i18n/it.js?v=76001de1', fr: 'i18n/fr.js?v=402911d8', tr: 'i18n/tr.js?v=a6980f35', de: 'i18n/de.js?v=27f2f1cd', pt: 'i18n/pt.js?v=ee4fcb4b' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -8865,7 +8865,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.10.27';
+const APP_VERSION = '13.11.32';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -9738,6 +9738,10 @@ async function loadAndRenderProfile(userId) {
   // Following count
   _pi.following = _pp.length;
   _pp.push(db.from('follows').select('following_id', { count: 'exact', head: true }).eq('follower_id', userId));
+  // The true numbers. The row count above leaves out private profiles this
+  // viewer does not follow (the server no longer names them); a count names nobody.
+  _pi.counts = _pp.length;
+  _pp.push(db.rpc('follow_counts', { p_user: userId }));
   // Log count
   _pi.logCount = _pp.length;
   _pp.push(db.from('logs').select('*', { count: 'exact', head: true })
@@ -9814,7 +9818,7 @@ async function loadAndRenderProfile(userId) {
     ) || null;
   }
   const followerCount = _pr[_pi.followers].count || 0;
-  const followingCount = isOwn ? following.size : (_pr[_pi.following].count || 0);
+  const followingCount = isOwn ? following.size : followCountOr(_pr[_pi.counts], _pr[_pi.following].count || 0);
   const logCount = _pr[_pi.logCount].count;
   const recentLogs = _pr[_pi.recentLogs].data;
   const showcase = showcaseGated ? [] : (_pi.showcase !== undefined ? (_pr[_pi.showcase].data || []) : []);
@@ -11813,6 +11817,12 @@ async function removeFollower(userId, btn) {
 
 
 
+// follow_counts()'s "following" number, or the fallback when it has none (the
+// call failed, or an older server).
+function followCountOr(res, fallback) {
+  const n = res && !res.error && res.data ? Number(res.data.following) : NaN;
+  return Number.isFinite(n) && n >= fallback ? n : fallback;
+}
 async function openFollowingModalFor(userId) {
   if (!userId) return;
   const modal = document.getElementById('following-modal');
@@ -11822,25 +11832,32 @@ async function openFollowingModalFor(userId) {
   list.innerHTML = '<div class="empty">Loading…</div>';
 
   // For own profile use local set; for others query DB
-  let ids;
+  // Someone else's list: a private profile this viewer does not follow is not
+  // named by the server, so the list says how many it left out.
+  let ids, left = 0;
   if (currentUser && userId === currentUser.id) {
     ids = [...following];
   } else {
-    const { data: rows } = await db.from('follows')
-      .select('following_id')
-      .eq('follower_id', userId);
+    const [{ data: rows }, counts] = await Promise.all([
+      db.from('follows').select('following_id').eq('follower_id', userId),
+      db.rpc('follow_counts', { p_user: userId }),
+    ]);
     ids = (rows || []).map(r => r.following_id);
+    left = followCountOr(counts, ids.length) - ids.length;
   }
+  const leftHtml = left > 0
+    ? `<div class="text-meta u-ta-center u-mt-3">${escHtml(left === 1 ? tx('And 1 private profile') : tx('And {n} private profiles', { n: left }))}</div>`
+    : '';
 
   if (!ids.length) {
-    list.innerHTML = '<div class="empty">Not following anyone yet.</div>';
+    list.innerHTML = leftHtml || '<div class="empty">Not following anyone yet.</div>';
     return;
   }
 
   const { data: profiles } = await db.from('profiles')
     .select('id, username, display_name, avatar_url, profile_privacy')
     .in('id', ids);
-  list.innerHTML = (profiles || []).map(u => userCardHtml(u)).join('');
+  list.innerHTML = (profiles || []).map(u => userCardHtml(u)).join('') + leftHtml;
 }
 
 function closeFollowingModal() {

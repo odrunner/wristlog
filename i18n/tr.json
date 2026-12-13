@@ -3244,5 +3244,7 @@
  "Next slide": "Sonraki slayt",
  "Couldn't load your year. Try again.": "Yılın yüklenemedi. Tekrar dene.",
  "drag to reorder": "sıralamak için sürükle",
- "Switch to {name}": "Şuna geç: {name}"
+ "Switch to {name}": "Şuna geç: {name}",
+ "And 1 private profile": "Ve 1 gizli profil",
+ "And {n} private profiles": "Ve {n} gizli profil"
 }

@@ -3243,5 +3243,7 @@
  "Next slide": "Diapositiva siguiente",
  "Couldn't load your year. Try again.": "No se pudo cargar tu año. Inténtalo de nuevo.",
  "drag to reorder": "arrastra para ordenar",
- "Switch to {name}": "Cambiar a: {name}"
+ "Switch to {name}": "Cambiar a: {name}",
+ "And 1 private profile": "Y 1 perfil privado",
+ "And {n} private profiles": "Y {n} perfiles privados"
 }
