@@ -206,3 +206,15 @@ ALTER TABLE public.notifications ADD CONSTRAINT notifications_type_check CHECK (
   'friend_request', 'friend_accepted', 'friend_code_entered', 'friends_now', 'friend_invite',
   'club_join_request', 'club_join_accepted', 'club_invite', 'club_promoted', 'system', 'badge_earned',
   'share_comment', 'message', 'message_request', 'announcement']));
+
+-- The admin may also move a waiting send to another time (not only cancel it).
+GRANT UPDATE (send_at) ON public.announcements TO authenticated;
+GRANT UPDATE (send_at) ON public.scheduled_broadcasts TO authenticated;
+DROP POLICY IF EXISTS announcements_cancel ON public.announcements;
+CREATE POLICY announcements_cancel ON public.announcements FOR UPDATE TO authenticated
+  USING ((SELECT public.is_admin()) AND status = 'scheduled')
+  WITH CHECK ((SELECT public.is_admin()) AND status IN ('scheduled', 'cancelled'));
+DROP POLICY IF EXISTS scheduled_broadcasts_cancel ON public.scheduled_broadcasts;
+CREATE POLICY scheduled_broadcasts_cancel ON public.scheduled_broadcasts FOR UPDATE TO authenticated
+  USING ((SELECT public.is_admin()) AND status = 'scheduled')
+  WITH CHECK ((SELECT public.is_admin()) AND status IN ('scheduled', 'cancelled'));

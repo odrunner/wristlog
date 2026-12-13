@@ -74,3 +74,83 @@ test.describe('Announcements (mocked)', () => {
     expect(out).toEqual(['', false, true]);
   });
 });
+
+// Admin → Broadcast: what is waiting, with its time changeable.
+test.describe('Scheduled sends list (mocked)', () => {
+  const EMAIL = { id: 'e1', label: 'Your 2026 on the wrist is waiting', payload: { segment: 'year_recap_unseen' }, send_at: '2099-01-03T17:00:00Z', status: 'scheduled', result: null };
+  const TEST_EMAIL = { id: 'e2', label: 'TEST mail', payload: { segment: 'uid:e0af1615-b151-4260-b6bd-c23e497efa6d' }, send_at: '2026-12-13T16:59:00Z', status: 'queued', result: { queued: 1 } };
+  const PUSH = { id: 'p1', body: 'Your 2026 on the wrist is ready. See which watch you wore most.', action: 'open_year_recap', segment: 'year_recap_unseen', send_at: '2099-01-01T17:00:00Z', status: 'scheduled', recipients: 0 };
+  let patches;
+  async function open(page) {
+    patches = [];
+    await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: SAMPLE_LOGS });
+    await injectSession(page);
+    await page.route('**/rest/v1/scheduled_broadcasts*', (route) => {
+      if (route.request().method() === 'PATCH') { patches.push({ url: route.request().url(), body: route.request().postDataJSON() }); return route.fulfill({ status: 200, contentType: 'application/json', body: '[{"id":"e1"}]' }); }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([EMAIL, TEST_EMAIL]) });
+    });
+    await page.route('**/rest/v1/announcements*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([PUSH]) }));
+    await page.goto('/');
+    await waitForAppBoot(page);
+    await page.evaluate(() => renderBroadcastScheduled());
+  }
+
+  test('rows name their audience in words; a one-member test send is not listed', async ({ page }) => {
+    await open(page);
+    const list = page.locator('#broadcast-scheduled-list');
+    await expect(list.locator('[data-sched-id]')).toHaveCount(2);
+    await expect(list).toContainText('To: Has a year story, not been past its cover');
+    await expect(list).toContainText('To: Year story, not past its cover');
+    await expect(list).not.toContainText('year_recap_unseen');
+    await expect(list).not.toContainText('TEST mail');
+  });
+
+  test('Change time saves the new time, only for a send still waiting', async ({ page }) => {
+    await open(page);
+    const row = page.locator('[data-sched-id="e1"]');
+    await page.evaluate(() => editScheduledTime('email:e1'));
+    await expect(row.locator('#sched-edit-at')).toBeAttached();
+    await page.evaluate(() => { document.getElementById('sched-edit-at').value = '2099-02-01T09:30'; });
+    await page.evaluate(() => saveScheduledTime(document.querySelector('[data-sched-id="e1"]')));
+    await expect.poll(() => patches.length).toBe(1);
+    expect(patches[0].body).toEqual({ send_at: await page.evaluate(() => new Date('2099-02-01T09:30').toISOString()) });
+    expect(patches[0].url).toContain('status=eq.scheduled');
+    expect(patches[0].url).toContain('id=eq.e1');
+  });
+
+  test('a time in the past is refused and nothing is saved', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => editScheduledTime('email:e1'));
+    await expect(page.locator('#sched-edit-at')).toBeAttached();
+    await page.evaluate(() => { document.getElementById('sched-edit-at').value = '2020-02-01T09:30'; return saveScheduledTime(document.querySelector('[data-sched-id="e1"]')); });
+    expect(patches.length).toBe(0);
+  });
+});
+
+test('Scheduled list: the buttons work by click, and Cancel asks once before it cancels', async ({ page }) => {
+  let patched = null;
+  await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: SAMPLE_LOGS });
+  await injectSession(page);
+  await page.route('**/rest/v1/scheduled_broadcasts*', (route) => {
+    if (route.request().method() === 'PATCH') { patched = route.request().postDataJSON(); return route.fulfill({ status: 200, contentType: 'application/json', body: '[{"id":"e1"}]' }); }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 'e1', label: 'Later', payload: { segment: 'all' }, send_at: '2099-01-03T17:00:00Z', status: 'scheduled', result: null }]) });
+  });
+  await page.route('**/rest/v1/announcements*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+  await page.goto('/');
+  await waitForAppBoot(page);
+  await page.evaluate(async () => {
+    let n = document.getElementById('broadcast-scheduled-list');
+    while (n && n !== document.body) { n.classList.remove('hidden'); if (getComputedStyle(n).display === 'none') n.style.display = 'block'; n = n.parentElement; }
+    await renderBroadcastScheduled();
+  });
+  const row = page.locator('[data-sched-id="e1"]');
+  await row.getByRole('button', { name: 'Change time' }).click();
+  await expect(row.locator('#sched-edit-at')).toBeVisible();
+  await row.getByRole('button', { name: 'Back' }).click();
+  await row.getByRole('button', { name: 'Cancel send' }).click();
+  expect(patched).toBeNull();
+  await row.getByRole('button', { name: 'Keep it' }).click();
+  await row.getByRole('button', { name: 'Cancel send' }).click();
+  await row.getByRole('button', { name: 'Yes, cancel it' }).click();
+  await expect.poll(() => patched).toEqual({ status: 'cancelled' });
+});

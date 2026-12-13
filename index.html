@@ -3802,7 +3802,7 @@
       </div>
 
       <!-- What is waiting for its time: scheduled emails and announcements. -->
-      <div id="broadcast-scheduled-list" class="stack-2-5 u-mb-4"></div>
+      <div id="broadcast-scheduled-list" class="u-mb-4"></div>
     </div>
 
     <!-- Tab: Campaigns -->
@@ -8865,7 +8865,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.08.56';
+const APP_VERSION = '13.09.09';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -27363,7 +27363,20 @@ async function sendAnnouncement(test, confirmed) {
   }
 }
 // Scheduled emails and announcements still waiting, soonest first, plus the
-// last few that went (so a send that failed at its time is not silent).
+// last few that went (so a send that failed at its time is not silent). Sends
+// to one member (tests, a single reply) are left out of the history.
+let _schedEditing = '';     // '<kind>:<id>' of the row whose time is being changed
+function emailSegmentLabel(seg) {
+  const s = String(seg || 'all');
+  if (s.startsWith('uid:')) return 'One member';
+  const opt = [...(document.getElementById('broadcast-segment')?.options || [])].find((o) => o.value === s);
+  return opt ? opt.textContent.trim() : s;
+}
+function scheduledOutcome(i) {
+  if (i.status === 'failed') return 'Failed: ' + (i.note || 'no reason recorded');
+  if (i.status === 'running' || i.status === 'sending') return 'Sending now';
+  return `Sent to ${i.count} ${i.count === 1 ? 'member' : 'members'}`;
+}
 async function renderBroadcastScheduled() {
   const el = document.getElementById('broadcast-scheduled-list');
   if (!el) return;
@@ -27373,31 +27386,74 @@ async function renderBroadcastScheduled() {
     db.from('announcements').select('id, body, action, segment, send_at, status, recipients').neq('status', 'cancelled').not('segment', 'like', 'uid:%').order('send_at', { ascending: false }).limit(12),
   ]);
   const items = [
-    ...(em.data || []).map((r) => ({ kind: 'email', id: r.id, text: r.label, seg: (r.payload && r.payload.segment) || 'all', at: r.send_at, status: r.status,
-      note: r.status === 'queued' ? `${Number(r.result && r.result.queued) || 0} queued` : (r.status === 'failed' ? String((r.result && r.result.error) || 'failed') : '') })),
+    ...(em.data || []).filter((r) => r.status === 'scheduled' || !String((r.payload && r.payload.segment) || '').startsWith('uid:'))
+      .map((r) => ({ kind: 'email', id: r.id, text: r.label, seg: emailSegmentLabel(r.payload && r.payload.segment), at: r.send_at, status: r.status,
+        count: Number(r.result && r.result.queued) || 0, note: String((r.result && r.result.error) || '') })),
     ...(an.data || []).map((r) => ({ kind: 'push', id: r.id, text: r.body, seg: announceSegmentLabel(r.segment), at: r.send_at, status: r.status,
-      note: r.status === 'sent' || r.status === 'sending' ? `${Number(r.recipients) || 0} members` : '' })),
+      count: Number(r.recipients) || 0, note: '' })),
   ];
   const waiting = items.filter((i) => i.status === 'scheduled').sort((a, b) => String(a.at).localeCompare(String(b.at)));
   const gone = items.filter((i) => i.status !== 'scheduled').sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 5);
   if (!waiting.length && !gone.length) { el.innerHTML = ''; return; }
-  const row = (i) => `<div class="panel panel-pad-3" data-sched-kind="${i.kind}" data-sched-id="${escAttr(i.id)}">
+  const row = (i) => {
+    const key = i.kind + ':' + i.id, isWaiting = i.status === 'scheduled';
+    const actions = !isWaiting ? '' : (_schedEditing === key
+      ? `<div class="draft-form-row u-mt-2">
+          <label for="sched-edit-at">New send time (your local time)</label>
+          <input type="datetime-local" id="sched-edit-at" value="${escAttr(utcISOToLocalInput(i.at))}">
+        </div>
+        <div class="row u-mt-2">
+          <button class="btn btn-primary btn-sm" onclick="saveScheduledTime(this.closest('[data-sched-id]'))">Save time</button>
+          <button class="btn btn-ghost btn-sm" onclick="editScheduledTime('')">Back</button>
+        </div>`
+      : `<div class="row u-mt-2">
+          <button class="btn btn-ghost btn-sm" onclick="editScheduledTime(this.closest('[data-sched-id]').dataset.schedKey)">Change time</button>
+          ${_schedCancelAsk === key
+            ? `<button class="btn btn-danger-solid btn-sm" onclick="cancelScheduled(this.closest('[data-sched-id]'))">Yes, cancel it</button>
+               <button class="btn btn-ghost btn-sm" onclick="askCancelScheduled('')">Keep it</button>`
+            : `<button class="btn btn-danger btn-sm" onclick="askCancelScheduled(this.closest('[data-sched-id]').dataset.schedKey)">Cancel send</button>`}
+        </div>`);
+    return `<div class="panel panel-pad-3 u-mb-2" data-sched-kind="${i.kind}" data-sched-id="${escAttr(i.id)}" data-sched-key="${escAttr(key)}">
       <div class="row-tight">
         <span class="tag">${i.kind === 'email' ? 'Email' : 'Push'}</span>
-        <span class="grow-clip u-to-ellipsis u-ws-nowrap">${escHtml(i.text || '')}</span>
-        ${i.status === 'scheduled' ? `<button class="btn btn-ghost btn-xs" onclick="cancelScheduled(this.closest('[data-sched-id]'))">Cancel</button>` : ''}
+        <span class="text-meta">${escHtml(scheduleWhenText(i.at))}</span>
       </div>
-      <div class="text-meta u-mt-0-5">${escHtml(scheduleWhenText(i.at))} · ${escHtml(String(i.seg))}${i.status === 'scheduled' ? '' : ' · ' + escHtml(i.status)}${i.note ? ' · ' + escHtml(i.note) : ''}</div>
+      <div class="u-fw-semibold u-mt-1">${escHtml(i.text || '')}</div>
+      <div class="text-meta u-mt-0-5">${isWaiting ? 'To: ' + escHtml(i.seg) : escHtml(scheduledOutcome(i)) + ' · ' + escHtml(i.seg)}</div>
+      ${actions}
     </div>`;
-  el.innerHTML = (waiting.length ? `<div class="eyebrow">Scheduled</div>${waiting.map(row).join('')}` : '')
-    + (gone.length ? `<div class="eyebrow">Recently sent on schedule</div>${gone.map(row).join('')}` : '');
+  };
+  el.innerHTML = (waiting.length ? `<div class="eyebrow eyebrow-muted stack-1">Scheduled</div>${waiting.map(row).join('')}` : '')
+    + (gone.length ? `<div class="eyebrow eyebrow-muted stack-1 u-mt-4">Sent on schedule</div>${gone.map(row).join('')}` : '');
+}
+// Cancel asks once, in place: a cancelled send cannot be brought back.
+let _schedCancelAsk = '';
+function askCancelScheduled(key) { _schedCancelAsk = key; renderBroadcastScheduled(); }
+function editScheduledTime(key) {
+  _schedEditing = key; _schedCancelAsk = '';
+  renderBroadcastScheduled().then(() => document.getElementById('sched-edit-at')?.focus());
+}
+function scheduledTable(rowEl) {
+  return rowEl.dataset.schedKind === 'email' ? 'scheduled_broadcasts' : 'announcements';
+}
+// Only a send still waiting can move: the status filter makes a save that lost
+// the race with its own send time change nothing, and say so.
+async function saveScheduledTime(rowEl) {
+  if (!rowEl) return;
+  const iso = scheduleFieldIso('sched-edit-at');
+  if (!iso) { toast('Pick a send time in the future', 'error'); return; }
+  const { data, error } = await db.from(scheduledTable(rowEl)).update({ send_at: iso }).eq('id', rowEl.dataset.schedId).eq('status', 'scheduled').select('id');
+  if (error || !data || !data.length) toast('Could not change the time: it may have gone out already', 'error');
+  else toast('Now scheduled for ' + scheduleWhenText(iso));
+  _schedEditing = '';
+  renderBroadcastScheduled();
 }
 async function cancelScheduled(rowEl) {
   if (!rowEl) return;
-  const table = rowEl.dataset.schedKind === 'email' ? 'scheduled_broadcasts' : 'announcements';
-  const { data, error } = await db.from(table).update({ status: 'cancelled' }).eq('id', rowEl.dataset.schedId).eq('status', 'scheduled').select('id');
+  const { data, error } = await db.from(scheduledTable(rowEl)).update({ status: 'cancelled' }).eq('id', rowEl.dataset.schedId).eq('status', 'scheduled').select('id');
   if (error || !data || !data.length) toast('Could not cancel: it may have gone out already', 'error');
   else toast('Cancelled');
+  _schedCancelAsk = '';
   renderBroadcastScheduled();
 }
 
