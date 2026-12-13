@@ -9081,7 +9081,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.13.53';
+const APP_VERSION = '13.14.05';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -22102,6 +22102,10 @@ function ptShow(title, lines, imgUrl) {
   if (imgUrl) { const img = document.createElement('img'); img.className = 'u-maxw-100pct u-mt-2'; img.alt = ''; img.src = imgUrl; box.appendChild(img); }
   const host = document.getElementById('pt-results');
   host.insertBefore(box, host.firstChild);
+  // Recorded (text only, no photo) so the results can be read without screenshots.
+  const where = nativePlatform() + ' ' + (window._nativeAppVersion || window._iosAppVersion || 'web');
+  db.from('timegrapher_tick_logs').insert({ session_id: 'photo-time-test', messages: ['[PHOTOTIME] ' + title + ' | ' + where, navigator.userAgent].concat(lines).join('\n') })
+    .then(({ error }) => { const d = document.createElement('div'); d.className = 'text-meta'; d.textContent = error ? 'Not recorded: ' + error.message : 'Recorded'; box.appendChild(d); });
 }
 let _ptPickedAt = 0;
 function ptPick(kind) {
