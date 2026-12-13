@@ -378,8 +378,6 @@
 
     .offline-banner { background: var(--danger); color: var(--white); text-align: center; font-size: var(--fs-sm); padding: var(--space-1-5) var(--space-2); font-weight: var(--fw-medium); }
     .offline-banner.hidden { display: none; }
-    .msr-badge { display: none; font-size: var(--fs-2xs); color: var(--gold-text); font-weight: var(--fw-semibold); margin-left: var(--space-0-5); white-space: nowrap; }
-    .msr-badge.on { display: inline-flex; align-items: center; gap: var(--space-1); }
 
     /* ── ADVANCED SETTINGS ── */
     .msr-preset-card { padding:var(--space-2-5);border-radius:var(--radius-btn);border:var(--bw-1) solid var(--border);background:var(--surface);cursor:pointer;text-align:left;transition:all var(--dur-fast); }
@@ -2403,8 +2401,6 @@
     .streak-chip:hover { box-shadow:var(--ring); color:var(--text); }
     .streak-chip .streak-count { font-variant-numeric:tabular-nums; }
     .streak-chip.streak-chip-atrisk { color:var(--watch-gold); }
-    .admin-nav-btn { opacity:var(--opacity-dim); padding:0; margin-left:var(--space-0-5); align-self:center; transition:box-shadow var(--dur-fast), opacity var(--dur-fast), color var(--dur-fast); }   /* a .btn-round */
-    .admin-nav-btn:hover { opacity:1; }
     .bell-badge { position:absolute; top:var(--size-0-5); right:var(--size-0-5); min-width:var(--size-4); height:var(--size-4); border-radius:var(--radius-btn);
       background:var(--danger); color:var(--white); font-size:var(--fs-2xs); font-weight:var(--fw-bold);
       display:flex; align-items:center; justify-content:center; padding:0 var(--space-1); pointer-events:none; }
@@ -3253,14 +3249,13 @@
 
 <header aria-label="WRotate app header">
   <div class="header-inner">
-    <button class="logo" onclick="goHome()" title="Back to Feed">
+    <button class="logo" onclick="logoTap()" title="Back to Feed">
       <svg width="18" height="18" viewBox="0 0 32 32" fill="none" class="u-shrink-0 u-mr-1">
         <path d="M 21 7.3 A 10 10 0 1 1 11 7.3" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
         <polygon points="11,7.3 8.5,9.5 7.7,6.6" fill="currentColor"/>
         <circle cx="16" cy="16" r="2.5" fill="currentColor"/>
       </svg>W<span class="logo-r" data-i18n-skip>Rotate</span>
     </button>
-    <button id="admin-nav-btn" class="btn-round admin-nav-btn" onclick="showAdminPage()" title="Admin" style="display:none;" aria-label="Admin portal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     <button id="clock-btn" class="btn-round clock-nav-btn" onclick="showClockPage()" title="Clock" style="display:none;" aria-label="Clock"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
     <nav aria-label="Main navigation">
       <button class="active" aria-current="page" data-page="feed" aria-label="Feed"        onclick="nav(this)"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 21V9l8-6 8 6v12h-6v-6h-4v6z"/></svg></span><span class="nav-label">Feed</span></button>
@@ -3273,7 +3268,6 @@
     <div class="header-data">
       <div id="server-dot" class="server-dot" title="Saving to local file"></div>
 
-      <span id="msr-badge" class="msr-badge"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 3.5"/></svg><span id="msr-badge-time"></span></span>
       <button id="theme-btn" class="btn-round theme-btn" aria-label="Toggle theme" onclick="cycleTheme()" title="Toggle theme"></button>
       <button class="btn-round help-btn" id="help-btn" aria-label="Help" onclick="showHelpPage()" style="display:none;" title="Help &amp; Guide">?<span id="wn-dot" class="wn-dot hidden" aria-hidden="true"></span></button>
       <button class="streak-chip hidden" id="streak-chip" onclick="streakChipTap()" title="Consecutive days you've logged — any activity counts." aria-label="Wear streak"></button>
@@ -4104,6 +4098,8 @@
   <div id="page-help" class="page">
     <div class="page-header u-mb-6">
       <h1 class="page-title">Help &amp; Guide</h1>
+      <!-- The owner's way into Admin (shown to the admin account only). Also: hold the WRotate logo. -->
+      <button id="help-admin-btn" class="btn-round" onclick="showAdminPage()" title="Admin" style="display:none;" aria-label="Admin portal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     </div>
     <div class="help-wrap">
 
@@ -8630,7 +8626,7 @@ async function signOut() {
   if (helpBtn) helpBtn.style.display = 'none';
   const clockBtn = document.getElementById('clock-btn');
   if (clockBtn) clockBtn.style.display = 'none';
-  const adminNavBtn = document.getElementById('admin-nav-btn');
+  const adminNavBtn = document.getElementById('help-admin-btn');
   if (adminNavBtn) adminNavBtn.style.display = 'none';
 }
 
@@ -9067,7 +9063,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.13.41';
+const APP_VERSION = '13.13.47';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -22359,6 +22355,28 @@ async function loadInternalIds() {
   const { data } = await db.from('internal_accounts').select('user_id').limit(1000);
   INTERNAL_IDS = new Set((data || []).map(r => r.user_id));
 }
+
+// The logo goes Home. For the admin account, holding it for six tenths of a second
+// opens Admin instead (the gear left the top bar 2026-12-13; another gear sits beside
+// the Help title). Nobody else gets the timer.
+let _logoHeld = false;
+function logoTap() {
+  if (_logoHeld) { _logoHeld = false; return; }
+  goHome();
+}
+(function () {
+  const logo = document.querySelector('header .logo');
+  if (!logo) return;
+  let timer = null;
+  logo.addEventListener('pointerdown', () => {
+    _logoHeld = false;
+    clearTimeout(timer);
+    if (!_isDevUser()) return;
+    timer = setTimeout(() => { _logoHeld = true; showAdminPage(); }, 600);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => logo.addEventListener(ev, () => clearTimeout(timer)));
+  logo.addEventListener('contextmenu', (e) => { if (_isDevUser()) e.preventDefault(); });
+})();
 
 function showAdminPage() {
   if (currentUser?.id !== ADMIN_USER_ID) return;
@@ -42116,26 +42134,6 @@ function maybeShowMsrHelp() {
   }
 }
 
-let _msrBadgeTimer = null;
-function _startMsrBadge() {
-  const badge = document.getElementById('msr-badge');
-  const timeEl = document.getElementById('msr-badge-time');
-  if (!badge || !timeEl) return;
-  badge.classList.add('on');
-  clearInterval(_msrBadgeTimer);
-  _msrBadgeTimer = setInterval(() => {
-    if (!_msrListenStart) return;
-    const sec = Math.floor((Date.now() - _msrListenStart) / 1000);
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    timeEl.textContent = m + ':' + String(s).padStart(2, '0');
-  }, 1000);
-}
-function _stopMsrBadge() {
-  const badge = document.getElementById('msr-badge');
-  if (badge) badge.classList.remove('on');
-  clearInterval(_msrBadgeTimer);
-}
 function toggleMsrListen() {
   _migrateProV2Precision();   // no-op once stamped; guarantees no run uses stale preset knobs
   console.log('[TG JS] toggleMsrListen called, _msrListening:', _msrListening, 'hasNative:', _tgHasNative());
@@ -42155,7 +42153,6 @@ function toggleMsrListen() {
     _msrListening = true;
     _msrTarget = 'measure';
     _msrListenStart = Date.now();
-    _startMsrBadge();
     _msrPhaseStart = null;
     _resetMsrState(bph);
     document.getElementById('msr-save-section').style.display = 'none';
@@ -42211,7 +42208,6 @@ function _msrRateStd(n = 5) {
 
 function stopMsrListen(reason) {
   _msrListening = false;
-  _stopMsrBadge();
   // tg core: prefill the amplitude save field with the computed value
   if (_tgAlgo() === 'tg' && _msrLastAmp != null) {
     const ampInput = document.getElementById('tg-amplitude-input');
@@ -42884,7 +42880,7 @@ async function bootApp(user) {
   const bellBtn = document.getElementById('bell-btn');
   if (bellBtn) bellBtn.style.display = '';
   syncDmBtn();
-  const adminNavBtn = document.getElementById('admin-nav-btn');
+  const adminNavBtn = document.getElementById('help-admin-btn');
   if (adminNavBtn) adminNavBtn.style.display = (user.id === ADMIN_USER_ID) ? '' : 'none';
   _bootGate.then(() => { if (currentUser?.id === user.id) loadExperiments(); });
   // Show Measure tab only when native timegrapher bridge is available (iOS and Android apps)
@@ -43062,7 +43058,7 @@ function _onSignedOut() {
     const bellBtn2 = document.getElementById('bell-btn');
     if (bellBtn2) bellBtn2.style.display = 'none';
     dmClearState();
-    const adminNavBtn2 = document.getElementById('admin-nav-btn');
+    const adminNavBtn2 = document.getElementById('help-admin-btn');
     if (adminNavBtn2) adminNavBtn2.style.display = 'none';
     const notifPanel = document.getElementById('notif-panel');
     if (notifPanel) notifPanel.classList.add('hidden');
