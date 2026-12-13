@@ -154,3 +154,47 @@ test('Scheduled list: the buttons work by click, and Cancel asks once before it 
   await row.getByRole('button', { name: 'Yes, cancel it' }).click();
   await expect.poll(() => patched).toEqual({ status: 'cancelled' });
 });
+
+test('Scheduled email: Edit opens it in the composer and saves over the same entry', async ({ page }) => {
+  let posted = null;
+  const ROW = { id: 'e1', label: 'Old subject', send_at: '2099-01-03T17:00:00Z', status: 'scheduled', result: null,
+    payload: { subject: 'Old subject', html: '<p>old</p>', segment: 'year_recap_unseen', translate: true, draft: { heading: 'Old heading', body: 'Old body', imageUrls: [] } } };
+  await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: SAMPLE_LOGS });
+  await injectSession(page);
+  await page.route('**/rest/v1/scheduled_broadcasts*', (route) => {
+    const single = (route.request().headers()['accept'] || '').includes('vnd.pgrst.object');
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(single ? ROW : [ROW]) });
+  });
+  await page.route('**/rest/v1/announcements*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+  await page.route('**/functions/v1/send-broadcast', (route) => {
+    posted = route.request().postDataJSON();
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ scheduled: true, updated: true, id: 'e1', send_at: posted.send_at }) });
+  });
+  await page.goto('/');
+  await waitForAppBoot(page);
+  await page.evaluate(() => editScheduledEmail('e1'));
+  await expect(page.locator('#broadcast-send-btn')).toHaveText('Save scheduled email');
+  expect(await page.evaluate(() => ['broadcast-subject', 'broadcast-heading', 'broadcast-body', 'broadcast-segment'].map((id) => document.getElementById(id).value)))
+    .toEqual(['Old subject', 'Old heading', 'Old body', 'year_recap_unseen']);
+  expect(await page.evaluate(() => document.getElementById('broadcast-send-at').value)).not.toBe('');
+  await page.evaluate(() => { document.getElementById('broadcast-body').value = 'New body'; sendBroadcastAll(); });
+  await expect(page.locator('#broadcast-confirm-yes')).toHaveText('Yes, save it');
+  await page.evaluate(() => confirmBroadcastAll());
+  await expect.poll(() => posted && posted.scheduled_id).toBe('e1');
+  expect(posted.draft).toEqual({ heading: 'Old heading', body: 'New body', imageUrls: [] });
+  expect(posted.html).toContain('New body');
+  expect(posted.send_at).toBe(ROW.send_at.replace('Z', '.000Z'));
+  await expect(page.locator('#broadcast-send-btn')).toHaveText('Send to Segment');
+
+  // Without a time it is refused (it would otherwise queue a second copy now).
+  await page.evaluate(() => editScheduledEmail('e1'));
+  await expect(page.locator('#broadcast-send-btn')).toHaveText('Save scheduled email');
+  posted = null;
+  await page.evaluate(() => { document.getElementById('broadcast-send-at').value = ''; sendBroadcastAll(); });
+  expect(await page.locator('#broadcast-confirm-yes').count()).toBe(0);
+  // Stop editing empties the composer and restores the button.
+  await page.evaluate(() => stopEditingScheduled());
+  await expect(page.locator('#broadcast-send-btn')).toHaveText('Send to Segment');
+  expect(await page.evaluate(() => document.getElementById('broadcast-body').value)).toBe('');
+  expect(posted).toBeNull();
+});

@@ -8865,7 +8865,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.09.09';
+const APP_VERSION = '13.09.23';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -26993,12 +26993,14 @@ async function resolveBroadcastMember() {
   return true;
 }
 
-function loadBroadcastDraft(id) {
+function loadBroadcastDraft(id, given) {
   const drafts = getBroadcastDrafts();
-  if (!drafts.length) { toast('No saved drafts', 'error'); return; }
-  // If no id, load most recent
-  const draft = id ? drafts.find(d => d.id === id) : drafts[0];
+  if (!given && !drafts.length) { toast('No saved drafts', 'error'); return; }
+  // `given`: a scheduled email being opened again. Otherwise by id, or the most recent.
+  const draft = given || (id ? drafts.find(d => d.id === id) : drafts[0]);
   if (!draft) { toast('Draft not found', 'error'); return; }
+  if (!given) stopEditingScheduled(true);   // a saved draft replaces a scheduled email being edited
+  clearBroadcastForm();
 
   document.getElementById('broadcast-subject').value = draft.subject || '';
   document.getElementById('broadcast-heading').value = draft.heading || '';
@@ -27199,11 +27201,13 @@ async function sendBroadcastAll() {
     : 'Everyone at once — no review step.';
   const sendAt = scheduleFieldIso('broadcast-send-at');
   if (sendAt === false) { toast('Pick a send time in the future, or leave it empty', 'error'); return; }
+  // A scheduled email being edited stays a scheduled email: it needs its time.
+  if (_schedEditEmailId && !sendAt) { toast('This email is scheduled: give it a send time, or stop editing', 'error'); return; }
   statusEl.innerHTML = `<div class="u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-bg-surface2 u-r-btn" role="alertdialog" aria-label="Confirm broadcast">
-    <div class="u-c-danger-text u-fw-semibold u-mb-1">${sendAt ? `Schedule for ${escHtml(scheduleWhenText(sendAt))}, to ${escHtml(segmentLabel)}?` : `Send to ${escHtml(segmentLabel)}?`}</div>
+    <div class="u-c-danger-text u-fw-semibold u-mb-1">${_schedEditEmailId ? `Save this scheduled email: ${escHtml(scheduleWhenText(sendAt))}, to ${escHtml(segmentLabel)}?` : sendAt ? `Schedule for ${escHtml(scheduleWhenText(sendAt))}, to ${escHtml(segmentLabel)}?` : `Send to ${escHtml(segmentLabel)}?`}</div>
     <div class="text-secondary u-mb-2">${escHtml(plan)}</div>
     <div class="u-gap-2 u-d-flex">
-      <button class="btn btn-primary btn-sm" id="broadcast-confirm-yes" onclick="confirmBroadcastAll()">${sendAt ? 'Yes, schedule it' : 'Yes, queue it'}</button>
+      <button class="btn btn-primary btn-sm" id="broadcast-confirm-yes" onclick="confirmBroadcastAll()">${_schedEditEmailId ? 'Yes, save it' : sendAt ? 'Yes, schedule it' : 'Yes, queue it'}</button>
       <button class="btn btn-ghost btn-sm" onclick="document.getElementById('broadcast-status').innerHTML='';document.getElementById('broadcast-send-btn').focus()">Cancel</button>
     </div>
   </div>`;
@@ -27254,13 +27258,18 @@ async function confirmBroadcastAll() {
       },
       // priority = this draft's position in Saved Drafts, so the order set
       // there decides which queued broadcast drains first.
-      body: JSON.stringify({ subject, html, enqueue: true, priority: currentDraftPriority(), segment: document.getElementById('broadcast-segment')?.value || 'all', first_batch: firstBatch, translate: broadcastTranslateOn(), send_at: scheduleFieldIso('broadcast-send-at') || undefined }),
+      body: JSON.stringify({ subject, html, enqueue: true, priority: currentDraftPriority(), segment: document.getElementById('broadcast-segment')?.value || 'all', first_batch: firstBatch, translate: broadcastTranslateOn(), send_at: scheduleFieldIso('broadcast-send-at') || undefined,
+        // What the composer holds, so a scheduled email can be opened and edited again.
+        draft: { heading: document.getElementById('broadcast-heading')?.value || '', body: document.getElementById('broadcast-body')?.value || '', imageUrls: images.map((im) => ({ url: im.src, caption: im.caption })) },
+        scheduled_id: _schedEditEmailId || undefined }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Failed');
     if (data.scheduled) {
-      statusEl.innerHTML = `<span class="text-success">Scheduled for ${escHtml(scheduleWhenText(data.send_at))}. It is listed under Scheduled, where it can be cancelled.</span>`;
-      toast('Broadcast scheduled');
+      const saved = !!data.updated;
+      stopEditingScheduled(true);
+      statusEl.innerHTML = `<span class="text-success">${saved ? 'Saved. It sends' : 'Scheduled for'} ${escHtml(scheduleWhenText(data.send_at))}. It is listed under Scheduled, where it can be edited or cancelled.</span>`;
+      toast(saved ? 'Scheduled email saved' : 'Broadcast scheduled');
       document.getElementById('broadcast-send-at').value = '';
       renderBroadcastScheduled();
       return;
@@ -27407,6 +27416,7 @@ async function renderBroadcastScheduled() {
           <button class="btn btn-ghost btn-sm" onclick="editScheduledTime('')">Back</button>
         </div>`
       : `<div class="row u-mt-2">
+          ${i.kind === 'email' ? `<button class="btn btn-ghost btn-sm" onclick="editScheduledEmail(this.closest('[data-sched-id]').dataset.schedId)">Edit</button>` : ''}
           <button class="btn btn-ghost btn-sm" onclick="editScheduledTime(this.closest('[data-sched-id]').dataset.schedKey)">Change time</button>
           ${_schedCancelAsk === key
             ? `<button class="btn btn-danger-solid btn-sm" onclick="cancelScheduled(this.closest('[data-sched-id]'))">Yes, cancel it</button>
@@ -27419,12 +27429,42 @@ async function renderBroadcastScheduled() {
         <span class="text-meta">${escHtml(scheduleWhenText(i.at))}</span>
       </div>
       <div class="u-fw-semibold u-mt-1">${escHtml(i.text || '')}</div>
-      <div class="text-meta u-mt-0-5">${isWaiting ? 'To: ' + escHtml(i.seg) : escHtml(scheduledOutcome(i)) + ' · ' + escHtml(i.seg)}</div>
+      <div class="text-meta u-mt-0-5">${isWaiting ? 'To: ' + escHtml(i.seg) : escHtml(scheduledOutcome(i)) + ' · ' + escHtml(i.seg)}${i.kind === 'email' && _schedEditEmailId === i.id ? ' · <span class="text-gold">open in the composer above</span>' : ''}</div>
       ${actions}
     </div>`;
   };
   el.innerHTML = (waiting.length ? `<div class="eyebrow eyebrow-muted stack-1">Scheduled</div>${waiting.map(row).join('')}` : '')
     + (gone.length ? `<div class="eyebrow eyebrow-muted stack-1 u-mt-4">Sent on schedule</div>${gone.map(row).join('')}` : '');
+}
+// Edit a waiting email: it opens in the composer above (subject, heading, body,
+// pictures, audience, time). "Send to Segment" becomes "Save scheduled email"
+// and saves over the same row, so nothing is sent or scheduled twice.
+let _schedEditEmailId = '';
+async function editScheduledEmail(id) {
+  const { data: r, error } = await db.from('scheduled_broadcasts').select('id, label, payload, send_at, status').eq('id', id).maybeSingle();
+  if (error || !r || r.status !== 'scheduled') { toast('That email is no longer waiting', 'error'); renderBroadcastScheduled(); return; }
+  const p = r.payload || {};
+  if (!p.draft) { toast('This one was scheduled before editing existed: cancel it and schedule it again', 'error'); return; }
+  const seg = String(p.segment || 'all');
+  if (seg.startsWith('uid:')) { toast('An email to one member cannot be edited here: cancel it and schedule it again', 'error'); return; }
+  loadBroadcastDraft(null, { subject: p.subject || r.label || '', heading: p.draft.heading || '', body: p.draft.body || '',
+    imageUrls: p.draft.imageUrls || [], segment: seg, translate: p.translate !== false, savedAt: Date.now() });
+  _schedEditEmailId = r.id;
+  document.getElementById('broadcast-send-at').value = utcISOToLocalInput(r.send_at);
+  document.getElementById('broadcast-send-btn').textContent = 'Save scheduled email';
+  document.getElementById('broadcast-draft-status').textContent = '';
+  document.getElementById('broadcast-status').innerHTML = `<div class="row-tight"><span class="text-gold grow-clip">Editing the email scheduled for ${escHtml(scheduleWhenText(r.send_at))}. Nothing changes until you save.</span><button class="btn btn-ghost btn-sm" onclick="stopEditingScheduled()">Stop editing</button></div>`;
+  renderBroadcastScheduled();
+  document.getElementById('broadcast-subject').scrollIntoView({ block: 'center' });
+  document.getElementById('broadcast-subject').focus({ preventScroll: true });
+}
+// keepForm: after a save, or when a saved draft is loaded over it.
+function stopEditingScheduled(keepForm) {
+  if (!_schedEditEmailId) return;
+  _schedEditEmailId = '';
+  document.getElementById('broadcast-send-btn').textContent = 'Send to Segment';
+  if (!keepForm) { clearBroadcastForm(); document.getElementById('broadcast-send-at').value = ''; }
+  renderBroadcastScheduled();
 }
 // Cancel asks once, in place: a cancelled send cannot be brought back.
 let _schedCancelAsk = '';

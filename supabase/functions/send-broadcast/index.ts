@@ -56,6 +56,7 @@ import {
   utcDayStart,
   validateBroadcastInput,
   announceInputError,
+  scheduledDraft,
   keepAnnouncementTranslations,
   parseSendAt,
 } from "./lib.ts";
@@ -341,9 +342,22 @@ async function handleBody(req: Request, body: any, trusted: boolean): Promise<Re
       const when = parseSendAt(body.send_at, Date.now());
       if (!when) return jsonResponse({ error: "The send time must be in the future, and within a year" }, 400);
       if (cohort || campaign_id || limit || dry_run) return jsonResponse({ error: "Only a plain send to a segment can be scheduled" }, 400);
+      // `draft` is what the composer was holding (heading, body, pictures), kept
+      // only so Admin can open a waiting email again; the send reads `html`.
+      const payload = { subject, html: safeHtml, segment, translate: translate !== false, first_batch: first_batch ?? null, priority: queuePriority, draft: scheduledDraft(body.draft) };
+      // Changing one that is still waiting: the status filter makes an edit
+      // that lost the race with its own send time change nothing.
+      if (body.scheduled_id != null) {
+        const { data: upd, error: updErr } = await supabase.from("scheduled_broadcasts")
+          .update({ label: subject, payload, send_at: when })
+          .eq("id", String(body.scheduled_id)).eq("status", "scheduled").select("id, send_at");
+        if (updErr) return jsonResponse({ error: "Could not save", details: updErr.message }, 500);
+        if (!upd || !upd.length) return jsonResponse({ error: "That email is no longer waiting: it has gone out or was cancelled" }, 409);
+        return jsonResponse({ scheduled: true, updated: true, id: upd[0].id, send_at: upd[0].send_at, segment });
+      }
       const { data: row, error: schErr } = await supabase.from("scheduled_broadcasts").insert({
         label: subject,
-        payload: { subject, html: safeHtml, segment, translate: translate !== false, first_batch: first_batch ?? null, priority: queuePriority },
+        payload,
         send_at: when,
       }).select("id, send_at").single();
       if (schErr || !row) return jsonResponse({ error: "Could not schedule", details: schErr?.message }, 500);

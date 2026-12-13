@@ -605,3 +605,19 @@ export function corsOrigin(origin: string | null | undefined): string {
   if (/^http:\/\/(localhost|127\.0\.0\.1|[a-z0-9-]+\.local|192\.168\.\d{1,3}\.\d{1,3}):3000$/i.test(o)) return o;
   return LIVE;
 }
+
+// What the composer held when an email was scheduled, kept so Admin can open it
+// again. Never sent: only strings of bounded size and plain picture entries.
+export function scheduledDraft(input: unknown): { heading: string; body: string; imageUrls: { url: string; caption: string }[] } | null {
+  if (!input || typeof input !== "object") return null;
+  const d = input as Record<string, unknown>;
+  const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+  const imgs = Array.isArray(d.imageUrls) ? d.imageUrls : [];
+  return {
+    heading: str(d.heading, 300),
+    body: str(d.body, 20000),
+    imageUrls: imgs.slice(0, 10)
+      .filter((i) => i && typeof i === "object" && /^https:\/\//.test(String((i as Record<string, unknown>).url ?? "")))
+      .map((i) => ({ url: str((i as Record<string, unknown>).url, 1000), caption: str((i as Record<string, unknown>).caption, 300) })),
+  };
+}

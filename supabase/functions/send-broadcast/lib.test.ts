@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { announceInputError, isAnnouncementSegment, keepAnnouncementTranslations, parseSendAt } from "./lib.ts";
+import { announceInputError, isAnnouncementSegment, keepAnnouncementTranslations, parseSendAt, scheduledDraft } from "./lib.ts";
 import { FALLBACK_FACT, FALLBACK_FACT_TRANSLATIONS } from "../_shared/email-personalize.ts";
 import {
   batchSegment,
@@ -1087,4 +1087,15 @@ Deno.test("keepAnnouncementTranslations — strings that fit, trimmed; the rest 
   assertEquals(keepAnnouncementTranslations({}), {});
   // deno-lint-ignore no-explicit-any
   assertEquals(keepAnnouncementTranslations(null as any), {});
+});
+
+Deno.test("scheduledDraft — keeps the composer's text and https pictures, drops anything else", () => {
+  assertEquals(scheduledDraft(null), null);
+  assertEquals(scheduledDraft("x"), null);
+  assertEquals(
+    scheduledDraft({ heading: "H", body: "B", extra: 1, imageUrls: [{ url: "https://a/b.jpg", caption: "c" }, { url: "javascript:1" }, "junk", { url: "data:image/png;base64,AA" }] }),
+    { heading: "H", body: "B", imageUrls: [{ url: "https://a/b.jpg", caption: "c" }] },
+  );
+  assertEquals(scheduledDraft({ heading: 5, body: "x".repeat(30000) })!.body.length, 20000);
+  assertEquals(scheduledDraft({ heading: 5 })!.heading, "");
 });
