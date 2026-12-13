@@ -28,6 +28,7 @@ const idx = readFileSync(join(root, 'index.html'), 'utf8');
 const tst = readFileSync(join(root, 'wrotate_test.js'), 'utf8');
 
 const VERBATIM = [
+  'moonPhaseTime', 'moonLastPhase', 'moonInfo', 'daysBetweenLocal', 'leapCyclePos', 'pickClockOffset',
   'TG_ALG_VERSION', 'TG_PRESETS', 'autoSuggestTags', 'buildGameQueue',
   'canDeleteComment', 'sessionSettleAction', 'decodeAuthUser', 'decodeAuthUserId', 'eloExpected', 'followNeedsRequest',
   'badgeRevealNames', 'escAttr', 'escHtml', 'fmtDate', 'fmtMonYear', 'guessOEMStrap', 'imgSnippet', 'iosAtLeast', 'nativeAtLeast', 'nativePlatform',

@@ -400,6 +400,12 @@ Badges are awarded automatically (including a retroactive scan on load), so they
 
 ---
 
+### Clock for setting a watch (since 2026-12-13)
+- **Entry:** clock button in the top bar beside the logo, for every signed-in member. The screen has no product name yet.
+- **Shows:** date, time to a tenth of a second and time zone; a cream analog dial (same in light and dark) with day, month and date windows and a moon window; moon phase with percent lit and "Last full moon <date> · N days ago" (for setting a moon phase one press per day); UTC; the four-year leap-cycle pointer.
+- **Time source:** the device clock corrected by the `server-time` edge function (five requests, shortest round trip, about ±0.03 to 0.05 s). A failed check is silent. No accuracy text is shown until the native time check ships (planned for iOS 2.13 / Android 1.10).
+- **Moon dates:** an astronomical formula (`moonPhaseTime`), not an average cycle. The hidden Full Moon badge uses the same maths.
+
 ## 14. Notable Gaps / Things Not (Yet) in the App
 
 Useful for brainstorming — these are **not** currently present:

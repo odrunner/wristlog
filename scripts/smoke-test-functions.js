@@ -87,6 +87,17 @@ async function run() {
 
   // --- Public functions (no auth needed) ---
 
+  // The clock page's time check: no sign-in, the server's clock, never cached.
+  await check('server-time (clock within 5 s, no-store)', async () => {
+    const start = Date.now();
+    const resp = await fetch(`${SUPABASE_URL}/functions/v1/server-time`);
+    const body = await resp.text();
+    let t = NaN;
+    try { t = JSON.parse(body).t; } catch { /* reported below */ }
+    const ok = resp.status === 200 && Math.abs(t - Date.now()) < 5000 && resp.headers.get('cache-control') === 'no-store';
+    return { ok, status: resp.status, ms: Date.now() - start, body };
+  });
+
   await check('share-collection (public)', () =>
     callFn('share-collection?u=testuser2')
   );

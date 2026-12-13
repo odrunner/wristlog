@@ -265,6 +265,13 @@
   --tg-card-ink: #e8efd9;   /* the measurement share-card image */
   --tg-error-bg: rgba(127,29,29,.3);                /* the Listen button after a failed start */
 
+  /* ── Clock dial ── a cream watch face with dark hands, the SAME in both themes
+     (a dial is an object, like the timegrapher readout), so not overridden in dark. */
+  --dial-face: #f6f0e1; --dial-ink: #2a2416; --dial-box: #fffdf7; --dial-line: #d9cfb6;
+  --dial-acc: #87661a;   /* seconds hand: the light theme's gold, fixed */
+  --dial-moon: #f3dfa0; --dial-sky-1: #22346b; --dial-sky-2: #4c79b8;
+  --fs-clock: 3.75rem;   /* the hours and minutes above the dial */
+
   /* ── Badges / achievements ── warm theme; dark variants below. */
   --badge-text: var(--badge-ink);
   --badge-bg: #FAEEDA;
@@ -788,9 +795,9 @@ textarea { resize: vertical; min-height: var(--size-16); }
   .profile-stat-label, .watch-card-wears { color: var(--muted); font-size: var(--fs-xs); }
 .text-caption-xs.text-caption-xs.text-caption-xs.text-caption-xs.text-caption-xs, .app-ver, .msr-preset-desc,
   .msr-slider-desc, .mp-src, .streak-cal-dow, .dow-watch-count, .promo-recap-slide-lbl, .comment-heart-count,
-  .mp-ticks { color: var(--muted); font-size: var(--fs-2xs); }
+  .mp-ticks, .clock-key { color: var(--muted); font-size: var(--fs-2xs); }
 .text-default.text-default.text-default.text-default.text-default, .msr-preset-name, .photo-menu-item,
-  .radio-option, .mention-ac-item, .follow-sugg-name, .mp-legend { color: var(--text); font-size: var(--fs-base); }
+  .radio-option, .mention-ac-item, .follow-sugg-name, .mp-legend, .clock-strong { color: var(--text); font-size: var(--fs-base); }
 .text-meta.text-meta.text-meta.text-meta.text-meta, .caption, .btn-signout, .msr-slider-val, .reminder-banner-sub,
   .ptr-indicator, .no-watch-row button, .watch-info-sub, .brand-card-meta, .watch-card-brand,
   .enhance-nudge-card .enh-nudge-body, .fb-meta, .help-mini-desc, .strap-mat, .strap-edit-btn, .strap-empty, .stat-lbl,

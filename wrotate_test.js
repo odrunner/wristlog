@@ -4961,3 +4961,78 @@ export function yearShareRoute({ hasFile, share, canShareFile, appShare }) {
   if (hasFile && appShare) return 'app';
   return share ? 'link' : 'copy';
 }
+
+// ── Clock page maths (mirrored in index.html; tests/clock-page.test.js keeps the two in step) ──
+// Moon phases after Meeus, Astronomical Algorithms ch. 49: mean phase plus the
+// periodic terms for new and full moon. The fourteen small planetary terms are
+// left out (together under two minutes). Each row: [new, full, power of E, M, M', F].
+const MOON_TERMS = [
+  [-0.40720, -0.40614, 0, 0, 1, 0], [0.17241, 0.17302, 1, 1, 0, 0], [0.01608, 0.01614, 0, 0, 2, 0],
+  [0.01039, 0.01043, 0, 0, 0, 2], [0.00739, 0.00734, 1, -1, 1, 0], [-0.00514, -0.00515, 1, 1, 1, 0],
+  [0.00208, 0.00209, 2, 2, 0, 0], [-0.00111, -0.00111, 0, 0, 1, -2], [-0.00057, -0.00057, 0, 0, 1, 2],
+  [0.00056, 0.00056, 1, 1, 2, 0], [-0.00042, -0.00042, 0, 0, 3, 0], [0.00042, 0.00042, 1, 1, 0, 2],
+  [0.00038, 0.00038, 1, 1, 0, -2], [-0.00024, -0.00024, 1, -1, 2, 0], [-0.00007, -0.00007, 0, 2, 1, 0],
+  [0.00004, 0.00004, 0, 0, 2, -2], [0.00004, 0.00004, 0, 3, 0, 0], [0.00003, 0.00003, 0, 1, 1, -2],
+  [0.00003, 0.00003, 0, 0, 2, 2], [-0.00003, -0.00003, 0, 1, 1, 2], [0.00003, 0.00003, 0, -1, 1, 2],
+  [-0.00002, -0.00002, 0, -1, 1, -2], [-0.00002, -0.00002, 0, 1, 3, 0], [0.00002, 0.00002, 0, 0, 4, 0],
+];
+const MOON_MONTH_DAYS = 29.530588861;
+// Epoch ms (UTC) of lunation k: a whole number is a new moon, k + 0.5 a full moon
+// (k = 0 is the new moon of 6 January 2000). Dynamical time to UTC by a fixed 69 s.
+export function moonPhaseTime(k) {
+  const T = k / 1236.85, T2 = T * T, T3 = T2 * T, T4 = T3 * T, rad = Math.PI / 180;
+  const E = 1 - 0.002516 * T - 0.0000074 * T2;
+  const M = (2.5534 + 29.10535670 * k - 0.0000014 * T2 - 0.00000011 * T3) * rad;
+  const Mp = (201.5643 + 385.81693528 * k + 0.0107582 * T2 + 0.00001238 * T3 - 0.000000058 * T4) * rad;
+  const F = (160.7108 + 390.67050284 * k - 0.0016118 * T2 - 0.00000227 * T3 + 0.000000011 * T4) * rad;
+  const Om = (124.7746 - 1.56375588 * k + 0.0020672 * T2 + 0.00000215 * T3) * rad;
+  const col = Math.abs(k - Math.round(k)) > 0.25 ? 1 : 0;
+  let jde = 2451550.09766 + MOON_MONTH_DAYS * k + 0.00015437 * T2 - 0.000000150 * T3 + 0.00000000073 * T4 - 0.00017 * Math.sin(Om);
+  for (const t of MOON_TERMS) jde += t[col] * Math.pow(E, t[2]) * Math.sin(t[3] * M + t[4] * Mp + t[5] * F);
+  return (jde - 2440587.5) * 86400000 - 69000;
+}
+// Lunation number of the latest full (or new) moon at or before `ms`.
+function moonLastK(ms, full) {
+  const half = full ? 0.5 : 0;
+  let k = Math.floor((ms - moonPhaseTime(0)) / (MOON_MONTH_DAYS * 86400000) - half) + half + 1;
+  while (moonPhaseTime(k) > ms) k -= 1;
+  return k;
+}
+export function moonLastPhase(ms, full) {
+  return moonPhaseTime(moonLastK(ms, full));
+}
+const MOON_NAMES = [[0.03, 'New moon'], [0.22, 'Waxing crescent'], [0.28, 'First quarter'], [0.47, 'Waxing gibbous'],
+  [0.53, 'Full moon'], [0.72, 'Waning gibbous'], [0.78, 'Last quarter'], [0.97, 'Waning crescent'], [2, 'New moon']];
+// Where the moon is at `ms`: `fraction` runs 0..1 between the new moons either side,
+// `lit` is the lit share of the disc, `name` the usual English phase name.
+export function moonInfo(ms) {
+  const k = moonLastK(ms, false), lastNew = moonPhaseTime(k);
+  const fraction = (ms - lastNew) / (moonPhaseTime(k + 1) - lastNew);
+  return {
+    lastNew, lastFull: moonLastPhase(ms, true), fraction,
+    lit: (1 - Math.cos(2 * Math.PI * fraction)) / 2,
+    name: MOON_NAMES.find(n => fraction < n[0])[1],
+  };
+}
+// Whole calendar days from one moment to another, each read on the local calendar
+// of its own offset (minutes, as Date.getTimezoneOffset() gives them).
+export function daysBetweenLocal(fromMs, toMs, tzOffsetMinFrom, tzOffsetMinTo) {
+  return Math.floor((toMs - tzOffsetMinTo * 60000) / 86400000) - Math.floor((fromMs - tzOffsetMinFrom * 60000) / 86400000);
+}
+// Position on a four-year leap indicator: 0 is the leap year ("L"), then 1, 2, 3.
+export function leapCyclePos(year) {
+  return ((year % 4) + 4) % 4;
+}
+// Server clock minus device clock, in ms, from the time check with the shortest
+// round trip. A sample: t0 / t1 = performance.now() before and after the request,
+// server = the server's epoch ms, local = Date.now() when the answer arrived.
+// Null when no sample is usable (none, a trip over two seconds, a broken number).
+export function pickClockOffset(samples) {
+  let best = null;
+  for (const s of samples) {
+    const trip = s.t1 - s.t0;
+    if (!(trip >= 0 && trip <= 2000) || !Number.isFinite(s.server) || !Number.isFinite(s.local)) continue;
+    if (!best || trip < best.trip) best = { trip, offset: s.server + trip / 2 - s.local };
+  }
+  return best ? best.offset : null;
+}

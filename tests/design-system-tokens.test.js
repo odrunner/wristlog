@@ -185,6 +185,9 @@ export const SHARED_LIGHT = {
   '--status-expiring': '#ef7942', '--verified': '#4ea4f6',
   '--danger-fill': '#b91c1c',
   '--streak-frozen-bg': '#cfe8f5', '--streak-frozen-ink': '#0c4a6e', '--chip-warn-bg': '#fde68a', '--chip-warn-ink': '#7c2d12',
+  // The clock dial: a cream face, fixed in both themes like the timegrapher readout.
+  '--dial-face': '#f6f0e1', '--dial-ink': '#2a2416', '--dial-box': '#fffdf7', '--dial-line': '#d9cfb6', '--dial-acc': '#87661a',
+  '--dial-moon': '#f3dfa0', '--dial-sky-1': '#22346b', '--dial-sky-2': '#4c79b8', '--fs-clock': '3.75rem',
   '--tg-ink': '#4ade80',
   '--tg-bg': '#0a1a12',
   '--tg-card-ink': '#e8efd9',

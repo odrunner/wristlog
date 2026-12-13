@@ -168,7 +168,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=13c2967a">
+  <link rel="stylesheet" href="/design-system.css?v=d77e745b">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -176,7 +176,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=cf13a095', it: 'i18n/it.js?v=099f2ee4', fr: 'i18n/fr.js?v=ae64d7f1', tr: 'i18n/tr.js?v=23ed2561', de: 'i18n/de.js?v=4d345692', pt: 'i18n/pt.js?v=38b2debe' };
+      var FILES = { es: 'i18n/es.js?v=e5a7ae91', it: 'i18n/it.js?v=4e604d84', fr: 'i18n/fr.js?v=b24eb28a', tr: 'i18n/tr.js?v=dae2f286', de: 'i18n/de.js?v=4a4efa69', pt: 'i18n/pt.js?v=939a0b2d' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -1475,6 +1475,13 @@
          flex-shrink:0 and six buttons wide — at 320px it pushed the page into
          horizontal scroll. Recover width from the frame, not the tap targets. */
       .header-inner { padding: 0 var(--space-2); gap: var(--space-1); }
+      /* The clock button beside the logo (2026-12-13) took the last spare pixels at 320px:
+         the right cluster gives up its side padding and half its gaps. */
+      .header-data { gap: var(--space-0-5); padding: 0; flex-shrink: 1; min-width: 0; }
+      .clock-nav-btn { margin-left: 0; }
+      /* With a streak chip showing there is still too little room at 320px: the round
+         buttons may then narrow a little (never below 24px). At 360px and up nothing shrinks. */
+      .header-data .btn-round, .header-data .profile-btn { flex-shrink: 1; min-width: var(--size-6); }
     }
 
     /* ── PROFILE BUTTON (header) ───────────────── */
@@ -2461,6 +2468,49 @@
     .ob-check { color: var(--gold-text); font-weight: var(--fw-bold); }
     .ob-dot { width: var(--size-3-5); height: var(--size-3-5); border: var(--bw-1-5) solid var(--muted); border-radius: var(--radius-round); flex-shrink: 0; }
     .ob-go { margin-left: auto; color: var(--muted); }
+    /* ── Clock page ── the dial keeps its cream face in both themes (--dial-* tokens). */
+    .clock-nav-btn { padding: 0; margin-left: var(--space-0-5); align-self: center; }   /* a .btn-round, beside the logo like the admin gear */
+    .clock-page { max-width: var(--size-115); margin: 0 auto; padding: var(--space-4) var(--space-4) var(--space-8); text-align: center; }
+    .clock-date { font-size: var(--fs-xl); }
+    .clock-time { display: flex; justify-content: center; align-items: baseline; gap: var(--space-2); font-variant-numeric: tabular-nums; }
+    .clock-hm { font-size: var(--fs-clock); font-weight: var(--fw-bold); letter-spacing: var(--ls-display); line-height: var(--lh-none); }
+    .clock-side { font-size: var(--fs-xl); color: var(--muted); min-width: var(--size-11); text-align: left; }
+    .clock-side-l { text-align: right; }
+    .clock-dial { display: block; width: 100%; max-width: var(--size-85); margin: var(--space-4) auto var(--space-5); }
+    .clock-face { fill: var(--dial-face); stroke: var(--dial-line); stroke-width: var(--bw-1); }
+    .clock-mark { stroke: var(--dial-ink); stroke-width: var(--bw-1); stroke-linecap: round; }
+    .clock-mark-hour { stroke-width: var(--bw-2); }
+    .clock-box { fill: var(--dial-box); stroke: var(--dial-line); stroke-width: var(--bw-1); }
+    .clock-win-text { fill: var(--dial-ink); font-family: var(--font-mono); font-size: var(--fs-base); font-weight: var(--fw-semibold); text-anchor: middle; }
+    .clock-sky { fill: url(#clock-sky); }
+    .clock-sky-1 { stop-color: var(--dial-sky-1); }
+    .clock-sky-2 { stop-color: var(--dial-sky-2); }
+    .clock-moon { fill: var(--dial-moon); }
+    .clock-hump, .clock-pin { fill: var(--dial-face); }
+    .clock-win-edge { fill: none; stroke: var(--dial-line); stroke-width: var(--bw-1); }
+    .clock-hand { fill: var(--dial-face); stroke: var(--dial-ink); stroke-width: var(--bw-2); }
+    .clock-sec { fill: var(--dial-acc); }
+    .clock-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4) var(--space-3); align-items: end; border-top: var(--bw-1) solid var(--border); padding-top: var(--space-4); }
+    .clock-cell { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); min-width: 0; }
+    .clock-cell-moon { grid-column: 1 / -1; flex-direction: row; justify-content: center; align-items: center; gap: var(--space-2-5); text-align: left; }
+    .clock-moon-text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+    .clock-moon-icon { width: var(--size-10); height: var(--size-10); flex: none; }
+    .clock-moon-dark { fill: var(--dial-sky-1); }
+    .clock-moon-ring { fill: none; stroke: var(--border); stroke-width: var(--bw-1); }
+    .clock-key { letter-spacing: var(--ls-eyebrow); text-transform: uppercase; }
+    .clock-strong { font-weight: var(--fw-semibold); }
+    .clock-val { font-family: var(--font-mono); font-size: var(--fs-body); font-variant-numeric: tabular-nums; }
+    .clock-leap { width: var(--size-11); height: var(--size-8); }
+    .clock-leap-t { fill: var(--muted); font-family: var(--font-mono); font-size: var(--fs-2xs); text-anchor: middle; }
+    .clock-leap-t.clock-leap-on { fill: var(--gold-text); font-weight: var(--fw-bold); }
+    .clock-leap-hand { stroke: var(--gold-text); stroke-width: var(--bw-2); stroke-linecap: round; }
+    .clock-leap-hub { fill: var(--gold-text); }
+    /* Wide screens: moon, UTC and leap cycle share one row. */
+    @media (min-width: 640px) {
+      .clock-page { max-width: var(--size-130); }
+      .clock-row { grid-template-columns: auto 1fr 1fr; }
+      .clock-cell-moon { grid-column: auto; justify-content: flex-start; white-space: nowrap; }
+    }
   </style>
 </head>
 <body>
@@ -2608,6 +2658,10 @@
       <div class="stack-3 hidden" id="wn-year-recap">
         <div class="item-title">Year on the Wrist</div>
         <div class="body-muted">Your 2026 on WRotate as a story you tap through: your numbers, your most-worn watches, your busiest month, the timegrapher, and the type your year made you. It counts the year up to the day before it arrived, and only shows the slides you have something for. Find it any time in <strong>Stats</strong>. On the last slide, <strong>Share</strong> sends a picture of your year and a link anyone can open &#8212; a private watch is never named or pictured there.</div>
+      </div>
+      <div class="stack-3">
+        <div class="item-title">A Clock for Setting Your Watch</div>
+        <div class="body-muted">Tap the new <strong>clock</strong> button at the top of the app for the exact time on an analog dial, checked against our server. It also shows the day and date, the moon phase with the days since the last full moon, UTC and the leap-year cycle: everything you need to set a calendar or moon phase watch.</div>
       </div>
       <div class="stack-3">
         <div class="item-title">Your Watches on the Streak Calendar</div>
@@ -3207,6 +3261,7 @@
       </svg>W<span class="logo-r" data-i18n-skip>Rotate</span>
     </button>
     <button id="admin-nav-btn" class="btn-round admin-nav-btn" onclick="showAdminPage()" title="Admin" style="display:none;" aria-label="Admin portal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    <button id="clock-btn" class="btn-round clock-nav-btn" onclick="showClockPage()" title="Clock" style="display:none;" aria-label="Clock"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
     <nav aria-label="Main navigation">
       <button class="active" aria-current="page" data-page="feed" aria-label="Feed"        onclick="nav(this)"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 21V9l8-6 8 6v12h-6v-6h-4v6z"/></svg></span><span class="nav-label">Feed</span></button>
       <button               data-page="track" aria-label="Track"       onclick="nav(this)"><span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 3.5"/></svg></span><span class="nav-label">Track</span></button>
@@ -3994,6 +4049,63 @@
   <script>document.getElementById('page-admin').innerHTML = document.getElementById('tpl-page-admin').textContent;</script>
 
   <!-- ════ HELP PAGE ════ -->
+  <!-- The clock: server-checked time on an analog dial, for setting a watch (time, date, moon phase, leap cycle). Drawn by clockDraw(). -->
+  <div id="page-clock" class="page">
+    <div class="clock-page">
+      <div class="clock-date" id="clock-date" data-i18n-skip></div>
+      <div class="clock-time" data-i18n-skip><span class="clock-side clock-side-l" id="clock-ampm"></span><span class="clock-hm" id="clock-hm"></span><span class="clock-side" id="clock-sec"></span></div>
+      <div class="text-meta" id="clock-tz" data-i18n-skip></div>
+      <svg class="clock-dial" id="clock-dial" viewBox="0 0 300 300" role="img" aria-label="Analog clock with moon phase">
+        <defs>
+          <linearGradient id="clock-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="clock-sky-1"/><stop offset="1" class="clock-sky-2"/></linearGradient>
+          <clipPath id="clock-win"><path d="M106 238 A44 44 0 0 1 194 238 Z"/></clipPath>
+        </defs>
+        <circle class="clock-face" cx="150" cy="150" r="146"/>
+        <g id="clock-marks"></g>
+        <rect class="clock-box" x="112" y="84" width="36" height="20" rx="2"/>
+        <rect class="clock-box" x="152" y="84" width="36" height="20" rx="2"/>
+        <rect class="clock-box" x="222" y="139" width="30" height="22" rx="2"/>
+        <text class="clock-win-text" id="clock-day" x="130" y="99"></text>
+        <text class="clock-win-text" id="clock-mon" x="170" y="99"></text>
+        <text class="clock-win-text" id="clock-dom" x="237" y="155"></text>
+        <g clip-path="url(#clock-win)">
+          <rect class="clock-sky" x="100" y="190" width="100" height="50"/>
+          <circle class="clock-moon" id="clock-moon" cx="150" cy="211" r="15"/>
+          <circle class="clock-hump" cx="123" cy="238" r="16"/>
+          <circle class="clock-hump" cx="177" cy="238" r="16"/>
+        </g>
+        <path class="clock-win-edge" d="M106 238 A44 44 0 0 1 194 238 Z"/>
+        <rect class="clock-hand" id="clock-h" x="146" y="72" width="8" height="92" rx="4"/>
+        <rect class="clock-hand" id="clock-m" x="147" y="34" width="6" height="132" rx="3"/>
+        <g id="clock-s"><rect class="clock-sec" x="149.25" y="24" width="1.5" height="156"/><circle class="clock-sec" cx="150" cy="150" r="5"/></g>
+        <circle class="clock-pin" cx="150" cy="150" r="1.6"/>
+      </svg>
+      <div class="clock-row">
+        <div class="clock-cell clock-cell-moon">
+          <svg class="clock-moon-icon" viewBox="0 0 30 30" aria-hidden="true"><circle class="clock-moon-dark" cx="15" cy="15" r="12"/><path class="clock-moon" id="clock-moon-lit"/><circle class="clock-moon-ring" cx="15" cy="15" r="12"/></svg>
+          <div class="clock-moon-text">
+            <div class="clock-key">Moon</div>
+            <div class="clock-strong"><span id="clock-phase"></span>, <span id="clock-lit" data-i18n-skip></span></div>
+            <div class="text-meta"><span>Last full moon</span> <span class="clock-strong" id="clock-fm-date" data-i18n-skip></span> · <span id="clock-fm-ago"></span></div>
+          </div>
+        </div>
+        <div class="clock-cell">
+          <div class="clock-val" id="clock-utc" data-i18n-skip></div>
+          <div class="clock-key" data-i18n-skip>UTC</div>
+          <div class="text-meta" id="clock-utc-date" data-i18n-skip></div>
+        </div>
+        <div class="clock-cell">
+          <svg class="clock-leap" viewBox="0 0 44 32" aria-hidden="true">
+            <text class="clock-leap-t" data-pos="0" x="8" y="19">L</text><text class="clock-leap-t" data-pos="1" x="22" y="8">1</text><text class="clock-leap-t" data-pos="2" x="36" y="19">2</text><text class="clock-leap-t" data-pos="3" x="22" y="31">3</text>
+            <line class="clock-leap-hand" id="clock-leap-hand" x1="22" y1="16" x2="14" y2="16"/><circle class="clock-leap-hub" cx="22" cy="16" r="2"/>
+          </svg>
+          <div class="clock-key">Leap cycle</div>
+          <div class="text-meta" id="clock-leap-text"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="page-help" class="page">
     <div class="page-header u-mb-6">
       <h1 class="page-title">Help &amp; Guide</h1>
@@ -4456,6 +4568,34 @@
             <div class="help-step-body">
               <div class="help-step-title">Manage your club</div>
               <div class="help-step-desc">Tap <strong>Manage</strong> on your club's page to edit the name, description, photo, and privacy. You can also remove members or delete the club.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── CLOCK ── -->
+      <div class="help-section" id="help-clock">
+        <div class="help-section-title"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> Setting Your Watch</div>
+        <div class="help-card">
+          <div class="help-step">
+            <div class="help-step-num">—</div>
+            <div class="help-step-body">
+              <div class="help-step-title">Open the clock</div>
+              <div class="help-step-desc">Tap the <strong>clock</strong> button at the top of the app, next to the WRotate logo. The dial shows the time checked against our server, so it is right even when your phone’s own clock is off. Seconds are shown to a tenth.</div>
+            </div>
+          </div>
+          <div class="help-step">
+            <div class="help-step-num">—</div>
+            <div class="help-step-body">
+              <div class="help-step-title">Set the date and the moon phase</div>
+              <div class="help-step-desc">The dial shows today’s day, month and date. Under it, <strong>Last full moon</strong> tells you how many days have passed since the last full moon: set your watch’s moon to full, then press its corrector once for each day.</div>
+            </div>
+          </div>
+          <div class="help-step">
+            <div class="help-step-num">—</div>
+            <div class="help-step-body">
+              <div class="help-step-title">UTC and the leap cycle</div>
+              <div class="help-step-desc"><strong>UTC</strong> is the reference time for a GMT or world-time watch. <strong>Leap cycle</strong> shows where this year sits in the four-year cycle, for a perpetual calendar: <strong>L</strong> is a leap year, then 1, 2 and 3 years after it.</div>
             </div>
           </div>
         </div>
@@ -8495,6 +8635,8 @@ async function signOut() {
   if (profileBtn) profileBtn.style.display = 'none';
   const helpBtn = document.getElementById('help-btn');
   if (helpBtn) helpBtn.style.display = 'none';
+  const clockBtn = document.getElementById('clock-btn');
+  if (clockBtn) clockBtn.style.display = 'none';
   const adminNavBtn = document.getElementById('admin-nav-btn');
   if (adminNavBtn) adminNavBtn.style.display = 'none';
 }
@@ -8932,7 +9074,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.12.11';
+const APP_VERSION = '13.13.21';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -21798,6 +21940,200 @@ function goHome() {
   const btn = document.querySelector('nav button[data-page="feed"]');
   if (btn) nav(btn);
 }
+
+// ── Clock page maths (mirrored in index.html; tests/clock-page.test.js keeps the two in step) ──
+// Moon phases after Meeus, Astronomical Algorithms ch. 49: mean phase plus the
+// periodic terms for new and full moon. The fourteen small planetary terms are
+// left out (together under two minutes). Each row: [new, full, power of E, M, M', F].
+const MOON_TERMS = [
+  [-0.40720, -0.40614, 0, 0, 1, 0], [0.17241, 0.17302, 1, 1, 0, 0], [0.01608, 0.01614, 0, 0, 2, 0],
+  [0.01039, 0.01043, 0, 0, 0, 2], [0.00739, 0.00734, 1, -1, 1, 0], [-0.00514, -0.00515, 1, 1, 1, 0],
+  [0.00208, 0.00209, 2, 2, 0, 0], [-0.00111, -0.00111, 0, 0, 1, -2], [-0.00057, -0.00057, 0, 0, 1, 2],
+  [0.00056, 0.00056, 1, 1, 2, 0], [-0.00042, -0.00042, 0, 0, 3, 0], [0.00042, 0.00042, 1, 1, 0, 2],
+  [0.00038, 0.00038, 1, 1, 0, -2], [-0.00024, -0.00024, 1, -1, 2, 0], [-0.00007, -0.00007, 0, 2, 1, 0],
+  [0.00004, 0.00004, 0, 0, 2, -2], [0.00004, 0.00004, 0, 3, 0, 0], [0.00003, 0.00003, 0, 1, 1, -2],
+  [0.00003, 0.00003, 0, 0, 2, 2], [-0.00003, -0.00003, 0, 1, 1, 2], [0.00003, 0.00003, 0, -1, 1, 2],
+  [-0.00002, -0.00002, 0, -1, 1, -2], [-0.00002, -0.00002, 0, 1, 3, 0], [0.00002, 0.00002, 0, 0, 4, 0],
+];
+const MOON_MONTH_DAYS = 29.530588861;
+// Epoch ms (UTC) of lunation k: a whole number is a new moon, k + 0.5 a full moon
+// (k = 0 is the new moon of 6 January 2000). Dynamical time to UTC by a fixed 69 s.
+function moonPhaseTime(k) {
+  const T = k / 1236.85, T2 = T * T, T3 = T2 * T, T4 = T3 * T, rad = Math.PI / 180;
+  const E = 1 - 0.002516 * T - 0.0000074 * T2;
+  const M = (2.5534 + 29.10535670 * k - 0.0000014 * T2 - 0.00000011 * T3) * rad;
+  const Mp = (201.5643 + 385.81693528 * k + 0.0107582 * T2 + 0.00001238 * T3 - 0.000000058 * T4) * rad;
+  const F = (160.7108 + 390.67050284 * k - 0.0016118 * T2 - 0.00000227 * T3 + 0.000000011 * T4) * rad;
+  const Om = (124.7746 - 1.56375588 * k + 0.0020672 * T2 + 0.00000215 * T3) * rad;
+  const col = Math.abs(k - Math.round(k)) > 0.25 ? 1 : 0;
+  let jde = 2451550.09766 + MOON_MONTH_DAYS * k + 0.00015437 * T2 - 0.000000150 * T3 + 0.00000000073 * T4 - 0.00017 * Math.sin(Om);
+  for (const t of MOON_TERMS) jde += t[col] * Math.pow(E, t[2]) * Math.sin(t[3] * M + t[4] * Mp + t[5] * F);
+  return (jde - 2440587.5) * 86400000 - 69000;
+}
+// Lunation number of the latest full (or new) moon at or before `ms`.
+function moonLastK(ms, full) {
+  const half = full ? 0.5 : 0;
+  let k = Math.floor((ms - moonPhaseTime(0)) / (MOON_MONTH_DAYS * 86400000) - half) + half + 1;
+  while (moonPhaseTime(k) > ms) k -= 1;
+  return k;
+}
+function moonLastPhase(ms, full) {
+  return moonPhaseTime(moonLastK(ms, full));
+}
+const MOON_NAMES = [[0.03, 'New moon'], [0.22, 'Waxing crescent'], [0.28, 'First quarter'], [0.47, 'Waxing gibbous'],
+  [0.53, 'Full moon'], [0.72, 'Waning gibbous'], [0.78, 'Last quarter'], [0.97, 'Waning crescent'], [2, 'New moon']];
+// Where the moon is at `ms`: `fraction` runs 0..1 between the new moons either side,
+// `lit` is the lit share of the disc, `name` the usual English phase name.
+function moonInfo(ms) {
+  const k = moonLastK(ms, false), lastNew = moonPhaseTime(k);
+  const fraction = (ms - lastNew) / (moonPhaseTime(k + 1) - lastNew);
+  return {
+    lastNew, lastFull: moonLastPhase(ms, true), fraction,
+    lit: (1 - Math.cos(2 * Math.PI * fraction)) / 2,
+    name: MOON_NAMES.find(n => fraction < n[0])[1],
+  };
+}
+// Whole calendar days from one moment to another, each read on the local calendar
+// of its own offset (minutes, as Date.getTimezoneOffset() gives them).
+function daysBetweenLocal(fromMs, toMs, tzOffsetMinFrom, tzOffsetMinTo) {
+  return Math.floor((toMs - tzOffsetMinTo * 60000) / 86400000) - Math.floor((fromMs - tzOffsetMinFrom * 60000) / 86400000);
+}
+// Position on a four-year leap indicator: 0 is the leap year ("L"), then 1, 2, 3.
+function leapCyclePos(year) {
+  return ((year % 4) + 4) % 4;
+}
+// Server clock minus device clock, in ms, from the time check with the shortest
+// round trip. A sample: t0 / t1 = performance.now() before and after the request,
+// server = the server's epoch ms, local = Date.now() when the answer arrived.
+// Null when no sample is usable (none, a trip over two seconds, a broken number).
+function pickClockOffset(samples) {
+  let best = null;
+  for (const s of samples) {
+    const trip = s.t1 - s.t0;
+    if (!(trip >= 0 && trip <= 2000) || !Number.isFinite(s.server) || !Number.isFinite(s.local)) continue;
+    if (!best || trip < best.trip) best = { trip, offset: s.server + trip / 2 - s.local };
+  }
+  return best ? best.offset : null;
+}
+
+// ── Clock page ── the time on the dial is the device clock plus _clockOffsetMs, the
+// difference the server-time function reported (0 until it answers; a failed check
+// is silent and the page runs on the device clock). Nothing on the page says how
+// far off the phone is.
+let _clockOffsetMs = 0, _clockSyncing = false, _clockLastSec = -1, _clockBuilt = false;
+const _clockEl = id => document.getElementById(id);
+
+function showClockPage() {
+  if (typeof _msrListening !== 'undefined' && _msrListening) stopMsrListen('navigated_away');
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(b => { b.classList.remove('active'); b.removeAttribute('aria-current'); });
+  _clockEl('page-clock').classList.add('active');
+  window.scrollTo(0, 0);
+  clockBuild();
+  clockSync();
+  clockStart();
+}
+
+// The sixty minute marks, drawn once.
+function clockBuild() {
+  if (_clockBuilt) return;
+  _clockBuilt = true;
+  const g = _clockEl('clock-marks');
+  for (let i = 0; i < 60; i++) {
+    const hour = i % 5 === 0, a = i * 6 * Math.PI / 180, r2 = 140 - (i % 15 === 0 ? 30 : hour ? 24 : 7);
+    const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    l.setAttribute('class', hour ? 'clock-mark clock-mark-hour' : 'clock-mark');
+    l.setAttribute('x1', 150 + 140 * Math.sin(a)); l.setAttribute('y1', 150 - 140 * Math.cos(a));
+    l.setAttribute('x2', 150 + r2 * Math.sin(a)); l.setAttribute('y2', 150 - r2 * Math.cos(a));
+    g.appendChild(l);
+  }
+}
+
+// Ask the server for its time five times and keep the answer with the shortest trip.
+async function clockSync() {
+  if (_clockSyncing) return;
+  _clockSyncing = true;
+  const samples = [];
+  for (let i = 0; i < 5; i++) {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 3000);
+    try {
+      const t0 = performance.now();
+      const res = await fetch(SUPABASE_URL + '/functions/v1/server-time', { cache: 'no-store', signal: ctl.signal });
+      const body = await res.json();
+      const t1 = performance.now(), local = Date.now();
+      if (res.ok) samples.push({ t0, t1, server: body.t, local });
+    } catch (e) { clearTimeout(timer); break; }
+    clearTimeout(timer);
+  }
+  const off = pickClockOffset(samples);
+  if (off !== null) { _clockOffsetMs = off; _clockLastSec = -1; }
+  _clockSyncing = false;
+}
+
+function clockStart() {
+  if (window.__clockRunning) return;
+  window.__clockRunning = true;
+  _clockLastSec = -1;
+  requestAnimationFrame(clockFrame);
+}
+
+// One frame. The loop ends itself when the page is left or the tab is hidden.
+function clockFrame() {
+  if (!_clockEl('page-clock').classList.contains('active') || document.hidden) { window.__clockRunning = false; return; }
+  clockDraw(new Date(Date.now() + _clockOffsetMs));
+  requestAnimationFrame(clockFrame);
+}
+
+const _clockP2 = n => (n < 10 ? '0' : '') + n;
+const _clockShort = s => s.replace(/\./g, '').slice(0, 3).toUpperCase();
+
+function clockDraw(now) {
+  const ms = now.getMilliseconds(), s = now.getSeconds() + ms / 1000, m = now.getMinutes() + s / 60, h = now.getHours() % 12 + m / 60;
+  _clockEl('clock-s').setAttribute('transform', `rotate(${s * 6} 150 150)`);
+  _clockEl('clock-m').setAttribute('transform', `rotate(${m * 6} 150 150)`);
+  _clockEl('clock-h').setAttribute('transform', `rotate(${h * 30} 150 150)`);
+  _clockEl('clock-sec').textContent = _clockP2(now.getSeconds()) + '.' + Math.floor(ms / 100);
+  if (now.getSeconds() === _clockLastSec) return;
+  _clockLastSec = now.getSeconds();
+
+  const h12 = new Intl.DateTimeFormat(I18N_DATE_LOCALE, { hour: 'numeric' }).resolvedOptions().hour12;
+  _clockEl('clock-hm').textContent = (h12 ? (now.getHours() % 12 || 12) : _clockP2(now.getHours())) + ':' + _clockP2(now.getMinutes());
+  _clockEl('clock-ampm').textContent = h12 ? (now.getHours() < 12 ? 'AM' : 'PM') : '';
+  _clockEl('clock-date').textContent = now.toLocaleDateString(I18N_LOCALE, { weekday: 'long', month: 'long', day: 'numeric' });
+  const off = -now.getTimezoneOffset(), ao = Math.abs(off);
+  let abbr = '';
+  try { abbr = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(now).find(p => p.type === 'timeZoneName').value; } catch (e) { /* offset alone */ }
+  _clockEl('clock-tz').textContent = (abbr && !abbr.startsWith('GMT') ? abbr + '  ' : '') + 'GMT' + (off < 0 ? '-' : '+') + _clockP2(Math.floor(ao / 60)) + ':' + _clockP2(ao % 60);
+  _clockEl('clock-utc').textContent = _clockP2(now.getUTCHours()) + ':' + _clockP2(now.getUTCMinutes()) + ':' + _clockP2(now.getUTCSeconds());
+  _clockEl('clock-utc-date').textContent = now.toLocaleDateString(I18N_LOCALE, { timeZone: 'UTC', month: 'short', day: 'numeric' });
+  _clockEl('clock-day').textContent = _clockShort(now.toLocaleDateString(I18N_LOCALE, { weekday: 'short' }));
+  _clockEl('clock-mon').textContent = _clockShort(now.toLocaleDateString(I18N_LOCALE, { month: 'short' }));
+  _clockEl('clock-dom').textContent = now.getDate();
+
+  // Moon: the disc rides behind the window's two humps, in the middle at full moon.
+  const moon = moonInfo(now.getTime()), th = (moon.fraction - 0.5) * Math.PI;
+  _clockEl('clock-moon').setAttribute('cx', 150 + 27 * Math.sin(th));
+  _clockEl('clock-moon').setAttribute('cy', 238 - 27 * Math.cos(th));
+  const wax = moon.fraction < 0.5, rx = Math.abs(1 - 2 * moon.lit) * 12;
+  _clockEl('clock-moon-lit').setAttribute('d', `M15 3 A12 12 0 0 ${wax ? 1 : 0} 15 27 A${rx} 12 0 0 ${(moon.lit > 0.5) === wax ? 1 : 0} 15 3 Z`);
+  _clockEl('clock-phase').textContent = tx(moon.name);
+  _clockEl('clock-lit').textContent = tx('{n}% lit', { n: Math.round(moon.lit * 100) });
+  const full = new Date(moon.lastFull), days = daysBetweenLocal(moon.lastFull, now.getTime(), full.getTimezoneOffset(), now.getTimezoneOffset());
+  _clockEl('clock-fm-date').textContent = full.toLocaleDateString(I18N_LOCALE, { month: 'short', day: 'numeric' });
+  _clockEl('clock-fm-ago').textContent = days === 0 ? tx('today') : days === 1 ? tx('1 day ago') : tx('{n} days ago', { n: days });
+
+  const pos = leapCyclePos(now.getFullYear());
+  _clockEl('clock-leap-hand').setAttribute('transform', `rotate(${pos * 90} 22 16)`);
+  document.querySelectorAll('.clock-leap-t').forEach(t => t.classList.toggle('clock-leap-on', +t.dataset.pos === pos));
+  _clockEl('clock-leap-text').textContent = pos === 0 ? tx('Leap year') : tx('Leap + {n}', { n: pos });
+}
+
+// Back on the page after the phone slept or the tab was hidden: check the time again.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !_clockEl('page-clock') || !_clockEl('page-clock').classList.contains('active')) return;
+  clockSync();
+  clockStart();
+});
 
 function showHelpPage() {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
@@ -42546,6 +42882,8 @@ async function bootApp(user) {
   if (profileBtn) profileBtn.style.display = '';
   const helpBtn = document.getElementById('help-btn');
   if (helpBtn) helpBtn.style.display = '';
+  const clockBtn = document.getElementById('clock-btn');
+  if (clockBtn) clockBtn.style.display = '';
   const bellBtn = document.getElementById('bell-btn');
   if (bellBtn) bellBtn.style.display = '';
   syncDmBtn();
