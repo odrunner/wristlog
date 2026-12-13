@@ -76,6 +76,39 @@ test.describe('Clock page (mocked)', () => {
     await expect.poll(() => page.evaluate(() => window.__clockRunning)).toBe(true);
   });
 
+  // The whole page shows without scrolling, and the top bar keeps the profile button on
+  // screen with a three-digit streak and the Messages button showing (2026-12-13: the
+  // new clock button had pushed it off).
+  for (const [w, h] of [[402, 786], [390, 700], [375, 600], [320, 568]]) {
+    test(`fits a ${w}x${h} phone: no scrolling, nothing pushed off the top bar`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await boot(page, { serverAhead: 0 });
+      await page.evaluate(() => {
+        const chip = document.getElementById('streak-chip');
+        chip.classList.remove('hidden'); chip.textContent = '368';
+        document.getElementById('dm-btn').classList.remove('hidden');
+      });
+      await page.click('#clock-btn');
+      await expect(page.locator('#clock-fm-ago')).not.toBeEmpty();
+      const m = await page.evaluate(() => {
+        const r = (sel) => document.querySelector(sel).getBoundingClientRect();
+        const navTop = Math.min(...[...document.querySelectorAll('nav')].map(n => n.getBoundingClientRect().top).filter(t => t > 100), innerHeight);
+        return { scrollW: document.documentElement.scrollWidth, w: innerWidth, rowBottom: r('.clock-row').bottom, navTop, profileRight: r('#profile-btn').right, bell: r('#bell-btn').width };
+      });
+      expect(m.scrollW).toBeLessThanOrEqual(m.w);
+      expect(m.rowBottom).toBeLessThanOrEqual(m.navTop);
+      expect(m.profileRight).toBeLessThanOrEqual(m.w);
+      expect(m.bell).toBeGreaterThanOrEqual(24);
+    });
+  }
+
+  test('UTC sits beside the time zone, and the bottom row is moon and leap cycle only', async ({ page }) => {
+    await boot(page, { serverAhead: 0 });
+    await page.click('#clock-btn');
+    await expect(page.locator('.clock-zone')).toHaveText(/GMT[+-]\d{2}:\d{2} · UTC \d{2}:\d{2}:\d{2}$/);
+    await expect(page.locator('.clock-row .clock-cell')).toHaveCount(2);
+  });
+
   test('screenshots for a look (light and dark, phone width)', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await boot(page, { serverAhead: 0 });

@@ -22,7 +22,8 @@ Working mock-up: https://claude.ai/artifact/U33VsHorZCujxxUAyq2Lit (cream dial).
 - **Dial:** analog, cream face with dark hands and a gold seconds hand in both
   light and dark. Stick markers, day and month windows under 12, date window at
   3, moon window low on the dial next to 6. Seconds hand sweeps smoothly.
-- **Bottom row of three:** a wide moon block (drawn disc, phase name with
+- **Changed after launch (owner, 2026-12-13):** UTC moved up beside the time zone ("PST GMT-08:00 · UTC 21:33:46", no UTC date) and the bottom row is two blocks, moon and leap cycle, in one row on every screen so the page fits a phone without scrolling.
+- **Bottom row as first designed (three blocks):** a wide moon block (drawn disc, phase name with
   percent lit, and under it "Last full moon Nov 24 · 19 days ago", dated in the
   member's own time zone), UTC time and date, and the leap-cycle pointer
   (L / 1 / 2 / 3). The day count is what a member needs to set a moon phase the
