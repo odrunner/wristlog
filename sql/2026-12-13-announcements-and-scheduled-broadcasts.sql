@@ -197,3 +197,12 @@ SELECT cron.schedule('run-scheduled-broadcasts', '*/15 * * * *', $job$
 $job$);
 
 NOTIFY pgrst, 'reload schema';
+
+-- The bell's list of allowed row types gains 'announcement' (without it
+-- announcements_deliver() fails on its first insert; found by the first test).
+ALTER TABLE public.notifications DROP CONSTRAINT notifications_type_check;
+ALTER TABLE public.notifications ADD CONSTRAINT notifications_type_check CHECK (type = ANY (ARRAY[
+  'like', 'comment', 'comment_also', 'comment_like', 'mention', 'follow', 'follow_request', 'follow_accepted',
+  'friend_request', 'friend_accepted', 'friend_code_entered', 'friends_now', 'friend_invite',
+  'club_join_request', 'club_join_accepted', 'club_invite', 'club_promoted', 'system', 'badge_earned',
+  'share_comment', 'message', 'message_request', 'announcement']));
