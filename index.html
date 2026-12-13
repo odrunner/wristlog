@@ -8865,7 +8865,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.09.23';
+const APP_VERSION = '13.10.27';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -27331,13 +27331,16 @@ async function sendAnnouncement(test, confirmed) {
   if (!body) { toast('Write the message first', 'error'); return; }
   const sendAt = test ? '' : scheduleFieldIso('announce-send-at');
   if (sendAt === false) { toast('Pick a send time in the future, or leave it empty', 'error'); return; }
+  const editId = test ? '' : _schedEditPushId;
+  // A scheduled announcement being edited stays scheduled: it needs its time.
+  if (editId && !sendAt) { toast('This announcement is scheduled: give it a send time, or stop editing', 'error'); return; }
   const segment = test ? 'uid:' + currentUser.id : (document.getElementById('announce-segment')?.value || 'all');
   if (!test && !confirmed) {
     statusEl.innerHTML = `<div class="u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-bg-surface2 u-r-btn" role="alertdialog" aria-label="Confirm announcement">
-      <div class="u-c-danger-text u-fw-semibold u-mb-1">${sendAt ? `Schedule for ${escHtml(scheduleWhenText(sendAt))}` : 'Send now'}, to ${escHtml(announceSegmentLabel(segment))}?</div>
+      <div class="u-c-danger-text u-fw-semibold u-mb-1">${editId ? `Save this scheduled announcement: ${escHtml(scheduleWhenText(sendAt))}` : sendAt ? `Schedule for ${escHtml(scheduleWhenText(sendAt))}` : 'Send now'}, to ${escHtml(announceSegmentLabel(segment))}?</div>
       <div class="text-secondary u-mb-2">A push to their phones and a row in their bell.</div>
       <div class="u-gap-2 u-d-flex">
-        <button class="btn btn-primary btn-sm" id="announce-confirm-yes" onclick="sendAnnouncement(false, true)">${sendAt ? 'Yes, schedule it' : 'Yes, send it'}</button>
+        <button class="btn btn-primary btn-sm" id="announce-confirm-yes" onclick="sendAnnouncement(false, true)">${editId ? 'Yes, save it' : sendAt ? 'Yes, schedule it' : 'Yes, send it'}</button>
         <button class="btn btn-ghost btn-sm" onclick="document.getElementById('announce-status').innerHTML='';document.getElementById('announce-send-btn').focus()">Cancel</button>
       </div>
     </div>`;
@@ -27352,15 +27355,16 @@ async function sendAnnouncement(test, confirmed) {
     const res = await fetch(SUPABASE_URL + '/functions/v1/send-broadcast', {
       method: 'POST',
       headers: { 'Authorization': 'Bearer ' + session.data?.session?.access_token, 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
-      body: JSON.stringify({ announce: { body, action: document.getElementById('announce-action')?.value || null, segment, send_at: sendAt || undefined } }),
+      body: JSON.stringify({ announce: { body, action: document.getElementById('announce-action')?.value || null, segment, send_at: sendAt || undefined, id: editId || undefined } }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Failed');
     const missing = (data.untranslated || []).length ? ` English only for: ${data.untranslated.join(', ')}.` : '';
-    const what = test ? 'Test sent to your account.' : (sendAt ? `Scheduled for ${scheduleWhenText(data.send_at)}.` : 'Sent.');
+    const what = test ? 'Test sent to your account.' : data.updated ? `Saved. It sends ${scheduleWhenText(data.send_at)}.` : (sendAt ? `Scheduled for ${scheduleWhenText(data.send_at)}.` : 'Sent.');
+    if (data.updated) stopEditingScheduledPush();
     statusEl.innerHTML = `<span class="text-success">${escHtml(what + missing)}</span>`;
-    toast(test ? 'Test announcement sent' : (sendAt ? 'Announcement scheduled' : 'Announcement sent'));
-    if (!test) document.getElementById('announce-send-at').value = '';
+    toast(test ? 'Test announcement sent' : data.updated ? 'Scheduled announcement saved' : (sendAt ? 'Announcement scheduled' : 'Announcement sent'));
+    if (!test) { document.getElementById('announce-send-at').value = ''; if (data.updated) document.getElementById('announce-body').value = ''; }
     renderBroadcastScheduled();
     if (test) loadNotifications();
   } catch (e) {
@@ -27416,7 +27420,7 @@ async function renderBroadcastScheduled() {
           <button class="btn btn-ghost btn-sm" onclick="editScheduledTime('')">Back</button>
         </div>`
       : `<div class="row u-mt-2">
-          ${i.kind === 'email' ? `<button class="btn btn-ghost btn-sm" onclick="editScheduledEmail(this.closest('[data-sched-id]').dataset.schedId)">Edit</button>` : ''}
+          <button class="btn btn-ghost btn-sm" onclick="${i.kind === 'email' ? 'editScheduledEmail' : 'editScheduledPush'}(this.closest('[data-sched-id]').dataset.schedId)">Edit</button>
           <button class="btn btn-ghost btn-sm" onclick="editScheduledTime(this.closest('[data-sched-id]').dataset.schedKey)">Change time</button>
           ${_schedCancelAsk === key
             ? `<button class="btn btn-danger-solid btn-sm" onclick="cancelScheduled(this.closest('[data-sched-id]'))">Yes, cancel it</button>
@@ -27429,7 +27433,7 @@ async function renderBroadcastScheduled() {
         <span class="text-meta">${escHtml(scheduleWhenText(i.at))}</span>
       </div>
       <div class="u-fw-semibold u-mt-1">${escHtml(i.text || '')}</div>
-      <div class="text-meta u-mt-0-5">${isWaiting ? 'To: ' + escHtml(i.seg) : escHtml(scheduledOutcome(i)) + ' · ' + escHtml(i.seg)}${i.kind === 'email' && _schedEditEmailId === i.id ? ' · <span class="text-gold">open in the composer above</span>' : ''}</div>
+      <div class="text-meta u-mt-0-5">${isWaiting ? 'To: ' + escHtml(i.seg) : escHtml(scheduledOutcome(i)) + ' · ' + escHtml(i.seg)}${(i.kind === 'email' ? _schedEditEmailId : _schedEditPushId) === i.id ? ' · <span class="text-gold">open for editing above</span>' : ''}</div>
       ${actions}
     </div>`;
   };
@@ -27464,6 +27468,37 @@ function stopEditingScheduled(keepForm) {
   _schedEditEmailId = '';
   document.getElementById('broadcast-send-btn').textContent = 'Send to Segment';
   if (!keepForm) { clearBroadcastForm(); document.getElementById('broadcast-send-at').value = ''; }
+  renderBroadcastScheduled();
+}
+// The same for a waiting announcement, in the announcement box: message, the
+// screen a tap opens, audience, time. Unchanged text keeps its translations;
+// changed text is translated again when saved.
+let _schedEditPushId = '';
+async function editScheduledPush(id) {
+  const { data: r, error } = await db.from('announcements').select('id, body, action, segment, send_at, status').eq('id', id).maybeSingle();
+  if (error || !r || r.status !== 'scheduled') { toast('That announcement is no longer waiting', 'error'); renderBroadcastScheduled(); return; }
+  fillAnnounceActions();
+  document.getElementById('announce-body').value = r.body || '';
+  document.getElementById('announce-action').value = r.action || '';
+  document.getElementById('announce-segment').value = r.segment || 'all';
+  document.getElementById('announce-send-at').value = utcISOToLocalInput(r.send_at);
+  _schedEditPushId = r.id;
+  document.getElementById('announce-send-btn').textContent = 'Save scheduled announcement';
+  document.getElementById('announce-status').innerHTML = `<div class="row-tight"><span class="text-gold grow-clip">Editing the announcement scheduled for ${escHtml(scheduleWhenText(r.send_at))}. Nothing changes until you save.</span><button class="btn btn-ghost btn-sm" onclick="stopEditingScheduledPush(true)">Stop editing</button></div>`;
+  renderBroadcastScheduled();
+  document.getElementById('announce-body').scrollIntoView({ block: 'center' });
+  document.getElementById('announce-body').focus({ preventScroll: true });
+}
+// clear: the member pressed Stop editing, so the box empties too.
+function stopEditingScheduledPush(clear) {
+  if (!_schedEditPushId) return;
+  _schedEditPushId = '';
+  document.getElementById('announce-send-btn').textContent = 'Send to Audience';
+  if (clear) {
+    document.getElementById('announce-body').value = '';
+    document.getElementById('announce-send-at').value = '';
+    document.getElementById('announce-status').innerHTML = '';
+  }
   renderBroadcastScheduled();
 }
 // Cancel asks once, in place: a cancelled send cannot be brought back.

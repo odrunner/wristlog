@@ -782,18 +782,45 @@ async function runScheduled(req: Request): Promise<Response> {
 async function createAnnouncement(
   // deno-lint-ignore no-explicit-any
   supabase: any,
-  input: { body?: unknown; action?: unknown; segment?: unknown; send_at?: unknown; translate?: unknown },
+  input: { id?: unknown; body?: unknown; action?: unknown; segment?: unknown; send_at?: unknown; translate?: unknown },
 ): Promise<Response> {
   const bad = announceInputError(input, Date.now());
   if (bad) return jsonResponse({ error: bad }, 400);
   const text = String(input.body).trim();
   const sendAt = (input.send_at != null && input.send_at !== "") ? parseSendAt(input.send_at, Date.now())! : new Date().toISOString();
-  const found: Record<string, unknown> = {};
-  if (input.translate !== false) {
+  // Changing one that is still waiting (id given). It stays scheduled, so it
+  // needs its time; the same text keeps the translations it already has.
+  // deno-lint-ignore no-explicit-any
+  let old: any = null;
+  if (input.id != null) {
+    if (input.send_at == null || input.send_at === "") return jsonResponse({ error: "A scheduled announcement needs its send time" }, 400);
+    const { data } = await supabase.from("announcements").select("id, body, translations, status").eq("id", String(input.id)).maybeSingle();
+    if (!data || data.status !== "scheduled") return jsonResponse({ error: "That announcement is no longer waiting: it has gone out or was cancelled" }, 409);
+    old = data;
+  }
+  const sameText = !!old && String(old.body ?? "").trim() === text;
+  const found: Record<string, unknown> = sameText && old.translations && typeof old.translations === "object" ? { ...old.translations } : {};
+  if (input.translate !== false && !sameText) {
     const done = await translateMany({ body: text }, OTHER_LANGS, { tag: "announcement", timeoutMs: 60000 });
     for (const [lang, f] of done) found[lang] = f.body;
   }
   const translations = keepAnnouncementTranslations(found);
+  if (old) {
+    const { data: upd, error: updErr } = await supabase.from("announcements").update({
+      body: text,
+      translations,
+      action: input.action ? String(input.action) : null,
+      segment: typeof input.segment === "string" && input.segment ? input.segment : "all",
+      send_at: sendAt,
+    }).eq("id", old.id).eq("status", "scheduled").select("id, send_at");
+    if (updErr) return jsonResponse({ error: "Could not save the announcement", details: updErr.message }, 500);
+    if (!upd || !upd.length) return jsonResponse({ error: "That announcement is no longer waiting: it has gone out or was cancelled" }, 409);
+    return jsonResponse({
+      announced: true, updated: true, id: upd[0].id, send_at: upd[0].send_at, kept_translations: sameText,
+      translated: Object.keys(translations).sort(),
+      untranslated: input.translate === false ? [] : OTHER_LANGS.filter((l) => !translations[l]),
+    });
+  }
   const { data: row, error } = await supabase.from("announcements").insert({
     body: text,
     translations,

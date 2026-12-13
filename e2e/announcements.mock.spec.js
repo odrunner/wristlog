@@ -198,3 +198,44 @@ test('Scheduled email: Edit opens it in the composer and saves over the same ent
   expect(await page.evaluate(() => document.getElementById('broadcast-body').value)).toBe('');
   expect(posted).toBeNull();
 });
+
+test('Scheduled push: Edit opens it in the announcement box and saves over the same entry', async ({ page }) => {
+  let posted = null;
+  const ROW = { id: 'p1', body: 'Old text', action: 'open_year_recap', segment: 'year_recap_unseen', send_at: '2099-01-01T17:00:00Z', status: 'scheduled', recipients: 0 };
+  await mockSupabase(page, { watches: SAMPLE_WATCHES, logs: SAMPLE_LOGS });
+  await injectSession(page);
+  await page.route('**/rest/v1/scheduled_broadcasts*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+  await page.route('**/rest/v1/announcements*', (route) => {
+    const single = (route.request().headers()['accept'] || '').includes('vnd.pgrst.object');
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(single ? ROW : [ROW]) });
+  });
+  await page.route('**/functions/v1/send-broadcast', (route) => {
+    posted = route.request().postDataJSON();
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ announced: true, updated: true, id: 'p1', send_at: posted.announce.send_at, untranslated: [] }) });
+  });
+  await page.goto('/');
+  await waitForAppBoot(page);
+  await page.evaluate(() => editScheduledPush('p1'));
+  await expect(page.locator('#announce-send-btn')).toHaveText('Save scheduled announcement');
+  expect(await page.evaluate(() => ['announce-body', 'announce-action', 'announce-segment'].map((id) => document.getElementById(id).value)))
+    .toEqual(['Old text', 'open_year_recap', 'year_recap_unseen']);
+
+  // Without its time it is refused: it would otherwise go out at once as a second announcement.
+  await page.evaluate(() => { const el = document.getElementById('announce-send-at'); el.dataset.keep = el.value; el.value = ''; sendAnnouncement(false); });
+  expect(await page.locator('#announce-confirm-yes').count()).toBe(0);
+
+  await page.evaluate(() => { const el = document.getElementById('announce-send-at'); el.value = el.dataset.keep; document.getElementById('announce-body').value = 'New text'; sendAnnouncement(false); });
+  await expect(page.locator('#announce-confirm-yes')).toHaveText('Yes, save it');
+  await page.evaluate(() => sendAnnouncement(false, true));
+  await expect.poll(() => posted && posted.announce.id).toBe('p1');
+  expect(posted.announce).toMatchObject({ body: 'New text', action: 'open_year_recap', segment: 'year_recap_unseen', send_at: '2099-01-01T17:00:00.000Z' });
+  await expect(page.locator('#announce-send-btn')).toHaveText('Send to Audience');
+
+  // A test send while editing goes to the admin only and never carries the id.
+  await page.evaluate(() => editScheduledPush('p1'));
+  await expect(page.locator('#announce-send-btn')).toHaveText('Save scheduled announcement');
+  posted = null;
+  await page.evaluate(() => sendAnnouncement(true));
+  await expect.poll(() => posted && posted.announce.segment).toMatch(/^uid:/);
+  expect(posted.announce.id).toBeUndefined();
+});
