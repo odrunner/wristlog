@@ -17670,7 +17670,7 @@ function _pushBridgeAvailable() {
 function onPushAuthStatus(status) {
   window._pushAuthStatus = status;
   renderPushSettingRow();
-  // Metric for push_ask_repeat: this device went from quiet delivery to real notifications.
+  // Metric: this device went from quiet delivery to real notifications.
   // Written once; a device that was authorized from the start never counts.
   if (status === 'provisional') safeLS.set('wr_push_was_quiet', '1');
   if (status === 'authorized' && safeLS.get('wr_push_was_quiet') === '1' && safeLS.get('wr_push_on_logged') !== '1' && currentUser && !_isDemoMode) {
@@ -17691,56 +17691,39 @@ function onPushAuthStatus(status) {
 // VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
 // 'dialog' = spend the one-shot OS dialog now (the user tapped a quiet notification, so
 // intent is proven); 'card' = show the benefit card first (once, at the next wear log or
-// kept reading while delivery is still quiet); null = nothing. With `repeat` (experiment
-// push_ask_repeat, 2026-11-26: the one-time card was accepted by 6 of 95) the card may
-// come back, counted from the experiment's own counter so members who saw the old card
-// are asked again.
-function deferredPushAskMode({ authStatus, openedFromPush, iosVersion, asked, cardSeen, repeat, cardCount, lastCardAt, now }) {
+// kept reading while delivery is still quiet); null = nothing.
+function deferredPushAskMode({ authStatus, openedFromPush, iosVersion, asked, cardSeen }) {
   if (asked) return null;
   if (authStatus !== 'provisional') return null;
   if (!iosAtLeast(iosVersion, '2.6')) return null;
   if (openedFromPush) return 'dialog';
-  // Experiment push_ask_repeat: up to three cards, at least 14 days apart, instead of one ever.
-  if (repeat) return (cardCount || 0) < 3 && (!lastCardAt || now - lastCardAt >= 14 * 86400000) ? 'card' : null;
   return cardSeen ? null : 'card';
 }
 const PUSH_HARD_ASKED = 'wr_push_hard_asked';
 const PUSH_CARD_SEEN = 'wr_push_card_seen';
-const PUSH_CARD_COUNT = 'wr_push_card_n';     // push_ask_repeat: cards shown so far
-const PUSH_CARD_AT = 'wr_push_card_at';       // push_ask_repeat: when the last one was shown (ms)
-// What the card says. 'reading' is used only in the push_ask_repeat treatment, right after a
-// kept reading: it promises the re-measure reminders (day-7 nudge, drift reminder), which
-// are the notifications that member will actually get.
+// What the card says.
 const PUSH_ASK_COPY = {
   wear: { title: 'Get the 5pm nudge on your lock screen', body: 'Right now your reminders arrive quietly. Turn on notifications and the 5pm nudge names the watch you wore last — one tap to log it again.' },
-  reading: { title: 'See whether this reading holds', body: 'Right now your reminders arrive quietly. Turn on notifications and we will remind you to measure this watch again, so you can see whether its rate holds.' },
 };
-let _pushAskSource = 'push_ask';
 function _requestFullPush() {
   safeLS.set(PUSH_HARD_ASKED, '1');
   try { _pushBridge().postMessage({ action: 'requestPushPermission' }); } catch (_) {}
 }
 // Returns true when it showed something, so callers hold back the review prompt.
-// `ctx` is the moment: 'wear' (a wear was logged) or 'reading' (a reading was kept).
-function maybeDeferredPushAsk(ctx) {
+// Called after a wear is logged and after a reading is kept.
+function maybeDeferredPushAsk() {
   if (!_pushBridge()) return false;
-  const repeat = experiment('push_ask_repeat');
-  const prevCount = parseInt(safeLS.get(PUSH_CARD_COUNT), 10) || 0;
-  const prevAt = parseInt(safeLS.get(PUSH_CARD_AT), 10) || 0;
   const mode = deferredPushAskMode({
     authStatus: window._pushAuthStatus || 'notDetermined',
     openedFromPush: !!window._openedFromPush,
     iosVersion: window._iosAppVersion,
     asked: safeLS.get(PUSH_HARD_ASKED) === '1',
     cardSeen: safeLS.get(PUSH_CARD_SEEN) === '1',
-    repeat, cardCount: prevCount, lastCardAt: prevAt, now: Date.now(),
   });
   if (!mode) return false;
   if (mode === 'dialog') { _requestFullPush(); return true; }
   const hadSeen = safeLS.get(PUSH_CARD_SEEN) === '1';
   safeLS.set(PUSH_CARD_SEEN, '1');
-  if (repeat) { safeLS.set(PUSH_CARD_COUNT, String(prevCount + 1)); safeLS.set(PUSH_CARD_AT, String(Date.now())); }
-  const useReading = repeat && ctx === 'reading';
   // Small delay so the save toast lands first (same rhythm as the review prompt).
   setTimeout(() => {
     const m = document.getElementById('push-ask-modal');
@@ -17748,26 +17731,24 @@ function maybeDeferredPushAsk(ctx) {
     // Never over another modal or the Ranking Game; un-spend this showing so it comes next time.
     if (_screenBusy()) {
       if (!hadSeen) safeLS.remove(PUSH_CARD_SEEN);
-      if (repeat) { safeLS.set(PUSH_CARD_COUNT, String(prevCount)); safeLS.set(PUSH_CARD_AT, String(prevAt)); }
       return;
     }
-    const copy = PUSH_ASK_COPY[useReading ? 'reading' : 'wear'];
+    const copy = PUSH_ASK_COPY.wear;
     document.getElementById('push-ask-title').textContent = tx(copy.title);
     document.getElementById('push-ask-body').textContent = tx(copy.body);
-    _pushAskSource = useReading ? 'push_ask_reading' : 'push_ask';
     m.classList.remove('hidden');
-    _logPostCtaEvent('shown', _pushAskSource);
+    _logPostCtaEvent('shown', 'push_ask');
   }, 1200);
   return true;
 }
 function pushAskTurnOn() {
   document.getElementById('push-ask-modal').classList.add('hidden');
-  _logPostCtaEvent('clicked', _pushAskSource);
+  _logPostCtaEvent('clicked', 'push_ask');
   _requestFullPush();
 }
 function pushAskNotNow() {
   document.getElementById('push-ask-modal').classList.add('hidden');
-  _logPostCtaEvent('dismissed', _pushAskSource);
+  _logPostCtaEvent('dismissed', 'push_ask');
 }
 // Settings row: reflects OS status, lets the user enable / manage.
 function renderPushSettingRow() {
@@ -27672,7 +27653,7 @@ async function saveLog() {
   haptic('success');
   // Push ask first: a quiet-delivery user's next log is the moment to earn the lock-screen
   // reminder; the review prompt yields to it (both are modals).
-  const _pushAsked = !isUpdate && maybeDeferredPushAsk('wear');
+  const _pushAsked = !isUpdate && maybeDeferredPushAsk();
   if (!isUpdate && !_pushAsked && !enhanceNudgeWouldShow(_factWatch)) maybeShowReviewPrompt('wear_log');
   checkAndAwardBadges('wear', logEntry.id).then(() => foldBadgeCardsIntoPost(logEntry.id));
   } finally { if (_slBtn) { _slBtn.disabled = false; _slBtn.textContent = tx('Log This Wear'); } }
@@ -31363,7 +31344,7 @@ function quickLog(watchId, quiet) {
   if (!quiet) toast('Wear logged!');
   setTimeout(() => maybeShowEnhanceNudge(watches.find(x => x.id === watchId) || null, 'wear'), 1500);
   haptic('success');
-  maybeDeferredPushAsk('wear');
+  maybeDeferredPushAsk();
   // Fire-and-forget fun fact (mirrors saveLog / saveNewPost) — never blocks logging.
   // The wear may have been undone while the fact was loading — say nothing then.
   attachFunFact(qEntry, watches.find(x => x.id === watchId) || null).then(factText => { if (factText && logs.some(l => l.id === qId)) toast(factText); });
@@ -40248,35 +40229,16 @@ function updateMsrModeIndicator() {
 }
 
 // VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
-// Did this run end without a reading in a way worth coaching? `coach` (experiment
-// msr_retry_coach) widens it to a weak or lost signal.
-function msrRunFailed(stopReason, coach) {
-  if (stopReason === 'no_ticks' || stopReason === 'no_ticks_after_recal' || stopReason === 'duration_timeout' || stopReason === 'duration_cap') return true;
-  return !!coach && (stopReason === 'weak_signal' || stopReason === 'no_ticks_signal_lost');
-}
-// VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
-// The coach's steps, most likely fix first. Keys, not text: the caller translates.
-function msrCoachTips({ manualBph, noise, stopReason }) {
-  const tips = [];
-  if (noise > 0.08) tips.push(noise > 0.15 ? 'noise_very_high' : 'noise_high');
-  tips.push('place');
-  if (stopReason === 'weak_signal' || stopReason === 'no_ticks_signal_lost') tips.push('still');
-  if (manualBph) tips.push('auto_bph');
-  return tips.slice(0, 3);
+// Did this run end without a reading in a way that counts toward the troubleshoot tips?
+// A weak or lost signal does not.
+function msrRunFailed(stopReason) {
+  return stopReason === 'no_ticks' || stopReason === 'no_ticks_after_recal' || stopReason === 'duration_timeout' || stopReason === 'duration_cap';
 }
 // How long a reading usually takes, for the hint beside the timer and after a stop. Converged
 // sessions over the 30 days to 2026-11-29: median 17 s, three in four within 22 s.
 const MSR_TYPICAL_SEC = 20;
-const MSR_COACH_TEXT = {
-  noise_very_high: 'The room is very noisy. Move somewhere quieter.',
-  noise_high: 'There is background noise. Move somewhere quieter.',
-  place: 'Rest the watch on the microphone at the bottom edge of the phone, with the back of the watch against it. Take off any phone case.',
-  still: 'Keep the watch and the phone still until the reading settles.',
-  auto_bph: 'Set BPH to Auto. Your watch may beat at a different rate than the one selected.',
-};
-function showTroubleshootTips(stopReason) {
-  const coach = experiment('msr_retry_coach');
-  if (_msrConsecutiveFailures < (coach ? 1 : 2)) return;
+function showTroubleshootTips() {
+  if (_msrConsecutiveFailures < 2) return;
   const el = document.getElementById('msr-troubleshoot');
   if (!el) return;
   const tips = [];
@@ -40284,23 +40246,6 @@ function showTroubleshootTips(stopReason) {
   const avgNoise = _msrNoiseSamples.length >= 3 ? _msrNoiseSamples.reduce((a, b) => a + b, 0) / _msrNoiseSamples.length : 0;
   const noisy = avgNoise > 0.08;
   const isManualBph = bphVal > 0;
-
-  if (coach) {
-    const keys = msrCoachTips({ manualBph: isManualBph, noise: avgNoise, stopReason });
-    el.textContent = '';
-    const head = document.createElement('b');
-    head.textContent = tx('No reading yet. Try this, then tap Retry:');
-    el.appendChild(head);
-    keys.forEach((k, i) => {
-      el.appendChild(document.createElement('br'));
-      el.appendChild(document.createTextNode((i + 1) + '. ' + tx(MSR_COACH_TEXT[k])));
-    });
-    el.style.display = '';
-    const st = document.getElementById('msr-status-text');
-    if (st) st.style.display = 'none';
-    if (currentUser && !_isDemoMode) db.from('feature_events').insert({ user_id: currentUser.id, event: 'msr_coach_shown', meta: { reason: stopReason || null, n: _msrConsecutiveFailures } }).then(() => {}, () => {});
-    return;
-  }
 
   if (isManualBph) {
     tips.push(tx('Try <b>Auto</b> BPH — your watch may use a different frequency than {bph}', { bph: bphVal.toLocaleString(I18N_DATE_LOCALE) }));
@@ -41519,13 +41464,10 @@ function stopMsrListen(reason) {
     : (_msrScatterData.length === 0) ? 'no_ticks'
     : 'user_stopped'
   );
-  // Experiment msr_retry_coach (2026-11-26): 46% of first-ever sessions end with no reading
-  // and those members return at 26% vs 66%. Treatment coaches on the FIRST failed run and
-  // also after a weak or lost signal; control waits for two failures of the older kinds.
-  const _coach = experiment('msr_retry_coach');
-  if (msrRunFailed(stopReason, _coach)) {
+  // Troubleshoot tips show after two failed runs in a row.
+  if (msrRunFailed(stopReason)) {
     _msrConsecutiveFailures++;
-    setTimeout(() => showTroubleshootTips(stopReason), 500);
+    setTimeout(() => showTroubleshootTips(), 500);
   } else if (stopReason === 'converged') {
     _msrConsecutiveFailures = 0;
   }
@@ -41933,7 +41875,7 @@ function dismissMsrShareCta() {
   closeMeasureModal();
   // A reading was just kept → the one-shot full permission dialog (or its benefit card)
   // is worth spending now (no-op unless provisional + 2.6).
-  maybeDeferredPushAsk('reading');
+  maybeDeferredPushAsk();
 }
 
 // ── Measurement share-to-feed auto-popup ────────────────────────────────────

@@ -23,50 +23,31 @@ const provisionalShell = () => {
   window._openedFromPush = false;
 };
 
-test.describe('repeat notification card (push_ask_repeat)', () => {
-  test('treatment: the card shows, counts itself and stamps the time; a second ask the same day does nothing', async ({ page }) => {
-    await boot(page, { arms: [{ key: 'push_ask_repeat', variant: 'treatment' }] });
-    await expect.poll(() => page.evaluate(() => 'push_ask_repeat' in EXPERIMENTS)).toBe(true);
+test.describe('notification card (shown once)', () => {
+  test('the card shows once with the wear wording; a later ask does nothing', async ({ page }) => {
+    await boot(page);
     await page.evaluate(provisionalShell);
-    expect(await page.evaluate(() => maybeDeferredPushAsk('reading'))).toBe(true);
-    await expect(page.locator('#push-ask-modal')).toBeVisible({ timeout: 4000 });
-    await expect(page.locator('#push-ask-title')).toHaveText('See whether this reading holds');
-    const st = await page.evaluate(() => ({ n: localStorage.getItem('wr_push_card_n'), at: Number(localStorage.getItem('wr_push_card_at')) }));
-    expect(st.n).toBe('1');
-    expect(Date.now() - st.at).toBeLessThan(60000);
-    await page.locator('#push-ask-modal button', { hasText: 'Not now' }).click();
-    expect(await page.evaluate(() => maybeDeferredPushAsk('wear'))).toBe(false);
-  });
-
-  test('treatment: 14 days later the card returns with the wear wording; after three it stops', async ({ page }) => {
-    await boot(page, { arms: [{ key: 'push_ask_repeat', variant: 'treatment' }] });
-    await expect.poll(() => page.evaluate(() => 'push_ask_repeat' in EXPERIMENTS)).toBe(true);
-    await page.evaluate(provisionalShell);
-    await page.evaluate(() => { localStorage.setItem('wr_push_card_n', '2'); localStorage.setItem('wr_push_card_at', String(Date.now() - 15 * 86400000)); localStorage.setItem('wr_push_card_seen', '1'); });
-    expect(await page.evaluate(() => maybeDeferredPushAsk('wear'))).toBe(true);
+    expect(await page.evaluate(() => maybeDeferredPushAsk())).toBe(true);
     await expect(page.locator('#push-ask-modal')).toBeVisible({ timeout: 4000 });
     await expect(page.locator('#push-ask-title')).toHaveText('Get the 5pm nudge on your lock screen');
-    expect(await page.evaluate(() => localStorage.getItem('wr_push_card_n'))).toBe('3');
+    expect(await page.evaluate(() => localStorage.getItem('wr_push_card_seen'))).toBe('1');
     await page.locator('#push-ask-modal button', { hasText: 'Not now' }).click();
-    await page.evaluate(() => localStorage.setItem('wr_push_card_at', String(Date.now() - 30 * 86400000)));
-    expect(await page.evaluate(() => maybeDeferredPushAsk('wear'))).toBe(false);
+    expect(await page.evaluate(() => maybeDeferredPushAsk())).toBe(false);
   });
 
   test('another modal on screen: the showing is handed back, not spent', async ({ page }) => {
-    await boot(page, { arms: [{ key: 'push_ask_repeat', variant: 'treatment' }] });
-    await expect.poll(() => page.evaluate(() => 'push_ask_repeat' in EXPERIMENTS)).toBe(true);
+    await boot(page);
     await page.evaluate(provisionalShell);
-    await page.evaluate(() => { maybeDeferredPushAsk('wear'); openFeedback(); });
+    await page.evaluate(() => { maybeDeferredPushAsk(); openFeedback(); });
     await page.waitForTimeout(1500);
     await expect(page.locator('#push-ask-modal')).toBeHidden();
-    const st = await page.evaluate(() => ({ n: localStorage.getItem('wr_push_card_n'), seen: localStorage.getItem('wr_push_card_seen') }));
-    expect(st).toEqual({ n: '0', seen: null });
+    expect(await page.evaluate(() => localStorage.getItem('wr_push_card_seen'))).toBeNull();
   });
 
   test('Turn on spends the one system dialog', async ({ page }) => {
-    await boot(page, { arms: [{ key: 'push_ask_repeat', variant: 'control' }] });
+    await boot(page);
     await page.evaluate(provisionalShell);
-    await page.evaluate(() => maybeDeferredPushAsk('wear'));
+    await page.evaluate(() => maybeDeferredPushAsk());
     await expect(page.locator('#push-ask-modal')).toBeVisible({ timeout: 4000 });
     await page.locator('#push-ask-modal button', { hasText: 'Turn on' }).click();
     const st = await page.evaluate(() => ({ posted: window.__posted, asked: localStorage.getItem('wr_push_hard_asked') }));

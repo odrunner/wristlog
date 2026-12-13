@@ -2355,30 +2355,18 @@ export function badgeRevealNames(names, shown = 8) {
 // The one-shot OS dialog: 'dialog' when the user has ACTED on a quiet (provisional)
 // notification, 'card' (benefit card first, once) at the next wear log / kept reading while
 // delivery is still quiet, null otherwise. Never at sign-in.
-export function deferredPushAskMode({ authStatus, openedFromPush, iosVersion, asked, cardSeen, repeat, cardCount, lastCardAt, now }) {
+export function deferredPushAskMode({ authStatus, openedFromPush, iosVersion, asked, cardSeen }) {
   if (asked) return null;
   if (authStatus !== 'provisional') return null;
   if (!iosAtLeast(iosVersion, '2.6')) return null;
   if (openedFromPush) return 'dialog';
-  // Experiment push_ask_repeat: up to three cards, at least 14 days apart, instead of one ever.
-  if (repeat) return (cardCount || 0) < 3 && (!lastCardAt || now - lastCardAt >= 14 * 86400000) ? 'card' : null;
   return cardSeen ? null : 'card';
 }
 
-// Measurement retry coach (A/B msr_retry_coach). Did this run end without a reading in a
-// way worth coaching? `coach` widens it to a weak or lost signal.
-export function msrRunFailed(stopReason, coach) {
-  if (stopReason === 'no_ticks' || stopReason === 'no_ticks_after_recal' || stopReason === 'duration_timeout' || stopReason === 'duration_cap') return true;
-  return !!coach && (stopReason === 'weak_signal' || stopReason === 'no_ticks_signal_lost');
-}
-// The coach's steps, most likely fix first. Keys, not text: the caller translates.
-export function msrCoachTips({ manualBph, noise, stopReason }) {
-  const tips = [];
-  if (noise > 0.08) tips.push(noise > 0.15 ? 'noise_very_high' : 'noise_high');
-  tips.push('place');
-  if (stopReason === 'weak_signal' || stopReason === 'no_ticks_signal_lost') tips.push('still');
-  if (manualBph) tips.push('auto_bph');
-  return tips.slice(0, 3);
+// Did this measurement run end without a reading in a way that counts toward the
+// troubleshoot tips? A weak or lost signal does not.
+export function msrRunFailed(stopReason) {
+  return stopReason === 'no_ticks' || stopReason === 'no_ticks_after_recal' || stopReason === 'duration_timeout' || stopReason === 'duration_cap';
 }
 
 // Suggested follows (A/B follow_suggest). Reason line under each tile.
