@@ -151,7 +151,7 @@ async function tap(page, side) {
   await page.mouse.click(side === 'right' ? width * 0.75 : width * 0.25, height * 0.6);
 }
 
-test('opens by itself on a plain load, on the cover, and tells the server once', async ({ page }) => {
+test('opens by itself on a plain load, on the cover; it counts as seen once the member goes past the cover', async ({ page }) => {
   const calls = await boot(page);
   await expect(story(page)).toBeVisible();
   await expect(slide(page)).toHaveAttribute('data-kind', 'cover');
@@ -159,12 +159,54 @@ test('opens by itself on a plain load, on the cover, and tells the server once',
   await expect(page.locator('#year-recap-bars .yr-bar')).toHaveCount(KINDS.length);
   await expect(page.locator('#year-recap-bars .yr-bar.is-on')).toHaveCount(1);
   await expect(page.locator('#year-recap-close')).toBeVisible();
-  await expect.poll(() => calls.seen).toBe(1);
   await expect.poll(() => calls.events.map(e => [e.event, e.meta.source])).toEqual([['year_recap_open', 'auto']]);
-  expect(await seenLocal(page)).toBe('1');
+  // On the cover nothing is recorded yet: a reflex close must not use up the showing.
+  expect(calls.seen).toBe(0);
+  expect(await seenLocal(page)).toBeNull();
   // The member's own name is text, never markup.
   expect(await slide(page).locator('user').count()).toBe(0);
   await expect(slide(page)).toContainText('Test <User>');
+  // The cover's own button goes on, and going on is what counts as seen (told once).
+  await slide(page).getByRole('button', { name: 'See my year' }).click();
+  await expect(slide(page)).toHaveAttribute('data-kind', 'numbers');
+  await expect.poll(() => calls.seen).toBe(1);
+  expect(await seenLocal(page)).toBe('1');
+  await tap(page, 'right');
+  await tap(page, 'left');
+  expect(calls.seen).toBe(1);
+});
+
+test('closed on the cover, it opens by itself once more, and never a third time', async ({ page }) => {
+  const calls = await boot(page);
+  await expect(story(page)).toBeVisible();
+  await page.locator('#year-recap-close').click();
+  await expect(story(page)).toBeHidden();
+  expect(calls.seen).toBe(0);
+  expect(await seenLocal(page)).toBeNull();
+  // The next plain open: the second showing, which counts at once.
+  await page.reload();
+  await waitForAppBoot(page);
+  await expect(story(page)).toBeVisible();
+  await expect(slide(page)).toHaveAttribute('data-kind', 'cover');
+  await expect.poll(() => calls.seen).toBe(1);
+  expect(await seenLocal(page)).toBe('1');
+  await page.keyboard.press('Escape');
+  await expect(story(page)).toBeHidden();
+  await page.reload();
+  await waitForAppBoot(page);
+  await expect.poll(() => calls.get).toBe(3);
+  await page.waitForTimeout(800);
+  await expect(story(page)).toBeHidden();
+  expect(calls.seen).toBe(1);
+});
+
+test('an open the member asked for counts as seen at once, cover or not', async ({ page }) => {
+  const calls = await boot(page, { query: '?go=open_measure' });
+  await expect.poll(() => calls.get).toBe(1);
+  expect(await page.evaluate(() => openYearRecap('card'))).toBe(true);
+  await expect(slide(page)).toHaveAttribute('data-kind', 'cover');
+  await expect.poll(() => calls.seen).toBe(1);
+  expect(await seenLocal(page)).toBe('1');
 });
 
 test('three taps move three slides, a left tap goes back, numbers land on their values', async ({ page }) => {
@@ -366,6 +408,7 @@ test('a go key from the native shell (no URL parameter) keeps it closed, late ar
 test('a failed mark-seen is retried on the next boot without reopening the story', async ({ page }) => {
   const calls = await boot(page, { seenFails: 1 });
   await expect(story(page)).toBeVisible();
+  await tap(page, 'right');
   await expect.poll(() => calls.seen).toBe(1);
   await page.locator('#year-recap-close').click();
   await page.reload();

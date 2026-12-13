@@ -42,6 +42,11 @@
       // log is not captured either: it can carry what the code was handling.
       session_recording: { maskAllInputs: true, maskTextSelector: '*' },
       enable_recording_console_log: false,
+      // A tap is still counted, but not the words or attributes of what was tapped:
+      // a row can carry a nickname, a price or a private link, and the event is
+      // stored beside the member's email.
+      mask_all_text: true,
+      mask_all_element_attributes: true,
     });
   </script>
   <!-- Structured Data -->
@@ -171,7 +176,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=eee73a30', it: 'i18n/it.js?v=c2846483', fr: 'i18n/fr.js?v=4263e559', tr: 'i18n/tr.js?v=9135c7ac', de: 'i18n/de.js?v=8c91658c', pt: 'i18n/pt.js?v=71154f81' };
+      var FILES = { es: 'i18n/es.js?v=c41eabfa', it: 'i18n/it.js?v=397b49e3', fr: 'i18n/fr.js?v=8cd34cac', tr: 'i18n/tr.js?v=7bd6d58b', de: 'i18n/de.js?v=7cc0e179', pt: 'i18n/pt.js?v=3c3b64f3' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -8812,7 +8817,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '12.14.22';
+const APP_VERSION = '13.08.27';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -16233,6 +16238,15 @@ function openYearRecapWhenLoaded(source) {
 function yearRecapSeenKey() {
   return 'wr_year_recap_seen_' + YEAR_RECAP_YEAR + '_' + (currentUser ? currentUser.id : '');
 }
+// How many times the story has opened by itself on this device. The first one
+// does not count as seen until the member goes past the cover; the second does.
+function yearRecapAutoKey() {
+  return 'wr_year_recap_autos_' + YEAR_RECAP_YEAR + '_' + (currentUser ? currentUser.id : '');
+}
+function yearRecapSetSeen() {
+  safeLS.set(yearRecapSeenKey(), '1');
+  if (_yearRecap && !_yearRecap.seen) { _yearRecap.seen = true; yearRecapMarkSeen(); }
+}
 function yearRecapMarkSeen() {
   if (_yearRecapSeenSent || !currentUser || _isDemoMode) return;
   _yearRecapSeenSent = true;
@@ -16352,7 +16366,8 @@ const YEAR_RECAP_SLIDES = {
       <div class="yr-big">${escHtml(yearRecapTitle(r.year))}</div>
       ${r.displayName ? `<div class="promo-recap-cover-line">${escUser(r.displayName)}</div>` : ''}
       ${r.cutoff ? `<div class="promo-recap-hero-sub">${escHtml(span(r.year + '-01-01'))} – ${escHtml(span(r.cutoff))}</div>` : ''}
-      <div class="text-meta yr-hint">${escHtml(tx('Tap to continue · tap the left side to go back'))}</div>`;
+      <div class="yr-hint"><button type="button" class="btn btn-primary btn-md" onclick="yearRecapNext()">${escHtml(tx('See my year'))}</button></div>
+      <div class="text-meta">${escHtml(tx('Tap to continue · tap the left side to go back'))}</div>`;
   },
   numbers(s) {
     return `<div class="promo-recap-slide-lbl">${escHtml(tx('The year in numbers'))}</div>
@@ -16586,6 +16601,7 @@ function yearRecapGo(dir) {
   const next = st.index + dir;
   if (next < 0 || next >= st.deck.length) return;
   st.index = next;
+  yearRecapSetSeen();   // past the cover: the member has seen it
   renderYearRecapSlide();
 }
 // Right half of the screen: next. Left half: back, except on the cover, where
@@ -16623,9 +16639,11 @@ document.addEventListener('keydown', (e) => {
 // source: 'auto' (first open), 'card' (the feed card), 'stats', 'link' (a go
 // link: an email button or ?go=open_year_recap). Focus moves in
 // and comes back through the page's own overlay watcher (_focusStack), as for
-// every dialog. Opening is
-// what counts as seen, on this device at once and on the server for the
-// others, so closing on the first slide still means it never opens by itself again.
+// every dialog. An open the member asked for counts as seen at once. The first
+// time it opens by itself it counts only once they go past the cover (of 51
+// such opens, 23 were closed on the cover, 19 within six seconds: a pop-up
+// dismissed, not a story declined), so a reflex close lets it open once more.
+// The second automatic opening counts at once: it never opens a third time.
 function openYearRecap(source) {
   if (!currentUser || !_yearRecap) return false;
   if (_yearRecapStory) return true;
@@ -16634,8 +16652,14 @@ function openYearRecap(source) {
   const deck = yearRecapDeck(_yearRecap).filter((s) => yearRecapSlideHtml(s));
   if (!deck.length) return false;
   _yearRecapStory = { deck, index: 0, done: false, card: null, source: source || 'auto' };
-  safeLS.set(yearRecapSeenKey(), '1');
-  if (!_yearRecap.seen) { _yearRecap.seen = true; yearRecapMarkSeen(); }
+  if (_yearRecapStory.source === 'auto') {
+    const autos = (parseInt(safeLS.get(yearRecapAutoKey()), 10) || 0) + 1;
+    // A device that cannot keep the count would open it on every load: there it counts at once.
+    const kept = safeLS.set(yearRecapAutoKey(), String(autos));
+    if (autos >= 2 || !kept) yearRecapSetSeen();
+  } else {
+    yearRecapSetSeen();
+  }
   const box = document.getElementById('year-recap');
   box.setAttribute('aria-label', yearRecapTitle(YEAR_RECAP_YEAR));   // the markup's year is only a placeholder
   box.classList.remove('hidden');
@@ -16651,8 +16675,8 @@ function closeYearRecap() {
   _yearRecapCountGen++;
   document.getElementById('year-recap').classList.add('hidden');
   yearRecapEvent('year_recap_close', { index: st.index, kind: st.deck[st.index].kind, of: st.deck.length });
-  // It opened by itself and was closed before the end: it will not open by
-  // itself again, so say where it lives.
+  // It opened by itself and was closed before the end: say where it lives
+  // (it opens by itself once more only after a close on the cover).
   if (st.source === 'auto' && !st.done) toast('Your year is in Stats whenever you want it.');
   // Badges unlocked while it was open (showBadgeToast held them).
   if (_badgeToastQueue.length && !_badgeToastActive) _drainBadgeToast();

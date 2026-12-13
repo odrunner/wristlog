@@ -25,4 +25,12 @@ describe('PostHog can load its settings and masks inputs', () => {
       expect(init).toContain('enable_recording_console_log: false');
     });
   }
+  // Click events are stored beside the member's email; a tapped row can carry a
+  // nickname, a price or a private link. Only the app shows such things.
+  test('index.html: a tap is sent without the tapped text or attributes', () => {
+    const src = readFileSync(join(root, 'index.html'), 'utf8');
+    const init = src.slice(src.indexOf('posthog.init('), src.indexOf('</script>', src.indexOf('posthog.init(')));
+    expect(init).toContain('mask_all_text: true');
+    expect(init).toContain('mask_all_element_attributes: true');
+  });
 });
