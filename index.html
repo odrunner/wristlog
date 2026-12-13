@@ -176,7 +176,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=f10732e7', it: 'i18n/it.js?v=76001de1', fr: 'i18n/fr.js?v=402911d8', tr: 'i18n/tr.js?v=a6980f35', de: 'i18n/de.js?v=27f2f1cd', pt: 'i18n/pt.js?v=ee4fcb4b' };
+      var FILES = { es: 'i18n/es.js?v=2ea42573', it: 'i18n/it.js?v=920a91a7', fr: 'i18n/fr.js?v=0f34b35d', tr: 'i18n/tr.js?v=c13a06da', de: 'i18n/de.js?v=ef9ad7a5', pt: 'i18n/pt.js?v=d76fff26' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -1241,12 +1241,26 @@
     .streak-cal-cell { aspect-ratio:1; display:flex; align-items:center; justify-content:center; border-radius:var(--radius-btn); background:var(--surface2); }
     .streak-cal-blank { background:transparent; }
     .streak-cal-cell.logged { background:var(--gold); color:var(--black); font-weight:var(--fw-bold); }
-    .streak-cal-cell.today { outline:var(--bw-2) solid var(--gold); outline-offset:calc(-1 * var(--bw-2)); }
-    .streak-cal-cell.future { opacity:var(--opacity-faint); }
-    .streak-cal-cell.frozen { background:var(--streak-frozen-bg); color:var(--streak-frozen-ink); font-weight:var(--fw-bold); }
+    .streak-cal-cell.today, .scf-cell.today .scf-disc { outline:var(--bw-2) solid var(--gold); outline-offset:calc(-1 * var(--bw-2)); }
+    .streak-cal-cell.future, .scf-cell.future { opacity:var(--opacity-faint); }
+    .streak-cal-cell.frozen, .scf-disc.frozen { background:var(--streak-frozen-bg); color:var(--streak-frozen-ink); font-weight:var(--fw-bold); }
     .streak-cal-cell.nowatch { background:var(--surface2); color:var(--muted); font-weight:var(--fw-bold); text-decoration:line-through; }
     .streak-cal-cell.rest { background:var(--surface2); color:var(--muted); position:relative; }
-    .streak-cal-cell.rest::after { content:''; position:absolute; bottom:var(--size-1); left:50%; transform:translateX(-50%); width:var(--size-1); height:var(--size-1); border-radius:var(--radius-round); background:var(--muted); opacity:var(--opacity-soft); }
+    .streak-cal-cell.rest::after, .scf-disc.rest::after { content:''; position:absolute; bottom:var(--size-1); left:50%; transform:translateX(-50%); width:var(--size-1); height:var(--size-1); border-radius:var(--radius-round); background:var(--muted); opacity:var(--opacity-soft); }
+    /* Faces layout (experiment streak_cal_faces): a round watch photo per day, the date under it, and a row under the grid for the day tapped */
+    .streak-cal-grid.faces { row-gap:var(--space-2); }
+    .scf-cell { display:flex; flex-direction:column; align-items:center; gap:var(--space-0-5); min-width:0; padding:0; color:var(--text); font-size:var(--fs-xs); }
+    .scf-disc { background:var(--surface2); position:relative; }
+    .scf-face { overflow:hidden; box-sizing:border-box; border:var(--bw-2) solid var(--gold); font-size:var(--fs-2xs); font-weight:var(--fw-bold); }
+    .scf-cell .scf-face, .scf-detail .scf-face { color:var(--gold-text); }
+    .scf-pair { display:flex; align-items:center; position:relative; height:var(--size-9); }
+    .scf-pair .scf-face + .scf-face { margin-left:calc(-1 * var(--space-2)); }
+    .scf-count { position:absolute; right:calc(-1 * var(--space-1)); bottom:0; min-width:var(--size-4); height:var(--size-4); border-radius:var(--radius-pill); background:var(--gold); color:var(--on-gold); font-size:var(--fs-3xs); font-weight:var(--fw-bold); display:flex; align-items:center; justify-content:center; }
+    .scf-cell.on .scf-num { font-weight:var(--fw-bold); }
+    .scf-cell.nowatch .scf-num { color:var(--muted); text-decoration:line-through; }
+    .scf-cell.sel .scf-num { color:var(--gold-text); }
+    .scf-detail { font-size:var(--fs-base); margin-top:var(--space-3); padding:var(--space-2-5) var(--space-3); background:var(--surface2); border-radius:var(--radius-btn); display:flex; flex-direction:column; gap:var(--space-2); }
+    .scf-hint { margin-top:var(--space-3); text-align:center; }
     .streak-cal-freezes { text-align:center; margin:calc(-1 * var(--space-2)) 0 var(--space-3); }
     /* Top-anchor the calendar modal so the month nav arrows keep a fixed y position across 5- vs 6-week months (id beats .overlay's align-items:center, incl. the mobile override). */
     .streak-calendar-modal { align-items: flex-start; }
@@ -7684,11 +7698,24 @@ function streakCalendarGrid(loggedDates, year, monthIndex, today) {
   return cells;
 }
 
+// The watches worn on each day: date -> distinct watch ids, in the order logged.
+function streakCalDayWatches(logs) {
+  const out = {};
+  for (const l of logs || []) {
+    if (!isWearEntry(l) || !l.date) continue;
+    const ids = out[l.date] || (out[l.date] = []);
+    if (!ids.includes(l.watchId)) ids.push(l.watchId);
+  }
+  return out;
+}
+
 let _streakCalYM = null; // displayed month {year, month}
+let _streakCalSel = null; // faces layout: the day tapped (its watches show under the grid)
 
 function openStreakCalendar() {
   const t = todayStr();
   _streakCalYM = { year: +t.slice(0, 4), month: +t.slice(5, 7) - 1 };
+  _streakCalSel = null;
   renderStreakCalendar();
   document.getElementById('streak-calendar-modal').classList.remove('hidden');
 }
@@ -7703,7 +7730,55 @@ function streakCalShift(delta) {
   month += delta;
   if (month < 0) { month = 11; year--; } else if (month > 11) { month = 0; year++; }
   _streakCalYM = { year, month };
+  _streakCalSel = null;
   renderStreakCalendar();
+}
+
+function streakCalPick(date) {
+  _streakCalSel = _streakCalSel === date ? null : date;
+  renderStreakCalendar();
+}
+
+// A watch's collection photo in a gold ring; its initials when it has no photo.
+function streakCalFaceHtml(w, size) {
+  const label = [w.brand, w.name].filter(Boolean).join(' ');
+  return w.image
+    ? `<span class="avatar ${size} scf-face"><img ${thumbSrcAttrs(w.image)} alt="${escAttr(label)}" onerror="this.style.display='none'"></span>`
+    : `<span class="avatar ${size} avatar-tint scf-face" title="${escAttr(label)}">${initials(w.brand || '', w.name || '')}</span>`;
+}
+
+// The faces layout of the month grid plus the row for the day tapped.
+function streakCalFacesHtml(cells, sets) {
+  const byDay = streakCalDayWatches(logs);
+  const worn = (date) => (byDay[date] || []).map(id => watches.find(w => w.id === id)).filter(Boolean);
+  const grid = cells.map(c => {
+    if (!c) return `<div class="streak-cal-blank"></div>`;
+    const ws = c.logged ? worn(c.date) : [];
+    const isFrozen = !c.logged && sets.frozen.has(c.date);
+    const isRest = !c.logged && !isFrozen && sets.rest.has(c.date);
+    const isNoWatch = c.logged && sets.noWatch.has(c.date);
+    const state = (c.logged ? ' on' : '') + (isNoWatch ? ' nowatch' : '') + (c.isToday ? ' today' : '') + (c.isFuture ? ' future' : '') + (_streakCalSel === c.date ? ' sel' : '');
+    let top;
+    if (ws.length === 1) top = streakCalFaceHtml(ws[0], 'avatar-md');
+    else if (ws.length > 1) top = `<span class="scf-pair">${streakCalFaceHtml(ws[0], 'avatar-2xs')}${streakCalFaceHtml(ws[1], 'avatar-2xs')}${ws.length > 2 ? `<span class="scf-count">${ws.length}</span>` : ''}</span>`;
+    else top = `<span class="avatar avatar-md scf-disc${c.logged && !isNoWatch ? ' avatar-gold' : isFrozen ? ' frozen' : isRest ? ' rest' : ''}">${isFrozen ? FREEZE_SVG : ''}</span>`;
+    const tip = isNoWatch ? tx('No watch worn — logged on purpose') : isFrozen ? tx('A streak freeze covered this day') : isRest ? tx('Rest day — earned by logging the full week') : '';
+    const inner = `${top}<span class="scf-num">${c.day}</span>`;
+    return ws.length
+      ? `<button type="button" class="btn-plain scf-cell${state}" onclick="streakCalPick('${c.date}')" aria-pressed="${_streakCalSel === c.date}">${inner}</button>`
+      : `<div class="scf-cell${state}"${tip ? ` title="${escAttr(tip)}"` : ''}>${inner}</div>`;
+  }).join('');
+  const sel = _streakCalSel ? worn(_streakCalSel) : [];
+  let under = '';
+  if (sel.length) {
+    const [y, m, d] = _streakCalSel.split('-').map(Number);
+    const day = new Date(y, m - 1, d).toLocaleDateString(I18N_LOCALE, { weekday: 'long', month: 'long', day: 'numeric' });
+    under = `<div class="scf-detail" id="streak-cal-detail"><div class="text-meta">${escHtml(day)}${sel.length > 1 ? ' · ' + tx('{n} watches', { n: sel.length }) : ''}</div>` +
+      sel.map(w => `<div class="row-lg">${streakCalFaceHtml(w, 'avatar-lg avatar-square')}<span class="u-fw-semibold">${watchNameClipHTML(w, true)}</span></div>`).join('') + `</div>`;
+  } else if (cells.some(c => c && c.logged && worn(c.date).length)) {
+    under = `<div class="scf-hint text-meta">${tx('Tap a day to see its watch')}</div>`;
+  }
+  return { grid, under };
 }
 
 const STREAK_FLAME_SVG = '<svg class="streak-flame-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path></svg>';
@@ -7726,6 +7801,7 @@ function renderStreakCalendar() {
   const curY = +t.slice(0, 4), curM = +t.slice(5, 7) - 1;
   const atCurrent = (year > curY) || (year === curY && month >= curM);
   const dow = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const faces = experiment('streak_cal_faces') ? streakCalFacesHtml(cells, { frozen: frozenSet, rest: restSet, noWatch: noWatchSet }) : null;
   body.innerHTML =
     `<div class="streak-cal-head">${head}</div>` +
     `<div class="streak-cal-freezes">${FREEZE_SVG} ${sk.freezes} freeze${sk.freezes === 1 ? '' : 's'}</div>` +
@@ -7734,9 +7810,9 @@ function renderStreakCalendar() {
       `<span class="streak-cal-month">${escHtml(monthTitle)}</span>` +
       `<button class="btn btn-ghost btn-sm" onclick="streakCalShift(1)" ${atCurrent ? 'disabled' : ''} aria-label="Next month">›</button>` +
     `</div>` +
-    `<div class="streak-cal-grid">` +
+    `<div class="streak-cal-grid${faces ? ' faces' : ''}">` +
       dow.map(d => `<div class="streak-cal-dow">${d}</div>`).join('') +
-      cells.map(c => {
+      (faces ? faces.grid : cells.map(c => {
         if (!c) return `<div class="streak-cal-cell streak-cal-blank"></div>`;
         const isFrozen = !c.logged && frozenSet.has(c.date);
         const isRest = !c.logged && !isFrozen && restSet.has(c.date);
@@ -7744,8 +7820,8 @@ function renderStreakCalendar() {
         const cls = 'streak-cal-cell' + (c.logged ? (isNoWatch ? ' nowatch' : ' logged') : (isFrozen ? ' frozen' : (isRest ? ' rest' : ''))) + (c.isToday ? ' today' : '') + (c.isFuture ? ' future' : '');
         const tip = isNoWatch ? tx('No watch worn — logged on purpose') : isFrozen ? tx('A streak freeze covered this day') : isRest ? tx('Rest day — earned by logging the full week') : '';
         return `<div class="${cls}"${tip ? ` title="${escAttr(tip)}"` : ''}>${c.day}</div>`;
-      }).join('') +
-    `</div>`;
+      }).join('')) +
+    `</div>` + (faces ? faces.under : '');
 }
 
 function updateStreakChip() {
@@ -8865,7 +8941,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.11.50';
+const APP_VERSION = '13.12.05';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments

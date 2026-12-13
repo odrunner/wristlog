@@ -42,7 +42,7 @@ const VERBATIM = [
   'validateUsername', 'withTimeout', 'wishlistViewFromStore', 'collViewFromStore', 'groupWishlistByBrand', 'urlDomain', 'resolveTdm', 'resolveSweepKnob', 'parseSweepValues',
   'extractCleanChunks', 'medianStd', 'buildBadgeNotificationRows', 'notifStaysUnreadOnPanelOpen',
   'mergeBadgeNotifs', 'shapeNotifPoll',
-  'addDaysStr', 'streakChipState', 'streakCalendarGrid', 'computeStreaksFrozen',
+  'addDaysStr', 'streakChipState', 'streakCalendarGrid', 'streakCalDayWatches', 'computeStreaksFrozen',
   'badgePostPlan', 'pinFeatured', 'initialsTextColor', 'pickIdentifiedWatch',
   'classifyProfileLoad', 'buildBrandList', 'brandRequestTitle',
   'campaignSubject', 'campaignGroupOf', 'periodCutoff', 'wearLeaderboard',

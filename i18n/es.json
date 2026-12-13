@@ -3245,5 +3245,6 @@
  "drag to reorder": "arrastra para ordenar",
  "Switch to {name}": "Cambiar a: {name}",
  "And 1 private profile": "Y 1 perfil privado",
- "And {n} private profiles": "Y {n} perfiles privados"
+ "And {n} private profiles": "Y {n} perfiles privados",
+ "Tap a day to see its watch": "Toca un día para ver su reloj"
 }

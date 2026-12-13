@@ -506,6 +506,17 @@ export function streakChipState(sk, flagOn) {
   return { visible: false, count: null, dim: false, atRisk: false, invite: false };
 }
 
+// The watches worn on each day: date -> distinct watch ids, in the order logged.
+export function streakCalDayWatches(logs) {
+  const out = {};
+  for (const l of logs || []) {
+    if (!isWearEntry(l) || !l.date) continue;
+    const ids = out[l.date] || (out[l.date] = []);
+    if (!ids.includes(l.watchId)) ids.push(l.watchId);
+  }
+  return out;
+}
+
 export function streakCalendarGrid(loggedDates, year, monthIndex, today) {
   const has = (d) => (loggedDates instanceof Set ? loggedDates.has(d) : (loggedDates || []).includes(d));
   const pad = (n) => String(n).padStart(2, '0');
