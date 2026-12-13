@@ -4038,6 +4038,24 @@
       <div id="admin-dev-flags"></div>
       <div class="u-mt-5 u-mr-0 u-mb-3 u-ml-0"><div class="eyebrow">Experiments — force my variant</div></div>
       <div id="admin-dev-experiments"></div>
+      <!-- Throwaway: what time a photo carries, per way of taking it. Remove once the wrist-test design is settled. -->
+      <div class="u-mt-5 u-mr-0 u-mb-3 u-ml-0"><div class="eyebrow">Photo time test</div></div>
+      <div class="text-meta stack-3">Photograph the Clock page on another device with each button, then compare the time in the photo with "Shot time" below.</div>
+      <div class="chips stack-3">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="ptPick('capture')">1 Camera only</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="ptPick('picker')">2 Normal picker</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="ptLiveStart()">3 Live camera</button>
+      </div>
+      <input type="file" id="pt-file-capture" accept="image/*" capture="environment" class="hidden" onchange="ptFile(this,'Camera only')">
+      <input type="file" id="pt-file-picker" accept="image/*" class="hidden" onchange="ptFile(this,'Normal picker')">
+      <div id="pt-live" class="hidden stack-3">
+        <video id="pt-video" class="u-maxw-100pct" playsinline autoplay muted></video>
+        <div class="chips u-mt-2">
+          <button type="button" class="btn btn-primary btn-sm" onclick="ptLiveShoot()">Shutter</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="ptLiveStop()">Close camera</button>
+        </div>
+      </div>
+      <div id="pt-results" data-i18n-skip></div>
     </div>
   </script>
   <script>document.getElementById('page-admin').innerHTML = document.getElementById('tpl-page-admin').textContent;</script>
@@ -9063,7 +9081,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.13.47';
+const APP_VERSION = '13.13.53';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -22008,6 +22026,150 @@ function pickClockOffset(samples) {
 function isFullMoonDay(ms) {
   const span = 1.5 * 86400000;
   return Math.abs(ms - moonLastPhase(ms + span, true)) <= span;
+}
+
+// ── Photo time test (Admin → Dev, throwaway) ── shows what time a photo carries for
+// each way of taking it: the phone's camera opened directly, the normal picker, and a
+// live camera on our own screen. Remove with the panel once the wrist test is designed.
+// Reads the capture time fields from a JPEG's EXIF block. Null when the bytes are not
+// a JPEG or carry no EXIF; otherwise the raw strings, absent ones left undefined.
+function ptReadExif(buf) {
+  const v = new DataView(buf);
+  if (v.byteLength < 4 || v.getUint16(0) !== 0xFFD8) return null;
+  let p = 2;
+  while (p + 4 <= v.byteLength && v.getUint8(p) === 0xFF) {
+    const marker = v.getUint8(p + 1), len = v.getUint16(p + 2);
+    if (marker === 0xE1 && p + 10 <= v.byteLength && v.getUint32(p + 4) === 0x45786966) {
+      const t = p + 10, end = Math.min(v.byteLength, p + 2 + len);
+      const le = v.getUint16(t) === 0x4949;
+      const out = {};
+      const ascii = (entry) => {
+        const count = v.getUint32(entry + 4, le);
+        const at = count <= 4 ? entry + 8 : t + v.getUint32(entry + 8, le);
+        if (at + count > end) return undefined;
+        let str = '';
+        for (let i = 0; i < count; i++) { const c = v.getUint8(at + i); if (c) str += String.fromCharCode(c); }
+        return str.trim();
+      };
+      const walk = (ifd, names) => {
+        if (ifd + 2 > end) return null;
+        const n = v.getUint16(ifd, le);
+        let sub = null;
+        for (let i = 0; i < n; i++) {
+          const e = ifd + 2 + i * 12;
+          if (e + 12 > end) break;
+          const tag = v.getUint16(e, le);
+          if (tag === 0x8769) sub = t + v.getUint32(e + 8, le);
+          else if (names[tag] && v.getUint16(e + 2, le) === 2) out[names[tag]] = ascii(e);
+        }
+        return sub;
+      };
+      const exifIfd = walk(t + v.getUint32(t + 4, le), { 0x010F: 'make', 0x0110: 'model', 0x0132: 'dateTime' });
+      if (exifIfd) walk(exifIfd, { 0x9003: 'original', 0x9004: 'digitized', 0x9010: 'offset', 0x9011: 'offsetOriginal', 0x9290: 'subSec', 0x9291: 'subSecOriginal', 0x9292: 'subSecDigitized' });
+      return out;
+    }
+    if (marker === 0xDA) break;
+    p += 2 + len;
+  }
+  return null;
+}
+// Epoch ms (device clock) of the shot from the EXIF fields, or null. With no zone in
+// the photo the time is read as the phone's local time.
+function ptExifEpoch(x) {
+  const m = x && /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)$/.exec(x.original || x.dateTime || '');
+  if (!m) return null;
+  const sub = x.original ? x.subSecOriginal : x.subSec;
+  const frac = sub && /^\d+$/.test(sub) ? Math.round(parseFloat('0.' + sub) * 1000) : 0;
+  const z = /^([+-])(\d\d):(\d\d)$/.exec((x.original ? x.offsetOriginal : x.offset) || '');
+  if (z) {
+    const mins = (z[1] === '-' ? -1 : 1) * (+z[2] * 60 + +z[3]);
+    return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) - mins * 60000 + frac;
+  }
+  return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() + frac;
+}
+function ptClock(ms) {
+  const d = new Date(ms), p2 = n => String(n).padStart(2, '0');
+  return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + String(d.getMilliseconds()).padStart(3, '0');
+}
+function ptShow(title, lines, imgUrl) {
+  const box = document.createElement('div');
+  box.className = 'panel panel-pad-3 stack-3';
+  const h = document.createElement('div');
+  h.className = 'title-sm stack-2';
+  h.textContent = title;
+  box.appendChild(h);
+  lines.forEach(l => { const d = document.createElement('div'); d.className = 'text-meta'; d.textContent = l; box.appendChild(d); });
+  if (imgUrl) { const img = document.createElement('img'); img.className = 'u-maxw-100pct u-mt-2'; img.alt = ''; img.src = imgUrl; box.appendChild(img); }
+  const host = document.getElementById('pt-results');
+  host.insertBefore(box, host.firstChild);
+}
+let _ptPickedAt = 0;
+function ptPick(kind) {
+  clockSync();
+  _ptPickedAt = Date.now();
+  const input = document.getElementById('pt-file-' + kind);
+  input.value = '';
+  input.click();
+}
+async function ptFile(input, label) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const arrived = Date.now();
+  await clockSync();
+  const off = _clockOffsetMs;
+  let exif = null, err = '';
+  try { exif = ptReadExif(await file.slice(0, 262144).arrayBuffer()); } catch (e) { err = String(e && e.message || e); }
+  const shot = ptExifEpoch(exif);
+  const lines = [];
+  if (shot !== null) {
+    lines.push('Shot time (photo timestamp, corrected): ' + ptClock(shot + off));
+    lines.push('File reached the app: ' + ptClock(arrived + off) + ' (' + ((arrived - shot) / 1000).toFixed(1) + ' s after the shot)');
+    if (_ptPickedAt) lines.push('Shot was ' + ((shot - _ptPickedAt) / 1000).toFixed(1) + ' s after the button tap (negative = an older photo)');
+  } else {
+    lines.push('Shot time: none (' + (err || (exif ? 'no capture time in the photo' : 'no readable photo data block')) + ')');
+    lines.push('File reached the app: ' + ptClock(arrived + off));
+  }
+  lines.push('Phone clock correction: ' + Math.round(off) + ' ms');
+  if (exif) {
+    lines.push('Taken: ' + (exif.original || 'absent') + ' · fraction: ' + (exif.subSecOriginal || 'absent') + ' · zone: ' + (exif.offsetOriginal || 'absent'));
+    lines.push('Saved: ' + (exif.dateTime || 'absent') + ' · fraction: ' + (exif.subSec || 'absent') + ' · zone: ' + (exif.offset || 'absent'));
+    lines.push('Digitized: ' + (exif.digitized || 'absent') + ' · fraction: ' + (exif.subSecDigitized || 'absent'));
+    lines.push('Camera: ' + ((exif.make || '') + ' ' + (exif.model || '')).trim());
+  }
+  lines.push('File date: ' + ptClock(file.lastModified + off) + ' (corrected)');
+  lines.push('File: ' + file.name + ' · ' + (file.type || 'no type') + ' · ' + Math.round(file.size / 1024) + ' KB');
+  ptShow(label, lines, URL.createObjectURL(file));
+}
+let _ptStream = null;
+async function ptLiveStart() {
+  clockSync();
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('This app has no live camera support');
+    _ptStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    document.getElementById('pt-video').srcObject = _ptStream;
+    document.getElementById('pt-live').classList.remove('hidden');
+  } catch (e) {
+    ptShow('Live camera', ['Could not open: ' + (e && e.name || '') + ' ' + (e && e.message || e)]);
+  }
+}
+function ptLiveShoot() {
+  const video = document.getElementById('pt-video');
+  const at = Date.now();
+  if (!video.videoWidth) { ptShow('Live camera', ['No picture from the camera yet']); return; }
+  const c = document.createElement('canvas');
+  c.width = video.videoWidth; c.height = video.videoHeight;
+  c.getContext('2d').drawImage(video, 0, 0);
+  ptShow('Live camera', [
+    'Shot time (shutter tap, corrected): ' + ptClock(at + _clockOffsetMs),
+    'Phone clock correction: ' + Math.round(_clockOffsetMs) + ' ms',
+    'Frame: ' + c.width + ' × ' + c.height,
+  ], c.toDataURL('image/jpeg', 0.85));
+}
+function ptLiveStop() {
+  if (_ptStream) _ptStream.getTracks().forEach(t => t.stop());
+  _ptStream = null;
+  document.getElementById('pt-video').srcObject = null;
+  document.getElementById('pt-live').classList.add('hidden');
 }
 
 // ── Clock page ── the time on the dial is the device clock plus _clockOffsetMs, the
