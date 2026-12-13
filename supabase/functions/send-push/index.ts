@@ -12,6 +12,7 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.117.2";
 import {
+  announcementText,
   apnsDeviceUrl,
   apnsHost,
   base64UrlEncode,
@@ -198,7 +199,17 @@ serve(async (req) => {
         .maybeSingle();
       if (c?.name) actorName = c.name;
     }
-    const message = buildMessage(type, actorName, ref_id, lang);
+    // An announcement's words and tap action live on its own row.
+    let announcement: { body: string; translations: Record<string, unknown> | null; action: string | null } | null = null;
+    if (type === "announcement" && ref_id) {
+      const { data: a } = await supabase
+        .from("announcements")
+        .select("body, translations, action")
+        .eq("id", ref_id)
+        .maybeSingle();
+      announcement = a ?? null;
+    }
+    const message = buildMessage(type, actorName, ref_id, lang, announcementText(announcement, lang));
     if (!message) {
       return new Response(JSON.stringify({ skipped: "unknown type" }), {
         status: 200,
@@ -222,7 +233,7 @@ serve(async (req) => {
       .eq("user_id", user_id)
       .eq("is_read", false);
 
-    const route = buildRoute(type, ref_id, actor_id);
+    const route = buildRoute(type, ref_id, actor_id, announcement?.action);
     const payload = buildAlertPayload(message, {
       badge: unreadCount,
       route,

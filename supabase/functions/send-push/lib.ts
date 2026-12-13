@@ -32,9 +32,16 @@ export function buildMessage(
   actorName: string,
   refId?: string | null,
   lang: Lang = "en",
+  text?: string | null,
 ): { title: string; body: string } | null {
   const title = "WRotate";
   const S = PUSH_STRINGS[lang];
+  // An announcement carries its own words (the announcements table, already in
+  // the recipient's language). With none there is nothing to say: send nothing.
+  if (type === "announcement") {
+    const body = (text ?? "").trim();
+    return body ? { title, body } : null;
+  }
   // Badges are pushed by the send-badge-push function (batched), not the insert webhook.
   if (type === "badge_earned") return null;
   // The auto-add-brand confirmation: actor-less, brand name in ref_id. It used
@@ -49,6 +56,20 @@ export function buildMessage(
   return { title, body: fill(S[(known ? type : "other") as PushType], { a: actorName }) };
 }
 
+// A go key as the shells accept it inside a JS literal (Android refuses anything else).
+export const ANNOUNCEMENT_ACTION = /^[a-z][a-z0-9_]{1,40}$/;
+
+// The words of an announcement for one recipient: their language's translation
+// when there is one, the English otherwise.
+export function announcementText(
+  row: { body?: string | null; translations?: Record<string, unknown> | null } | null | undefined,
+  lang: Lang,
+): string {
+  if (!row) return "";
+  const t = row.translations && typeof row.translations === "object" ? row.translations[lang] : null;
+  return (typeof t === "string" && t.trim()) ? t.trim() : (row.body ?? "").trim();
+}
+
 // Where the app should navigate when a push is tapped. Mirrors the click targets
 // in the web notification panel (renderNotificationPanel in index.html).
 //
@@ -61,6 +82,7 @@ export function buildRoute(
   type: string,
   refId?: string | null,
   actorId?: string | null,
+  action?: string | null,
 ): PushRoute {
   const to = (route: string, id?: string | null): PushRoute =>
     // A route with no target would land the app on nothing — fall back to the
@@ -87,6 +109,12 @@ export function buildRoute(
       return to("messages", refId);
     case "badge_earned":
       return { route: "badges", id: null };
+    // An announcement opens the screen it is about: `action` is a key of the
+    // page's PROMO_ACTIONS, run by openPushRoute('go', key). Both shells hand an
+    // unknown route to the page, so this needs no app release. No action, or one
+    // that is not a plain key: the bell, where the announcement itself is.
+    case "announcement":
+      return action && ANNOUNCEMENT_ACTION.test(action) ? { route: "go", id: action } : { route: "bell", id: null };
     // share_comment opens the Shared-links modal in the panel — not a post,
     // profile or club — so the push lands on the bell like the request types.
     case "share_comment":

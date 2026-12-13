@@ -1,4 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
+import { announceInputError, isAnnouncementSegment, keepAnnouncementTranslations, parseSendAt } from "./lib.ts";
 import { FALLBACK_FACT, FALLBACK_FACT_TRANSLATIONS } from "../_shared/email-personalize.ts";
 import {
   batchSegment,
@@ -407,7 +408,7 @@ Deno.test("isKnownSegment — accepts one_done_winback", () => {
 // RPC — but missing from this whitelist, so choosing it failed with
 // "Unknown segment: never_logged" before the filter ever ran.
 Deno.test("isKnownSegment — accepts every segment the admin dropdown offers", () => {
-  for (const s of ["all", "one_done_winback", "never_logged", "year_recap"]) {
+  for (const s of ["all", "one_done_winback", "never_logged", "year_recap", "year_recap_unseen"]) {
     assertEquals(isKnownSegment(s), true, `expected known: ${s}`);
   }
 });
@@ -1045,4 +1046,45 @@ Deno.test("broadcast message ids — fixed, distinct, and tags SES accepts", () 
   assertEquals(BROADCAST_TEST_MSG_KEY, "broadcast_test");
   assertEquals(msgTag(BROADCAST_MSG_KEY), [{ Name: "wr_msg", Value: "broadcast" }]);
   assertEquals(msgTag(BROADCAST_TEST_MSG_KEY), [{ Name: "wr_msg", Value: "broadcast_test" }]);
+});
+
+// ── Sending later, and announcements ──
+const NOW = Date.parse("2026-12-13T12:00:00Z");
+Deno.test("parseSendAt — a time ahead within a year, as ISO; anything else is null", () => {
+  assertEquals(parseSendAt("2026-12-27T17:00:00Z", NOW), "2026-12-27T17:00:00.000Z");
+  assertEquals(parseSendAt("2026-12-27T09:00:00-08:00", NOW), "2026-12-27T17:00:00.000Z");
+  assertEquals(parseSendAt("2026-12-13T11:57:00Z", NOW), "2026-12-13T11:57:00.000Z");   // the click's own slack
+  assertEquals(parseSendAt("2026-12-13T11:00:00Z", NOW), null);
+  assertEquals(parseSendAt("2028-01-01T00:00:00Z", NOW), null);
+  for (const bad of ["", "  ", "soon", null, undefined, 5, {}]) assertEquals(parseSendAt(bad, NOW), null);
+});
+
+Deno.test("isAnnouncementSegment — only the audiences the database function knows", () => {
+  for (const s of ["all", "internal", "year_recap", "year_recap_unseen", "uid:0f8fad5b-d9cb-469f-a165-70867728950e"]) assertEquals(isAnnouncementSegment(s), true);
+  for (const s of ["never_logged", "lang_de", "uid:nope", "", null, undefined, 3]) assertEquals(isAnnouncementSegment(s), false);
+});
+
+Deno.test("announceInputError — text, length, action, audience and time", () => {
+  const ok = { body: "Your 2026 on the wrist is ready.", action: "open_year_recap", segment: "year_recap_unseen", send_at: "2026-12-27T17:00:00Z" };
+  assertEquals(announceInputError(ok, NOW), null);
+  assertEquals(announceInputError({ body: "Hello" }, NOW), null);                       // no action, everyone, now
+  assertEquals(announceInputError({ body: "Hello", action: "", send_at: "" }, NOW), null);
+  assertEquals(announceInputError({ ...ok, body: "   " }, NOW), "The announcement needs its text");
+  assertEquals(announceInputError({ ...ok, body: 7 }, NOW), "The announcement needs its text");
+  assertEquals(announceInputError({ ...ok, body: "x".repeat(179) }, NOW), "The announcement is too long (179 of 178 characters)");
+  assertEquals(announceInputError({ ...ok, body: "x".repeat(178) }, NOW), null);
+  assertEquals(announceInputError({ ...ok, action: "x');alert(1)" }, NOW), "Unknown button action");
+  assertEquals(announceInputError({ ...ok, action: 4 }, NOW), "Unknown button action");
+  assertEquals(announceInputError({ ...ok, segment: "lang_de" }, NOW), "Unknown audience: lang_de");
+  assertEquals(announceInputError({ ...ok, send_at: "2026-01-01T00:00:00Z" }, NOW), "The send time must be in the future, and within a year");
+});
+
+Deno.test("keepAnnouncementTranslations — strings that fit, trimmed; the rest left out", () => {
+  assertEquals(
+    keepAnnouncementTranslations({ de: " Fertig ", fr: "", it: 5, es: "x".repeat(179), pt: "Pronto" }),
+    { de: "Fertig", pt: "Pronto" },
+  );
+  assertEquals(keepAnnouncementTranslations({}), {});
+  // deno-lint-ignore no-explicit-any
+  assertEquals(keepAnnouncementTranslations(null as any), {});
 });

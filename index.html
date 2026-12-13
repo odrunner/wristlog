@@ -3685,6 +3685,7 @@
             <option value="one_done_winback">One-and-done loggers (win-back)</option>
             <option value="never_logged">Never logged a wear (excl. onboarding drip)</option>
             <option value="year_recap">Has a year story (Year on the Wrist)</option>
+            <option value="year_recap_unseen">Has a year story, not been past its cover</option>
             <option value="lang_es">Spanish-speaking time zones</option>
             <option value="lang_it">Italian time zones</option>
             <option value="lang_fr">French time zones</option>
@@ -3747,6 +3748,15 @@
           </div>
         </div>
 
+        <!-- Send later. Empty = queued now, as before. The request is kept
+             server-side (scheduled_broadcasts) and replayed at its time, so the
+             audience is the one that exists then. -->
+        <div class="draft-form-row u-mb-2">
+          <label for="broadcast-send-at">Send on (optional)</label>
+          <input type="datetime-local" id="broadcast-send-at">
+          <div class="text-meta u-mt-1">Leave empty to queue it now. Your local time. The audience is worked out when it sends.</div>
+        </div>
+
         <!-- Actions -->
         <div class="u-gap-2 u-d-flex">
           <button class="btn btn-ghost btn-lg btn-grow" id="broadcast-test-btn" onclick="sendBroadcastTest()">Send Test to Me</button>
@@ -3755,6 +3765,44 @@
         <div id="broadcast-status" aria-live="polite" class="u-fs-base u-mt-2"></div>
         <div id="broadcast-queue-status" aria-live="polite" class="text-meta u-mt-1-5"></div>
       </div>
+
+      <!-- Announcement: one short message as a push and a bell row (announcements
+           table; sent by the database at its time). Written once in English. -->
+      <div class="row-between u-mb-3">
+        <div class="eyebrow">Announcement (push and bell)</div>
+      </div>
+      <div class="u-bg-surface2 u-r- u-pt-3-5 u-pr-3-5 u-pb-3-5 u-pl-3-5 u-mb-4">
+        <div class="draft-form-row">
+          <label for="announce-body">Message (up to 178 characters; translated for members who use another language)</label>
+          <textarea id="announce-body" rows="3" maxlength="178" placeholder="Your 2026 on the wrist is ready."></textarea>
+        </div>
+        <div class="draft-form-row u-mb-2">
+          <label for="announce-action">A tap opens</label>
+          <select id="announce-action"></select>
+        </div>
+        <div class="draft-form-row u-mb-2">
+          <label for="announce-segment">Audience</label>
+          <select id="announce-segment">
+            <option value="all">All members (updates opt-in)</option>
+            <option value="year_recap">Has a year story (Year on the Wrist)</option>
+            <option value="year_recap_unseen">Has a year story, not been past its cover</option>
+            <option value="internal">Internal accounts only</option>
+          </select>
+        </div>
+        <div class="draft-form-row u-mb-2">
+          <label for="announce-send-at">Send on (optional)</label>
+          <input type="datetime-local" id="announce-send-at">
+          <div class="text-meta u-mt-1">Leave empty to send it now. Your local time.</div>
+        </div>
+        <div class="u-gap-2 u-d-flex">
+          <button class="btn btn-ghost btn-lg btn-grow" id="announce-test-btn" onclick="sendAnnouncement(true)">Send Test to Me</button>
+          <button class="btn btn-primary btn-lg btn-grow" id="announce-send-btn" onclick="sendAnnouncement(false)">Send to Audience</button>
+        </div>
+        <div id="announce-status" aria-live="polite" class="u-fs-base u-mt-2"></div>
+      </div>
+
+      <!-- What is waiting for its time: scheduled emails and announcements. -->
+      <div id="broadcast-scheduled-list" class="stack-2-5 u-mb-4"></div>
     </div>
 
     <!-- Tab: Campaigns -->
@@ -8817,7 +8865,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.08.42';
+const APP_VERSION = '13.08.56';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -11855,6 +11903,29 @@ async function loadNotifications() {
   unreadNotifCount = shaped.unread;
   if (dmEnabled()) applyDmUnread(shaped.dmUnread);
   updateBellBadge();
+  loadAnnouncementTexts();
+}
+
+// An announcement's bell row holds only the announcement's id (ref_id); its
+// text, translations and tap destination live in `announcements`, readable by
+// a member who has a row for it. Fetched once per announcement.
+const _announcements = {};
+async function loadAnnouncementTexts() {
+  const want = [...new Set(userNotifs.filter(n => n.type === 'announcement' && n.ref_id && !_announcements[n.ref_id]).map(n => n.ref_id))];
+  if (!want.length) return;
+  const { data } = await db.from('announcements').select('id, body, translations, action').in('id', want);
+  (data || []).forEach(a => { _announcements[a.id] = a; });
+  if (data && data.length && notifPanelOpen) renderNotificationPanel();
+}
+// The member's language when the announcement has it, English otherwise.
+function announcementBody(a, lang) {
+  if (!a) return '';
+  const t = a.translations && typeof a.translations === 'object' ? a.translations[lang] : null;
+  return (typeof t === 'string' && t.trim()) ? t.trim() : String(a.body || '').trim();
+}
+function openAnnouncement(id) {
+  const a = _announcements[id];
+  if (a && a.action) runGoLink(a.action);
 }
 
 // Fold the separately-fetched unread badge rows into the recency window, deduped
@@ -12320,6 +12391,7 @@ function renderNotificationPanel() {
                : n.type === 'friend_request'       ? (n._accepted || friendships.has(n.actor_id) || friendRequests.some(r => r.initiator_id === n.actor_id && r.status === 'accepted') ? `You and ${nm} are now close friends` : n._declined || !friendRequests.some(r => r.initiator_id === n.actor_id && r.status === 'pending') ? `Close friend request from ${nm} declined` : `${nm} wants to be close friends`)
                : n.type === 'friend_accepted'      ? `You and ${nm} are now close friends`
                : n.type === 'system'               ? (n.ref_id ? `Your requested brand "${escHtml(n.ref_id)}" has been added to WRotate!` : 'System notification')
+               : n.type === 'announcement'         ? escHtml(announcementBody(_announcements[n.ref_id], i18nLang()))
                : n.type === 'badge_earned'         ? (BADGE_BY_REF[Number(n.ref_id)]?.name ? `You earned the ${BADGE_BY_REF[Number(n.ref_id)].name} badge` : 'You earned a new badge') : '';
     const actionsHtml = (n.type === 'follow_request' && !n._declined && !frAccepted) ? `
       <div class="notif-follow-actions">
@@ -12368,13 +12440,17 @@ function renderNotificationPanel() {
       : (n.type === 'follow_request' || n.type === 'club_join_request' || n.type === 'club_invite' || n.type === 'friend_request' || n.type === 'system') ? ''
       : (n.type === 'club_join_accepted' || n.type === 'club_promoted') ? `toggleNotifPanel();openClubDetail(this.dataset.ref)`
       : n.type === 'badge_earned' ? `toggleNotifPanel();openBadgeWall()`
+      : n.type === 'announcement' ? (_announcements[n.ref_id]?.action ? `toggleNotifPanel();openAnnouncement(this.dataset.ref)` : '')
       : n.type === 'share_comment' ? `toggleNotifPanel();openShareCommentsFromNotif(this.dataset.ref)`
       : `viewUserProfile(this.dataset.actor)`;
-    const avatarHtml = n.type === 'badge_earned'
+    const avatarHtml = n.type === 'announcement'
+      ? `<div class="row-center feed-user-avatar u-w-9 u-h-9 u-fs-xl u-shrink-0" aria-hidden="true">★</div>`
+      : n.type === 'badge_earned'
       ? `<div class="row-center feed-user-avatar u-w-9 u-h-9 u-fs-xl u-shrink-0">🏅</div>`
       : n.type === 'share_comment'
       ? `<div class="row-center feed-user-avatar u-w-9 u-h-9 u-fs-xl u-shrink-0">💬</div>`
       : `<div class="feed-user-avatar u-fs-sm u-cur-pointer" onclick="event.stopPropagation();toggleNotifPanel();viewUserProfile('${n.actor_id}')">${profileInitials(n.actor)}</div>`;
+    if (n.type === 'announcement' && !body) return '';   // text not fetched yet, or the announcement is gone
     return `
       <div class="notif-item ${n.is_read ? '' : 'notif-unread'}" id="notif-${n.id}" data-ref="${escAttr(n.ref_id || '')}" data-actor="${escAttr(n.actor_id || '')}" onclick="${notifClick}">
         ${avatarHtml}
@@ -21895,6 +21971,7 @@ function showAdminPage() {
   renderBroadcastDrafts();
   importServerBroadcastDrafts();
   renderBroadcastQueueStatus();
+  renderBroadcastScheduled();
   renderDevFlags();
   renderDevExperiments();
 }
@@ -27120,11 +27197,13 @@ async function sendBroadcastAll() {
   const plan = n
     ? `First batch of ${n}, rest held for your review.`
     : 'Everyone at once — no review step.';
+  const sendAt = scheduleFieldIso('broadcast-send-at');
+  if (sendAt === false) { toast('Pick a send time in the future, or leave it empty', 'error'); return; }
   statusEl.innerHTML = `<div class="u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-bg-surface2 u-r-btn" role="alertdialog" aria-label="Confirm broadcast">
-    <div class="u-c-danger-text u-fw-semibold u-mb-1">Send to ${escHtml(segmentLabel)}?</div>
+    <div class="u-c-danger-text u-fw-semibold u-mb-1">${sendAt ? `Schedule for ${escHtml(scheduleWhenText(sendAt))}, to ${escHtml(segmentLabel)}?` : `Send to ${escHtml(segmentLabel)}?`}</div>
     <div class="text-secondary u-mb-2">${escHtml(plan)}</div>
     <div class="u-gap-2 u-d-flex">
-      <button class="btn btn-primary btn-sm" id="broadcast-confirm-yes" onclick="confirmBroadcastAll()">Yes, queue it</button>
+      <button class="btn btn-primary btn-sm" id="broadcast-confirm-yes" onclick="confirmBroadcastAll()">${sendAt ? 'Yes, schedule it' : 'Yes, queue it'}</button>
       <button class="btn btn-ghost btn-sm" onclick="document.getElementById('broadcast-status').innerHTML='';document.getElementById('broadcast-send-btn').focus()">Cancel</button>
     </div>
   </div>`;
@@ -27175,10 +27254,17 @@ async function confirmBroadcastAll() {
       },
       // priority = this draft's position in Saved Drafts, so the order set
       // there decides which queued broadcast drains first.
-      body: JSON.stringify({ subject, html, enqueue: true, priority: currentDraftPriority(), segment: document.getElementById('broadcast-segment')?.value || 'all', first_batch: firstBatch, translate: broadcastTranslateOn() }),
+      body: JSON.stringify({ subject, html, enqueue: true, priority: currentDraftPriority(), segment: document.getElementById('broadcast-segment')?.value || 'all', first_batch: firstBatch, translate: broadcastTranslateOn(), send_at: scheduleFieldIso('broadcast-send-at') || undefined }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Failed');
+    if (data.scheduled) {
+      statusEl.innerHTML = `<span class="text-success">Scheduled for ${escHtml(scheduleWhenText(data.send_at))}. It is listed under Scheduled, where it can be cancelled.</span>`;
+      toast('Broadcast scheduled');
+      document.getElementById('broadcast-send-at').value = '';
+      renderBroadcastScheduled();
+      return;
+    }
     // data.held is authoritative, not firstBatch: the server holds nothing when
     // the batch covers the whole audience, so echoing the requested number here
     // would promise a review gate that doesn't exist.
@@ -27196,6 +27282,123 @@ async function confirmBroadcastAll() {
     _broadcastSending = false;
     setBroadcastBtnsDisabled(false);
   }
+}
+
+// ── Sending later, and announcements (admin) ──
+// A "Send on" box: '' when empty (send now), the UTC time when it holds a time
+// ahead, false when it holds anything else.
+function scheduleFieldIso(id) {
+  const v = document.getElementById(id)?.value;
+  if (!v) return '';
+  const t = new Date(v).getTime();
+  if (!Number.isFinite(t) || t <= Date.now()) return false;
+  return new Date(t).toISOString();
+}
+function scheduleWhenText(iso) {
+  const d = new Date(iso);
+  return Number.isFinite(d.getTime())
+    ? d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+    : '';
+}
+const ANNOUNCE_SEGMENT_LABELS = {
+  all: 'All members', year_recap: 'Has a year story', year_recap_unseen: 'Year story, not past its cover', internal: 'Internal accounts',
+};
+function announceSegmentLabel(seg) {
+  return ANNOUNCE_SEGMENT_LABELS[seg] || (String(seg || '').startsWith('uid:') ? 'One member' : String(seg || ''));
+}
+function fillAnnounceActions() {
+  const sel = document.getElementById('announce-action');
+  if (!sel || sel.options.length) return;
+  sel.innerHTML = '<option value="">The bell (no screen)</option>' + Object.keys(PROMO_ACTIONS)
+    .map((k) => `<option value="${escAttr(k)}">${escHtml(PROMO_ACTION_LABELS[k] || k)}</option>`).join('');
+}
+let _announceSending = false;
+// test: to the admin's own account only, now. Otherwise the chosen audience, at
+// the chosen time; a real send asks first, in place, like the email composer.
+async function sendAnnouncement(test, confirmed) {
+  if (_announceSending || !currentUser) return;
+  const statusEl = document.getElementById('announce-status');
+  const body = document.getElementById('announce-body')?.value?.trim();
+  if (!body) { toast('Write the message first', 'error'); return; }
+  const sendAt = test ? '' : scheduleFieldIso('announce-send-at');
+  if (sendAt === false) { toast('Pick a send time in the future, or leave it empty', 'error'); return; }
+  const segment = test ? 'uid:' + currentUser.id : (document.getElementById('announce-segment')?.value || 'all');
+  if (!test && !confirmed) {
+    statusEl.innerHTML = `<div class="u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-bg-surface2 u-r-btn" role="alertdialog" aria-label="Confirm announcement">
+      <div class="u-c-danger-text u-fw-semibold u-mb-1">${sendAt ? `Schedule for ${escHtml(scheduleWhenText(sendAt))}` : 'Send now'}, to ${escHtml(announceSegmentLabel(segment))}?</div>
+      <div class="text-secondary u-mb-2">A push to their phones and a row in their bell.</div>
+      <div class="u-gap-2 u-d-flex">
+        <button class="btn btn-primary btn-sm" id="announce-confirm-yes" onclick="sendAnnouncement(false, true)">${sendAt ? 'Yes, schedule it' : 'Yes, send it'}</button>
+        <button class="btn btn-ghost btn-sm" onclick="document.getElementById('announce-status').innerHTML='';document.getElementById('announce-send-btn').focus()">Cancel</button>
+      </div>
+    </div>`;
+    setTimeout(() => document.getElementById('announce-confirm-yes')?.focus(), 50);
+    return;
+  }
+  _announceSending = true;
+  ['announce-test-btn', 'announce-send-btn'].forEach((id) => { const b = document.getElementById(id); if (b) b.disabled = true; });
+  statusEl.innerHTML = '<span class="text-gold">Translating and saving…</span>';
+  try {
+    const session = await db.auth.getSession();
+    const res = await fetch(SUPABASE_URL + '/functions/v1/send-broadcast', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + session.data?.session?.access_token, 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+      body: JSON.stringify({ announce: { body, action: document.getElementById('announce-action')?.value || null, segment, send_at: sendAt || undefined } }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed');
+    const missing = (data.untranslated || []).length ? ` English only for: ${data.untranslated.join(', ')}.` : '';
+    const what = test ? 'Test sent to your account.' : (sendAt ? `Scheduled for ${scheduleWhenText(data.send_at)}.` : 'Sent.');
+    statusEl.innerHTML = `<span class="text-success">${escHtml(what + missing)}</span>`;
+    toast(test ? 'Test announcement sent' : (sendAt ? 'Announcement scheduled' : 'Announcement sent'));
+    if (!test) document.getElementById('announce-send-at').value = '';
+    renderBroadcastScheduled();
+    if (test) loadNotifications();
+  } catch (e) {
+    statusEl.innerHTML = `<span class="text-danger">Error: ${escHtml(e.message)}</span>`;
+    toast('Announcement failed: ' + e.message, 'error');
+  } finally {
+    _announceSending = false;
+    ['announce-test-btn', 'announce-send-btn'].forEach((id) => { const b = document.getElementById(id); if (b) b.disabled = false; });
+  }
+}
+// Scheduled emails and announcements still waiting, soonest first, plus the
+// last few that went (so a send that failed at its time is not silent).
+async function renderBroadcastScheduled() {
+  const el = document.getElementById('broadcast-scheduled-list');
+  if (!el) return;
+  fillAnnounceActions();
+  const [em, an] = await Promise.all([
+    db.from('scheduled_broadcasts').select('id, label, payload, send_at, status, result').neq('status', 'cancelled').order('send_at', { ascending: false }).limit(12),
+    db.from('announcements').select('id, body, action, segment, send_at, status, recipients').neq('status', 'cancelled').not('segment', 'like', 'uid:%').order('send_at', { ascending: false }).limit(12),
+  ]);
+  const items = [
+    ...(em.data || []).map((r) => ({ kind: 'email', id: r.id, text: r.label, seg: (r.payload && r.payload.segment) || 'all', at: r.send_at, status: r.status,
+      note: r.status === 'queued' ? `${Number(r.result && r.result.queued) || 0} queued` : (r.status === 'failed' ? String((r.result && r.result.error) || 'failed') : '') })),
+    ...(an.data || []).map((r) => ({ kind: 'push', id: r.id, text: r.body, seg: announceSegmentLabel(r.segment), at: r.send_at, status: r.status,
+      note: r.status === 'sent' || r.status === 'sending' ? `${Number(r.recipients) || 0} members` : '' })),
+  ];
+  const waiting = items.filter((i) => i.status === 'scheduled').sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  const gone = items.filter((i) => i.status !== 'scheduled').sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 5);
+  if (!waiting.length && !gone.length) { el.innerHTML = ''; return; }
+  const row = (i) => `<div class="panel panel-pad-3" data-sched-kind="${i.kind}" data-sched-id="${escAttr(i.id)}">
+      <div class="row-tight">
+        <span class="tag">${i.kind === 'email' ? 'Email' : 'Push'}</span>
+        <span class="grow-clip u-to-ellipsis u-ws-nowrap">${escHtml(i.text || '')}</span>
+        ${i.status === 'scheduled' ? `<button class="btn btn-ghost btn-xs" onclick="cancelScheduled(this.closest('[data-sched-id]'))">Cancel</button>` : ''}
+      </div>
+      <div class="text-meta u-mt-0-5">${escHtml(scheduleWhenText(i.at))} · ${escHtml(String(i.seg))}${i.status === 'scheduled' ? '' : ' · ' + escHtml(i.status)}${i.note ? ' · ' + escHtml(i.note) : ''}</div>
+    </div>`;
+  el.innerHTML = (waiting.length ? `<div class="eyebrow">Scheduled</div>${waiting.map(row).join('')}` : '')
+    + (gone.length ? `<div class="eyebrow">Recently sent on schedule</div>${gone.map(row).join('')}` : '');
+}
+async function cancelScheduled(rowEl) {
+  if (!rowEl) return;
+  const table = rowEl.dataset.schedKind === 'email' ? 'scheduled_broadcasts' : 'announcements';
+  const { data, error } = await db.from(table).update({ status: 'cancelled' }).eq('id', rowEl.dataset.schedId).eq('status', 'scheduled').select('id');
+  if (error || !data || !data.length) toast('Could not cancel: it may have gone out already', 'error');
+  else toast('Cancelled');
+  renderBroadcastScheduled();
 }
 
 // ══════════════════════════════════════════
@@ -37761,6 +37964,8 @@ function openPushRoute(route, id) {
     if (id) openDmThread(id);
     return;
   }
+  // An announcement: id is a PROMO_ACTIONS key (the same screens an email button opens).
+  if (route === 'go' && runGoLink(id)) return;
   if (typeof openNotifPanel === 'function') openNotifPanel();
 }
 

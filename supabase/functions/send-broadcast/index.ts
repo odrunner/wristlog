@@ -55,6 +55,9 @@ import {
   withUnsubFooter,
   utcDayStart,
   validateBroadcastInput,
+  announceInputError,
+  keepAnnouncementTranslations,
+  parseSendAt,
 } from "./lib.ts";
 import type { FactPoolRow } from "./lib.ts";
 // Same personalization the onboarding drip uses, so a broadcast carrying the
@@ -73,6 +76,7 @@ import {
 import { pickLang } from "../_shared/lang.ts";
 import type { Lang } from "../_shared/lang.ts";
 import type { Fields, OtherLang } from "../_shared/translate-lib.ts";
+import { OTHER_LANGS } from "../_shared/translate-lib.ts";
 import { translateFields, translateMany } from "../_shared/translate.ts";
 // Transport: ../_shared/mailer.ts (AWS SES).
 import { currentProvider, sendBatch, sendEmail as sendProviderEmail } from "../_shared/mailer.ts";
@@ -197,7 +201,18 @@ async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders() });
   }
+  // deno-lint-ignore no-explicit-any
+  let body: any;
+  try { body = await req.json(); } catch (_) { return jsonResponse({ error: "Invalid JSON" }, 400); }
+  // The scheduler's own call: queue the broadcasts whose time has come.
+  if (body && body.run_scheduled) return await runScheduled(req);
+  return await handleBody(req, body ?? {}, false);
+}
 
+// `trusted`: the call comes from runScheduled(), replaying a request the admin
+// made (and was checked for) when they scheduled it.
+// deno-lint-ignore no-explicit-any
+async function handleBody(req: Request, body: any, trusted: boolean): Promise<Response> {
   try {
     const authHeader = req.headers.get("Authorization") ?? "";
     const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
@@ -207,7 +222,6 @@ async function handle(req: Request): Promise<Response> {
     // invalidate links already delivered. See audit S4.
     const unsubKey = Deno.env.get("UNSUBSCRIBE_HMAC_SECRET") ?? "";
 
-    const body = await req.json();
     const { subject, html, test_email, segment = "all", campaign_id, cohort, dry_run, limit, enqueue, drain, priority, first_batch, translate, test_lang } = body;
     // Drain order for a queued broadcast: lower goes first, id breaks ties.
     // Comes from the draft's position in the admin's Saved Drafts list, so the
@@ -224,7 +238,7 @@ async function handle(req: Request): Promise<Response> {
     const isCronDrain = !!drain &&
       triggerSecretOk(req.headers.get("x-campaign-secret"), cronSecret);
 
-    if (!isCronDrain) {
+    if (!isCronDrain && !trusted) {
       // Verify the caller is admin
       const token = authHeader.replace("Bearer ", "");
       const supabaseAuth = createClient(supabaseUrl, supabaseServiceKey);
@@ -245,6 +259,12 @@ async function handle(req: Request): Promise<Response> {
     if (drain) {
       const supabase = createClient(supabaseUrl, supabaseServiceKey);
       return await drainQueue(supabase, supabaseUrl, supabaseServiceKey, !!body.quota_only);
+    }
+
+    // An announcement (push + bell row), now or at a set time. Admin only.
+    if (body.announce) {
+      if (trusted) return jsonResponse({ error: "Not available here" }, 400);
+      return await createAnnouncement(createClient(supabaseUrl, supabaseServiceKey), body.announce);
     }
 
     const inputError = validateBroadcastInput({ subject, html, cohort, campaign_id, segment });
@@ -312,6 +332,22 @@ async function handle(req: Request): Promise<Response> {
       }
       const result = await sendEmail(test_email, tSubject, tHtml, testHeaders);
       return jsonResponse({ sent: 1, test: true, unsub_footer: !!testHeaders, result });
+    }
+
+    // Send later: keep the request as it is and stop. The job
+    // `run-scheduled-broadcasts` replays it through this same function at its
+    // time, so the audience is the one that exists then, not today's.
+    if (body.send_at != null && body.send_at !== "" && !trusted) {
+      const when = parseSendAt(body.send_at, Date.now());
+      if (!when) return jsonResponse({ error: "The send time must be in the future, and within a year" }, 400);
+      if (cohort || campaign_id || limit || dry_run) return jsonResponse({ error: "Only a plain send to a segment can be scheduled" }, 400);
+      const { data: row, error: schErr } = await supabase.from("scheduled_broadcasts").insert({
+        label: subject,
+        payload: { subject, html: safeHtml, segment, translate: translate !== false, first_batch: first_batch ?? null, priority: queuePriority },
+        send_at: when,
+      }).select("id, send_at").single();
+      if (schErr || !row) return jsonResponse({ error: "Could not schedule", details: schErr?.message }, 500);
+      return jsonResponse({ scheduled: true, id: row.id, send_at: row.send_at, segment });
     }
 
     // Production mode: send to all users
@@ -404,7 +440,13 @@ async function handle(req: Request): Promise<Response> {
     // story to open, so the announcement must not reach them. Paged: PostgREST
     // returns at most 1000 rows a call. A failed read sends to nobody.
     if (segment === "year_recap") {
-      const year = new Date().getUTCFullYear();
+      // The year whose story is live, not the calendar year: in January the
+      // story members are being sent to is still last year's.
+      const { data: liveYear, error: lyErr } = await supabase.rpc("year_recap_live_year");
+      if (lyErr || !liveYear) {
+        return jsonResponse({ error: "Failed to resolve the live year story", details: lyErr }, 500);
+      }
+      const year = Number(liveYear);
       const ids: string[] = [];
       for (let from = 0; ; from += 1000) {
         const { data: rows, error: yrErr } = await supabase.from("year_recaps")
@@ -417,6 +459,22 @@ async function handle(req: Request): Promise<Response> {
         if (!rows || rows.length < 1000) break;
       }
       eligibleProfiles = keepIds(eligibleProfiles, ids);
+    }
+
+    // Segment filter: "year_recap_unseen" — members with a story who have not
+    // been past its cover (one definition, in SQL, shared with announcements).
+    // A failed read sends to nobody.
+    if (segment === "year_recap_unseen") {
+      const ids: string[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data: rows, error: uErr } = await supabase.rpc("year_recap_unseen_ids").range(from, from + 999);
+        if (uErr) {
+          return jsonResponse({ error: "Failed to resolve year-recap-unseen segment", details: uErr }, 500);
+        }
+        for (const r of (rows || []) as unknown[]) ids.push(typeof r === "string" ? r : String((r as { year_recap_unseen_ids?: string }).year_recap_unseen_ids ?? ""));
+        if (!rows || rows.length < 1000) break;
+      }
+      eligibleProfiles = keepIds(eligibleProfiles, ids.filter(Boolean));
     }
 
     // Segment filter: "lang_<code>" — members whose timezone is in that
@@ -660,6 +718,89 @@ async function handle(req: Request): Promise<Response> {
 // Nightly drain: send queued broadcast rows with whatever daily quota remains.
 // used_today comes from email_events (ses-webhook logs every send from every
 // function), so transactional + campaign email automatically takes priority.
+// Queue every scheduled broadcast whose time has come (at most two a run: each
+// may translate into six languages), then drain, so a scheduled email goes out
+// at its time and not at the nightly drain. Called by pg_cron with the campaign
+// secret. A row is claimed first ('running'), so two overlapping runs cannot
+// queue it twice; if this run dies after queueing, the nightly drain sends it.
+async function runScheduled(req: Request): Promise<Response> {
+  if (!triggerSecretOk(req.headers.get("x-campaign-secret"), Deno.env.get("CAMPAIGN_TRIGGER_SECRET") ?? "")) {
+    return jsonResponse({ error: "Unauthorized" }, 403);
+  }
+  const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+  const key = serviceKey();
+  const supabase = createClient(supabaseUrl, key);
+  const { data: due, error: dueErr } = await supabase.from("scheduled_broadcasts")
+    .select("id").eq("status", "scheduled").lte("send_at", new Date().toISOString())
+    .order("send_at").limit(2);
+  if (dueErr) return jsonResponse({ error: "Could not read the schedule", details: dueErr.message }, 500);
+  const ran: { id: string; status: string }[] = [];
+  for (const d of due || []) {
+    const { data: claimed } = await supabase.from("scheduled_broadcasts")
+      .update({ status: "running", ran_at: new Date().toISOString() })
+      .eq("id", d.id).eq("status", "scheduled").select("id, payload").maybeSingle();
+    if (!claimed) continue;
+    let status = "failed";
+    let result: unknown = null;
+    try {
+      const res = await handleBody(req, { ...(claimed.payload as Record<string, unknown>), enqueue: true }, true);
+      result = await res.json();
+      if (res.ok) status = "queued";
+    } catch (e) {
+      result = { error: String(e) };
+    }
+    await supabase.from("scheduled_broadcasts").update({ status, result }).eq("id", d.id);
+    ran.push({ id: d.id, status });
+  }
+  let drained: unknown = null;
+  if (ran.some((r) => r.status === "queued")) {
+    // deno-lint-ignore no-explicit-any
+    try { drained = await (await drainQueue(supabase as any, supabaseUrl, key)).json(); }
+    catch (e) { drained = { error: String(e) }; }
+  }
+  console.log(`[send-broadcast] Scheduled run: ${JSON.stringify(ran)}`);
+  return jsonResponse({ ran, drained });
+}
+
+// One announcement: its English text, a translation per language, where a tap
+// goes, who it is for and when. The database sends it (announcements_deliver,
+// every 5 minutes); one that is due now is delivered at once.
+async function createAnnouncement(
+  // deno-lint-ignore no-explicit-any
+  supabase: any,
+  input: { body?: unknown; action?: unknown; segment?: unknown; send_at?: unknown; translate?: unknown },
+): Promise<Response> {
+  const bad = announceInputError(input, Date.now());
+  if (bad) return jsonResponse({ error: bad }, 400);
+  const text = String(input.body).trim();
+  const sendAt = (input.send_at != null && input.send_at !== "") ? parseSendAt(input.send_at, Date.now())! : new Date().toISOString();
+  const found: Record<string, unknown> = {};
+  if (input.translate !== false) {
+    const done = await translateMany({ body: text }, OTHER_LANGS, { tag: "announcement", timeoutMs: 60000 });
+    for (const [lang, f] of done) found[lang] = f.body;
+  }
+  const translations = keepAnnouncementTranslations(found);
+  const { data: row, error } = await supabase.from("announcements").insert({
+    body: text,
+    translations,
+    action: input.action ? String(input.action) : null,
+    segment: typeof input.segment === "string" && input.segment ? input.segment : "all",
+    send_at: sendAt,
+  }).select("id, send_at").single();
+  if (error || !row) return jsonResponse({ error: "Could not save the announcement", details: error?.message }, 500);
+  let delivered: unknown = null;
+  if (Date.parse(row.send_at) <= Date.now()) {
+    const { data, error: dErr } = await supabase.rpc("announcements_deliver");
+    delivered = dErr ? { error: dErr.message } : data;
+  }
+  return jsonResponse({
+    announced: true, id: row.id, send_at: row.send_at,
+    translated: Object.keys(translations).sort(),
+    untranslated: input.translate === false ? [] : OTHER_LANGS.filter((l) => !translations[l]),
+    delivered,
+  });
+}
+
 async function drainQueue(supabase: ReturnType<typeof createClient>, supabaseUrl: string, serviceKey: string, quotaOnly = false) {
   // Unsubscribe links use a dedicated secret when set, else the service-role key.
   // The verifier accepts both, so rotating the service-role key does not invalidate

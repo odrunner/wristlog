@@ -94,6 +94,7 @@ export function isKnownSegment(segment: string | undefined | null): boolean {
   if (segment === "one_done_winback") return true;
   if (segment === "never_logged") return true;
   if (segment === "year_recap") return true;               // members who have a year story
+  if (segment === "year_recap_unseen") return true;        // ... and have not been past its cover
   if (segment === "batch_1" || segment === "batch_2" || segment === "batch_3") return true;
   if (segmentUserId(segment)) return true;                 // uid:<uuid>
   if (segmentLanguage(segment)) return true;               // lang_<code>
@@ -103,6 +104,53 @@ export function isKnownSegment(segment: string | undefined | null): boolean {
     return hasSuffix ? parseBatchSuffix(segment) !== null : true; // reject malformed NofM
   }
   return false;
+}
+
+// ── Sending later ──
+// When a scheduled send should go out: an ISO time, not in the past (five
+// minutes of slack for the click itself) and at most a year ahead. Anything
+// else is null, and the caller refuses the request instead of guessing.
+export function parseSendAt(value: unknown, nowMs: number): string | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const t = Date.parse(value);
+  if (!Number.isFinite(t)) return null;
+  if (t < nowMs - 5 * 60_000 || t > nowMs + 366 * 86_400_000) return null;
+  return new Date(t).toISOString();
+}
+
+// ── Announcements (a push + a bell row; sql/2026-12-13-announcements-and-scheduled-broadcasts.sql) ──
+export const ANNOUNCEMENT_MAX = 178;   // what a lock screen shows without cutting it
+// The audiences announcement_audience() knows. An unknown one would reach nobody there.
+export function isAnnouncementSegment(segment: unknown): boolean {
+  if (typeof segment !== "string") return false;
+  if (["all", "internal", "year_recap", "year_recap_unseen"].includes(segment)) return true;
+  return segmentUserId(segment) !== null;
+}
+// `action` is a key of the page's PROMO_ACTIONS (where a tap goes); none = the bell.
+export function announceInputError(
+  input: { body?: unknown; action?: unknown; segment?: unknown; send_at?: unknown },
+  nowMs: number,
+): string | null {
+  const body = typeof input.body === "string" ? input.body.trim() : "";
+  if (!body) return "The announcement needs its text";
+  if (body.length > ANNOUNCEMENT_MAX) return `The announcement is too long (${body.length} of ${ANNOUNCEMENT_MAX} characters)`;
+  if (input.action != null && input.action !== "" && !(typeof input.action === "string" && /^[a-z][a-z0-9_]{1,40}$/.test(input.action))) {
+    return "Unknown button action";
+  }
+  if (!isAnnouncementSegment(input.segment ?? "all")) return `Unknown audience: ${String(input.segment)}`;
+  if (input.send_at != null && input.send_at !== "" && !parseSendAt(input.send_at, nowMs)) {
+    return "The send time must be in the future, and within a year";
+  }
+  return null;
+}
+// Translations worth keeping: a string that fits. Anything else is left out and
+// that language reads the English.
+export function keepAnnouncementTranslations(found: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [lang, text] of Object.entries(found || {})) {
+    if (typeof text === "string" && text.trim() && text.trim().length <= ANNOUNCEMENT_MAX) out[lang] = text.trim();
+  }
+  return out;
 }
 
 // Strip script/embed/handler attributes + dangerous URI schemes from admin HTML.

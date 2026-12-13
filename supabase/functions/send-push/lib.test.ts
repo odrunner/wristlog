@@ -5,6 +5,7 @@ import {
   base64UrlEncode,
   base64UrlEncodeBytes,
   buildAlertPayload,
+  announcementText,
   buildMessage,
   buildRoute,
   isDeadToken,
@@ -294,4 +295,34 @@ Deno.test("buildMessage — language does not change which rows send nothing", (
   assertEquals(buildMessage("brand_new_type", "Mason", null, "es")!.body, "Mason te envió una notificación");
   assertEquals(buildMessage("other", "Mason", null, "en")!.body, "Mason sent you a notification");
   assertEquals(Object.keys(PUSH_STRINGS.tr).length, PUSH_TYPES.length);
+});
+
+Deno.test("announcement — the message is its own text, and nothing without text", () => {
+  assertEquals(buildMessage("announcement", "Someone", "id-1", "en", "Your 2026 is ready"), { title: "WRotate", body: "Your 2026 is ready" });
+  assertEquals(buildMessage("announcement", "Someone", "id-1", "en", "  "), null);
+  assertEquals(buildMessage("announcement", "Someone", "id-1", "en"), null);
+  // The text of another type is never replaced.
+  assertEquals(buildMessage("like", "A", null, "en", "ignored")?.body, "A liked your post");
+});
+
+Deno.test("announcementText — the recipient's language, English otherwise", () => {
+  const row = { body: " Ready ", translations: { de: "Fertig", fr: "  ", it: 5 } };
+  assertEquals(announcementText(row, "de"), "Fertig");
+  assertEquals(announcementText(row, "en"), "Ready");
+  assertEquals(announcementText(row, "fr"), "Ready");
+  assertEquals(announcementText(row, "it"), "Ready");
+  assertEquals(announcementText({ body: "Ready", translations: null }, "de"), "Ready");
+  assertEquals(announcementText(null, "de"), "");
+  assertEquals(announcementText({}, "en"), "");
+});
+
+Deno.test("announcement — a tap runs its action, or opens the bell", () => {
+  assertEquals(buildRoute("announcement", "id-1", null, "open_year_recap"), { route: "go", id: "open_year_recap" });
+  assertEquals(buildRoute("announcement", "id-1", null, null), { route: "bell", id: null });
+  assertEquals(buildRoute("announcement", "id-1", null), { route: "bell", id: null });
+  // Nothing that could break out of the JS literal the shells build.
+  assertEquals(buildRoute("announcement", "id-1", null, "x');alert(1);('"), { route: "bell", id: null });
+  assertEquals(buildRoute("announcement", "id-1", null, "Open-Stats"), { route: "bell", id: null });
+  // The action of another type is ignored.
+  assertEquals(buildRoute("like", "log-1", "actor-1", "open_stats"), { route: "post", id: "log-1" });
 });
