@@ -168,7 +168,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=4083e4bc">
+  <link rel="stylesheet" href="/design-system.css?v=13c2967a">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -176,7 +176,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=2ea42573', it: 'i18n/it.js?v=920a91a7', fr: 'i18n/fr.js?v=0f34b35d', tr: 'i18n/tr.js?v=c13a06da', de: 'i18n/de.js?v=ef9ad7a5', pt: 'i18n/pt.js?v=d76fff26' };
+      var FILES = { es: 'i18n/es.js?v=cf13a095', it: 'i18n/it.js?v=099f2ee4', fr: 'i18n/fr.js?v=ae64d7f1', tr: 'i18n/tr.js?v=23ed2561', de: 'i18n/de.js?v=4d345692', pt: 'i18n/pt.js?v=38b2debe' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -1238,17 +1238,12 @@
     .streak-cal-month { font-weight:var(--fw-semibold); font-size:var(--fs-body); }
     .streak-cal-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:var(--space-1); }
     .streak-cal-dow { text-align:center; font-weight:var(--fw-bold); text-transform:uppercase; padding-bottom:var(--space-1); }
-    .streak-cal-cell { aspect-ratio:1; display:flex; align-items:center; justify-content:center; border-radius:var(--radius-btn); background:var(--surface2); }
-    .streak-cal-blank { background:transparent; }
-    .streak-cal-cell.logged { background:var(--gold); color:var(--black); font-weight:var(--fw-bold); }
-    .streak-cal-cell.today, .scf-cell.today .scf-disc { outline:var(--bw-2) solid var(--gold); outline-offset:calc(-1 * var(--bw-2)); }
-    .streak-cal-cell.future, .scf-cell.future { opacity:var(--opacity-faint); }
-    .streak-cal-cell.frozen, .scf-disc.frozen { background:var(--streak-frozen-bg); color:var(--streak-frozen-ink); font-weight:var(--fw-bold); }
-    .streak-cal-cell.nowatch { background:var(--surface2); color:var(--muted); font-weight:var(--fw-bold); text-decoration:line-through; }
-    .streak-cal-cell.rest { background:var(--surface2); color:var(--muted); position:relative; }
-    .streak-cal-cell.rest::after, .scf-disc.rest::after { content:''; position:absolute; bottom:var(--size-1); left:50%; transform:translateX(-50%); width:var(--size-1); height:var(--size-1); border-radius:var(--radius-round); background:var(--muted); opacity:var(--opacity-soft); }
-    /* Faces layout (experiment streak_cal_faces): a round watch photo per day, the date under it, and a row under the grid for the day tapped */
-    .streak-cal-grid.faces { row-gap:var(--space-2); }
+    .scf-cell.today .scf-disc { outline:var(--bw-2) solid var(--gold); outline-offset:calc(-1 * var(--bw-2)); }
+    .scf-cell.future { opacity:var(--opacity-faint); }
+    .scf-disc.frozen { background:var(--streak-frozen-bg); color:var(--streak-frozen-ink); font-weight:var(--fw-bold); }
+    .scf-disc.rest::after { content:''; position:absolute; bottom:var(--size-1); left:50%; transform:translateX(-50%); width:var(--size-1); height:var(--size-1); border-radius:var(--radius-round); background:var(--muted); opacity:var(--opacity-soft); }
+    /* A day is a round watch photo (initials without one) with the date under it; the day tapped lists its watches under the grid */
+    .streak-cal-grid { row-gap:var(--space-2); }
     .scf-cell { display:flex; flex-direction:column; align-items:center; gap:var(--space-0-5); min-width:0; padding:0; color:var(--text); font-size:var(--fs-xs); }
     .scf-disc { background:var(--surface2); position:relative; }
     .scf-face { overflow:hidden; box-sizing:border-box; border:var(--bw-2) solid var(--gold); font-size:var(--fs-2xs); font-weight:var(--fw-bold); }
@@ -2613,6 +2608,10 @@
       <div class="stack-3 hidden" id="wn-year-recap">
         <div class="item-title">Year on the Wrist</div>
         <div class="body-muted">Your 2026 on WRotate as a story you tap through: your numbers, your most-worn watches, your busiest month, the timegrapher, and the type your year made you. It counts the year up to the day before it arrived, and only shows the slides you have something for. Find it any time in <strong>Stats</strong>. On the last slide, <strong>Share</strong> sends a picture of your year and a link anyone can open &#8212; a private watch is never named or pictured there.</div>
+      </div>
+      <div class="stack-3">
+        <div class="item-title">Your Watches on the Streak Calendar</div>
+        <div class="body-muted">The streak calendar now shows the watch you wore on each day, from its photo in your <strong>Collection</strong>. A day with more than one watch shows two of them. Tap a day to see the names. Open it from the streak counter at the top.</div>
       </div>
       <div class="stack-3">
         <div class="item-title">One Sort Menu, and a Ranking You Can Drag</div>
@@ -4646,7 +4645,7 @@
             <div class="help-step-num">&#8212;</div>
             <div class="help-step-body">
               <div class="help-step-title">Streak calendar</div>
-              <div class="help-step-desc">Tap the streak counter to open a month calendar of every day you logged, with your current and best streak.</div>
+              <div class="help-step-desc">Tap the streak counter to open a month calendar of every day you logged, with your current and best streak. Each day shows the watch you wore; tap a day to see its name.</div>
             </div>
           </div>
           <div class="help-step">
@@ -7710,7 +7709,7 @@ function streakCalDayWatches(logs) {
 }
 
 let _streakCalYM = null; // displayed month {year, month}
-let _streakCalSel = null; // faces layout: the day tapped (its watches show under the grid)
+let _streakCalSel = null; // the day tapped (its watches show under the grid)
 
 function openStreakCalendar() {
   const t = todayStr();
@@ -7747,12 +7746,12 @@ function streakCalFaceHtml(w, size) {
     : `<span class="avatar ${size} avatar-tint scf-face" title="${escAttr(label)}">${initials(w.brand || '', w.name || '')}</span>`;
 }
 
-// The faces layout of the month grid plus the row for the day tapped.
+// The month grid plus the row for the day tapped.
 function streakCalFacesHtml(cells, sets) {
   const byDay = streakCalDayWatches(logs);
   const worn = (date) => (byDay[date] || []).map(id => watches.find(w => w.id === id)).filter(Boolean);
   const grid = cells.map(c => {
-    if (!c) return `<div class="streak-cal-blank"></div>`;
+    if (!c) return `<div></div>`;
     const ws = c.logged ? worn(c.date) : [];
     const isFrozen = !c.logged && sets.frozen.has(c.date);
     const isRest = !c.logged && !isFrozen && sets.rest.has(c.date);
@@ -7801,7 +7800,7 @@ function renderStreakCalendar() {
   const curY = +t.slice(0, 4), curM = +t.slice(5, 7) - 1;
   const atCurrent = (year > curY) || (year === curY && month >= curM);
   const dow = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-  const faces = experiment('streak_cal_faces') ? streakCalFacesHtml(cells, { frozen: frozenSet, rest: restSet, noWatch: noWatchSet }) : null;
+  const faces = streakCalFacesHtml(cells, { frozen: frozenSet, rest: restSet, noWatch: noWatchSet });
   body.innerHTML =
     `<div class="streak-cal-head">${head}</div>` +
     `<div class="streak-cal-freezes">${FREEZE_SVG} ${sk.freezes} freeze${sk.freezes === 1 ? '' : 's'}</div>` +
@@ -7810,18 +7809,10 @@ function renderStreakCalendar() {
       `<span class="streak-cal-month">${escHtml(monthTitle)}</span>` +
       `<button class="btn btn-ghost btn-sm" onclick="streakCalShift(1)" ${atCurrent ? 'disabled' : ''} aria-label="Next month">›</button>` +
     `</div>` +
-    `<div class="streak-cal-grid${faces ? ' faces' : ''}">` +
+    `<div class="streak-cal-grid">` +
       dow.map(d => `<div class="streak-cal-dow">${d}</div>`).join('') +
-      (faces ? faces.grid : cells.map(c => {
-        if (!c) return `<div class="streak-cal-cell streak-cal-blank"></div>`;
-        const isFrozen = !c.logged && frozenSet.has(c.date);
-        const isRest = !c.logged && !isFrozen && restSet.has(c.date);
-        const isNoWatch = c.logged && noWatchSet.has(c.date);
-        const cls = 'streak-cal-cell' + (c.logged ? (isNoWatch ? ' nowatch' : ' logged') : (isFrozen ? ' frozen' : (isRest ? ' rest' : ''))) + (c.isToday ? ' today' : '') + (c.isFuture ? ' future' : '');
-        const tip = isNoWatch ? tx('No watch worn — logged on purpose') : isFrozen ? tx('A streak freeze covered this day') : isRest ? tx('Rest day — earned by logging the full week') : '';
-        return `<div class="${cls}"${tip ? ` title="${escAttr(tip)}"` : ''}>${c.day}</div>`;
-      }).join('')) +
-    `</div>` + (faces ? faces.under : '');
+      faces.grid +
+    `</div>` + faces.under;
 }
 
 function updateStreakChip() {
@@ -8941,7 +8932,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.12.05';
+const APP_VERSION = '13.12.11';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments

@@ -790,7 +790,7 @@ textarea { resize: vertical; min-height: var(--size-16); }
   .msr-slider-desc, .mp-src, .streak-cal-dow, .dow-watch-count, .promo-recap-slide-lbl, .comment-heart-count,
   .mp-ticks { color: var(--muted); font-size: var(--fs-2xs); }
 .text-default.text-default.text-default.text-default.text-default, .msr-preset-name, .photo-menu-item,
-  .streak-cal-cell, .radio-option, .mention-ac-item, .follow-sugg-name, .mp-legend { color: var(--text); font-size: var(--fs-base); }
+  .radio-option, .mention-ac-item, .follow-sugg-name, .mp-legend { color: var(--text); font-size: var(--fs-base); }
 .text-meta.text-meta.text-meta.text-meta.text-meta, .caption, .btn-signout, .msr-slider-val, .reminder-banner-sub,
   .ptr-indicator, .no-watch-row button, .watch-info-sub, .brand-card-meta, .watch-card-brand,
   .enhance-nudge-card .enh-nudge-body, .fb-meta, .help-mini-desc, .strap-mat, .strap-edit-btn, .strap-empty, .stat-lbl,

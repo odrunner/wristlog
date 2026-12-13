@@ -21,7 +21,7 @@
 </script>
 <!-- AFTER the redirect script on purpose: a stylesheet before an inline script makes the browser wait
      for the stylesheet before running it, which would delay the redirect. -->
-<link rel="stylesheet" href="/design-system.css?v=4083e4bc">
+<link rel="stylesheet" href="/design-system.css?v=13c2967a">
 <!-- AFTER the redirect script too, so it never delays the redirect.
      Languages (docs/i18n.md). English runs none of this: no request, no work. A member who
      chose another language in the app (wr_lang, same origin) gets that dictionary plus the
@@ -30,7 +30,7 @@
 <script>
   (function () {
     try {
-      var FILES = { es: 'i18n/es.js?v=2ea42573', it: 'i18n/it.js?v=920a91a7', fr: 'i18n/fr.js?v=0f34b35d', tr: 'i18n/tr.js?v=c13a06da', de: 'i18n/de.js?v=ef9ad7a5', pt: 'i18n/pt.js?v=d76fff26' };
+      var FILES = { es: 'i18n/es.js?v=cf13a095', it: 'i18n/it.js?v=099f2ee4', fr: 'i18n/fr.js?v=ae64d7f1', tr: 'i18n/tr.js?v=23ed2561', de: 'i18n/de.js?v=4d345692', pt: 'i18n/pt.js?v=38b2debe' };
       var RUNTIME = 'i18n/page.js?v=431de334';
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) localStorage.setItem('wr_lang', m[1]);

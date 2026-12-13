@@ -3247,5 +3247,8 @@
  "Switch to {name}": "Şuna geç: {name}",
  "And 1 private profile": "Ve 1 gizli profil",
  "And {n} private profiles": "Ve {n} gizli profil",
- "Tap a day to see its watch": "Saatini görmek için bir güne dokun"
+ "Tap a day to see its watch": "Saatini görmek için bir güne dokun",
+ "Your Watches on the Streak Calendar": "Seri takviminde saatlerin",
+ "The streak calendar now shows the watch you wore on each day, from its photo in your <strong>Collection</strong>. A day with more than one watch shows two of them. Tap a day to see the names. Open it from the streak counter at the top.": "Seri takvimi artık her gün taktığın saati, <strong>Koleksiyon</strong>'undaki fotoğrafıyla gösteriyor. Birden fazla saat takılan günde ikisi görünür. Adlarını görmek için bir güne dokun. Üstteki seri sayacından aç.",
+ "Tap the streak counter to open a month calendar of every day you logged, with your current and best streak. Each day shows the watch you wore; tap a day to see its name.": "Kaydettiğin her günün aylık takvimini, mevcut ve en iyi serinle birlikte açmak için seri sayacına dokun. Her gün taktığın saati gösterir; adını görmek için bir güne dokun."
 }

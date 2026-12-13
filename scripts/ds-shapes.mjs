@@ -80,7 +80,6 @@ export const KEPT = {
   'index.html | .comment-send-btn': 'a round button',
   'index.html | .help-step-num': 'the numbered circle of a help step',
   'index.html | .promo-tag-dot': 'a ring bullet on a promo card',
-  'index.html | .streak-cal-cell.logged': 'a calendar day, not a member avatar',
 };
 
 const FENCED = /(^|[^\w-])\.(landing|auth)-|\.btn-google|\.btn-apple|#auth-screen|\.btn-demo/;

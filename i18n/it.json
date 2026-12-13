@@ -3245,5 +3245,8 @@
  "Switch to {name}": "Passa a: {name}",
  "And 1 private profile": "E 1 profilo privato",
  "And {n} private profiles": "E {n} profili privati",
- "Tap a day to see its watch": "Tocca un giorno per vedere il suo orologio"
+ "Tap a day to see its watch": "Tocca un giorno per vedere il suo orologio",
+ "Your Watches on the Streak Calendar": "I tuoi orologi nel calendario delle serie",
+ "The streak calendar now shows the watch you wore on each day, from its photo in your <strong>Collection</strong>. A day with more than one watch shows two of them. Tap a day to see the names. Open it from the streak counter at the top.": "Il calendario delle serie ora mostra l'orologio che hai indossato ogni giorno, con la sua foto dalla tua <strong>Collezione</strong>. Un giorno con più di un orologio ne mostra due. Tocca un giorno per vedere i nomi. Aprilo dal contatore della serie, in alto.",
+ "Tap the streak counter to open a month calendar of every day you logged, with your current and best streak. Each day shows the watch you wore; tap a day to see its name.": "Tocca il contatore della serie per aprire un calendario mensile di ogni giorno registrato, con la serie attuale e la migliore. Ogni giorno mostra l'orologio che hai indossato; tocca un giorno per vederne il nome."
 }

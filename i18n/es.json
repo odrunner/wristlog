@@ -3246,5 +3246,8 @@
  "Switch to {name}": "Cambiar a: {name}",
  "And 1 private profile": "Y 1 perfil privado",
  "And {n} private profiles": "Y {n} perfiles privados",
- "Tap a day to see its watch": "Toca un día para ver su reloj"
+ "Tap a day to see its watch": "Toca un día para ver su reloj",
+ "Your Watches on the Streak Calendar": "Tus relojes en el calendario de rachas",
+ "The streak calendar now shows the watch you wore on each day, from its photo in your <strong>Collection</strong>. A day with more than one watch shows two of them. Tap a day to see the names. Open it from the streak counter at the top.": "El calendario de rachas ahora muestra el reloj que llevaste cada día, con su foto de tu <strong>Colección</strong>. Un día con más de un reloj muestra dos de ellos. Toca un día para ver los nombres. Ábrelo desde el contador de racha, arriba.",
+ "Tap the streak counter to open a month calendar of every day you logged, with your current and best streak. Each day shows the watch you wore; tap a day to see its name.": "Toca el contador de racha para abrir un calendario mensual de cada día que registraste, con tu racha actual y la mejor. Cada día muestra el reloj que llevaste; toca un día para ver su nombre."
 }

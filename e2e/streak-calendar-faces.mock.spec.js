@@ -3,7 +3,7 @@ import {
   mockSupabase, injectSession, waitForAppBoot, SAMPLE_WATCHES,
 } from './helpers.js';
 
-// Streak calendar, faces layout (experiment streak_cal_faces, 2026-12-13): each
+// Streak calendar (2026-12-13): each
 // day shows the watch worn as a round photo (initials without one), a day with
 // several shows two overlapping, and tapping a day lists its watches underneath.
 
@@ -18,13 +18,9 @@ const log = (id, back, watch) => ({ id, user_id: w1.user_id, watch_id: watch.id,
 // today: one watch with a photo · yesterday: two watches
 const LOGS = [log('l1', 0, w1), log('l2', 1, w1), log('l3', 1, w2)];
 
-async function open(page, arm) {
+async function open(page) {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockSupabase(page, { watches: WATCHES, logs: LOGS });
-  await page.route('**/rest/v1/rpc/get_experiments*', r => r.fulfill({
-    status: 200, contentType: 'application/json',
-    body: JSON.stringify(arm ? [{ key: 'streak_cal_faces', variant: arm }] : []),
-  }));
   await injectSession(page);
   await page.goto('/');
   await waitForAppBoot(page);
@@ -33,15 +29,8 @@ async function open(page, arm) {
 }
 
 test.describe('streak calendar: watch faces', () => {
-  test('control: the calendar is unchanged', async ({ page }) => {
-    await open(page, 'control');
-    await expect(page.locator('.streak-cal-cell.logged').first()).toBeVisible();
-    await expect(page.locator('.scf-cell')).toHaveCount(0);
-  });
-
-  test('treatment: a face per day, two for a two-watch day, tap lists the watches', async ({ page }) => {
-    await open(page, 'treatment');
-    await expect(page.locator('.streak-cal-cell')).toHaveCount(0);
+  test('a face per day, two for a two-watch day, tap lists the watches', async ({ page }) => {
+    await open(page);
     await expect(page.locator('.scf-hint')).toBeVisible();
 
     // In the first days of a month yesterday is on the previous page; today always shows.
