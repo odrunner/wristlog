@@ -68,6 +68,23 @@ test('new post: a photo of one of two look-alikes asks which one, and Post waits
   expect(inserts[0].watch_id).toBe('pp-black');
 });
 
+// 2026-12-13: with the photo gone the question stayed and went on refusing the post.
+test('new post: removing the photo drops the which-one question, and a text post goes through', async ({ page }) => {
+  const inserts = await boot(page, PATEKS);
+  await page.evaluate(() => openNewPost());
+  await page.locator('#np-photo-input').setInputFiles(tinyFile);
+  const sug = page.locator('#np-watch-suggestion');
+  await expect(sug.locator('.which-tile')).toHaveCount(2);
+  await page.evaluate(() => removeNpPhoto(0));
+  await expect(sug.locator('.which-tile')).toHaveCount(0);
+  expect(await page.evaluate(() => _npWhich)).toBeNull();
+  await page.evaluate(() => { document.getElementById('np-body').value = 'text only'; });
+  await page.locator('#new-post-modal .btn-primary').click();
+  await expect(page.getByText('Tap which watch is in your photo')).toHaveCount(0);
+  await expect.poll(() => inserts.length, { timeout: 15_000 }).toBeGreaterThan(0);
+  expect(inserts[0].watch_id == null).toBe(true);
+});
+
 test('new post: one watch of that model is tagged straight away, as before', async ({ page }) => {
   await boot(page, [SAMPLE_WATCHES[0], W('pp-blue')]);
   await page.evaluate(() => openNewPost());

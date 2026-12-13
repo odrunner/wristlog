@@ -2628,6 +2628,7 @@
  "That date is before you bought the watch",
  "That date is in the future",
  "That day is already noted as no watch",
+ "That took too long — please try again.",
  "The {0} has been sitting for {1} days — it's time.",
  "The <strong>Collection Value</strong> tile totals the market values you have saved (nothing is refreshed behind your back) against what you paid, and says when they were last checked and how many are older than 60 days or missing. Tap the tile to run <strong>Update prices</strong> for the whole collection.",
  "The <strong>Wishlist</strong> now has the same <strong>Sort</strong> button as the Collection, with a new <strong>Brand</strong> order. <strong>My Ranking</strong> is your own order on both: drag to rearrange it, and the Ranking Game asks before its result replaces it.",

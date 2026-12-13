@@ -176,7 +176,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=c41eabfa', it: 'i18n/it.js?v=397b49e3', fr: 'i18n/fr.js?v=8cd34cac', tr: 'i18n/tr.js?v=7bd6d58b', de: 'i18n/de.js?v=7cc0e179', pt: 'i18n/pt.js?v=3c3b64f3' };
+      var FILES = { es: 'i18n/es.js?v=22ecd03c', it: 'i18n/it.js?v=d76aca46', fr: 'i18n/fr.js?v=d008d25a', tr: 'i18n/tr.js?v=5b182107', de: 'i18n/de.js?v=7bedcef3', pt: 'i18n/pt.js?v=063946fb' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -5511,7 +5511,7 @@
       <button id="save-watch-btn" class="btn btn-primary btn-lg btn-grow" onclick="saveWatch()">Save</button>
       <button type="button" id="footer-enhance-btn" onclick="enhanceSingleWatch()" class="btn btn-ai btn-sm u-ws-nowrap" style="display:none;">★ Enhance</button>
       <button type="button" id="footer-value-btn" onclick="checkSingleWatchValue()" class="btn btn-ai btn-sm u-ws-nowrap" style="display:none;">$ Value</button>
-      <button class="btn btn-danger btn-lg" id="modal-delete-btn" style="display:none;" onclick="openDelModal(editingId);closeWatchModal(true);" aria-label="Delete watch">
+      <button class="btn btn-danger btn-lg" id="modal-delete-btn" style="display:none;" onclick="openDelModal(editingId)" aria-label="Delete watch">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>
       </button>
     </div>
@@ -8817,7 +8817,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.08.27';
+const APP_VERSION = '13.08.42';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -19632,6 +19632,13 @@ function removeNpPhoto(idx) {
   newPostPreviews.splice(idx, 1);
   newPostPosters.splice(idx, 1);
   renderNpThumbstrip();
+  // No photo left: the "which one is in your photo?" question has nothing to be
+  // about, and it would go on refusing a text-only post.
+  if (!newPostFiles.length && _npWhich) {
+    _npWhich = null;
+    _npIdentifySeq++;
+    renderNpWatchDisplay();
+  }
 }
 
 let _npDragIdx = -1;
@@ -29693,7 +29700,9 @@ function renderCollection(force) {
     // sort, tag filter and share selection; no wear mark. Under My Ranking the
     // rows drag to reorder, with the Wishlist's handle and the card view's
     // handlers (suspended while selecting, like there).
-    const rowDrag = collView === 'rows' && collGridSort === 'ranking' && !selecting;
+    // Not under a type filter either: a drop there would rescore only the
+    // watches showing, as if they were the whole collection.
+    const rowDrag = collView === 'rows' && collGridSort === 'ranking' && !selecting && !collTagFilter;
     if (rowDrag) collSortedWatches = sorted;
     const row = w => watchRowHtml({
       attrs: rowDrag ? ` draggable="true"
@@ -29763,7 +29772,10 @@ function renderCollection(force) {
     // Dragging and selecting are different gestures on the same card, so
     // reordering is suspended while a share selection is in progress.
     const isRanking = collGridSort === 'ranking' && !selecting;
-    if (isRanking) collSortedWatches = sorted;
+    // The rank badges stay under a type filter; dragging does not (a drop would
+    // rescore only the watches showing, as if they were the whole collection).
+    const cardDrag = isRanking && !collTagFilter;
+    if (cardDrag) collSortedWatches = sorted;
     // Only add market-price placeholder when collection is mixed (some have it, some don't)
     const anyHasMarket = sorted.some(w => w.marketPrice);
     el.innerHTML = sorted.map((w, idx) => {
@@ -29789,7 +29801,7 @@ function renderCollection(force) {
           lastBadge  = `<span class="rank-badge-card ${cls}" title="Last worn ${escAttr(fmtDate(last))}">${days === 0 ? 'Today' : days + 'd ago'}</span>`;
         }
       }
-      const dragHandle = isRanking
+      const dragHandle = cardDrag
         ? `<span class="rank-drag-handle" title="Drag to reorder" ontouchstart="collTouchStart(event,'${w.id}')">⠿</span>` : '';
       // When some cards have a market price row and others don't, insert an invisible
       // same-height placeholder so the stats always align across all cards in the grid row
@@ -29803,7 +29815,7 @@ function renderCollection(force) {
         ? `<input type="checkbox" class="wl-select-box coll-select-box" ${_collSelect.has(w.id) ? 'checked' : ''} onclick="event.stopPropagation();toggleCollSelect('${w.id}')" aria-label="${escAttr(tx('Select {name}', { name: (w.brand||'') + ' ' + watchModelName(w) }))}">`
         : '';
       return `<div class="watch-card" data-id="${w.id}"
-        ${isRanking ? `draggable="true"
+        ${cardDrag ? `draggable="true"
         ondragstart="collDragStart(event,'${w.id}')"
         ondragover="collDragOver(event)"
         ondrop="collDrop(event,'${w.id}')"
@@ -29818,7 +29830,7 @@ function renderCollection(force) {
             : w.image;
           const hasImg = !!cardImg;
           const imgBlock = hasImg ? `<div class="watch-card-img-wrap">
-          <img loading="lazy" src="${escHtml(cardImg)}" alt="${escHtml(w.brand)} ${escHtml(watchModelName(w))}" class="watch-card-img"${isRanking ? ' draggable="false"' : ''} onerror="this.style.display='none'">
+          <img loading="lazy" src="${escHtml(cardImg)}" alt="${escHtml(w.brand)} ${escHtml(watchModelName(w))}" class="watch-card-img"${cardDrag ? ' draggable="false"' : ''} onerror="this.style.display='none'">
           <button class="btn-scrim card-edit-btn" onclick="openEditWatch('${w.id}')" title="Edit" aria-label="Edit watch"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
           <button class="btn-scrim card-photo-btn" onclick="openPhotoMenu(event,'${w.id}')" title="Edit photo" aria-label="Edit photo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
         </div>` : '';
@@ -30648,6 +30660,7 @@ function saveStrapEdit(idx) {
   if (!name) { showFieldError('strap-edit-name', 'Name is required'); return; }
   const material = document.getElementById('strap-edit-mat').value.trim();
   wEditStraps[idx] = { ...wEditStraps[idx], name, material };
+  _wmDirty = true;
   wEditingStrapIdx = null;
   renderStrapList();
 }
@@ -30657,10 +30670,12 @@ function cancelStrapEdit() {
 }
 function setStrapOn(idx) {
   wEditStraps = wEditStraps.map((s, i) => ({ ...s, isOn: i === idx }));
+  _wmDirty = true;
   renderStrapList();
 }
 function removeStrap(idx) {
   wEditStraps.splice(idx, 1);
+  _wmDirty = true;
   renderStrapList();
 }
 function showAddStrapRow() {
@@ -30679,6 +30694,7 @@ function confirmAddStrap() {
   if (!name) { showFieldError('strap-name-input', 'Strap name is required'); return; }
   const material = document.getElementById('strap-mat-input').value.trim();
   wEditStraps.push({ id: uid(), name, material, isOn: wEditStraps.length === 0 });
+  _wmDirty = true;
   if (window.posthog) posthog.capture('strap_added', { strap_count: wEditStraps.length });
   hideAddStrapRow();
   renderStrapList();
@@ -31226,6 +31242,7 @@ function pickWatchModalImage() {
     if (wPendingImage) URL.revokeObjectURL(wPendingImage);
     wPendingFile  = input.files[0];
     wPendingImage = URL.createObjectURL(input.files[0]);
+    _wmDirty = true;
     renderWatchModalImg();
   };
   input.click();
@@ -32035,6 +32052,9 @@ function confirmDelete() {
   save();
   cloudSync();
   closeDelModal();
+  // The watch screen stays open under the question (Cancel keeps what was typed
+  // there); once the watch is gone it closes with it.
+  if (!document.getElementById('watch-modal').classList.contains('hidden')) closeWatchModal(true);
   renderCollection();
   toast('Watch deleted');
 }
@@ -36967,6 +36987,7 @@ function collTouchEnd() {
 }
 
 function collSaveRankOrder() {
+  if (collTagFilter) return;   // the list on screen is not the whole collection
   const total = collSortedWatches.length;
   collSortedWatches.forEach((w, idx) => {
     eloRatings[w.id] = ELO_DEFAULT + (total - idx) * 100;
@@ -41070,7 +41091,12 @@ function renderMsrWatchCard() {
     <div class="grow-clip">${label}</div>
     <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="u-c-muted u-shrink-0"><path d="M6 9l6 6 6-6"/></svg>`;
 }
-async function openMsrWatchPicker() {
+// fromStart: the Measure button opened it because no watch was chosen. The pick
+// then starts the run: the member pressed Measure and answered the question, and
+// an idle screen with the watch already against the phone reads as listening.
+let _msrPickerFromStart = false;
+async function openMsrWatchPicker(fromStart) {
+  _msrPickerFromStart = fromStart === true;
   const watches = ownedWatches();   // past watches are not part of this
   const search = document.getElementById('msr-watch-picker-search');
   if (search) search.value = '';
@@ -41103,14 +41129,18 @@ function renderMsrWatchPicker() {
 }
 function closeMsrWatchPicker() {
   document.getElementById('msr-watch-picker')?.classList.add('hidden');
+  _msrPickerFromStart = false;
 }
 function pickMsrWatch(id) {
   const watches = ownedWatches();   // past watches are not part of this
+  const startAfter = _msrPickerFromStart;
   closeMsrWatchPicker();
   const sel = document.getElementById('msr-watch-select');
   if (!sel || !watches.some(w => w.id === id) || sel.value === id) return;
   sel.value = id;
-  onMsrWatchChange();
+  // The watch's last beat rate is looked up first, so the run starts with it.
+  const ready = onMsrWatchChange();
+  if (startAfter) ready.then(() => { if (!_msrListening && sel.value === id) toggleMsrListen(); });
 }
 
 async function onMsrWatchChange() {
@@ -41408,7 +41438,7 @@ function toggleMsrListen() {
   console.log('[TG JS] toggleMsrListen called, _msrListening:', _msrListening, 'hasNative:', _tgHasNative());
   if (_msrListening) { console.log('[TG JS] Stop button pressed'); stopMsrListen('user_stopped'); return; }
   // No watch chosen yet: ask for it before the mic starts. The admin batch runners may run without one.
-  if (!document.getElementById('msr-watch-select')?.value && !_tgRunnerActive()) { openMsrWatchPicker(); return; }
+  if (!document.getElementById('msr-watch-select')?.value && !_tgRunnerActive()) { openMsrWatchPicker(true); return; }
   markMeasurementTried(); // onboarding: completing "Measure accuracy" on try, not save
   _msrKeptReading = null;   // new session — the next converged reading is a new history row
   try {

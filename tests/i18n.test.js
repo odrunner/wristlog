@@ -172,8 +172,16 @@ describe('i18n: identify-watch error sentences a member can be shown have an ent
   const fn = readFileSync(join(root, 'supabase/functions/identify-watch/index.ts'), 'utf8');
   // Never shown to a member: a wrong HTTP method, and the admin-only model enrichment.
   const NOT_MEMBER = ['Method not allowed', 'Brand and name required', 'Enrichment not available'];
-  const sentences = [...new Set([...fn.matchAll(/\b(?:error|message): "([A-Z][^"]* [^"]*)"/g)].map((m) => m[1]))].filter((x) => !NOT_MEMBER.includes(x));
-  it('finds them', () => expect(sentences.length).toBeGreaterThanOrEqual(14));
+  // Both forms: error: "…" and error: cond ? "…" : "…" (the second form hid the
+  // time-limit sentence from this test until 2026-12-13).
+  const found = [];
+  for (const m of fn.matchAll(/\b(?:error|message): (?:\w+ \? )?"([A-Z][^"]* [^"]*)"(?: : "([A-Z][^"]* [^"]*)")?/g)) found.push(m[1], m[2]);
+  const sentences = [...new Set(found.filter(Boolean))].filter((x) => !NOT_MEMBER.includes(x));
+  it('finds them', () => expect(sentences.length).toBeGreaterThanOrEqual(15));
+  it('reads both sides of a conditional', () => {
+    expect(sentences).toContain('That took too long — please try again.');
+    expect(sentences).toContain('Daily limit reached. Try again tomorrow.');
+  });
   for (const lang of languages()) it(`${lang} has every one`, () => {
     const d = json(`i18n/${lang}.json`);
     for (const k of sentences) expect(d[k] && d[k] !== k, `${lang}: ${k}`).toBeTruthy();

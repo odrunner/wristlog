@@ -67,3 +67,26 @@ test('no drag while share-selecting', async ({ page }) => {
   await expect(page.locator('#watches-grid .wl-card[draggable="true"]')).toHaveCount(0);
   await expect(page.locator('#watches-grid .drag-handle')).toHaveCount(0);
 });
+
+// A drop under a type filter would rescore only the watches showing, as if they
+// were the whole collection, so they jumped against the hidden ones (2026-12-13).
+test('a type filter switches dragging off in rows and cards, and back on when cleared', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockSupabase(page, { watches: [{ ...W[0], tags: ['diver'] }, W[1], { ...W[2], tags: ['diver'] }], logs: SAMPLE_LOGS });
+  await injectSession(page); await page.goto('/'); await waitForAppBoot(page);
+  await navigateTo(page, 'collection');
+  await page.evaluate(() => { setCollView('rows'); setCollGridSort('ranking'); setTagFilter('diver'); });
+  await expect(page.locator('#watches-grid .wl-card')).toHaveCount(2);
+  await expect(page.locator('#watches-grid [draggable="true"]')).toHaveCount(0);
+  await expect(page.locator('#watches-grid .drag-handle')).toHaveCount(0);
+  const before = await page.evaluate(() => ({ ...eloRatings }));
+  // Even a drop that got through changes nothing.
+  await page.evaluate(() => collSaveRankOrder());
+  expect(await page.evaluate(() => ({ ...eloRatings }))).toEqual(before);
+  await page.evaluate(() => setCollView('grid'));
+  await expect(page.locator('#watches-grid .watch-card[data-id]')).toHaveCount(2);
+  await expect(page.locator('#watches-grid [draggable="true"]')).toHaveCount(0);
+  await expect(page.locator('#watches-grid .rank-drag-handle')).toHaveCount(0);
+  await page.evaluate(() => setTagFilter('diver'));   // the same tag again clears it
+  await expect(page.locator('#watches-grid .watch-card[draggable="true"]')).toHaveCount(3);
+});

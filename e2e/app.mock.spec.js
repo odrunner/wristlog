@@ -1328,18 +1328,25 @@ test.describe('Measure page (mocked)', () => {
       expect(await chosen()).toBe(id);
       await expect(card).toContainText(model);
     }
+    // Opened from the card, a pick only chooses: nothing starts listening.
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => _msrListening)).toBe(false);
   });
 
-  test('Measure with no watch chosen opens the picker instead of the mic; a reminder still preselects', async ({ page }) => {
+  test('Measure with no watch chosen opens the picker instead of the mic, and the pick starts the run; a reminder still preselects', async ({ page }) => {
     await navigateTo(page, 'measure');
     await page.locator('#msr-help-modal button:has-text("Got it")').click();
     await page.locator('#msr-listen-btn').click();
     await expect(page.locator('#msr-watch-picker')).toBeVisible();
     expect(await page.evaluate(() => _msrListening)).toBe(false);
+    // Cancelled: nothing chosen, nothing started.
+    await page.locator('#msr-watch-picker button:has-text("Cancel")').click();
+    expect(await page.evaluate(() => _msrListening)).toBe(false);
+    await page.locator('#msr-listen-btn').click();
     const row = page.locator('#msr-watch-picker-list .watch-option').first();
     await row.click();
-    await page.locator('#msr-listen-btn').click();
-    expect(await page.evaluate(() => _msrListening), 'with a watch chosen it starts').toBe(true);
+    // The member pressed Measure and answered the question: no second press.
+    await expect.poll(() => page.evaluate(() => _msrListening), { message: 'the pick starts the run' }).toBe(true);
     await page.evaluate(() => stopMsrListen('user_cancelled'));
     const second = await page.evaluate(() => { openPushRoute('measure', watches[1].id); return watches[1].id; });
     expect(await page.evaluate(() => document.getElementById('msr-watch-select').value)).toBe(second);
