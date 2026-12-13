@@ -5036,3 +5036,8 @@ export function pickClockOffset(samples) {
   }
   return best ? best.offset : null;
 }
+// A full moon within a day and a half of `ms`, before or after (the hidden Full Moon badge).
+export function isFullMoonDay(ms) {
+  const span = 1.5 * 86400000;
+  return Math.abs(ms - moonLastPhase(ms + span, true)) <= span;
+}

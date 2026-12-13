@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { moonPhaseTime, moonLastPhase, moonInfo, daysBetweenLocal, leapCyclePos, pickClockOffset } from '../wrotate_test.js';
+import { moonPhaseTime, moonLastPhase, moonInfo, daysBetweenLocal, leapCyclePos, pickClockOffset, isFullMoonDay } from '../wrotate_test.js';
 
 const MIN = 60000, DAY = 86400000;
 const near = (ms, iso, tol = 10 * MIN) => expect(Math.abs(ms - Date.parse(iso))).toBeLessThan(tol);
@@ -35,6 +35,21 @@ describe('clock page: moon', () => {
     expect(seen).toEqual(['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon',
       'Waning gibbous', 'Last quarter', 'Waning crescent', 'New moon']);
     expect(moonInfo(moonLastPhase(start + 20 * DAY, true)).lit).toBeGreaterThan(0.99);
+  });
+});
+
+describe('Full Moon badge', () => {
+  const full = Date.parse('2026-11-24T14:53Z');
+  test('true around a real full moon, false at new moon', () => {
+    expect(isFullMoonDay(full)).toBe(true);
+    expect(isFullMoonDay(full - 1.4 * DAY)).toBe(true);
+    expect(isFullMoonDay(full + 1.4 * DAY)).toBe(true);
+    expect(isFullMoonDay(full - 1.6 * DAY)).toBe(false);
+    expect(isFullMoonDay(full + 1.6 * DAY)).toBe(false);
+    expect(isFullMoonDay(Date.parse('2026-12-09T00:52Z'))).toBe(false);
+  });
+  test('the days the old check awarded it (new moons) no longer count', () => {
+    for (const d of ['2026-05-17T03:13Z', '2026-08-12T14:05Z', '2026-10-10T15:02Z', '2026-12-09T00:26Z']) expect(isFullMoonDay(Date.parse(d))).toBe(false);
   });
 });
 

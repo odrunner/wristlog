@@ -8220,12 +8220,10 @@ async function checkAndAwardBadges(context, postId) {
   renderOnboardingChecklist();
 }
 
+// The Full Moon badge. Until 2026-12-13 this counted average cycles from 6 January 2000,
+// which was a NEW moon: all 23 badges earned before then were earned at new moon.
 function _isFullMoon(date) {
-  const known = new Date(2000, 0, 6, 18, 14);
-  const cycle = 29.53058770576;
-  const diff = (date - known) / (1000 * 60 * 60 * 24);
-  const phase = ((diff % cycle) + cycle) % cycle;
-  return phase < 1.5 || phase > (cycle - 1.5);
+  return isFullMoonDay(date.getTime());
 }
 
 async function loadEarnedBadges() {
@@ -9074,7 +9072,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.13.21';
+const APP_VERSION = '13.13.24';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -22014,6 +22012,11 @@ function pickClockOffset(samples) {
     if (!best || trip < best.trip) best = { trip, offset: s.server + trip / 2 - s.local };
   }
   return best ? best.offset : null;
+}
+// A full moon within a day and a half of `ms`, before or after (the hidden Full Moon badge).
+function isFullMoonDay(ms) {
+  const span = 1.5 * 86400000;
+  return Math.abs(ms - moonLastPhase(ms + span, true)) <= span;
 }
 
 // ── Clock page ── the time on the dial is the device clock plus _clockOffsetMs, the
