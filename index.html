@@ -8865,7 +8865,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.11.32';
+const APP_VERSION = '13.11.50';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -29452,7 +29452,11 @@ function saveRanking() {
   if (gameMode === 'wishlist') {
     // The wishlist has one order — the manual drag order — so "sorted by your
     // preference" means the list itself reorders. Drag still works afterwards.
-    wishlist = rankWishlistByElo(wishlist);
+    // A wish that never got a score (its match-ups timed out) was ranked as 1000
+    // on the result screen: it keeps that score, or My Ranking, which puts an
+    // unscored wish last, would show a different order than the one just accepted.
+    wishlist = rankWishlistByElo(wishlist).map(w => w.elo == null ? { ...w, elo: ELO_DEFAULT } : w);
+    _wlSort = 'ranking';   // "sorted by your preference" must be the order on screen
     safeSetJSON(STORE_WL, wishlist);
     markDirty('wishlist', wishlist.map(w => w.id));
     _wishEloSnap = null;
@@ -32388,6 +32392,7 @@ function confirmDelete() {
   // there); once the watch is gone it closes with it.
   if (!document.getElementById('watch-modal').classList.contains('hidden')) closeWatchModal(true);
   renderCollection();
+  checkServiceAlerts();   // the service banner must not go on naming a watch that is gone
   toast('Watch deleted');
 }
 

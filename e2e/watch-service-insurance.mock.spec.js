@@ -116,3 +116,20 @@ test('the warranty banner also shows on a device with no cached collection', asy
   await expect(page.locator('#warranty-banner')).toBeVisible();
   await expect(page.locator('#warranty-banner-sub')).toHaveText('Rolex Warranty One — warranty expires within 30 days');
 });
+
+// Weekly report 2026-12-13 (bug 8): the banner kept naming a watch that had just
+// been deleted, and a tap on it did nothing, until the next reload.
+test('deleting the watch the banner names takes the banner down', async ({ page }) => {
+  await boot(page, [W('w-soon', 'Soon One', { next_service: iso(20) }), W('w-far', 'Far One', { next_service: iso(45) })]);
+  const banner = page.locator('#service-banner');
+  await expect(banner).toBeVisible();
+  await page.evaluate(() => { openDelModal('w-soon'); confirmDelete(); });
+  await expect(banner).toBeHidden();
+});
+
+test('deleting one of two due watches leaves the banner naming the other', async ({ page }) => {
+  await boot(page, [W('w-soon', 'Soon One', { next_service: iso(20) }), W('w-next', 'Next One', { next_service: iso(25) })]);
+  await expect(page.locator('#service-banner-sub')).toContainText('2 watches need a service');
+  await page.evaluate(() => { openDelModal('w-soon'); confirmDelete(); });
+  await expect(page.locator('#service-banner-sub')).toHaveText('Rolex Next One: service due within 30 days');
+});
