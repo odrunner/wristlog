@@ -24,6 +24,28 @@ const utcSeconds = (text) => { const [h, m, s] = text.split(':').map(Number); re
 const dayDiff = (a, b) => { const d = Math.abs(a - b) % 86400; return Math.min(d, 86400 - d); };
 
 test.describe('Clock page (mocked)', () => {
+  test('each opening is counted with where it came from: the header button, then a feed card', async ({ page }) => {
+    const events = [];
+    await boot(page);
+    await page.route('**/rest/v1/feature_events*', route => {
+      if (route.request().method() === 'POST') events.push(route.request().postDataJSON());
+      return route.fulfill({ status: 201, contentType: 'application/json', body: '' });
+    });
+    await page.click('#clock-btn');
+    await expect(page.locator('#page-clock')).toHaveClass(/active/);
+    await expect.poll(() => events.filter(e => e.event === 'clock_opened').map(e => e.meta.source)).toEqual(['header']);
+    await page.click('nav button[data-page="feed"]');
+    await page.evaluate(() => {
+      window.logPromoEvent = () => {};
+      _promoSlots = [{ id: 'clock-promo', kind: 'authored', heading: 'A clock for setting your watch', body: '', images: [],
+        cta_label: 'Open the clock', cta_action: 'open_clock' }];
+      document.body.insertAdjacentHTML('afterbegin', window.renderPromoCard(_promoSlots[0]));
+    });
+    await page.click('[data-promo-cta]');
+    await expect(page.locator('#page-clock')).toHaveClass(/active/);
+    await expect.poll(() => events.filter(e => e.event === 'clock_opened').map(e => e.meta.source)).toEqual(['header', 'promo']);
+  });
+
   test('the header button opens the dial on the server time, not the device time', async ({ page }) => {
     const calls = await boot(page);
     await expect(page.locator('#clock-btn')).toBeVisible();
