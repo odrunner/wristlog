@@ -1253,6 +1253,9 @@
     .scf-cell.nowatch .scf-num { color:var(--muted); text-decoration:line-through; }
     .scf-cell.sel .scf-num { color:var(--gold-text); }
     .scf-detail { font-size:var(--fs-base); margin-top:var(--space-3); padding:var(--space-2-5) var(--space-3); background:var(--surface2); border-radius:var(--radius-btn); display:flex; flex-direction:column; gap:var(--space-2); }
+    /* The day's watch is named in full here: a long name with a nickname wraps instead of running out of the box */
+    .scf-detail .nick-line { display:block; }
+    .scf-detail .nick-line-name, .scf-detail .nick-line-nick { white-space:normal; overflow:visible; max-width:none; }
     .scf-hint { margin-top:var(--space-3); text-align:center; }
     .streak-cal-freezes { text-align:center; margin:calc(-1 * var(--space-2)) 0 var(--space-3); }
     /* Top-anchor the calendar modal so the month nav arrows keep a fixed y position across 5- vs 6-week months (id beats .overlay's align-items:center, incl. the mobile override). */
@@ -8040,7 +8043,7 @@ function streakCalFacesHtml(cells, sets) {
     const [y, m, d] = _streakCalSel.split('-').map(Number);
     const day = new Date(y, m - 1, d).toLocaleDateString(I18N_LOCALE, { weekday: 'long', month: 'long', day: 'numeric' });
     under = `<div class="scf-detail" id="streak-cal-detail"><div class="text-meta">${escHtml(day)}${sel.length > 1 ? ' · ' + tx('{n} watches', { n: sel.length }) : ''}</div>` +
-      sel.map(w => `<div class="row-lg">${streakCalFaceHtml(w, 'avatar-lg avatar-square')}<span class="u-fw-semibold">${watchNameClipHTML(w, true)}</span></div>`).join('') + `</div>`;
+      sel.map(w => `<div class="row-lg">${streakCalFaceHtml(w, 'avatar-lg avatar-square')}<span class="u-fw-semibold grow-clip">${watchNameClipHTML(w, true)}</span></div>`).join('') + `</div>`;
   } else if (cells.some(c => c && c.logged && worn(c.date).length)) {
     under = `<div class="scf-hint text-meta">${tx('Tap a day to see its watch')}</div>`;
   }
@@ -9204,7 +9207,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.20.15';
+const APP_VERSION = '13.21.37';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
