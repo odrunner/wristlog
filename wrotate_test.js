@@ -4962,6 +4962,112 @@ export function yearShareRoute({ hasFile, share, canShareFile, appShare }) {
   return share ? 'link' : 'copy';
 }
 
+// ── Wear test (two photos) ── the member photographs the watch twice, at least twelve
+// hours apart, and enters the time it shows in each photo; the change in the watch's
+// error over the true time between the shots is the rate. VERBATIM mirrors in wrotate_test.js.
+// twelve hours before a reading is offered
+export const WRIST_MIN_GAP_MS = 43200000;
+// an unfinished test goes after fourteen days
+export const WRIST_EXPIRE_MS = 1209600000;
+// beyond this, ask whether the watch stopped or was set
+export const WRIST_ASK_RATE = 60;
+// two readings of a seconds hand, about a second each
+export const WRIST_READ_S = 1.4;
+// The watch's error at a shot, in ms: the time the member entered minus the true local
+// time, on a 12-hour dial, in (-6 h, +6 h]. tzOffsetMin is Date.getTimezoneOffset() there.
+export function wristWatchErrorMs(h, m, s, trueMs, tzOffsetMin) {
+  const HALF = 43200000;
+  const entered = ((h % 12) * 3600 + m * 60 + s) * 1000;
+  const local = (((trueMs - tzOffsetMin * 60000) % HALF) + HALF) % HALF;
+  let d = (((entered - local) % HALF) + HALF) % HALF;
+  if (d > HALF / 2) d -= HALF;
+  return d;
+}
+// Drift between two shots, in ms, with every whole quarter hour taken out: a time-zone
+// or daylight-saving change between the photos is a multiple of fifteen minutes.
+export function wristDriftMs(startErrMs, endErrMs) {
+  const Q = 900000, d = endErrMs - startErrMs;
+  let r = d - Q * Math.round(d / Q);
+  if (r <= -Q / 2) r += Q;
+  return r;
+}
+// Rate in s/day with its ±, or null when the finish is not after the start.
+export function wristRate(startErrMs, endErrMs, startTrueMs, endTrueMs) {
+  const days = (endTrueMs - startTrueMs) / 86400000;
+  if (!(days > 0)) return null;
+  const driftS = wristDriftMs(startErrMs, endErrMs) / 1000;
+  return { rate: driftS / days, driftS, days, pm: WRIST_READ_S / days };
+}
+export function wristTestPhase(startTrueMs, nowMs) {
+  const age = nowMs - startTrueMs;
+  return age >= WRIST_EXPIRE_MS ? 'expired' : age >= WRIST_MIN_GAP_MS ? 'ready' : 'too_early';
+}
+// How the result compares with the watch's microphone reading: null with none to compare.
+export function wristCompareLine(rate, pm, micRate) {
+  if (typeof micRate !== 'number' || !Number.isFinite(micRate)) return null;
+  return Math.abs(rate - micRate) <= pm ? 'match' : 'differ';
+}
+// The capture time fields of a JPEG's Exif block, as the raw strings. Null when the
+// bytes are not a JPEG, carry no Exif block, or the block is cut short.
+export function photoExifTimes(buf) {
+  try {
+    const v = new DataView(buf);
+    if (v.byteLength < 4 || v.getUint16(0) !== 0xFFD8) return null;
+    let p = 2;
+    while (p + 4 <= v.byteLength && v.getUint8(p) === 0xFF) {
+      const marker = v.getUint8(p + 1), len = v.getUint16(p + 2);
+      if (marker === 0xE1 && p + 10 <= v.byteLength && v.getUint32(p + 4) === 0x45786966) {
+        const t = p + 10, end = Math.min(v.byteLength, p + 2 + len);
+        const le = v.getUint16(t) === 0x4949;
+        const out = {};
+        const ascii = (entry) => {
+          const count = v.getUint32(entry + 4, le);
+          const at = count <= 4 ? entry + 8 : t + v.getUint32(entry + 8, le);
+          if (at + count > end) return null;
+          let str = '';
+          for (let i = 0; i < count; i++) { const c = v.getUint8(at + i); if (c) str += String.fromCharCode(c); }
+          return str.trim();
+        };
+        const walk = (ifd, names) => {
+          const n = v.getUint16(ifd, le);
+          let sub = null;
+          for (let i = 0; i < n; i++) {
+            const e = ifd + 2 + i * 12, tag = v.getUint16(e, le);
+            if (tag === 0x8769) sub = t + v.getUint32(e + 8, le);
+            else if (names[tag] && v.getUint16(e + 2, le) === 2) { const str = ascii(e); if (str !== null) out[names[tag]] = str; }
+          }
+          return sub;
+        };
+        const exifIfd = walk(t + v.getUint32(t + 4, le), { 0x010F: 'make', 0x0110: 'model', 0x0132: 'dateTime' });
+        if (exifIfd) walk(exifIfd, { 0x9003: 'original', 0x9004: 'digitized', 0x9010: 'offset', 0x9011: 'offsetOriginal', 0x9290: 'subSec', 0x9291: 'subSecOriginal', 0x9292: 'subSecDigitized' });
+        return out;
+      }
+      if (marker === 0xDA) break;
+      p += 2 + len;
+    }
+    return null;
+  } catch (e) { return null; }
+}
+// Epoch ms (device clock) of the shot from those fields, or null: the "taken" time with
+// its fraction and zone, else the "saved" one. With no zone it is the phone's local time.
+export function photoShotEpoch(x) {
+  const m = x && /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)$/.exec(x.original || x.dateTime || '');
+  if (!m) return null;
+  const sub = x.original ? x.subSecOriginal : x.subSec;
+  const frac = sub && /^\d+$/.test(sub) ? Math.round(parseFloat('0.' + sub) * 1000) : 0;
+  const z = /^([+-])(\d\d):(\d\d)$/.exec((x.original ? x.offsetOriginal : x.offset) || '');
+  if (z) {
+    const mins = (z[1] === '-' ? -1 : 1) * (+z[2] * 60 + +z[3]);
+    return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) - mins * 60000 + frac;
+  }
+  return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() + frac;
+}
+// A photo from the phone's camera counts only when it was taken after the member
+// tapped the button (two seconds of slack) and not in the future. All device-clock ms.
+export function photoShotAcceptable(shotMs, tappedMs, nowMs) {
+  return shotMs !== null && shotMs >= tappedMs - 2000 && shotMs <= nowMs + 2000;
+}
+
 // ── Clock page maths (mirrored in index.html; tests/clock-page.test.js keeps the two in step) ──
 // Moon phases after Meeus, Astronomical Algorithms ch. 49: mean phase plus the
 // periodic terms for new and full moon. The fourteen small planetary terms are

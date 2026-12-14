@@ -29,6 +29,7 @@ const tst = readFileSync(join(root, 'wrotate_test.js'), 'utf8');
 
 const VERBATIM = [
   'moonPhaseTime', 'moonLastPhase', 'moonInfo', 'daysBetweenLocal', 'leapCyclePos', 'pickClockOffset', 'isFullMoonDay',
+  'wristWatchErrorMs', 'wristDriftMs', 'wristRate', 'wristTestPhase', 'wristCompareLine', 'photoExifTimes', 'photoShotEpoch', 'photoShotAcceptable',
   'TG_ALG_VERSION', 'TG_PRESETS', 'autoSuggestTags', 'buildGameQueue',
   'canDeleteComment', 'sessionSettleAction', 'decodeAuthUser', 'decodeAuthUserId', 'eloExpected', 'followNeedsRequest',
   'badgeRevealNames', 'escAttr', 'escHtml', 'fmtDate', 'fmtMonYear', 'guessOEMStrap', 'imgSnippet', 'iosAtLeast', 'nativeAtLeast', 'nativePlatform',
@@ -70,6 +71,8 @@ const VERBATIM = [
 ];
 
 const ADAPTED = [
+  // Plain numbers: the extractor needs a braced body, so tests/wrist-test-maths.test.js compares the four lines itself.
+  'WRIST_MIN_GAP_MS', 'WRIST_EXPIRE_MS', 'WRIST_ASK_RATE', 'WRIST_READ_S',
   // Plain constants (array/number/string), not {...} bodies — extractBody can't
   // read them; tests/thumbnails.test.js pins THUMB_FOLDERS' value.
   'THUMB_FOLDERS', 'THUMB_MAX', 'THUMB_QUALITY', 'THUMB_SUFFIX',
