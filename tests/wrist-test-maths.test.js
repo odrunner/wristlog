@@ -2,7 +2,7 @@ import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import {
   WRIST_MIN_GAP_MS, WRIST_EXPIRE_MS, WRIST_ASK_RATE, WRIST_READ_S,
-  wristWatchErrorMs, wristDriftMs, wristRate, wristTestPhase, wristCompareLine,
+  wristWatchErrorMs, wristDriftMs, wristRate, wristTestPhase, wristCompareLine, wristSpanParts,
   photoExifTimes, photoShotEpoch, photoShotAcceptable,
 } from '../wrotate_test.js';
 
@@ -88,6 +88,12 @@ describe('wear test arithmetic', () => {
     expect(wristTestPhase(T, T + 43200000)).toBe('ready');
     expect(wristTestPhase(T, T + 1209599999)).toBe('ready');
     expect(wristTestPhase(T, T + 1209600000)).toBe('expired');
+  });
+  test('length of a test in days and hours', () => {
+    expect(wristSpanParts(1)).toEqual({ d: 1, h: 0 });
+    expect(wristSpanParts(100800 / 86400)).toEqual({ d: 1, h: 4 });
+    expect(wristSpanParts(0.5)).toEqual({ d: 0, h: 12 });
+    expect(wristSpanParts(1.99)).toEqual({ d: 2, h: 0 });   // 23.76 h rounds up into the next day
   });
   test('comparison with the microphone reading', () => {
     expect(wristCompareLine(5.5, 1.4, 2.4)).toBe('differ');

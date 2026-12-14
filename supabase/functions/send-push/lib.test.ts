@@ -283,7 +283,8 @@ Deno.test("buildMessage — every type has text in every language, with the name
       if (!m) throw new Error(`${lang}/${type}: no message`);
       assertEquals(m.title, "WRotate");
       assertEquals(/[{}]/.test(m.body), false, `${lang}/${type}: leftover hole`);
-      assertEquals(m.body.includes(type === "system" ? "Sinn" : "Mason"), true, `${lang}/${type}: value missing`);
+      // The wear test reminder is fixed text: it names nobody.
+      if (type !== "wrist_test") assertEquals(m.body.includes(type === "system" ? "Sinn" : "Mason"), true, `${lang}/${type}: value missing`);
       if (lang !== "en") assertEquals(m.body === buildMessage(type, "Mason", "Sinn")!.body, false, `${lang}/${type}: still English`);
     }
   }
@@ -325,4 +326,18 @@ Deno.test("announcement — a tap runs its action, or opens the bell", () => {
   assertEquals(buildRoute("announcement", "id-1", null, "Open-Stats"), { route: "bell", id: null });
   // The action of another type is ignored.
   assertEquals(buildRoute("like", "log-1", "actor-1", "open_stats"), { route: "post", id: "log-1" });
+});
+
+Deno.test("wrist_test — the wear test reminder: fixed text in every language, opens that watch's test", () => {
+  assertEquals(buildMessage("wrist_test", "Someone", "watch-1", "en"), { title: "WRotate", body: "Your wear test is ready to finish." });
+  const seen = new Set<string>();
+  for (const lang of ["en", "es", "it", "fr", "tr", "de", "pt"] as const) {
+    const body = buildMessage("wrist_test", "Someone", "watch-1", lang)!.body;
+    assertEquals(body.includes("{"), false);
+    assertEquals(body.includes("Someone"), false);
+    seen.add(body);
+  }
+  assertEquals(seen.size, 7);
+  assertEquals(buildRoute("wrist_test", "watch-1", null), { route: "wrist", id: "watch-1" });
+  assertEquals(buildRoute("wrist_test", null, null), { route: "bell", id: null });
 });

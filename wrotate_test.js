@@ -5002,6 +5002,12 @@ export function wristTestPhase(startTrueMs, nowMs) {
   const age = nowMs - startTrueMs;
   return age >= WRIST_EXPIRE_MS ? 'expired' : age >= WRIST_MIN_GAP_MS ? 'ready' : 'too_early';
 }
+// A test's length as whole days and hours, the hours rounded.
+export function wristSpanParts(days) {
+  let d = Math.floor(days), h = Math.round((days - d) * 24);
+  if (h === 24) { d += 1; h = 0; }
+  return { d, h };
+}
 // How the result compares with the watch's microphone reading: null with none to compare.
 export function wristCompareLine(rate, pm, micRate) {
   if (typeof micRate !== 'number' || !Number.isFinite(micRate)) return null;

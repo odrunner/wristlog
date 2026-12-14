@@ -1,0 +1,205 @@
+import { test, expect } from '@playwright/test';
+import { mockSupabase, injectSession, waitForAppBoot, navigateTo, SAMPLE_WATCHES } from './helpers.js';
+
+// The wear test on the Measure page: a start photo, a finish photo at least twelve
+// hours later, and a rate from the two times the member entered. The camera itself is
+// covered by wrist-capture.mock.spec.js; here wristCapture() is replaced by a fixed shot.
+
+const WATCH = { ...SAMPLE_WATCHES[0], id: 'w-omega', brand: 'Omega', name: 'Speedmaster' };
+const UID = SAMPLE_WATCHES[0].user_id;
+const HOUR = 3600000, DAY = 86400000;
+// A start time about a day ago whose local clock reads hh:10:10.000 in any time zone.
+const START = Math.floor(Date.now() / HOUR) * HOUR - DAY + 10 * 60000 + 10000;
+const running = (over = {}) => ({ id: 't-1', user_id: UID, watch_id: 'w-omega', state: 'running', start_true_at: new Date(START).toISOString(),
+  start_error_ms: 5000, start_tz_min: 0, start_route: 'live', start_photo: UID + '/t-1-start.jpg', reminded_at: null, created_at: new Date(START).toISOString(), ...over });
+
+async function boot(page, { tests = [], on = true, readings = [] } = {}) {
+  const calls = { testPosts: [], testPatches: [], testDeletes: [], readingPosts: [], readingDeletes: 0, uploads: [], removed: [] };
+  await mockSupabase(page, { watches: [WATCH] });
+  await page.route('**/rest/v1/rpc/get_experiments*', r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+  await page.route('**/functions/v1/server-time', route => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ t: Date.now() }) }));
+  await page.route('**/rest/v1/timegrapher_results*', route => {
+    const m = route.request().method();
+    if (m === 'POST') { calls.readingPosts.push(route.request().postDataJSON()); return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: 'r-new' }) }); }
+    if (m === 'DELETE') { calls.readingDeletes++; return route.fulfill({ status: 204, body: '' }); }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(readings) });
+  });
+  await page.route('**/rest/v1/wrist_tests*', route => {
+    const m = route.request().method();
+    if (m === 'POST') { const row = route.request().postDataJSON(); calls.testPosts.push(row); tests = tests.concat([{ ...row, state: 'running' }]); return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(row) }); }
+    if (m === 'PATCH') {
+      const body = route.request().postDataJSON(); calls.testPatches.push(body);
+      const wasRunning = tests.filter(t => t.state === 'running');
+      tests = tests.map(t => t.state === 'running' ? { ...t, ...body } : t);
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(wasRunning.map(t => ({ id: t.id }))) });
+    }
+    if (m === 'DELETE') { calls.testDeletes.push(route.request().url()); tests = []; return route.fulfill({ status: 204, body: '' }); }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tests.filter(t => t.state === 'running')) });
+  });
+  await page.route('**/storage/v1/object/**', route => {
+    const m = route.request().method(), url = route.request().url();
+    if (url.includes('/object/sign/')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ signedURL: '/object/sign/wrist-photos/x?token=t' }) });
+    if (m === 'DELETE') { calls.removed.push(route.request().postDataJSON()); return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }); }
+    calls.uploads.push(url);
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ Key: 'k' }) });
+  });
+  await injectSession(page);
+  await page.addInitScript(() => { window.webkit = { messageHandlers: { timegrapher: { postMessage: () => {} }, appAction: { postMessage: () => {} } } }; });
+  await page.goto('/');
+  await waitForAppBoot(page);
+  if (on) await page.evaluate(() => { EXPERIMENTS.wrist_test = 'treatment'; });
+  await navigateTo(page, 'measure');
+  await page.evaluate(() => document.getElementById('msr-help-modal')?.classList.add('hidden'));
+  await page.evaluate(() => { const s = document.getElementById('msr-watch-select'); s.value = 'w-omega'; return onMsrWatchChange(); });
+  return calls;
+}
+// Replace the camera with a fixed shot at `shotMs`.
+const fixShot = (page, shotMs) => page.evaluate((shotMs) => {
+  window.wristCapture = async () => ({ blob: new Blob([new Uint8Array([0xFF, 0xD8, 0xFF, 0xD9])], { type: 'image/jpeg' }), shotMs, tzMin: new Date(shotMs).getTimezoneOffset(), route: 'live' });
+}, shotMs);
+// The app moves focus to the first field when a dialog opens; typing through Playwright can
+// race that and land in the hour, so the fields are set directly.
+const setField = async (page, id, value) => { await page.locator('#wrist-ask').waitFor(); await page.evaluate(({ id, value }) => { document.querySelector(id).value = value; }, { id, value }); };
+const num = async (page, id) => Number(await page.locator(id).inputValue());
+
+test.describe('Wear test flow (mocked)', () => {
+  test('hidden while the experiment is off', async ({ page }) => {
+    await boot(page, { on: false });
+    await expect(page.locator('#wrist-entry')).toBeHidden();
+  });
+
+  test('the personal switch in Admin → Dev turns it on without the experiment', async ({ page }) => {
+    await boot(page, { on: false });
+    await page.evaluate(() => { setFeatureFlag('wrist_test', true); return wristEntryRefresh(); });
+    await expect(page.locator('#wrist-start-btn')).toBeVisible();
+  });
+
+  test('start: the time is prefilled with the true time of the shot; saving creates the test', async ({ page }) => {
+    const calls = await boot(page);
+    await expect(page.locator('#wrist-start-btn')).toHaveText('Wear test');
+    await expect(page.locator('#wrist-entry')).toContainText('Two photos, a day apart.');
+    await fixShot(page, START);
+    await page.click('#wrist-start-btn');
+    await expect(page.locator('#wrist-ask')).toBeVisible();
+    expect(await num(page, '#wrist-ask-m')).toBe(10);
+    expect(await num(page, '#wrist-ask-s')).toBe(10);
+    await setField(page, '#wrist-ask-s', '15');                       // the watch is five seconds fast
+    await page.click('#wrist-ask-save');
+    await expect.poll(() => calls.testPosts.length).toBe(1);
+    expect(calls.testPosts[0]).toMatchObject({ user_id: UID, watch_id: 'w-omega', start_error_ms: 5000, start_route: 'live', start_true_at: new Date(START).toISOString() });
+    expect(calls.testPosts[0].start_photo).toBe(`${UID}/${calls.testPosts[0].id}-start.jpg`);
+    expect(calls.uploads).toHaveLength(1);
+    await expect(page.locator('#wrist-ask')).toBeHidden();
+    await expect(page.locator('#wrist-entry')).toContainText('Wear test running since');
+    await expect(page.locator('#wrist-start-btn')).toHaveCount(0);
+  });
+
+  test('a running test under twelve hours old says when a reading is possible and offers no Finish', async ({ page }) => {
+    await boot(page, { tests: [running({ start_true_at: new Date(Date.now() - 6 * HOUR).toISOString() })] });
+    await expect(page.locator('#wrist-entry')).toContainText('A reading is possible after');
+    await expect(page.locator('#wrist-finish-btn')).toHaveCount(0);
+    await expect(page.locator('#wrist-cancel-btn')).toBeVisible();
+  });
+
+  test('finish: rate, ± and the comparison with the microphone; Save writes one reading even when tapped twice', async ({ page }) => {
+    const calls = await boot(page, { tests: [running()], readings: [{ id: 'r-mic', watch_id: 'w-omega', rate: 2.4, bph: 28800, source: 'auto', created_at: new Date(START).toISOString() }] });
+    await expect(page.locator('#wrist-entry')).toContainText('Ready to finish');
+    await fixShot(page, START + DAY + 500);
+    await page.click('#wrist-finish-btn');
+    await expect(page.locator('#wrist-ask')).toBeVisible();
+    await setField(page, '#wrist-ask-s', '21');                       // 10.5 s fast now: gained 5.5 s in a day
+    await page.click('#wrist-ask-save');
+    const body = page.locator('#wrist-result-body');
+    await expect(page.locator('#wrist-result')).toBeVisible();
+    await expect(body).toContainText('+5.5');
+    await expect(body).toContainText('±1.4 s/day over 1d 0h');
+    await expect(body).toContainText('The watch gained 5.5 s in that time.');
+    await expect(body).toContainText('+2.4 s/d');
+    await expect(body).toContainText('It is normal for these to differ.');
+    await page.evaluate(() => { const b = document.getElementById('wrist-result-save'); b.click(); b.click(); });
+    await expect.poll(() => calls.testPatches.length).toBe(1);
+    expect(calls.readingPosts).toHaveLength(1);
+    expect(calls.readingPosts[0]).toMatchObject({ watch_id: 'w-omega', source: 'wrist', bph: 28800 });
+    expect(calls.readingPosts[0].rate).toBeCloseTo(5.5, 3);
+    expect(calls.readingPosts[0].rate_std).toBeCloseTo(1.4, 3);
+    expect(calls.readingPosts[0].duration_seconds).toBe(86401);
+    expect(calls.testPatches[0]).toMatchObject({ state: 'finished', result_id: 'r-new', end_error_ms: 10500, end_route: 'live' });
+    await expect(page.locator('#wrist-next-btn')).toBeVisible();
+  });
+
+  test('a matching microphone reading says so', async ({ page }) => {
+    await boot(page, { tests: [running()], readings: [{ id: 'r-mic', watch_id: 'w-omega', rate: 5, bph: 28800, source: 'auto', created_at: new Date(START).toISOString() }] });
+    await fixShot(page, START + DAY + 500);
+    await page.click('#wrist-finish-btn');
+    await setField(page, '#wrist-ask-s', '21');
+    await page.click('#wrist-ask-save');
+    await expect(page.locator('#wrist-result-body')).toContainText('This matches your microphone reading.');
+  });
+
+  test('a result beyond 60 s/day asks whether the watch stopped; Yes discards and writes no reading', async ({ page }) => {
+    const calls = await boot(page, { tests: [running()] });
+    await fixShot(page, START + DAY + 500);
+    await page.click('#wrist-finish-btn');
+    await setField(page, '#wrist-ask-m', '15');                       // five minutes fast
+    await page.click('#wrist-ask-save');
+    await expect(page.locator('#wrist-result-body')).toContainText('Did the watch stop or get set since the first photo?');
+    await expect(page.locator('#wrist-result-save')).toBeHidden();
+    await page.click('#wrist-stopped-yes');
+    await expect.poll(() => calls.testPatches.length).toBe(1);
+    expect(calls.testPatches[0]).toMatchObject({ state: 'discarded' });
+    expect(calls.readingPosts).toHaveLength(0);
+    await expect(page.locator('#wrist-result')).toBeHidden();
+    await expect(page.locator('#wrist-start-btn')).toBeVisible();
+  });
+
+  test('…and No shows the result as usual', async ({ page }) => {
+    await boot(page, { tests: [running()] });
+    await fixShot(page, START + DAY + 500);
+    await page.click('#wrist-finish-btn');
+    await setField(page, '#wrist-ask-m', '15');
+    await page.click('#wrist-ask-save');
+    await page.click('#wrist-stopped-no');
+    await expect(page.locator('#wrist-result-body')).toContainText('seconds per day');
+    await expect(page.locator('#wrist-result-save')).toBeVisible();
+  });
+
+  test('a test left for fifteen days is removed when the page opens', async ({ page }) => {
+    const calls = await boot(page, { tests: [running({ start_true_at: new Date(Date.now() - 15 * DAY).toISOString() })] });
+    await expect.poll(() => calls.testDeletes.length).toBe(1);
+    await expect(page.locator('#wrist-start-btn')).toBeVisible();
+  });
+
+  test('accuracy history: a wear reading says so with its ± and length, and discarding it removes its test and photos', async ({ page }) => {
+    const wear = { id: 'r-wear', watch_id: 'w-omega', rate: 5.5, rate_std: 1.2, duration_seconds: 100800, beat_error: null, amplitude: null, bph: 28800, source: 'wrist', notes: null, created_at: new Date(Date.now() - HOUR).toISOString() };
+    const calls = await boot(page, { readings: [wear] });
+    const lookups = [];
+    await page.route('**/rest/v1/wrist_tests*', route => {
+      const m = route.request().method(), url = route.request().url();
+      if (m === 'GET' && url.includes('result_id')) { lookups.push(url); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 't-9', start_photo: UID + '/t-9-start.jpg', end_photo: UID + '/t-9-end.jpg' }]) }); }
+      if (m === 'DELETE') { calls.testDeletes.push(url); return route.fulfill({ status: 204, body: '' }); }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    });
+    await page.click('#msr-history-btn');
+    await page.click('.acc-ov-row[data-watch-id="w-omega"]');
+    await page.locator('#msr-hist-days .card').first().click();
+    const row = page.locator('#msr-hist-days .card').first();
+    await expect(row).toContainText('On the wrist');
+    await expect(row).toContainText('±1.2 s/day over 1d 4h');
+    await expect(row).not.toContainText('BE');
+    await row.locator('button[aria-label="Discard reading"]').click();
+    await page.evaluate(() => commitPendingDiscard());
+    await expect.poll(() => lookups.length).toBe(1);
+    await expect.poll(() => calls.testDeletes.length).toBe(1);
+    expect(calls.removed[0]).toMatchObject({ prefixes: [UID + '/t-9-start.jpg', UID + '/t-9-end.jpg'] });
+    expect(calls.readingDeletes).toBe(1);
+  });
+
+  test('cancel asks once, then removes the test and its photo', async ({ page }) => {
+    const calls = await boot(page, { tests: [running()] });
+    await page.click('#wrist-cancel-btn');
+    expect(calls.testDeletes).toHaveLength(0);
+    await page.click('#wrist-cancel-yes');
+    await expect.poll(() => calls.testDeletes.length).toBe(1);
+    await expect(page.locator('#wrist-start-btn')).toBeVisible();
+  });
+});
