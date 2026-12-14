@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import {
-  WRIST_MIN_GAP_MS, WRIST_EXPIRE_MS, WRIST_ASK_RATE, WRIST_READ_S,
+  WRIST_MIN_GAP_MS, WRIST_EXPIRE_MS, WRIST_ASK_RATE, WRIST_ASK_DRIFT_S, WRIST_READ_S, wristAskStopped,
   wristWatchErrorMs, wristDriftMs, wristRate, wristTestPhase, wristCompareLine, wristSpanParts,
   photoExifTimes, photoShotEpoch, photoShotAcceptable,
 } from '../wrotate_test.js';
@@ -53,12 +53,13 @@ describe('wear test arithmetic', () => {
     expect(WRIST_MIN_GAP_MS).toBe(12 * 3600 * 1000);
     expect(WRIST_EXPIRE_MS).toBe(14 * 86400 * 1000);
     expect(WRIST_ASK_RATE).toBe(60);
+    expect(WRIST_ASK_DRIFT_S).toBe(300);
     expect(WRIST_READ_S).toBe(1.4);
   });
-  test('the page declares the same four numbers as the tested copy', () => {
+  test('the page declares the same five numbers as the tested copy', () => {
     const lines = (src) => (src.match(/^(?:export )?const WRIST_[A-Z_]+ = [0-9.]+;$/gm) || []).map(l => l.replace('export ', ''));
     const page = lines(readFileSync(new URL('../index.html', import.meta.url), 'utf8'));
-    expect(page).toHaveLength(4);
+    expect(page).toHaveLength(5);
     expect(page).toEqual(lines(readFileSync(new URL('../wrotate_test.js', import.meta.url), 'utf8')));
   });
   test('error on a 12-hour dial', () => {
@@ -69,12 +70,31 @@ describe('wear test arithmetic', () => {
     expect(wristWatchErrorMs(5, 14, 0, T, 480)).toBe(21600000);   // exactly +6 h stays positive
     expect(wristWatchErrorMs(11, 14, 0, T + 400, 480)).toBe(-400); // the true time keeps its fraction
   });
-  test('drift ignores zone and daylight-saving jumps', () => {
-    expect(wristDriftMs(5000, 10500)).toBe(5500);
-    expect(wristDriftMs(5000, 10500 + 3600000)).toBe(5500);   // one hour
-    expect(wristDriftMs(5000, 10500 - 1800000)).toBe(5500);   // half-hour zone
-    expect(wristDriftMs(10500, 5000)).toBe(-5500);
-    expect(wristDriftMs(0, 450000)).toBe(450000);
+  test('drift on one time zone: the plain difference, however large', () => {
+    expect(wristDriftMs(5000, 10500, 480, 480)).toBe(5500);
+    expect(wristDriftMs(10500, 5000, 480, 480)).toBe(-5500);
+    expect(wristDriftMs(0, 450000, 480, 480)).toBe(450000);
+    expect(wristDriftMs(0, 560000, 480, 480)).toBe(560000);        // 40 s/day over 14 days: once read as -340 s
+    expect(wristDriftMs(0, -3600000, 480, 480)).toBe(-3600000);    // stopped for an hour
+    expect(wristDriftMs(21000000, -21000000, 0, 0)).toBe(1200000); // across the dial's 6-hour seam
+    expect(wristDriftMs(5000, 10500)).toBe(5500);                  // a row without zones
+  });
+  test('drift across a zone or daylight-saving change, watch set to the new time or not', () => {
+    const H = 3600000;
+    expect(wristDriftMs(5000, 10500, 480, 300)).toBe(5500);          // flew east, set the watch
+    expect(wristDriftMs(5000, 10500 - 3 * H, 480, 300)).toBe(5500);  // flew east, left the watch alone
+    expect(wristDriftMs(5000, 10500 + 3 * H, 300, 480)).toBe(5500);  // and back west
+    expect(wristDriftMs(5000, 10500 + H, 420, 480)).toBe(5500);      // clocks went back, watch left alone
+    expect(wristDriftMs(5000, 10500 + 1800000, -330, -300)).toBe(5500); // half-hour zone
+    expect(wristDriftMs(0, 560000 - 3 * H, 480, 300)).toBe(560000);  // a large drift survives the trip
+  });
+  test('when to ask whether the watch stopped or was set', () => {
+    expect(wristAskStopped({ rate: 60, driftS: 60 })).toBe(false);
+    expect(wristAskStopped({ rate: 60.1, driftS: 60.1 })).toBe(true);
+    expect(wristAskStopped({ rate: -61, driftS: -61 })).toBe(true);
+    expect(wristAskStopped({ rate: 21.4, driftS: 300 })).toBe(false);   // 14 days at 21 s/day
+    expect(wristAskStopped({ rate: -43, driftS: -600 })).toBe(true);    // stopped ten minutes in two weeks
+    expect(wristAskStopped({ rate: 30, driftS: 420 })).toBe(true);
   });
   test('rate, days and ±', () => {
     expect(wristRate(5000, 10500, T, T + 86400000)).toEqual({ rate: 5.5, driftS: 5.5, days: 1, pm: 1.4 });
@@ -82,6 +102,8 @@ describe('wear test arithmetic', () => {
     expect(wristRate(0, -3000, T, T + 3 * 86400000).rate).toBeCloseTo(-1);
     expect(wristRate(0, 0, T, T)).toBeNull();
     expect(wristRate(0, 0, T, T - 1)).toBeNull();
+    expect(wristRate(0, 560000, T, T + 14 * 86400000, 480, 480).rate).toBeCloseTo(40);
+    expect(wristRate(5000, 10500 - 10800000, T, T + 86400000, 480, 300).rate).toBe(5.5);
   });
   test('phase of a running test', () => {
     expect(wristTestPhase(T, T + 43199999)).toBe('too_early');

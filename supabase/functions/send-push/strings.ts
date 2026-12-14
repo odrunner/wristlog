@@ -1,7 +1,8 @@
 // send-push — the push alert text in every app language.
 //
 // {a} is the actor's display name, {b} the brand name of a `system` row.
-// `wrist_test` is the wear test's 24-hour reminder: fixed text, no actor.
+// `wrist_test` is the wear test's 24-hour reminder and `wrist_test_expiring` the one
+// two days before the test ends: fixed text, no actor.
 // `other` is the fallback for a type with no text of its own. Wording follows
 // i18n/<lang>.json and send-email/strings.ts. English is the text these pushes
 // have always had: lib.test.ts pins it.
@@ -11,7 +12,7 @@ export const PUSH_TYPES = [
   "like", "comment", "comment_also", "follow", "follow_request", "follow_accepted",
   "message_request", "message", "friend_request", "friend_accepted", "club_invite",
   "club_join_request", "club_join_accepted", "club_promoted", "mention", "comment_like",
-  "share_comment", "system", "wrist_test", "other",
+  "share_comment", "system", "wrist_test", "wrist_test_expiring", "other",
 ] as const;
 export type PushType = typeof PUSH_TYPES[number];
 
@@ -36,6 +37,7 @@ export const PUSH_STRINGS: Record<Lang, Record<PushType, string>> = {
     share_comment: "{a} commented on a link you shared",
     system: 'Your requested brand "{b}" has been added to WRotate!',
     wrist_test: "Your wear test is ready to finish.",
+    wrist_test_expiring: "Your wear test ends in two days. Finish it to keep the reading.",
     other: "{a} sent you a notification",
   },
   es: {
@@ -58,6 +60,7 @@ export const PUSH_STRINGS: Record<Lang, Record<PushType, string>> = {
     share_comment: "{a} comentó un enlace que compartiste",
     system: 'La marca que pediste, "{b}", ya está en WRotate.',
     wrist_test: "Tu prueba de uso está lista para terminar.",
+    wrist_test_expiring: "Tu prueba de uso termina en dos días. Termínala para conservar la lectura.",
     other: "{a} te envió una notificación",
   },
   it: {
@@ -80,6 +83,7 @@ export const PUSH_STRINGS: Record<Lang, Record<PushType, string>> = {
     share_comment: "{a} ha commentato un link che hai condiviso",
     system: 'Il marchio che hai richiesto, "{b}", è stato aggiunto a WRotate.',
     wrist_test: "Il tuo test al polso è pronto per essere concluso.",
+    wrist_test_expiring: "Il tuo test al polso termina tra due giorni. Concludilo per conservare la lettura.",
     other: "{a} ti ha inviato una notifica",
   },
   fr: {
@@ -102,6 +106,7 @@ export const PUSH_STRINGS: Record<Lang, Record<PushType, string>> = {
     share_comment: "{a} a commenté un lien que vous avez partagé",
     system: "La marque que vous avez demandée, « {b} », a été ajoutée à WRotate.",
     wrist_test: "Votre test au porter est prêt à être terminé.",
+    wrist_test_expiring: "Votre test au porter se termine dans deux jours. Terminez-le pour conserver la mesure.",
     other: "{a} vous a envoyé une notification",
   },
   tr: {
@@ -124,6 +129,7 @@ export const PUSH_STRINGS: Record<Lang, Record<PushType, string>> = {
     share_comment: "{a} paylaştığın bir bağlantıya yorum yaptı",
     system: 'İstediğin marka "{b}" WRotate\'e eklendi.',
     wrist_test: "Kullanım testin bitirilmeye hazır.",
+    wrist_test_expiring: "Kullanım testin iki gün sonra sona eriyor. Ölçümü kaybetmemek için bitir.",
     other: "{a} sana bir bildirim gönderdi",
   },
   de: {
@@ -146,6 +152,7 @@ export const PUSH_STRINGS: Record<Lang, Record<PushType, string>> = {
     share_comment: "{a} hat einen Link kommentiert, den du geteilt hast",
     system: "Die von dir gewünschte Marke „{b}“ ist jetzt in WRotate.",
     wrist_test: "Dein Tragetest kann jetzt abgeschlossen werden.",
+    wrist_test_expiring: "Dein Tragetest endet in zwei Tagen. Schließe ihn ab, um die Messung zu behalten.",
     other: "{a} hat dir eine Benachrichtigung gesendet",
   },
   pt: {
@@ -168,6 +175,7 @@ export const PUSH_STRINGS: Record<Lang, Record<PushType, string>> = {
     share_comment: "{a} comentou uma ligação que partilhaste",
     system: 'A marca que pediste, "{b}", já está no WRotate.',
     wrist_test: "O teu teste de uso está pronto para terminar.",
+    wrist_test_expiring: "O teu teste de uso termina dentro de dois dias. Termina-o para guardar a leitura.",
     other: "{a} enviou-te uma notificação",
   },
 };

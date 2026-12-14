@@ -109,10 +109,11 @@ export function buildRoute(
       return to("messages", refId);
     case "badge_earned":
       return { route: "badges", id: null };
-    // The wear test's 24-hour reminder: ref_id is the watch. The page's
+    // The wear test's reminders (ready to finish, two days left): ref_id is the watch. The page's
     // openPushRoute('wrist', id) opens the Measure page on that watch's test;
     // both shells hand an unknown route to the page, so no app release.
     case "wrist_test":
+    case "wrist_test_expiring":
       return to("wrist", refId);
     // An announcement opens the screen it is about: `action` is a key of the
     // page's PROMO_ACTIONS, run by openPushRoute('go', key). Both shells hand an

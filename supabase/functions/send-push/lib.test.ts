@@ -284,7 +284,7 @@ Deno.test("buildMessage — every type has text in every language, with the name
       assertEquals(m.title, "WRotate");
       assertEquals(/[{}]/.test(m.body), false, `${lang}/${type}: leftover hole`);
       // The wear test reminder is fixed text: it names nobody.
-      if (type !== "wrist_test") assertEquals(m.body.includes(type === "system" ? "Sinn" : "Mason"), true, `${lang}/${type}: value missing`);
+      if (type !== "wrist_test" && type !== "wrist_test_expiring") assertEquals(m.body.includes(type === "system" ? "Sinn" : "Mason"), true, `${lang}/${type}: value missing`);
       if (lang !== "en") assertEquals(m.body === buildMessage(type, "Mason", "Sinn")!.body, false, `${lang}/${type}: still English`);
     }
   }
@@ -340,4 +340,19 @@ Deno.test("wrist_test — the wear test reminder: fixed text in every language, 
   assertEquals(seen.size, 7);
   assertEquals(buildRoute("wrist_test", "watch-1", null), { route: "wrist", id: "watch-1" });
   assertEquals(buildRoute("wrist_test", null, null), { route: "bell", id: null });
+});
+
+Deno.test("wrist_test_expiring — two days before a wear test ends: fixed text in every language, opens that watch's test", () => {
+  assertEquals(buildMessage("wrist_test_expiring", "Someone", "watch-1", "en"), { title: "WRotate", body: "Your wear test ends in two days. Finish it to keep the reading." });
+  const seen = new Set<string>();
+  for (const lang of ["en", "es", "it", "fr", "tr", "de", "pt"] as const) {
+    const body = buildMessage("wrist_test_expiring", "Someone", "watch-1", lang)!.body;
+    assertEquals(body.includes("{"), false);
+    assertEquals(body.includes("Someone"), false);
+    assertEquals(body === buildMessage("wrist_test", "Someone", "watch-1", lang)!.body, false);
+    seen.add(body);
+  }
+  assertEquals(seen.size, 7);
+  assertEquals(buildRoute("wrist_test_expiring", "watch-1", null), { route: "wrist", id: "watch-1" });
+  assertEquals(buildRoute("wrist_test_expiring", null, null), { route: "bell", id: null });
 });

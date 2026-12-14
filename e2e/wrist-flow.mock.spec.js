@@ -13,9 +13,9 @@ const START = Math.floor(Date.now() / HOUR) * HOUR - DAY + 10 * 60000 + 10000;
 const running = (over = {}) => ({ id: 't-1', user_id: UID, watch_id: 'w-omega', state: 'running', start_true_at: new Date(START).toISOString(),
   start_error_ms: 5000, start_tz_min: 0, start_route: 'live', start_photo: UID + '/t-1-start.jpg', reminded_at: null, created_at: new Date(START).toISOString(), ...over });
 
-async function boot(page, { tests = [], on = true, readings = [] } = {}) {
+async function boot(page, { tests = [], on = true, readings = [], watches = [WATCH] } = {}) {
   const calls = { testPosts: [], testPatches: [], testDeletes: [], readingPosts: [], readingDeletes: 0, uploads: [], removed: [] };
-  await mockSupabase(page, { watches: [WATCH] });
+  await mockSupabase(page, { watches });
   await page.route('**/rest/v1/rpc/get_experiments*', r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
   await page.route('**/functions/v1/server-time', route => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ t: Date.now() }) }));
   await page.route('**/rest/v1/timegrapher_results*', route => {
@@ -192,6 +192,68 @@ test.describe('Wear test flow (mocked)', () => {
     await page.click('#wrist-stopped-no');
     await expect(page.locator('#wrist-result-body')).toContainText('seconds per day');
     await expect(page.locator('#wrist-result-save')).toBeVisible();
+  });
+
+  test('a slow drift that adds up to more than five minutes also asks, in minutes', async ({ page }) => {
+    await boot(page, { tests: [running({ start_true_at: new Date(START - 12 * DAY).toISOString() })] });
+    await fixShot(page, START + DAY + 500);                           // thirteen days after the start
+    await page.click('#wrist-finish-btn');
+    await setField(page, '#wrist-ask-m', '17');
+    await setField(page, '#wrist-ask-s', '0');                        // 6 min 50 s fast: 31 s/day, under the daily limit
+    await page.click('#wrist-ask-save');
+    const body = page.locator('#wrist-result-body');
+    await expect(body).toContainText('Did the watch stop or get set since the first photo?');
+    await expect(body).toContainText('The watch moved 7 minutes against the true time');
+  });
+
+  test('edit: the running test moves to another watch and its start time is corrected', async ({ page }) => {
+    const second = { ...WATCH, id: 'w-tudor', brand: 'Tudor', name: 'Black Bay' };
+    const calls = await boot(page, { tests: [running()], watches: [WATCH, second] });
+    await page.click('#wrist-edit-btn');
+    await expect(page.locator('#wrist-edit')).toBeVisible();
+    expect(await num(page, '#wrist-edit-m')).toBe(10);
+    expect(await num(page, '#wrist-edit-s')).toBe(15);                // the time entered at the start: 5 s fast
+    await expect(page.locator('#wrist-edit-watch option')).toHaveCount(2);
+    await page.evaluate(() => { document.getElementById('wrist-edit-s').value = '20'; document.getElementById('wrist-edit-watch').value = 'w-tudor'; });
+    await page.click('#wrist-edit-save');
+    await expect.poll(() => calls.testPatches.length).toBe(1);
+    expect(calls.testPatches[0]).toEqual({ watch_id: 'w-tudor', start_error_ms: 10000 });
+    await expect(page.locator('#wrist-edit')).toBeHidden();
+    await expect(page.locator('#toast')).toContainText('Test moved to Tudor Black Bay');
+  });
+
+  test('edit: a watch that already has a running test is not offered; a time that is not a time is refused', async ({ page }) => {
+    const second = { ...WATCH, id: 'w-tudor', brand: 'Tudor', name: 'Black Bay' };
+    const calls = await boot(page, { tests: [running(), running({ id: 't-2', watch_id: 'w-tudor' })], watches: [WATCH, second] });
+    await page.click('#wrist-edit-btn');
+    await expect(page.locator('#wrist-edit-watch option')).toHaveCount(1);
+    await page.evaluate(() => { document.getElementById('wrist-edit-m').value = '75'; });
+    await page.click('#wrist-edit-save');
+    await expect(page.locator('#wrist-edit-msg')).toContainText('Enter the hour, minute and second');
+    expect(calls.testPatches).toHaveLength(0);
+    await page.click('#wrist-edit-cancel');
+    await expect(page.locator('#wrist-edit')).toBeHidden();
+  });
+
+  test('a reminder tapped after its test is gone says the test has ended', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => openWristTest('w-omega'));
+    await expect(page.locator('#toast')).toContainText('That wear test has ended. You can start a new one.');
+  });
+
+  test('a reminder tapped while the test is running opens it without a message', async ({ page }) => {
+    await boot(page, { tests: [running()] });
+    await page.evaluate(() => openWristTest('w-omega'));
+    await expect(page.locator('#wrist-finish-btn')).toBeVisible();
+    await expect(page.locator('#toast.show')).toHaveCount(0);
+  });
+
+  test('bell rows: ready to finish, and about to end', async ({ page }) => {
+    await boot(page);
+    expect(await page.evaluate(() => [wristNotifText('w-omega'), wristNotifText('w-omega', true), wristNotifText('gone', true)])).toEqual([
+      'Your wear test on Omega Speedmaster is ready to finish.',
+      'Your wear test on Omega Speedmaster ends in two days. Finish it to keep the reading.',
+      'Your wear test ends in two days. Finish it to keep the reading.']);
   });
 
   test('a test left for fifteen days is removed when the page opens', async ({ page }) => {

@@ -3223,6 +3223,29 @@
   </div>
 </div>
 
+<!-- ════ WEAR TEST: change a running test's watch or the time entered at the start ════ -->
+<div id="wrist-edit" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="wrist-edit-title">
+  <div class="modal modal-fit u-maxw-90">
+    <div class="modal-title" id="wrist-edit-title">Edit wear test</div>
+    <img id="wrist-edit-img" class="modal-fit-img stack-3" alt="">
+    <label class="text-meta stack-1" for="wrist-edit-watch">Watch</label>
+    <select id="wrist-edit-watch" class="text-default u-w-100pct u-mb-3 u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-r-btn u-bd-1px-solid-border u-bg-surface"></select>
+    <div class="text-meta stack-1">Time the watch showed in the first photo</div>
+    <div class="row stack-3">
+      <input type="text" inputmode="numeric" maxlength="2" id="wrist-edit-h" aria-label="Hour" class="u-w-16 u-ta-center" autocomplete="off">
+      <span aria-hidden="true">:</span>
+      <input type="text" inputmode="numeric" maxlength="2" id="wrist-edit-m" aria-label="Minute" class="u-w-16 u-ta-center" autocomplete="off">
+      <span aria-hidden="true">:</span>
+      <input type="text" inputmode="numeric" maxlength="2" id="wrist-edit-s" aria-label="Second" class="u-w-16 u-ta-center" autocomplete="off">
+    </div>
+    <div id="wrist-edit-msg" class="text-meta stack-3" role="status" aria-live="polite"></div>
+    <div class="modal-actions">
+      <button type="button" id="wrist-edit-cancel" class="btn btn-ghost btn-lg" onclick="wristEditClose()">Cancel</button>
+      <button type="button" id="wrist-edit-save" class="btn btn-primary btn-lg" onclick="wristEditSave()">Save</button>
+    </div>
+  </div>
+</div>
+
 <!-- ════ WEAR TEST: the time the watch shows in the photo ════ -->
 <div id="wrist-ask" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="wrist-ask-title">
   <div class="modal modal-fit u-maxw-90">
@@ -9150,7 +9173,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.17.00';
+const APP_VERSION = '13.17.25';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -12695,6 +12718,7 @@ function renderNotificationPanel() {
                : n.type === 'system'               ? (n.ref_id ? `Your requested brand "${escHtml(n.ref_id)}" has been added to WRotate!` : 'System notification')
                : n.type === 'announcement'         ? escHtml(announcementBody(_announcements[n.ref_id], i18nLang()))
                : n.type === 'wrist_test'           ? wristNotifText(n.ref_id)
+               : n.type === 'wrist_test_expiring'  ? wristNotifText(n.ref_id, true)
                : n.type === 'badge_earned'         ? (BADGE_BY_REF[Number(n.ref_id)]?.name ? `You earned the ${BADGE_BY_REF[Number(n.ref_id)].name} badge` : 'You earned a new badge') : '';
     const actionsHtml = (n.type === 'follow_request' && !n._declined && !frAccepted) ? `
       <div class="notif-follow-actions">
@@ -12744,10 +12768,10 @@ function renderNotificationPanel() {
       : (n.type === 'club_join_accepted' || n.type === 'club_promoted') ? `toggleNotifPanel();openClubDetail(this.dataset.ref)`
       : n.type === 'badge_earned' ? `toggleNotifPanel();openBadgeWall()`
       : n.type === 'announcement' ? (_announcements[n.ref_id]?.action ? `toggleNotifPanel();openAnnouncement(this.dataset.ref)` : '')
-      : n.type === 'wrist_test' ? `toggleNotifPanel();openWristTest(this.dataset.ref)`
+      : (n.type === 'wrist_test' || n.type === 'wrist_test_expiring') ? `toggleNotifPanel();openWristTest(this.dataset.ref)`
       : n.type === 'share_comment' ? `toggleNotifPanel();openShareCommentsFromNotif(this.dataset.ref)`
       : `viewUserProfile(this.dataset.actor)`;
-    const avatarHtml = (n.type === 'announcement' || n.type === 'wrist_test')
+    const avatarHtml = (n.type === 'announcement' || n.type === 'wrist_test' || n.type === 'wrist_test_expiring')
       ? `<div class="row-center feed-user-avatar u-w-9 u-h-9 u-fs-xl u-shrink-0" aria-hidden="true">★</div>`
       : n.type === 'badge_earned'
       ? `<div class="row-center feed-user-avatar u-w-9 u-h-9 u-fs-xl u-shrink-0">🏅</div>`
@@ -22110,6 +22134,8 @@ const WRIST_MIN_GAP_MS = 43200000;
 const WRIST_EXPIRE_MS = 1209600000;
 // beyond this, ask whether the watch stopped or was set
 const WRIST_ASK_RATE = 60;
+// or beyond this many seconds of drift in all: five minutes
+const WRIST_ASK_DRIFT_S = 300;
 // two readings of a seconds hand, about a second each
 const WRIST_READ_S = 1.4;
 // The watch's error at a shot, in ms: the time the member entered minus the true local
@@ -22122,20 +22148,29 @@ function wristWatchErrorMs(h, m, s, trueMs, tzOffsetMin) {
   if (d > HALF / 2) d -= HALF;
   return d;
 }
-// Drift between two shots, in ms, with every whole quarter hour taken out: a time-zone
-// or daylight-saving change between the photos is a multiple of fifteen minutes.
-function wristDriftMs(startErrMs, endErrMs) {
-  const Q = 900000, d = endErrMs - startErrMs;
-  let r = d - Q * Math.round(d / Q);
-  if (r <= -Q / 2) r += Q;
-  return r;
+// Drift between two shots, in ms, on the 12-hour dial: (-6 h, +6 h]. When the phone
+// changed time zone between the photos (a trip, daylight saving) the member either set
+// the watch to the new time or left it; the smaller of the two drifts is the real one.
+// The zones are Date.getTimezoneOffset() at each shot.
+function wristDriftMs(startErrMs, endErrMs, startTzMin, endTzMin) {
+  const HALF = 43200000;
+  const wrap = (d) => { d = ((d % HALF) + HALF) % HALF; return d > HALF / 2 ? d - HALF : d; };
+  const set = wrap(endErrMs - startErrMs), shift = (endTzMin - startTzMin) * 60000;
+  if (!shift) return set;
+  const left = wrap(set - shift);
+  return Math.abs(left) < Math.abs(set) ? left : set;
 }
 // Rate in s/day with its ±, or null when the finish is not after the start.
-function wristRate(startErrMs, endErrMs, startTrueMs, endTrueMs) {
+function wristRate(startErrMs, endErrMs, startTrueMs, endTrueMs, startTzMin, endTzMin) {
   const days = (endTrueMs - startTrueMs) / 86400000;
   if (!(days > 0)) return null;
-  const driftS = wristDriftMs(startErrMs, endErrMs) / 1000;
+  const driftS = wristDriftMs(startErrMs, endErrMs, startTzMin, endTzMin) / 1000;
   return { rate: driftS / days, driftS, days, pm: WRIST_READ_S / days };
+}
+// A result this large is asked about before it is shown: a running watch rarely drifts
+// more than a minute a day, or five minutes over a test.
+function wristAskStopped(r) {
+  return Math.abs(r.rate) > WRIST_ASK_RATE || Math.abs(r.driftS) > WRIST_ASK_DRIFT_S;
 }
 function wristTestPhase(startTrueMs, nowMs) {
   const age = nowMs - startTrueMs;
@@ -22366,6 +22401,7 @@ async function wristEntryRefresh(force) {
       <div class="text-meta stack-3">${escHtml(ready ? tx('Ready to finish. A longer gap gives a more precise reading.') : tx('A reading is possible after {when}. A full day gives a better one.', { when: wristWhen(start + WRIST_MIN_GAP_MS) }))}</div>
       <div class="chips" id="wrist-entry-actions">
         ${ready ? `<button type="button" id="wrist-finish-btn" class="btn btn-primary btn-sm" onclick="finishWristTest()">${escHtml(tx('Finish'))}</button>` : ''}
+        <button type="button" id="wrist-edit-btn" class="btn btn-ghost btn-sm" onclick="openWristEdit()">${escHtml(tx('Edit'))}</button>
         <button type="button" id="wrist-cancel-btn" class="btn btn-ghost btn-sm" onclick="wristCancelAsk()">${escHtml(tx('Cancel test'))}</button>
       </div>
     </div>`;
@@ -22381,6 +22417,53 @@ async function cancelWristTest() {
   const { error } = await db.from('wrist_tests').delete().eq('id', t.id);
   if (error) { toast(tx('Could not cancel. Try again.'), 'error'); return; }
   wristRemovePhotos([t.start_photo, t.end_photo]);
+  wristEntryRefresh(true);
+}
+// Edit a running test: the wrong watch was picked, or the start time was mistyped. The
+// time is shown as it was entered, on the clock of the zone the first photo was taken in.
+let _wristEdit = null;
+async function openWristEdit() {
+  const tests = await loadWristTests(), t = tests[wristWatchId()];
+  if (!t) return;
+  _wristEdit = { t, saving: false };
+  const shown = new Date(Date.parse(t.start_true_at) - t.start_tz_min * 60000 + t.start_error_ms);
+  document.getElementById('wrist-edit-h').value = shown.getUTCHours() % 12 || 12;
+  document.getElementById('wrist-edit-m').value = shown.getUTCMinutes();
+  document.getElementById('wrist-edit-s').value = shown.getUTCSeconds();
+  const sel = document.getElementById('wrist-edit-watch');
+  sel.innerHTML = '';
+  for (const o of document.getElementById('msr-watch-select').options) {
+    if (!o.value || (tests[o.value] && o.value !== t.watch_id)) continue;   // one running test per watch
+    sel.add(new Option(o.textContent, o.value));
+  }
+  sel.value = t.watch_id;
+  document.getElementById('wrist-edit-msg').textContent = '';
+  const img = document.getElementById('wrist-edit-img');
+  img.removeAttribute('src');
+  db.storage.from('wrist-photos').createSignedUrl(t.start_photo, 3600).then(({ data }) => { if (data && _wristEdit && _wristEdit.t === t) img.src = data.signedUrl; });
+  document.getElementById('wrist-edit').classList.remove('hidden');
+}
+function wristEditClose() {
+  _wristEdit = null;
+  document.getElementById('wrist-edit').classList.add('hidden');
+  document.getElementById('wrist-edit-img').removeAttribute('src');
+}
+async function wristEditSave() {
+  const E = _wristEdit;
+  if (!E || E.saving) return;
+  const v = (id) => { const x = document.getElementById(id).value.trim(); return /^[0-9]{1,2}$/.test(x) ? Number(x) : NaN; };
+  const h = v('wrist-edit-h'), m = v('wrist-edit-m'), s = v('wrist-edit-s'), msg = document.getElementById('wrist-edit-msg');
+  if (!(h <= 23 && m <= 59 && s <= 59)) { msg.textContent = tx('Enter the hour, minute and second the watch shows.'); return; }
+  const watchId = document.getElementById('wrist-edit-watch').value, t = E.t;
+  E.saving = true;
+  const { data, error } = await db.from('wrist_tests')
+    .update({ watch_id: watchId, start_error_ms: Math.round(wristWatchErrorMs(h, m, s, Date.parse(t.start_true_at), t.start_tz_min)) })
+    .eq('id', t.id).eq('state', 'running').select('id');
+  E.saving = false;
+  if (error || !data || !data.length) { msg.textContent = tx('Could not save. Try again.'); return; }
+  wristEditClose();
+  const w = watches.find(x => x.id === watchId);
+  toast(watchId !== t.watch_id && w ? tx('Test moved to {watch}', { watch: `${w.brand} ${w.name}`.trim() }) : tx('Saved'));
   wristEntryRefresh(true);
 }
 // The frozen photo and the question. Resolves { h, m, s }, 'retake', or null (closed).
@@ -22446,7 +22529,7 @@ async function finishWristTest() {
   if (!test) return;
   const shot = await wristShot();
   if (!shot) return;
-  const r = wristRate(test.start_error_ms, shot.errMs, Date.parse(test.start_true_at), shot.cap.shotMs);
+  const r = wristRate(test.start_error_ms, shot.errMs, Date.parse(test.start_true_at), shot.cap.shotMs, test.start_tz_min, shot.cap.tzMin);
   if (!r || shot.cap.shotMs - Date.parse(test.start_true_at) < WRIST_MIN_GAP_MS) { toast(tx('It is too soon to finish this test.'), 'error'); return; }
   const [mic, signed] = await Promise.all([
     db.from('timegrapher_results').select('rate, source, created_at').eq('user_id', currentUser.id).eq('watch_id', watchId)
@@ -22456,14 +22539,17 @@ async function finishWristTest() {
   const micRow = (mic.data || []).find(x => x.source !== 'wrist' && typeof x.rate === 'number');
   _wristResult = { test, shot, r, micRate: micRow ? micRow.rate : null, startUrl: signed.data ? signed.data.signedUrl : '', endUrl: URL.createObjectURL(shot.cap.blob), saving: false };
   document.getElementById('wrist-result').classList.remove('hidden');
-  if (Math.abs(r.rate) > WRIST_ASK_RATE) wristResultAskStopped(); else wristResultShow();
+  if (wristAskStopped(r)) wristResultAskStopped(); else wristResultShow();
 }
 function wristResultButtons(ids) {
   ['wrist-result-discard', 'wrist-result-save', 'wrist-stopped-yes', 'wrist-stopped-no', 'wrist-result-done', 'wrist-next-btn'].forEach(id => document.getElementById(id).classList.toggle('hidden', !ids.includes(id)));
 }
 function wristResultAskStopped() {
+  const r = _wristResult.r;
   document.getElementById('wrist-result-body').innerHTML = `<div class="modal-title">${escHtml(tx('Did the watch stop or get set since the first photo?'))}</div>
-    <div class="text-meta stack-3">${escHtml(tx('The two photos are {n} seconds a day apart, which is more than a running watch usually drifts.', { n: Math.round(Math.abs(_wristResult.r.rate)) }))}</div>`;
+    <div class="text-meta stack-3">${escHtml(Math.abs(r.rate) > WRIST_ASK_RATE
+      ? tx('The two photos are {n} seconds a day apart, which is more than a running watch usually drifts.', { n: Math.round(Math.abs(r.rate)) })
+      : tx('The watch moved {n} minutes against the true time between the photos, which is more than a running watch usually drifts.', { n: Math.round(Math.abs(r.driftS) / 60) }))}</div>`;
   wristResultButtons(['wrist-stopped-yes', 'wrist-stopped-no']);
 }
 function wristEnteredText(e) { const p2 = n => String(n).padStart(2, '0'); return `${e.h}:${p2(e.m)}:${p2(e.s)}`; }
@@ -22572,18 +22658,25 @@ function wristForgetTests(tests) {
     db.from('wrist_tests').delete().eq('id', t.id).then(() => {});
   }
 }
-// The bell row of the reminder; names the watch when it is still in the collection.
-function wristNotifText(watchId) {
-  const w = watches.find(x => x.id === watchId);
-  return escHtml(w ? tx('Your wear test on {watch} is ready to finish.', { watch: `${w.brand} ${w.name}`.trim() }) : tx('Your wear test is ready to finish.'));
+// The bell row of a reminder (ready to finish, or about to end); names the watch when it
+// is still in the collection.
+function wristNotifText(watchId, ending) {
+  const w = watches.find(x => x.id === watchId), watch = w ? `${w.brand} ${w.name}`.trim() : '';
+  if (ending) return escHtml(w ? tx('Your wear test on {watch} ends in two days. Finish it to keep the reading.', { watch }) : tx('Your wear test ends in two days. Finish it to keep the reading.'));
+  return escHtml(w ? tx('Your wear test on {watch} is ready to finish.', { watch }) : tx('Your wear test is ready to finish.'));
 }
-// From the reminder (push or bell): the Measure page on that watch, its test in view.
-function openWristTest(watchId) {
+// From a reminder (push or bell): the Measure page on that watch, its test in view. A
+// test that was finished, cancelled or left past fourteen days is said to have ended.
+async function openWristTest(watchId) {
   openMeasureModal();
   const sel = document.getElementById('msr-watch-select');
   if (watchId && sel && [...sel.options].some(o => o.value === watchId)) { sel.value = watchId; onMsrWatchChange(); }
   const el = document.getElementById('wrist-entry');
   if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
+  if (!watchId || !wristOn()) return;
+  const tests = await loadWristTests(true);
+  if (!tests[watchId]) toast(tx('That wear test has ended. You can start a new one.'));
+  else wristEntryRefresh();
 }
 
 // ── Photo time test (Admin → Dev, throwaway) ── shows what time a photo carries for
@@ -39721,6 +39814,7 @@ const _overlayCloseMap = {
   'msr-watch-picker':    closeMsrWatchPicker,
   'wrist-cam':           () => wristCamClose(null),
   'wrist-ask':           () => wristAskClose(null),
+  'wrist-edit':          () => wristEditClose(),
   'wrist-result':        () => { if (_wristResult && _wristResult.saved) wristResultClose(); },
   'dm-send-modal':       closeDmSendTo,
   // Added 2026-12-12 (audit N11): the last two member dialogs outside this map.

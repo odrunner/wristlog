@@ -4971,6 +4971,8 @@ export const WRIST_MIN_GAP_MS = 43200000;
 export const WRIST_EXPIRE_MS = 1209600000;
 // beyond this, ask whether the watch stopped or was set
 export const WRIST_ASK_RATE = 60;
+// or beyond this many seconds of drift in all: five minutes
+export const WRIST_ASK_DRIFT_S = 300;
 // two readings of a seconds hand, about a second each
 export const WRIST_READ_S = 1.4;
 // The watch's error at a shot, in ms: the time the member entered minus the true local
@@ -4983,20 +4985,29 @@ export function wristWatchErrorMs(h, m, s, trueMs, tzOffsetMin) {
   if (d > HALF / 2) d -= HALF;
   return d;
 }
-// Drift between two shots, in ms, with every whole quarter hour taken out: a time-zone
-// or daylight-saving change between the photos is a multiple of fifteen minutes.
-export function wristDriftMs(startErrMs, endErrMs) {
-  const Q = 900000, d = endErrMs - startErrMs;
-  let r = d - Q * Math.round(d / Q);
-  if (r <= -Q / 2) r += Q;
-  return r;
+// Drift between two shots, in ms, on the 12-hour dial: (-6 h, +6 h]. When the phone
+// changed time zone between the photos (a trip, daylight saving) the member either set
+// the watch to the new time or left it; the smaller of the two drifts is the real one.
+// The zones are Date.getTimezoneOffset() at each shot.
+export function wristDriftMs(startErrMs, endErrMs, startTzMin, endTzMin) {
+  const HALF = 43200000;
+  const wrap = (d) => { d = ((d % HALF) + HALF) % HALF; return d > HALF / 2 ? d - HALF : d; };
+  const set = wrap(endErrMs - startErrMs), shift = (endTzMin - startTzMin) * 60000;
+  if (!shift) return set;
+  const left = wrap(set - shift);
+  return Math.abs(left) < Math.abs(set) ? left : set;
 }
 // Rate in s/day with its ±, or null when the finish is not after the start.
-export function wristRate(startErrMs, endErrMs, startTrueMs, endTrueMs) {
+export function wristRate(startErrMs, endErrMs, startTrueMs, endTrueMs, startTzMin, endTzMin) {
   const days = (endTrueMs - startTrueMs) / 86400000;
   if (!(days > 0)) return null;
-  const driftS = wristDriftMs(startErrMs, endErrMs) / 1000;
+  const driftS = wristDriftMs(startErrMs, endErrMs, startTzMin, endTzMin) / 1000;
   return { rate: driftS / days, driftS, days, pm: WRIST_READ_S / days };
+}
+// A result this large is asked about before it is shown: a running watch rarely drifts
+// more than a minute a day, or five minutes over a test.
+export function wristAskStopped(r) {
+  return Math.abs(r.rate) > WRIST_ASK_RATE || Math.abs(r.driftS) > WRIST_ASK_DRIFT_S;
 }
 export function wristTestPhase(startTrueMs, nowMs) {
   const age = nowMs - startTrueMs;
