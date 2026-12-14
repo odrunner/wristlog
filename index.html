@@ -168,7 +168,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=99828b2e">
+  <link rel="stylesheet" href="/design-system.css?v=424c90ff">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -3300,8 +3300,8 @@
 
 <!-- ════ WEAR TEST: the result ════ -->
 <div id="wrist-result" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Wear test result">
-  <div class="modal u-maxw-90">
-    <div id="wrist-result-body"></div>
+  <div class="modal modal-fit u-maxw-90">
+    <div id="wrist-result-body" class="modal-fit-body"></div>
     <div class="modal-actions">
       <button type="button" id="wrist-result-discard" class="btn btn-ghost btn-lg" onclick="wristResultDiscard()">Discard</button>
       <button type="button" id="wrist-result-save" class="btn btn-primary btn-lg" onclick="wristResultSave()">Save</button>
@@ -9207,7 +9207,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.21.37';
+const APP_VERSION = '14.07.27';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -22599,17 +22599,18 @@ function wristResultShow() {
   const startErr = R.test.start_error_ms, startTrue = Date.parse(R.test.start_true_at);
   const shown = new Date(startTrue + startErr), p2 = n => String(n).padStart(2, '0');
   const startEntered = `${shown.getHours() % 12 || 12}:${p2(shown.getMinutes())}:${p2(shown.getSeconds())}`;
-  const photo = (url, ms, entered) => `<div><img class="u-w-100pct" alt="" src="${escAttr(url)}">
-      <div class="text-meta u-mt-1">${escHtml(wristWhen(ms, true))}</div>
+  const pic = (url) => url ? `<img alt="" src="${escAttr(url)}">` : '<div></div>';
+  const cap = (ms, entered) => `<div><div class="text-meta">${escHtml(wristWhen(ms, true))}</div>
       <div class="text-meta">${escHtml(tx('watch {time}', { time: entered }))}</div></div>`;
   document.getElementById('wrist-result-body').innerHTML = `<div class="eyebrow u-ta-center stack-1">${escHtml(tx('Rate on the wrist'))}</div>
-    <div class="title-sm u-ta-center stack-3">${escHtml(w ? `${w.brand} ${w.name}`.trim() : '')}</div>
-    <div class="u-fs-3xl u-fw-bold u-ta-center">${escHtml(wristSigned(r.rate))}</div>
+    <div class="title-sm u-ta-center stack-2">${escHtml(w ? `${w.brand} ${w.name}`.trim() : '')}</div>
+    <div id="wrist-result-rate" class="u-fs-3xl u-fw-bold u-ta-center">${escHtml(wristSigned(r.rate))}</div>
     <div class="text-meta u-ta-center">${escHtml(tx('seconds per day'))}</div>
-    <div class="text-meta u-ta-center stack-3">${escHtml(tx('±{pm} s/day over {span}', { pm: r.pm.toFixed(1), span: wristSpan(r.days) }))}</div>
+    <div class="text-meta u-ta-center stack-2">${escHtml(tx('±{pm} s/day over {span}', { pm: r.pm.toFixed(1), span: wristSpan(r.days) }))}</div>
     <div class="text-default u-ta-center stack-3">${escHtml(r.driftS >= 0 ? tx('The watch gained {n} s in that time.', { n: Math.abs(r.driftS).toFixed(1) }) : tx('The watch lost {n} s in that time.', { n: Math.abs(r.driftS).toFixed(1) }))}</div>
     ${mic}
-    <div class="u-cols-1fr-1fr u-gap-2 stack-3">${R.startUrl ? photo(R.startUrl, startTrue, startEntered) : '<div></div>'}${photo(R.endUrl, R.shot.cap.shotMs, wristEnteredText(R.shot.entered))}</div>`;
+    <div class="modal-fit-pair">${pic(R.startUrl)}${pic(R.endUrl)}</div>
+    <div class="u-d-grid u-cols-1fr-1fr u-gap-2 u-mt-1">${cap(startTrue, startEntered)}${cap(R.shot.cap.shotMs, wristEnteredText(R.shot.entered))}</div>`;
   wristResultButtons(['wrist-result-discard', 'wrist-result-save']);
 }
 function wristResultClose() {

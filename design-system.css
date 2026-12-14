@@ -624,6 +624,11 @@ textarea { resize: vertical; min-height: var(--size-16); }
 .modal-fit { display: flex; flex-direction: column; }
 .modal-fit > * { flex: none; }
 .modal-fit > .modal-fit-img { flex: 0 1 auto; min-height: 0; width: 100%; object-fit: contain; }
+/* ...or its body holds two pictures side by side, and that pair gives way */
+.modal-fit > .modal-fit-body { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.modal-fit-body > * { flex: none; }
+.modal-fit-body > .modal-fit-pair { flex: 0 1 auto; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); gap: var(--space-2); aspect-ratio: 9 / 8; }
+.modal-fit-pair > img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
 
 /* toast */
 .toast {

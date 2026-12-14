@@ -279,13 +279,13 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--space-1` | `.25rem` | 158 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-2` | `.5rem` | 159 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-3` | `.75rem` | 129 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-4` | `1rem` | 132 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-2` | `.5rem` | 160 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-3` | `.75rem` | 128 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-4` | `1rem` | 131 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-5` | `1.25rem` | 64 |  |
-| `--space-6` | `1.5rem` | 30 |  |
+| `--space-6` | `1.5rem` | 31 |  |
 | `--space-7` | `1.75rem` | 11 |  |
-| `--space-8` | `2rem` | 11 |  |
+| `--space-8` | `2rem` | 12 |  |
 | `--space-9` | `2.25rem` | 1 |  |
 | `--space-10` | `2.5rem` | 4 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-12` | `3rem` | 5 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
@@ -324,8 +324,8 @@ These are not style preferences; they are the reasons the current values were ch
 | `--size-24` | `96px` | 6 |  |
 | `--size-30` | `120px` | 6 |  |
 | `--size-35` | `140px` | 8 |  |
-| `--size-40` | `160px` | 9 |  |
-| `--size-45` | `180px` | 6 |  |
+| `--size-40` | `160px` | 8 |  |
+| `--size-45` | `180px` | 7 |  |
 | `--size-50` | `200px` | 8 |  |
 | `--size-55` | `220px` | 5 |  |
 | `--size-65` | `260px` | 8 |  |
@@ -720,6 +720,10 @@ They are generated, named after the token they read, and not something a redesig
 | `.modal-fit` | display: flex; flex-direction: column; |
 | `.modal-fit > *` | flex: none; |
 | `.modal-fit > .modal-fit-img` | flex: 0 1 auto; min-height: 0; width: 100%; object-fit: contain; |
+| `.modal-fit > .modal-fit-body` | flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; |
+| `.modal-fit-body > *` | flex: none; |
+| `.modal-fit-body > .modal-fit-pair` | flex: 0 1 auto; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); gap: var(--space-2); … |
+| `.modal-fit-pair > img` | width: 100%; height: 100%; min-height: 0; object-fit: contain; |
 | `.toast` | position: fixed; bottom: var(--size-7); right: var(--size-7); background: var(--surface); border: var(--bw-1) solid var(--border); border-radius: … |
 | `.toast.success` | border-color: color-mix(in srgb, var(--success) var(--tint-45), transparent); color: var(--success-text); |
 | `.toast.error` | border-color: color-mix(in srgb, var(--danger) var(--tint-45), transparent); color: var(--danger-text); |

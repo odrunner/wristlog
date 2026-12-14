@@ -158,6 +158,48 @@ test.describe('Wear test flow (mocked)', () => {
     await expect(page.locator('#wrist-next-btn')).toBeVisible();
   });
 
+  // Everything about the result is on one screen: the number, both photos side by side, the buttons.
+  for (const vp of [{ width: 375, height: 667, minImg: 90 }, { width: 402, height: 874, minImg: 240 }]) {
+    test(`the result fits a ${vp.width}x${vp.height} screen: number, two photos side by side and the buttons, no scrolling`, async ({ page }) => {
+      await page.setViewportSize(vp);
+      await boot(page, { tests: [running()], readings: [{ id: 'r-mic', watch_id: 'w-omega', rate: 2.4, bph: 28800, source: 'auto', created_at: new Date(START).toISOString() }] });
+      const jpeg = await page.evaluate(async () => {
+        const c = document.createElement('canvas'); c.width = 1080; c.height = 1920;   // the live camera frame is 9:16
+        c.getContext('2d').fillRect(0, 0, 1080, 1920);
+        window.__wristBlob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.8));
+        return c.toDataURL('image/jpeg', 0.8).split(',')[1];
+      });
+      await page.route('**/storage/v1/object/sign/**', route => route.request().method() === 'GET'
+        ? route.fulfill({ status: 200, contentType: 'image/jpeg', body: Buffer.from(jpeg, 'base64') }) : route.fallback());
+      await page.evaluate((shotMs) => { window.wristCapture = async () => ({ blob: window.__wristBlob, shotMs, tzMin: new Date(shotMs).getTimezoneOffset(), route: 'live' }); }, START + DAY + 500);
+      await page.click('#wrist-finish-btn');
+      await setField(page, '#wrist-ask-s', '21');
+      await page.click('#wrist-ask-save');
+      await page.locator('#wrist-result').waitFor();
+      await page.waitForFunction(() => { const i = [...document.querySelectorAll('#wrist-result img')]; return i.length === 2 && i.every(x => x.complete && x.naturalHeight > 0); });
+      const measure = (btn) => page.evaluate((btn) => {
+        const box = document.querySelector('#wrist-result .modal'), r = el => el.getBoundingClientRect();
+        const [a, b] = [...document.querySelectorAll('#wrist-result img')].map(r);
+        return { scroll: box.scrollHeight - box.clientHeight, top: r(box).top, btnBottom: r(document.getElementById(btn)).bottom, vh: innerHeight,
+          rateTop: r(document.getElementById('wrist-result-rate')).top, a: { top: a.top, left: a.left, right: a.right, h: a.height, w: a.width }, b: { top: b.top, left: b.left, h: b.height } };
+      }, btn);
+      const check = (m) => {
+        expect(m.scroll).toBeLessThanOrEqual(0);
+        expect(m.top).toBeGreaterThanOrEqual(0);
+        expect(m.rateTop).toBeGreaterThanOrEqual(0);
+        expect(m.btnBottom).toBeLessThanOrEqual(m.vh);
+        expect(Math.abs(m.a.top - m.b.top)).toBeLessThan(1);          // side by side
+        expect(m.b.left).toBeGreaterThanOrEqual(m.a.right);
+        expect(m.a.h).toBeGreaterThanOrEqual(vp.minImg);              // still large enough to read the hands
+        expect(m.b.h).toBeGreaterThanOrEqual(vp.minImg);
+      };
+      check(await measure('wrist-result-save'));
+      await page.click('#wrist-result-save');
+      await page.locator('#wrist-next-btn').waitFor();
+      check(await measure('wrist-next-btn'));
+    });
+  }
+
   test('a matching microphone reading says so', async ({ page }) => {
     await boot(page, { tests: [running()], readings: [{ id: 'r-mic', watch_id: 'w-omega', rate: 5, bph: 28800, source: 'auto', created_at: new Date(START).toISOString() }] });
     await fixShot(page, START + DAY + 500);
