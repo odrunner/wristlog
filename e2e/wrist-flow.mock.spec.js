@@ -66,6 +66,7 @@ test.describe('Wear test flow (mocked)', () => {
   test('hidden while the experiment is off', async ({ page }) => {
     await boot(page, { on: false });
     await expect(page.locator('#wrist-entry')).toBeHidden();
+    await expect(page.locator('#wrist-start-btn')).toBeHidden();
   });
 
   test('the personal switch in Admin → Dev turns it on without the experiment', async ({ page }) => {
@@ -103,7 +104,11 @@ test.describe('Wear test flow (mocked)', () => {
   test('start: the time is prefilled with the true time of the shot; saving creates the test', async ({ page }) => {
     const calls = await boot(page);
     await expect(page.locator('#wrist-start-btn')).toHaveText('Wear test');
-    await expect(page.locator('#wrist-entry')).toContainText('Two photos, a day apart.');
+    // The button sits on the beat rate row, right of the beat rate, in the gold outline; no caption.
+    await expect(page.locator('#msr-select-row #wrist-start-btn')).toHaveClass(/btn-ghost-gold/);
+    await expect(page.locator('#measure-content')).not.toContainText('Two photos, a day apart.');
+    const pos = await page.evaluate(() => { const b = document.getElementById('wrist-start-btn').getBoundingClientRect(), s = document.getElementById('msr-bph-select').getBoundingClientRect(); return { right: b.left >= s.right, sameRow: Math.abs((b.top + b.bottom) / 2 - (s.top + s.bottom) / 2) < 4 }; });
+    expect(pos).toEqual({ right: true, sameRow: true });
     await fixShot(page, START);
     await page.click('#wrist-start-btn');
     await expect(page.locator('#wrist-ask')).toBeVisible();
@@ -117,7 +122,7 @@ test.describe('Wear test flow (mocked)', () => {
     expect(calls.uploads).toHaveLength(1);
     await expect(page.locator('#wrist-ask')).toBeHidden();
     await expect(page.locator('#wrist-entry')).toContainText('Wear test running since');
-    await expect(page.locator('#wrist-start-btn')).toHaveCount(0);
+    await expect(page.locator('#wrist-start-btn')).toBeHidden();
   });
 
   test('a running test under twelve hours old says when a reading is possible and offers no Finish', async ({ page }) => {

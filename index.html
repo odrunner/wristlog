@@ -4980,6 +4980,7 @@
         <select id="msr-watch-select" class="hidden" aria-hidden="true" tabindex="-1" onchange="onMsrWatchChange()"></select>
         <div id="msr-watch-card" class="watch-option" onclick="openMsrWatchPicker()" aria-haspopup="dialog"></div>
         <div class="row-between u-mt-2">
+        <div class="row">
         <span class="text-meta" aria-hidden="true">Beat rate</span>
         <select id="msr-bph-select" aria-label="Beat rate" onchange="onMsrBphChange()" class="text-default u-w-auto u-minh-11 u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-r-btn u-bd-1px-solid-border u-bg-surface">
           <option value="0" selected>Auto</option>
@@ -4991,8 +4992,11 @@
           <option value="36000">36,000</option>
         </select>
         </div>
+        <!-- Wear test: shown by wristEntryRefresh when the watch above has no test running -->
+        <button type="button" id="wrist-start-btn" class="btn btn-ghost btn-ghost-gold btn-sm row-tight hidden" onclick="startWristTest()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><span>Wear test</span></button>
+        </div>
       </div>
-      <!-- Wear test: the button, or the running test for the watch above (wristEntryRefresh) -->
+      <!-- Wear test: the running test for the watch above (wristEntryRefresh) -->
       <div id="wrist-entry" class="hidden u-mb-3"></div>
       <!-- Input source (admin-gated by tg_piezo; hidden by default) -->
       <select id="tg-input-source" onchange="onTgSourceChange()" class="text-default u-w-100pct u-mb-3 u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-r-btn u-bd-1px-solid-border u-bg-surface" style="display:none;">
@@ -9146,7 +9150,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.16.53';
+const APP_VERSION = '13.17.00';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -22343,21 +22347,19 @@ function loadWristTests(force) {
   })().finally(() => { _wristTestsP = null; });
   return _wristTestsP;
 }
-// The entry under the watch card: the button, or the running test for that watch.
+// The start button on the beat rate row, or the running test under it, for the chosen watch.
 async function wristEntryRefresh(force) {
   const el = document.getElementById('wrist-entry');
   if (!el) return;
   const watchId = wristWatchId();
-  if (!wristOn() || !watchId) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+  const btn = document.getElementById('wrist-start-btn');
+  if (!wristOn() || !watchId) { btn.classList.add('hidden'); el.classList.add('hidden'); el.innerHTML = ''; return; }
   const tests = await loadWristTests(force);
   if (wristWatchId() !== watchId) return;
   const t = tests[watchId];
-  el.classList.remove('hidden');
-  if (!t) {
-    el.innerHTML = `<button type="button" id="wrist-start-btn" class="btn btn-ghost btn-md" onclick="startWristTest()">${escHtml(tx('Wear test'))}</button>
-      <div class="text-meta u-mt-1">${escHtml(tx('Two photos, a day apart.'))}</div>`;
-    return;
-  }
+  btn.classList.toggle('hidden', !!t);
+  el.classList.toggle('hidden', !t);
+  if (!t) { el.innerHTML = ''; return; }
   const start = Date.parse(t.start_true_at), ready = wristTestPhase(start, Date.now() + _clockOffsetMs) === 'ready';
   el.innerHTML = `<div class="panel panel-pad-3">
       <div class="title-sm stack-1">${escHtml(tx('Wear test running since {when}', { when: wristWhen(start) }))}</div>
