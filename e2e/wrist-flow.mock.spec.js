@@ -74,6 +74,32 @@ test.describe('Wear test flow (mocked)', () => {
     await expect(page.locator('#wrist-start-btn')).toBeVisible();
   });
 
+  // A portrait photo is taller than the phone screen; the photo gives way, never the buttons.
+  for (const vp of [{ width: 375, height: 667 }, { width: 402, height: 874 }]) {
+    test(`the time question fits a ${vp.width}x${vp.height} screen with a portrait photo: Save needs no scrolling`, async ({ page }) => {
+      await page.setViewportSize(vp);
+      await boot(page);
+      await page.evaluate(async (shotMs) => {
+        const c = document.createElement('canvas'); c.width = 1080; c.height = 1920;   // the live camera frame is 9:16
+        c.getContext('2d').fillRect(0, 0, 1080, 1920);
+        const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.8));
+        window.wristCapture = async () => ({ blob, shotMs, tzMin: 0, route: 'live' });
+      }, Date.now());
+      await page.locator('#wrist-start-btn').click();
+      await page.locator('#wrist-ask').waitFor();
+      await page.waitForFunction(() => { const i = document.getElementById('wrist-ask-img'); return i.complete && i.naturalHeight > 0; });
+      const m = await page.evaluate(() => {
+        const box = document.querySelector('#wrist-ask .modal'), img = document.getElementById('wrist-ask-img').getBoundingClientRect();
+        return { scroll: box.scrollHeight - box.clientHeight, save: document.getElementById('wrist-ask-save').getBoundingClientRect().bottom,
+          top: box.getBoundingClientRect().top, imgH: img.height, vh: innerHeight };
+      });
+      expect(m.scroll).toBeLessThanOrEqual(0);
+      expect(m.save).toBeLessThanOrEqual(m.vh);
+      expect(m.top).toBeGreaterThanOrEqual(0);
+      expect(m.imgH).toBeGreaterThan(m.vh * 0.3);   // still large enough to read the hands
+    });
+  }
+
   test('start: the time is prefilled with the true time of the shot; saving creates the test', async ({ page }) => {
     const calls = await boot(page);
     await expect(page.locator('#wrist-start-btn')).toHaveText('Wear test');

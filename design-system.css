@@ -620,6 +620,11 @@ textarea { resize: vertical; min-height: var(--size-16); }
   overflow-x: hidden;
 }
 
+/* a modal that never scrolls: its picture gives way so the buttons stay on screen */
+.modal-fit { display: flex; flex-direction: column; }
+.modal-fit > * { flex: none; }
+.modal-fit > .modal-fit-img { flex: 0 1 auto; min-height: 0; width: 100%; object-fit: contain; }
+
 /* toast */
 .toast {
   position: fixed; bottom: var(--size-7); right: var(--size-7);

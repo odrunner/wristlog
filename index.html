@@ -168,7 +168,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=d77e745b">
+  <link rel="stylesheet" href="/design-system.css?v=99828b2e">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -3225,9 +3225,9 @@
 
 <!-- ════ WEAR TEST: the time the watch shows in the photo ════ -->
 <div id="wrist-ask" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="wrist-ask-title">
-  <div class="modal u-maxw-90">
+  <div class="modal modal-fit u-maxw-90">
     <div class="modal-title" id="wrist-ask-title">What time does the watch show?</div>
-    <img id="wrist-ask-img" class="u-w-100pct stack-3" alt="">
+    <img id="wrist-ask-img" class="modal-fit-img stack-3" alt="">
     <div class="text-meta stack-3">Read it from the photo. The time below is the true time of the shot: change it to what the watch shows.</div>
     <div class="row stack-3">
       <input type="text" inputmode="numeric" maxlength="2" id="wrist-ask-h" aria-label="Hour" class="u-w-16 u-ta-center" autocomplete="off">
@@ -9146,7 +9146,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.16.25';
+const APP_VERSION = '13.16.53';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments

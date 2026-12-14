@@ -98,7 +98,7 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
 | `--gold` | `#87661a` | `#c9a84c` | 152 |  |
-| `--gold-text` | `#8b6719` | `var(--gold)` | 100 | Gold as TEXT has its own token from when the surface gold (#9a7628) failed the 4.5:1 WCAG AA floor as text; darkening it would have broken the dark-on-gold buttons, so the two uses got two values… |
+| `--gold-text` | `#8b6719` | `var(--gold)` | 99 | Gold as TEXT has its own token from when the surface gold (#9a7628) failed the 4.5:1 WCAG AA floor as text; darkening it would have broken the dark-on-gold buttons, so the two uses got two values… |
 | `--gold-lt` | `#c9a84c` | `#dbbe72` | 17 |  |
 | `--on-gold` | `var(--white)` | `var(--black)` | 10 | Text and glyphs ON a gold fill (the primary button, Follow, the Post button). It flips with the theme because the gold does: white on the light theme's dark gold (5.3:1; 7.1:1 on the --gold-deep… |
 | `--gold-dim` | `color-mix(in srgb, var(--gold) 12%, transparent)` | same | 22 |  |
@@ -218,10 +218,10 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--fs-body` | `.9375rem` | 30 | The root size every em and every unsized element inherits from. Exactly 15px at the default 16px root; deliberately NOT a step of the scale below — moving it moves the whole app (and the landing… |
+| `--fs-body` | `.9375rem` | 29 | The root size every em and every unsized element inherits from. Exactly 15px at the default 16px root; deliberately NOT a step of the scale below — moving it moves the whole app (and the landing… |
 | `--fs-input` | `1rem` | 4 | Text inside inputs. iOS zooms the page when a focused field is under 16px, so this is a floor, not a step: do not lower it. |
 | `--fs-3xs` | `.56rem` | 11 | Below the UI range: badge counts and chart ticks only. |
-| `--fs-2xs` | `.62rem` | 27 |  |
+| `--fs-2xs` | `.62rem` | 26 |  |
 | `--fs-xs` | `.68rem` | 42 |  |
 | `--fs-sm` | `.75rem` | 52 |  |
 | `--fs-base` | `.82rem` | 72 |  |
@@ -242,7 +242,7 @@ These are not style preferences; they are the reasons the current values were ch
 |---|---|---|---|
 | `--fw-normal` | `400` | 8 |  |
 | `--fw-medium` | `500` | 16 |  |
-| `--fw-semibold` | `600` | 84 |  |
+| `--fw-semibold` | `600` | 83 |  |
 | `--fw-bold` | `700` | 78 |  |
 | `--fw-heavy` | `800` | 32 |  |
 
@@ -272,26 +272,26 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--font-sans` | `-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif` | 14 |  |
-| `--font-mono` | `ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace` | 14 |  |
+| `--font-mono` | `ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace` | 13 |  |
 
 ### Spacing (rem, scales with text)
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--space-1` | `.25rem` | 159 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-1` | `.25rem` | 158 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-2` | `.5rem` | 159 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-3` | `.75rem` | 129 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-4` | `1rem` | 131 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-5` | `1.25rem` | 65 |  |
+| `--space-4` | `1rem` | 132 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-5` | `1.25rem` | 64 |  |
 | `--space-6` | `1.5rem` | 30 |  |
 | `--space-7` | `1.75rem` | 11 |  |
-| `--space-8` | `2rem` | 12 |  |
+| `--space-8` | `2rem` | 11 |  |
 | `--space-9` | `2.25rem` | 1 |  |
 | `--space-10` | `2.5rem` | 4 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-12` | `3rem` | 5 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-16` | `4rem` | 5 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-px` | `1px` | 17 | optical nudges: a border's width, an icon settling onto a baseline |
-| `--space-0-5` | `.125rem` | 99 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-0-5` | `.125rem` | 98 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 | `--space-1-5` | `.375rem` | 129 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 | `--space-2-5` | `.625rem` | 99 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 | `--space-3-5` | `.875rem` | 65 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
@@ -310,7 +310,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--size-3-5` | `14px` | 22 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
 | `--size-4` | `16px` | 45 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
 | `--size-5` | `20px` | 8 | Sizes: widths, heights and positions on one ladder, N x 4px — every 4px up to 96px, every 20px above, in px so boxes do not grow with the text. --size-max is 'no limit' / off-screen, not a size. |
-| `--size-6` | `24px` | 22 |  |
+| `--size-6` | `24px` | 23 |  |
 | `--size-7` | `28px` | 21 |  |
 | `--size-8` | `32px` | 34 |  |
 | `--size-9` | `36px` | 16 |  |
@@ -324,7 +324,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--size-24` | `96px` | 6 |  |
 | `--size-30` | `120px` | 6 |  |
 | `--size-35` | `140px` | 8 |  |
-| `--size-40` | `160px` | 8 |  |
+| `--size-40` | `160px` | 9 |  |
 | `--size-45` | `180px` | 6 |  |
 | `--size-50` | `200px` | 8 |  |
 | `--size-55` | `220px` | 5 |  |
@@ -354,7 +354,7 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--vh-50` | `50vh` | 3 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow (five steps: 50, 60, 70, 85, and 88 for a dialog), and two widths. The whole screen is written… |
-| `--vh-60` | `60vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow (five steps: 50, 60, 70, 85, and 88 for a dialog), and two widths. The whole screen is written… |
+| `--vh-60` | `60vh` | 2 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow (five steps: 50, 60, 70, 85, and 88 for a dialog), and two widths. The whole screen is written… |
 | `--vh-70` | `70vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow (five steps: 50, 60, 70, 85, and 88 for a dialog), and two widths. The whole screen is written… |
 | `--vh-85` | `85vh` | 3 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow (five steps: 50, 60, 70, 85, and 88 for a dialog), and two widths. The whole screen is written… |
 | `--vh-88` | `88vh` | 1 | Share of the screen (2026-12-04): how tall a sheet, a scrolling list or a full-screen photo may grow (five steps: 50, 60, 70, 85, and 88 for a dialog), and two widths. The whole screen is written… |
@@ -501,7 +501,7 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--dur-fast` | `.15s` | 87 | Motion |
+| `--dur-fast` | `.15s` | 84 | Motion |
 | `--dur-base` | `.2s` | 22 | Motion |
 | `--dur-slow` | `.3s` | 9 | Motion |
 | `--dur-xslow` | `.5s` | 2 | Motion |
@@ -517,7 +517,7 @@ These are not style preferences; they are the reasons the current values were ch
 |---|---|---|---|
 | `--opacity-ghost` | `.1` | 1 | a watermark |
 | `--opacity-faint` | `.3` | 7 | disabled, not yet, empty |
-| `--opacity-dim` | `.5` | 21 | set aside: dragging, skipped, inactive rows |
+| `--opacity-dim` | `.5` | 20 | set aside: dragging, skipped, inactive rows |
 | `--opacity-soft` | `.7` | 15 | secondary: quieter text and icons, locked |
 | `--opacity-hover` | `.85` | 3 | pressed / hovered |
 | `--opacity-lifted` | `.9` | 1 | picked up: the card that follows the finger while reordering |
@@ -717,6 +717,9 @@ They are generated, named after the token they read, and not something a redesig
 | `.toggle-switch input:checked + .toggle-slider` | background:var(--gold); border-color:var(--gold); |
 | `.toggle-switch input:checked + .toggle-slider::before` | transform:translateX(18px); background:var(--black); |
 | `.modal` | background: var(--surface); border: var(--bw-1) solid var(--border); border-radius: var(--radius-lg); padding: var(--space-7); width: 100%; … |
+| `.modal-fit` | display: flex; flex-direction: column; |
+| `.modal-fit > *` | flex: none; |
+| `.modal-fit > .modal-fit-img` | flex: 0 1 auto; min-height: 0; width: 100%; object-fit: contain; |
 | `.toast` | position: fixed; bottom: var(--size-7); right: var(--size-7); background: var(--surface); border: var(--bw-1) solid var(--border); border-radius: … |
 | `.toast.success` | border-color: color-mix(in srgb, var(--success) var(--tint-45), transparent); color: var(--success-text); |
 | `.toast.error` | border-color: color-mix(in srgb, var(--danger) var(--tint-45), transparent); color: var(--danger-text); |
