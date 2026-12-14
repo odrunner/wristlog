@@ -19,7 +19,7 @@
 - A wrist reading counts everywhere a reading counts except the day-3 / day-7 / day-14 re-measure nudges (owner, 2026-12-13).
 - Database writes and edge-function deploys need the owner's go-ahead at the moment they are run (`--yes` is only for an approved change). The steps that need it say so.
 - Test accounts only (testuser, testuser2); never post publicly.
-- Working name in the UI: "Wrist test". The owner has not chosen the final name; keep every occurrence in strings, not identifiers shown to members.
+- Member-facing name: **Wear test** (owner, 2026-12-13). Wherever this plan quotes UI text with "wrist test" / "Wrist test", write "wear test" / "Wear test". Identifiers (`wrist_tests`, `wristRate`, route `wrist`, experiment `wrist_test`) keep their names.
 
 ## Review Focus
 
@@ -45,6 +45,7 @@
 - `wristDriftMs(startErrMs, endErrMs) -> number`: `d = end − start`, minus the nearest multiple of 900000; result in (−450000, 450000].
 - `wristRate(startErrMs, endErrMs, startTrueMs, endTrueMs) -> { rate, driftS, days, pm }`: `rate = driftS / days` (s/day), `pm = WRIST_READ_S / days`; `null` when `endTrueMs <= startTrueMs`.
 - `wristTestPhase(startTrueMs, nowMs) -> 'too_early' | 'ready' | 'expired'`
+- `wristCompareLine(rate, pm, micRate) -> 'differ' | 'match' | null`: `null` when `micRate` is not a finite number; `'match'` when `Math.abs(rate - micRate) <= pm`; else `'differ'`. The screen maps `'differ'` to "It is normal for these to differ. A watch runs differently through a day of wear than lying on a desk." and `'match'` to "This matches your microphone reading."; tests: `(5.5, 1.4, 2.4)` differ, `(5.5, 1.4, 4.1)` match, `(5.5, 1.4, null)` and `(5.5, 1.4, undefined)` null.
 - `photoExifTimes(buf: ArrayBuffer) -> { make, model, dateTime, original, digitized, offset, offsetOriginal, subSec, subSecOriginal, subSecDigitized } | null`
 - `photoShotEpoch(exif) -> number | null` (device-clock ms; "taken" fields first, else "saved"; no zone = phone local)
 - `photoShotAcceptable(shotMs, tappedMs, nowMs) -> boolean`: true only when `shotMs !== null`, `shotMs >= tappedMs − 2000` and `shotMs <= nowMs + 2000` (all in device-clock ms).
@@ -145,11 +146,11 @@ Behaviour the tests pin:
 - Produces: `loadWristTest(watchId)`, `startWristTest(watchId)`, `finishWristTest(testId)`, `cancelWristTest(testId)`, `openWristTest(watchId)` (used by the push route and the bell row), push route `'wrist'` with the watch id.
 
 Decisions:
-- Entry: a secondary button "Wrist test" under the watch card on the Measure page, shown for the selected watch when `experiment('wrist_test')`. With a running test for that watch the same place shows the running panel instead: start day and time, "A reading is possible after <time>" or "Ready to finish", "Finish" (hidden while `too_early`), "Cancel test".
+- Entry: a secondary button "Wear test" with the line "Two photos, a day apart." beneath it, under the watch card on the Measure page (Measure only, owner's decision), shown for the selected watch when `experiment('wrist_test')`. With a running test for that watch the same place shows the running panel instead: start day and time, "A reading is possible after <time>" or "Ready to finish", "Finish" (hidden while `too_early`), "Cancel test".
 - The time question: three numeric inputs (hour, minute, second), prefilled from `shotMs` in the phone's own 12/24-hour style, with the frozen photo above them, "Retake" and "Save".
 - Start saves: upload the photo, then insert the row. If the insert fails, remove the photo.
 - Finish: capture, question, then compute. `Math.abs(rate) > WRIST_ASK_RATE` shows "Did the watch stop or get set since the first photo?" with "Yes, discard" (row `state = 'discarded'`, both photos removed) and "No, show the result".
-- Result screen as drawn in the spec: rate to one decimal with sign, "±<pm> s/day over <Xd Yh>", "The watch gained|lost <driftS> s in that time.", the latest non-wrist reading for the watch when there is one, both photos (signed URLs) with their day and time, "Discard" and "Save".
+- Result screen as drawn in the spec: rate to one decimal with sign, "±<pm> s/day over <Xd Yh>", "The watch gained|lost <driftS> s in that time.", the latest non-wrist reading for the watch when there is one ("Microphone, on the desk  +2.4 s/d") with one line under it from `wristCompareLine(rate, pm, micRate)`, both photos (signed URLs) each with its day and time and "watch <entered time>", "Discard" and "Save".
 - Save: insert `timegrapher_results` `{ watch_id, rate, rate_std: pm, duration_seconds, bph: <the watch's beat rate as the manual save resolves it>, source: 'wrist', notes: null }`, then update the test `state = 'finished', result_id`. The update is `.eq('state','running')`; when it matches no row, delete the reading just inserted (Review Focus 5). Then `checkAndAwardBadges('measurement')` and `posthog.capture('accuracy_reading_saved', { source: 'wrist' })`.
 - After Save: "Start the next test from this photo" inserts a new running row whose start fields are the finished test's end fields and whose `start_photo` is a copy of the finish photo under the new test's id (storage `copy`), so each test owns its files.
 - Expiry: `loadWristTest` deletes an own running test whose `wristTestPhase` is `expired`, with its photos, and shows nothing.
@@ -215,4 +216,3 @@ Decisions:
 ## Not in this plan
 
 - iOS: no change. If the owner sees the camera permission question every session during Task 6 Step 5, a grant handler (`requestMediaCapturePermissionFor`) goes into iOS 2.13 as its own small task.
-- The feature's final name.

@@ -84,7 +84,7 @@ How the member tells us the watch's time
 
 ## What the member sees
 
-Working name: "Wrist test". The owner has not chosen the name.
+Name: **Wear test** (owner, 2026-12-13), with the line "Two photos, a day apart." under the button. Readings are labelled "On the wrist" in the history. Entry is on the Measure page only (owner). Older text below still says "wrist test"; the member-facing name is Wear test.
 
 Entry (builder's choice of exact placement, see Left to the builder): on the
 Measure page, for the watch selected there, beside the microphone measurement.
@@ -133,12 +133,21 @@ The watch gained 5.5 s in that time.
 
 Microphone, on the desk        +2.4 s/d      (latest microphone reading for
                                               this watch, when there is one)
+It is normal for these to differ.   (one line, see below)
 [ start photo ]  [ finish photo ]
  Tue 11:38:20     Wed 4:10:36 pm
+ watch 11:38:25   watch 4:10:46     (the time the member entered, as the
+                                     competitor shows "hand at 45.0 s")
 
 [ Discard ]   [ Save ]
 ```
 
+   The line under the microphone number (owner, 2026-12-13): when the two
+   differ by more than the wear test's ±, "It is normal for these to differ. A
+   watch runs differently through a day of wear than lying on a desk." When
+   they agree within the ±, "This matches your microphone reading." With no
+   microphone reading for the watch, neither the number nor a line is shown.
+   It never says which number is right.
 3. If the rate is beyond ±60 s/day the result is held back and the screen asks
    "Did the watch stop or get set since the first photo?" Yes discards the
    test. No shows the result as usual.
@@ -272,4 +281,4 @@ Rollout
 
 ## Open before launch
 
-- The name of the feature.
+- Nothing.
