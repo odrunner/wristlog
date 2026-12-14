@@ -3204,6 +3204,25 @@
   </div>
 </div>
 
+<!-- ════ WEAR TEST: camera ════ a live camera on our own screen, or the phone's camera when that is refused -->
+<div id="wrist-cam" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="wrist-cam-title">
+  <div class="modal u-maxw-90">
+    <div class="modal-title" id="wrist-cam-title">Photograph the watch</div>
+    <div class="text-meta stack-3">Fill the frame with the dial so the seconds hand is easy to read.</div>
+    <div id="wrist-cam-live" class="hidden stack-3">
+      <video id="wrist-cam-video" class="u-w-100pct" playsinline autoplay muted></video>
+    </div>
+    <div id="wrist-cam-msg" class="text-meta stack-3" role="status" aria-live="polite"></div>
+    <input type="file" id="wrist-cam-file" accept="image/*" capture="environment" class="hidden" onchange="wristCamFile(this)">
+    <div class="modal-actions">
+      <button type="button" id="wrist-cam-cancel" class="btn btn-ghost btn-lg" onclick="wristCamClose(null)">Cancel</button>
+      <button type="button" id="wrist-cam-retry" class="btn btn-primary btn-lg hidden" onclick="wristCamOpen()">Try again</button>
+      <button type="button" id="wrist-cam-open" class="btn btn-primary btn-lg hidden" onclick="wristCamPick()">Open camera</button>
+      <button type="button" id="wrist-cam-shutter" class="btn btn-primary btn-lg hidden" onpointerdown="wristCamShoot()">Take photo</button>
+    </div>
+  </div>
+</div>
+
 <div id="followers-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="followers-modal-title">
   <div class="modal u-maxw-100">
     <div class="modal-title" id="followers-modal-title">Followers</div>
@@ -9081,7 +9100,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.16.08';
+const APP_VERSION = '13.16.11';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -22136,6 +22155,98 @@ function photoShotAcceptable(shotMs, tappedMs, nowMs) {
   return shotMs !== null && shotMs >= tappedMs - 2000 && shotMs <= nowMs + 2000;
 }
 
+// ── Wear test: the capture screen ── wristCapture() resolves with one photo and the true
+// time of the shot ({ blob, shotMs, tzMin, route }), or null when the member closes it.
+// Live camera first: the shot time is the shutter tap. When that is missing or refused,
+// the phone's own camera, and the shot time is the one the camera wrote into the photo
+// (measured 2026-12-13: a Pixel writes it to the millisecond, iOS strips it). Nothing is
+// stamped without a server time check that succeeded in this call.
+let _wristCam = null;
+const WRIST_PHOTO_MAX = 1600, WRIST_PHOTO_QUALITY = 0.85;
+function wristCapture() {
+  if (_wristCam) wristCamClose(null);
+  return new Promise(resolve => { _wristCam = { resolve, stream: null, tappedMs: 0, refused: false }; wristCamOpen(); });
+}
+function wristCamShow(ids) {
+  ['wrist-cam-live', 'wrist-cam-shutter', 'wrist-cam-open', 'wrist-cam-retry'].forEach(id => document.getElementById(id).classList.toggle('hidden', !ids.includes(id)));
+}
+async function wristCamOpen() {
+  const st = _wristCam;
+  if (!st) return;
+  document.getElementById('wrist-cam').classList.remove('hidden');
+  document.getElementById('wrist-cam-msg').textContent = tx('Checking the time…');
+  wristCamShow([]);
+  const synced = await clockSync();
+  if (_wristCam !== st) return;
+  if (!synced) {
+    document.getElementById('wrist-cam-msg').textContent = tx('A connection is needed to check the time.');
+    wristCamShow(['wrist-cam-retry']);
+    return;
+  }
+  document.getElementById('wrist-cam-msg').textContent = '';
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('no live camera');
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    if (_wristCam !== st) { stream.getTracks().forEach(t => t.stop()); return; }
+    st.stream = stream;
+    document.getElementById('wrist-cam-video').srcObject = stream;
+    wristCamShow(['wrist-cam-live', 'wrist-cam-shutter']);
+  } catch (e) {
+    if (_wristCam !== st) return;
+    st.refused = !!e && e.name === 'NotAllowedError';
+    wristCamShow(['wrist-cam-open']);
+  }
+}
+// The shutter (pointerdown, so the time is taken before anything else happens).
+function wristCamShoot() {
+  const shotMs = Date.now() + _clockOffsetMs;
+  const st = _wristCam, video = document.getElementById('wrist-cam-video');
+  if (!st || st.shooting || !video.videoWidth) return;
+  st.shooting = true;
+  const c = document.createElement('canvas');
+  c.width = video.videoWidth; c.height = video.videoHeight;
+  c.getContext('2d').drawImage(video, 0, 0);
+  c.toBlob(async (frame) => {
+    let blob = frame;
+    try { if (frame) blob = await blobToResizedBlobMax(frame, WRIST_PHOTO_MAX, WRIST_PHOTO_QUALITY); } catch (e) { /* keep the full frame */ }
+    if (_wristCam !== st) return;
+    if (!blob) { st.shooting = false; document.getElementById('wrist-cam-msg').textContent = tx('Could not take the photo. Try again.'); return; }
+    wristCamClose({ blob, shotMs, tzMin: new Date(shotMs).getTimezoneOffset(), route: 'live' });
+  }, 'image/jpeg', WRIST_PHOTO_QUALITY);
+}
+function wristCamPick() {
+  if (!_wristCam) return;
+  _wristCam.tappedMs = Date.now();
+  const input = document.getElementById('wrist-cam-file');
+  input.value = '';
+  input.click();
+}
+async function wristCamFile(input) {
+  const st = _wristCam, file = input.files && input.files[0];
+  if (!st || !file) return;
+  const nowMs = Date.now();
+  let shot = null;
+  try { shot = photoShotEpoch(photoExifTimes(await file.slice(0, 262144).arrayBuffer())); } catch (e) { shot = null; }
+  if (_wristCam !== st) return;
+  if (!photoShotAcceptable(shot, st.tappedMs, nowMs)) {
+    const settings = st.refused || nativePlatform() === 'ios';
+    document.getElementById('wrist-cam-msg').textContent = tx('Take a new photo with the camera.') + (settings ? ' ' + tx('Allow camera access for WRotate in Settings.') : '');
+    return;
+  }
+  let blob = file;
+  try { blob = await blobToResizedBlobMax(file, WRIST_PHOTO_MAX, WRIST_PHOTO_QUALITY); } catch (e) { /* keep the original */ }
+  if (_wristCam !== st) return;
+  wristCamClose({ blob, shotMs: shot + _clockOffsetMs, tzMin: new Date(shot).getTimezoneOffset(), route: 'photo' });
+}
+function wristCamClose(result) {
+  const st = _wristCam;
+  _wristCam = null;
+  if (st && st.stream) st.stream.getTracks().forEach(t => t.stop());
+  document.getElementById('wrist-cam-video').srcObject = null;
+  document.getElementById('wrist-cam').classList.add('hidden');
+  if (st) st.resolve(result || null);
+}
+
 // ── Photo time test (Admin → Dev, throwaway) ── shows what time a photo carries for
 // each way of taking it: the phone's camera opened directly, the normal picker, and a
 // live camera on our own screen. Remove with the panel once the wrist test is designed.
@@ -22230,9 +22341,10 @@ function ptLiveStop() {
 
 // ── Clock page ── the time on the dial is the device clock plus _clockOffsetMs, the
 // difference the server-time function reported (0 until it answers; a failed check
-// is silent and the page runs on the device clock). Nothing on the page says how
+// is silent and the page runs on the device clock; clockSync() resolves true only
+// when a check succeeded, which the wear test requires before it stamps a shot). Nothing on the page says how
 // far off the phone is.
-let _clockOffsetMs = 0, _clockSyncing = false, _clockLastSec = -1, _clockBuilt = false;
+let _clockOffsetMs = 0, _clockSyncing = null, _clockLastSec = -1, _clockBuilt = false;
 const _clockEl = id => document.getElementById(id);
 
 // source: 'header' (the top-bar button), 'promo' (a feed card's button) or 'link'
@@ -22266,23 +22378,25 @@ function clockBuild() {
 
 // Ask the server for its time five times and keep the answer with the shortest trip.
 async function clockSync() {
-  if (_clockSyncing) return;
-  _clockSyncing = true;
-  const samples = [];
-  for (let i = 0; i < 5; i++) {
-    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 3000);
-    try {
-      const t0 = performance.now();
-      const res = await fetch(SUPABASE_URL + '/functions/v1/server-time', { cache: 'no-store', signal: ctl.signal });
-      const body = await res.json();
-      const t1 = performance.now(), local = Date.now();
-      if (res.ok) samples.push({ t0, t1, server: body.t, local });
-    } catch (e) { clearTimeout(timer); break; }
-    clearTimeout(timer);
-  }
-  const off = pickClockOffset(samples);
-  if (off !== null) { _clockOffsetMs = off; _clockLastSec = -1; }
-  _clockSyncing = false;
+  if (_clockSyncing) return _clockSyncing;
+  _clockSyncing = (async () => {
+    const samples = [];
+    for (let i = 0; i < 5; i++) {
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 3000);
+      try {
+        const t0 = performance.now();
+        const res = await fetch(SUPABASE_URL + '/functions/v1/server-time', { cache: 'no-store', signal: ctl.signal });
+        const body = await res.json();
+        const t1 = performance.now(), local = Date.now();
+        if (res.ok) samples.push({ t0, t1, server: body.t, local });
+      } catch (e) { clearTimeout(timer); break; }
+      clearTimeout(timer);
+    }
+    const off = pickClockOffset(samples);
+    if (off !== null) { _clockOffsetMs = off; _clockLastSec = -1; }
+    return off !== null;
+  })();
+  try { return await _clockSyncing; } finally { _clockSyncing = null; }
 }
 
 function clockStart() {
@@ -39265,6 +39379,7 @@ const _overlayCloseMap = {
   'coll-share-modal':    closeCollectionShareSheet,
   'dm-new-modal':        closeDmNewMessage,
   'msr-watch-picker':    closeMsrWatchPicker,
+  'wrist-cam':           () => wristCamClose(null),
   'dm-send-modal':       closeDmSendTo,
   // Added 2026-12-12 (audit N11): the last two member dialogs outside this map.
   'badge-wall-modal':    closeBadgeWall,
