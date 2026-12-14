@@ -3204,6 +3204,30 @@
   </div>
 </div>
 
+<!-- ════ MAGNETISM CHECK (prototype) ════ dev flag magnet_check; English only until it is a real feature -->
+<div id="magnet-check" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="magnet-title" data-i18n-skip>
+  <div class="modal u-maxw-90">
+    <div class="eyebrow-xs">Prototype</div>
+    <div class="modal-title" id="magnet-title">Magnetism check</div>
+    <div id="magnet-msg" class="text-meta stack-3" role="status" aria-live="polite"></div>
+    <div class="u-ta-center stack-3">
+      <div id="magnet-peak" class="u-fs-3xl u-fw-bold u-fvn-tabular-nums"></div>
+      <div id="magnet-peak-sub" class="text-meta"></div>
+      <div id="magnet-verdict" class="u-fw-semibold u-mt-2"></div>
+    </div>
+    <div id="magnet-rows" class="adm-panel"></div>
+    <div id="magnet-flip" class="text-meta stack-3"></div>
+    <div class="row">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="magnetMark('up')">Mark face up</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="magnetMark('down')">Mark face down</button>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost btn-lg" onclick="magnetClose()">Close</button>
+      <button type="button" class="btn btn-primary btn-lg" onclick="magnetRestart()">Start again</button>
+    </div>
+  </div>
+</div>
+
 <!-- ════ WEAR TEST: camera ════ a live camera on our own screen, or the phone's camera when that is refused -->
 <div id="wrist-cam" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="wrist-cam-title">
   <div class="modal u-maxw-90">
@@ -5071,6 +5095,7 @@
       <button id="mic-batch-btn" onclick="runMicBatch()" class="u-w-100pct u-mb-3 u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-r-btn u-bd-1px-solid-color-mix-in-srgb-verified-40pct-transparent u-bg-color-mix-in-srgb-verified-10pct-black u-c-verified u-fs-sm u-cur-pointer" style="display:none;">Mic Batch ×15 (90s each, same watch &amp; position)</button>
           <button id="mic-sweep-btn" onclick="runMicSweep()" class="u-w-100pct u-mb-3 u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-r-btn u-bd-1px-solid-color-mix-in-srgb-vis-friends-50pct-transparent u-bg-color-mix-in-srgb-vis-friends-10pct-black u-c-vis-friends u-fs-sm u-cur-pointer" style="display:none;">Mic Sweep (native knob · unattended)</button>
           <button id="deep-test-btn" onclick="runDeepTest()" class="u-w-100pct u-mb-3 u-pt-2 u-pr-2 u-pb-2 u-pl-2 u-r-btn u-bd-1px-solid-color-mix-in-srgb-tg-ink-60pct-transparent u-bg-color-mix-in-srgb-tg-ink-10pct-black u-c-tg-ink u-fs-sm u-fw-semibold u-cur-pointer" style="display:none;">Deep Test (3–6 runs · median ± STD)</button>
+          <button type="button" id="magnet-open-btn" onclick="magnetOpen()" class="btn btn-ghost btn-md u-w-100pct u-mb-3 hidden" data-i18n-skip>Magnetism check (prototype)</button>
       <!-- Instrument panel -->
       <div id="msr-instrument" class="u-bg-tg-bg u-r- u-mb-3" style="overflow:hidden;">
         <!-- Chart with HUD overlay -->
@@ -7261,6 +7286,8 @@ const FEATURE_FLAGS = {
   // Wear test (accuracy from two photos): the owner tries it on their own phones first.
   // For everyone it goes out as experiment('wrist_test'); remove this flag then.
   wrist_test: { label: 'Wear test: accuracy from two photos (admin)', default: false },
+  // Magnetism check prototype: reads the phone's compass sensor through the iOS app (2.13+).
+  magnet_check: { label: 'Magnetism check: prototype, iPhone app 2.13+ (admin)', default: false },
 };
 function featureFlag(name) {
   const stored = safeLS.get('ff_' + name);
@@ -9173,7 +9200,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.17.25';
+const APP_VERSION = '13.18.26';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -39813,6 +39840,7 @@ const _overlayCloseMap = {
   'dm-new-modal':        closeDmNewMessage,
   'msr-watch-picker':    closeMsrWatchPicker,
   'wrist-cam':           () => wristCamClose(null),
+  'magnet-check':        magnetClose,
   'wrist-ask':           () => wristAskClose(null),
   'wrist-edit':          () => wristEditClose(),
   'wrist-result':        () => { if (_wristResult && _wristResult.saved) wristResultClose(); },
@@ -40167,6 +40195,7 @@ function initTgSourceSelector() {
   const mb = document.getElementById('mic-batch-btn'); if (mb) mb.style.display = mbOn ? '' : 'none';
   const msw = document.getElementById('mic-sweep-btn'); if (msw) msw.style.display = mbOn ? '' : 'none';
   const dtb = document.getElementById('deep-test-btn'); if (dtb) dtb.style.display = featureFlag('deep_test') ? '' : 'none';
+  const mgb = document.getElementById('magnet-open-btn'); if (mgb) mgb.classList.toggle('hidden', !featureFlag('magnet_check'));
   const mp = document.getElementById('mic-batch-position'); if (mp) mp.style.display = mbOn ? '' : 'none';
   const ms = document.getElementById('msr-mode-select');
   if (ms) { ms.style.display = mbOn ? '' : 'none'; ms.value = (safeLS.get('msr_mode') === 'accurate') ? 'accurate' : 'quick'; }
@@ -40469,6 +40498,117 @@ function sendPiezoTuning() {
     regSkip: n('pz_regskip', 10), stabThresh: n('pz_stabthresh', 8), stabWindow: n('pz_stabwindow', 10), wallMin: n('pz_wallmin', 14),
     rateWindow: n('pz_ratewindow', 25), rateSmooth: n('pz_ratesmooth', 0.15)
   });
+}
+// ── Magnetism check (prototype) ── dev flag magnet_check (Admin → Dev), iPhone app 2.13+.
+// The app streams the phone's raw compass sensor (MagnetBridge.swift →
+// window._magnetNativeCallback, microtesla). The page reads the background with no watch
+// near, then shows how far the field moves while the watch is slid along the phone and
+// keeps the peak: the peak is where the sensor sits, so no per-model map is needed.
+// "Mark face up / down" compares the field's direction before and after the watch is
+// turned over (a magnetised part turns the field with it; plain steel should not).
+// Every threshold here is a first guess, to be set from real watches.
+const MAGNET_BASE_SAMPLES = 60;    // background: 3 s at 20 Hz
+const MAGNET_MOVED_RAD = 0.3;      // phone rotation (rad/s) that spoils the background
+const MAGNET_SMOOTH = 0.3;         // weight of the newest sample in the shown value
+const MAGNET_FLOOR_UT = 3, MAGNET_WEAK_UT = 10, MAGNET_STRONG_UT = 50;
+let _mag = null;
+function magnetBridge() { try { return window.webkit.messageHandlers.magnet || null; } catch (e) { return null; } }
+function magnetLen(v) { return Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
+function magnetOpen() {
+  document.getElementById('magnet-check').classList.remove('hidden');
+  magnetRestart();
+}
+function magnetRestart() {
+  const b = magnetBridge();
+  _mag = { phase: b ? 'baseline' : 'nobridge', samples: [], base: null, noise: 0, cur: null, raw: null, peak: 0, moved: false, model: (_mag && _mag.model) || '', up: null, down: null, tick: 0 };
+  magnetRender();
+  if (!b) return;
+  window._magnetNativeCallback = magnetOnNative;
+  b.postMessage({ action: 'start' });
+}
+function magnetClose() {
+  const b = magnetBridge();
+  if (b) b.postMessage({ action: 'stop' });
+  _mag = null;
+  document.getElementById('magnet-check').classList.add('hidden');
+}
+function magnetOnNative(m) {
+  const s = _mag;
+  if (!s || !m) return;
+  if (m.event === 'unavailable') { s.phase = 'nosensor'; magnetRender(); return; }
+  if (m.event === 'stopped') { s.phase = 'stopped'; magnetRender(); return; }
+  if (m.event === 'started') { s.model = m.model || ''; return; }
+  if (m.event !== 'sample') return;
+  const v = [m.x, m.y, m.z], moved = m.rot > MAGNET_MOVED_RAD;
+  s.raw = v;
+  if (s.phase === 'baseline') {
+    if (moved) s.samples = []; else s.samples.push(v);
+    if (s.samples.length >= MAGNET_BASE_SAMPLES) {
+      const n = s.samples.length, base = [0, 1, 2].map(i => s.samples.reduce((a, x) => a + x[i], 0) / n);
+      s.noise = Math.sqrt(s.samples.reduce((a, x) => a + Math.pow(magnetLen([x[0] - base[0], x[1] - base[1], x[2] - base[2]]), 2), 0) / n);
+      s.base = base; s.samples = []; s.phase = 'live';
+      haptic('success');
+      magnetRender();
+      return;
+    }
+  } else if (s.phase === 'live') {
+    const d = [v[0] - s.base[0], v[1] - s.base[1], v[2] - s.base[2]];
+    s.cur = s.cur ? s.cur.map((c, i) => c + MAGNET_SMOOTH * (d[i] - c)) : d;
+    if (moved) s.moved = true;
+    if (!s.moved) s.peak = Math.max(s.peak, magnetLen(s.cur));
+  } else return;
+  if (++s.tick % 3 === 0) magnetRender();
+}
+function magnetMark(side) {
+  const s = _mag;
+  if (!s || s.phase !== 'live' || !s.cur) return;
+  s[side] = s.cur.slice();
+  haptic('light');
+  magnetRender();
+}
+function magnetVerdict(peak, noise) {
+  if (peak < Math.max(MAGNET_FLOOR_UT, 5 * noise)) return 'Nothing detected';
+  if (peak < MAGNET_WEAK_UT) return 'Slight field';
+  if (peak < MAGNET_STRONG_UT) return 'Clear field';
+  return 'Strong field';
+}
+function magnetFlipText(s) {
+  const f = v => '+' + magnetLen(v).toFixed(0) + ' µT';
+  if (!s.up && !s.down) return 'Turn-over test: hold the watch at the strongest spot and tap Mark face up, then turn it over in the same spot and tap Mark face down.';
+  if (!s.up || !s.down) return (s.up ? 'Face up ' + f(s.up) + '. Now turn it over and mark face down.' : 'Face down ' + f(s.down) + '. Now turn it over and mark face up.');
+  const lu = magnetLen(s.up), ld = magnetLen(s.down);
+  if (lu < MAGNET_FLOOR_UT || ld < MAGNET_FLOOR_UT) return 'Face up ' + f(s.up) + ', face down ' + f(s.down) + '. Too weak to compare directions.';
+  const cos = (s.up[0] * s.down[0] + s.up[1] * s.down[1] + s.up[2] * s.down[2]) / (lu * ld);
+  const deg = Math.round(Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI);
+  const hint = deg >= 120 ? 'The field turned with the watch, which points to a magnetised part.'
+    : deg <= 60 ? 'The field did not turn with the watch, which points to plain steel bending the background.'
+    : 'In between: unclear.';
+  return 'Face up ' + f(s.up) + ', face down ' + f(s.down) + ', direction changed by ' + deg + '°. ' + hint;
+}
+function magnetRender() {
+  const s = _mag;
+  if (!s) return;
+  const set = (id, txt) => { document.getElementById(id).textContent = txt; };
+  const live = s.phase === 'live';
+  set('magnet-msg',
+    s.phase === 'nobridge' ? 'This needs the iPhone app, version 2.13 or later.'
+    : s.phase === 'nosensor' ? 'This phone reports no compass sensor.'
+    : s.phase === 'stopped' ? 'The sensor was switched off after five minutes. Tap Start again.'
+    : s.phase === 'baseline' ? 'Lay the phone flat on a table, away from metal, with the watch an arm\'s length away. Reading the background…'
+    : s.moved ? 'The phone moved, so the background is off. Keep it still and tap Start again.'
+    : 'Slide the watch slowly along the edges and the back of the phone, about 1 cm away. Do not rest it on the phone. The peak is kept.');
+  set('magnet-peak', live ? '+' + s.peak.toFixed(0) + ' µT' : '');
+  set('magnet-peak-sub', live ? (s.peak / 100).toFixed(2) + ' gauss above background, peak' : '');
+  set('magnet-verdict', live ? magnetVerdict(s.peak, s.noise) + ' (provisional)' : '');
+  const lines = [];
+  if (live && s.cur) lines.push('Now: +' + magnetLen(s.cur).toFixed(1) + ' µT');
+  if (s.base) lines.push('Background: ' + magnetLen(s.base).toFixed(0) + ' µT, noise ±' + s.noise.toFixed(1));
+  if (s.raw) lines.push('Raw x / y / z: ' + s.raw.map(n => n.toFixed(0)).join(' / '));
+  if (s.model) lines.push('Phone: ' + s.model);
+  const rows = document.getElementById('magnet-rows');
+  rows.replaceChildren(...lines.map(t => { const d = document.createElement('div'); d.textContent = t; return d; }));
+  rows.classList.toggle('hidden', !lines.length);
+  set('magnet-flip', live ? magnetFlipText(s) : '');
 }
 function haptic(type) { try { window.webkit.messageHandlers.haptic.postMessage({ type: type || 'light' }); } catch(e) {} }
 // Native calls this from didFinish — before the async session restore has run

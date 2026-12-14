@@ -31,6 +31,7 @@ struct WebView: UIViewRepresentable {
         contentController.add(context.coordinator, name: "timegrapher")
         contentController.add(context.coordinator, name: "appAction")
         contentController.add(context.coordinator, name: "haptic")
+        contentController.add(context.coordinator, name: "magnet")
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
@@ -49,6 +50,7 @@ struct WebView: UIViewRepresentable {
         context.coordinator.refreshControl = refreshControl
         context.coordinator.webView = webView
         context.coordinator.timegrapherBridge.attach(to: webView)
+        context.coordinator.magnetBridge.attach(to: webView)
 
         // Expose webView to parent for reload from offline screen
         DispatchQueue.main.async {
@@ -72,6 +74,7 @@ struct WebView: UIViewRepresentable {
         var refreshControl: UIRefreshControl?
         private let oauthManager = OAuthManager.shared
         let timegrapherBridge = TimegrapherBridge()
+        let magnetBridge = MagnetBridge()
 
         init(parent: WebView) {
             self.parent = parent
@@ -145,7 +148,7 @@ struct WebView: UIViewRepresentable {
             // FALLBACK only, used if the bundle value is missing or not "N.N" shaped —
             // still bump it with MARKETING_VERSION so the fallback is never behind.
             // 2.1+ gates the Pro V2 beta toggle; 2.3+ BE display; 2.6+ push routing.
-            let fallbackAppVersion = "2.12"
+            let fallbackAppVersion = "2.13"
             let appVersion = Self.injectedAppVersion(
                 bundle: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
                 fallback: fallbackAppVersion)
@@ -389,6 +392,14 @@ struct WebView: UIViewRepresentable {
             if message.name == "timegrapher" {
                 if let body = message.body as? [String: Any] {
                     timegrapherBridge.handleMessage(body)
+                }
+                return
+            }
+
+            // Magnetism check (prototype): raw compass sensor to the page
+            if message.name == "magnet" {
+                if let body = message.body as? [String: Any] {
+                    magnetBridge.handleMessage(body)
                 }
                 return
             }
