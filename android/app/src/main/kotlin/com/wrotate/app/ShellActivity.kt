@@ -15,6 +15,7 @@ import android.provider.MediaStore
 import android.util.Log
 import android.view.WindowManager
 import android.webkit.ValueCallback
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -88,6 +89,20 @@ class ShellActivity : ComponentActivity() {
             val json = pendingStartJson; pendingStartJson = null
             if (granted && json != null) safeHandle(json)
             else if (!granted) callJs(BridgeMessages.error("Microphone permission denied. Allow it in Settings to measure."))
+        }
+    // The camera permission is asked for two things: the page's live camera (the wear
+    // test) and a photo request that offers the camera. Since the manifest declares
+    // CAMERA, Android refuses to open a camera app for us until it is granted.
+    private var pendingCameraRequest: PermissionRequest? = null
+    private var pendingChooserParams: WebChromeClient.FileChooserParams? = null
+    private val cameraPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val req = pendingCameraRequest; pendingCameraRequest = null
+            if (req != null) {
+                if (granted) req.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else req.deny()
+            }
+            val params = pendingChooserParams; pendingChooserParams = null
+            if (params != null) openPhotoChooser(params, cameraAllowed = granted)
         }
     private val notifPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -183,6 +198,22 @@ class ShellActivity : ComponentActivity() {
                     filePathCallback?.onReceiveValue(null)
                     filePathCallback = callback
                     return launchPhotoChooser(params)
+                }
+
+                // The page's live camera (the wear test). Only the app's own page, only the
+                // camera; a refusal makes the page fall back to the phone's camera app.
+                override fun onPermissionRequest(request: PermissionRequest) {
+                    runOnUiThread {
+                        if (!shouldGrantCamera(request.origin?.host, request.resources)) { request.deny(); return@runOnUiThread }
+                        if (hasCameraPermission()) { request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)); return@runOnUiThread }
+                        pendingCameraRequest?.deny()
+                        pendingCameraRequest = request
+                        cameraPermission.launch(Manifest.permission.CAMERA)
+                    }
+                }
+
+                override fun onPermissionRequestCanceled(request: PermissionRequest) {
+                    if (pendingCameraRequest === request) pendingCameraRequest = null
                 }
             }
         }
@@ -294,23 +325,50 @@ class ShellActivity : ComponentActivity() {
         for (k in listOf("push_route", "route", "push_id", "id")) intent.removeExtra(k)
     }
 
+    private fun hasCameraPermission(): Boolean =
+        checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+    private fun wantsImage(types: String) = types.isBlank() || types.contains("image") || types.contains("*/*")
+    private fun wantsVideo(types: String) = types.contains("video") || types.contains("*/*")
+
+    /** Asks for the camera first when the request would offer it; the chooser follows the answer. */
     private fun launchPhotoChooser(params: WebChromeClient.FileChooserParams): Boolean {
+        if (hasCameraPermission()) return openPhotoChooser(params, cameraAllowed = true)
+        pendingChooserParams = params
+        return try {
+            cameraPermission.launch(Manifest.permission.CAMERA)
+            true
+        } catch (e: Exception) {
+            pendingChooserParams = null
+            openPhotoChooser(params, cameraAllowed = false)
+        }
+    }
+
+    /**
+     * The photo request itself. Without the camera permission only the library is offered.
+     * A camera-only image input (the wear test's fallback) opens the camera directly.
+     */
+    private fun openPhotoChooser(params: WebChromeClient.FileChooserParams, cameraAllowed: Boolean): Boolean {
         val content = params.createIntent() // honors the input's acceptTypes + multiple
         val types = params.acceptTypes.joinToString(",")
-        val wantsImage = types.isBlank() || types.contains("image") || types.contains("*/*")
-        val wantsVideo = types.contains("video") || types.contains("*/*")
         val extras = ArrayList<Intent>()
         val candidates = ArrayList<Pair<Uri, File>>()
-        if (wantsImage) buildCaptureIntent(MediaStore.ACTION_IMAGE_CAPTURE, ".jpg", candidates)?.let { extras.add(it) }
-        if (wantsVideo) buildCaptureIntent(MediaStore.ACTION_VIDEO_CAPTURE, ".mp4", candidates)?.let { extras.add(it) }
+        if (cameraAllowed && wantsImage(types)) buildCaptureIntent(MediaStore.ACTION_IMAGE_CAPTURE, ".jpg", candidates)?.let { extras.add(it) }
+        if (cameraAllowed && wantsVideo(types)) buildCaptureIntent(MediaStore.ACTION_VIDEO_CAPTURE, ".mp4", candidates)?.let { extras.add(it) }
         captureCandidates = candidates
-        val chooser = Intent(Intent.ACTION_CHOOSER).apply {
+        val direct = captureOnly(params.isCaptureEnabled, types)
+        if (direct && extras.isEmpty()) {
+            // A fresh photo was asked for and there is no camera to take it with.
+            filePathCallback?.onReceiveValue(null); filePathCallback = null
+            return true
+        }
+        val launch = if (direct) extras[0] else Intent(Intent.ACTION_CHOOSER).apply {
             putExtra(Intent.EXTRA_INTENT, content)
             putExtra(Intent.EXTRA_TITLE, getString(R.string.photo_chooser_title))
             if (extras.isNotEmpty()) putExtra(Intent.EXTRA_INITIAL_INTENTS, extras.toTypedArray())
         }
         return try {
-            fileChooser.launch(chooser)
+            fileChooser.launch(launch)
             true
         } catch (e: Exception) {
             filePathCallback?.onReceiveValue(null); filePathCallback = null
