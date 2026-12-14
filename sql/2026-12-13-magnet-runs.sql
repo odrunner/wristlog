@@ -24,3 +24,13 @@ CREATE POLICY magnet_runs_select_own ON public.magnet_runs FOR SELECT TO authent
 DROP POLICY IF EXISTS magnet_runs_insert_own ON public.magnet_runs;
 CREATE POLICY magnet_runs_insert_own ON public.magnet_runs FOR INSERT TO authenticated WITH CHECK (user_id = (SELECT auth.uid()));
 GRANT SELECT, INSERT ON public.magnet_runs TO authenticated;
+
+-- When things happened in a run, in ms since the background was taken: lets a reading
+-- be judged against the moment the phone was found to have moved. jolts = taps ignored.
+ALTER TABLE public.magnet_runs
+  ADD COLUMN IF NOT EXISTS jolts    integer,
+  ADD COLUMN IF NOT EXISTS live_ms  integer,
+  ADD COLUMN IF NOT EXISTS moved_ms integer,
+  ADD COLUMN IF NOT EXISTS peak_ms  integer,
+  ADD COLUMN IF NOT EXISTS up_ms    integer,
+  ADD COLUMN IF NOT EXISTS down_ms  integer;

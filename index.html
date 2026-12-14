@@ -9204,7 +9204,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '13.19.43';
+const APP_VERSION = '13.19.57';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -40512,7 +40512,11 @@ function sendPiezoTuning() {
 // turned over (a magnetised part turns the field with it; plain steel should not).
 // Every threshold here is a first guess, to be set from real watches.
 const MAGNET_BASE_SAMPLES = 60;    // background: 3 s at 20 Hz
-const MAGNET_MOVED_RAD = 0.3;      // phone rotation (rad/s) that spoils the background
+const MAGNET_JOLT_RAD = 0.3;       // phone rotation (rad/s) that counts as a jolt: those samples are skipped
+const MAGNET_SETTLE = 4;           // samples skipped after a jolt ends (0.2 s)
+// A tap rocks the phone and it settles back where it was, so the background still holds.
+// Only a turn that lasts (0.3 s) or is large (about 9 degrees in one go) spoils it.
+const MAGNET_MOVED_SAMPLES = 6, MAGNET_MOVED_ANGLE = 0.15;
 const MAGNET_SMOOTH = 0.3;         // weight of the newest sample in the shown value
 const MAGNET_FLOOR_UT = 3, MAGNET_WEAK_UT = 10, MAGNET_STRONG_UT = 50;
 let _mag = null;
@@ -40524,7 +40528,8 @@ function magnetOpen() {
 }
 function magnetRestart() {
   const b = magnetBridge();
-  _mag = { phase: b ? 'baseline' : 'nobridge', samples: [], base: null, noise: 0, cur: null, raw: null, peak: 0, peakVec: null, moved: false, model: (_mag && _mag.model) || '', up: null, down: null, tick: 0 };
+  _mag = { phase: b ? 'baseline' : 'nobridge', samples: [], base: null, noise: 0, cur: null, raw: null, peak: 0, peakVec: null, moved: false, model: (_mag && _mag.model) || '', up: null, down: null, tick: 0,
+    hz: 20, liveN: 0, joltRun: 0, joltAngle: 0, settle: 0, jolts: 0, movedN: null, peakN: null, upN: null, downN: null };
   magnetRender();
   if (!b) return;
   window._magnetNativeCallback = magnetOnNative;
@@ -40541,25 +40546,35 @@ function magnetOnNative(m) {
   if (!s || !m) return;
   if (m.event === 'unavailable') { s.phase = 'nosensor'; magnetRender(); return; }
   if (m.event === 'stopped') { s.phase = 'stopped'; magnetRender(); return; }
-  if (m.event === 'started') { s.model = m.model || ''; return; }
+  if (m.event === 'started') { s.model = m.model || ''; if (m.hz > 0) s.hz = m.hz; return; }
   if (m.event !== 'sample') return;
-  const v = [m.x, m.y, m.z], moved = m.rot > MAGNET_MOVED_RAD;
+  const v = [m.x, m.y, m.z], jolt = m.rot > MAGNET_JOLT_RAD;
   s.raw = v;
   if (s.phase === 'baseline') {
-    if (moved) s.samples = []; else s.samples.push(v);
+    if (jolt) s.samples = []; else s.samples.push(v);
     if (s.samples.length >= MAGNET_BASE_SAMPLES) {
       const n = s.samples.length, base = [0, 1, 2].map(i => s.samples.reduce((a, x) => a + x[i], 0) / n);
       s.noise = Math.sqrt(s.samples.reduce((a, x) => a + Math.pow(magnetLen([x[0] - base[0], x[1] - base[1], x[2] - base[2]]), 2), 0) / n);
-      s.base = base; s.samples = []; s.phase = 'live';
-      haptic('success');
+      s.base = base; s.samples = []; s.phase = 'live';   // no haptic here or on a mark: the motor shakes the phone and is a magnet itself
       magnetRender();
       return;
     }
   } else if (s.phase === 'live') {
-    const d = [v[0] - s.base[0], v[1] - s.base[1], v[2] - s.base[2]];
-    s.cur = s.cur ? s.cur.map((c, i) => c + MAGNET_SMOOTH * (d[i] - c)) : d;
-    if (moved) s.moved = true;
-    if (!s.moved && magnetLen(s.cur) > s.peak) { s.peak = magnetLen(s.cur); s.peakVec = s.cur.slice(); }
+    s.liveN++;
+    if (jolt) {
+      if (++s.joltRun === 1) s.jolts++;
+      s.joltAngle += m.rot / s.hz;
+      s.settle = MAGNET_SETTLE;
+      if (!s.moved && (s.joltRun >= MAGNET_MOVED_SAMPLES || s.joltAngle > MAGNET_MOVED_ANGLE)) { s.moved = true; s.movedN = s.liveN; magnetRender(); }
+    } else {
+      s.joltRun = 0; s.joltAngle = 0;
+      if (s.settle > 0) s.settle--;
+      else {
+        const d = [v[0] - s.base[0], v[1] - s.base[1], v[2] - s.base[2]];
+        s.cur = s.cur ? s.cur.map((c, i) => c + MAGNET_SMOOTH * (d[i] - c)) : d;
+        if (!s.moved && magnetLen(s.cur) > s.peak) { s.peak = magnetLen(s.cur); s.peakVec = s.cur.slice(); s.peakN = s.liveN; }
+      }
+    }
   } else return;
   if (++s.tick % 3 === 0) magnetRender();
 }
@@ -40567,7 +40582,7 @@ function magnetMark(side) {
   const s = _mag;
   if (!s || s.phase !== 'live' || !s.cur) return;
   s[side] = s.cur.slice();
-  haptic('light');
+  s[side + 'N'] = s.liveN;
   magnetRender();
 }
 function magnetFlipDeg(s) {
@@ -40581,17 +40596,17 @@ function magnetFlipDeg(s) {
 async function magnetSave() {
   const s = _mag;
   if (!s || s.phase !== 'live' || !currentUser) { toast('Nothing to save yet'); return; }
-  const btn = document.getElementById('magnet-save');
+  const btn = document.getElementById('magnet-save'), ms = n => n === null ? null : Math.round(n * 1000 / s.hz);
   btn.disabled = true;
   const { error } = await db.from('magnet_runs').insert({
     label: document.getElementById('magnet-label').value.trim().slice(0, 80) || null,
     model: s.model || null, app_version: window._iosAppVersion || null,
     peak_ut: s.peak, peak_vec: s.peakVec, noise_ut: s.noise, base_vec: s.base,
     moved: s.moved, up_vec: s.up, down_vec: s.down, flip_deg: magnetFlipDeg(s),
+    jolts: s.jolts, live_ms: ms(s.liveN), moved_ms: ms(s.movedN), peak_ms: ms(s.peakN), up_ms: ms(s.upN), down_ms: ms(s.downN),
   });
   btn.disabled = false;
   if (error) { toast('Could not save: ' + error.message); return; }
-  haptic('success');
   toast('Run saved');
 }
 function magnetVerdict(peak, noise) {
@@ -40630,6 +40645,7 @@ function magnetRender() {
   if (live && s.cur) lines.push('Now: +' + magnetLen(s.cur).toFixed(1) + ' µT');
   if (s.base) lines.push('Background: ' + magnetLen(s.base).toFixed(0) + ' µT, noise ±' + s.noise.toFixed(1));
   if (s.raw) lines.push('Raw x / y / z: ' + s.raw.map(n => n.toFixed(0)).join(' / '));
+  if (s.jolts) lines.push('Taps ignored: ' + s.jolts);
   if (s.model) lines.push('Phone: ' + s.model);
   const rows = document.getElementById('magnet-rows');
   rows.replaceChildren(...lines.map(t => { const d = document.createElement('div'); d.textContent = t; return d; }));
