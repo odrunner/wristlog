@@ -168,7 +168,7 @@
       if (resolved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
-  <link rel="stylesheet" href="/design-system.css?v=424c90ff">
+  <link rel="stylesheet" href="/design-system.css?v=60c1e637">
   <!-- Languages. English (everyone today) runs none of this: no request, no work.
        A supported non-English choice loads its dictionary here, parser-blocking on
        purpose, so it is in memory before the boot script draws anything. The file
@@ -176,7 +176,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=c25082aa', it: 'i18n/it.js?v=146c7fe9', fr: 'i18n/fr.js?v=5842af1c', tr: 'i18n/tr.js?v=d5f811a4', de: 'i18n/de.js?v=1620adae', pt: 'i18n/pt.js?v=d66b34a1' };
+      var FILES = { es: 'i18n/es.js?v=3ff523ae', it: 'i18n/it.js?v=48783da4', fr: 'i18n/fr.js?v=eb8e95a8', tr: 'i18n/tr.js?v=ed92975c', de: 'i18n/de.js?v=c0883942', pt: 'i18n/pt.js?v=9164e04f' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -1472,14 +1472,13 @@
       .nav-label { display: none; }
       .nav-icon svg { width: var(--size-6); height: var(--size-6); }
       nav button { padding: var(--space-3) var(--space-1) var(--space-2-5); }
-      /* The signed-in right cluster (theme/help/streak/DM/bell/profile) is
-         flex-shrink:0 and six buttons wide — at 320px it pushed the page into
+      /* The signed-in right cluster (help/streak/DM/bell/profile) is
+         flex-shrink:0 and five buttons wide — at 320px it pushed the page into
          horizontal scroll. Recover width from the frame, not the tap targets. */
       .header-inner { padding: 0 var(--space-2); gap: var(--space-1); }
-      /* The clock button beside the logo (2026-12-13) took the last spare pixels at 320px:
+      /* The clock beside the logo takes the last spare pixels at 320px:
          the right cluster gives up its side padding and half its gaps. */
       .header-data { gap: var(--space-0-5); padding: 0; flex-shrink: 1; min-width: 0; }
-      .clock-nav-btn { margin-left: 0; }
       /* With a streak chip showing there is still too little room at 320px: the round
          buttons may then narrow a little (never below 24px). At 360px and up nothing shrinks. */
       .header-data .btn-round, .header-data .profile-btn { flex-shrink: 1; min-width: var(--size-6); }
@@ -1488,7 +1487,7 @@
     /* ── PROFILE BUTTON (header) ───────────────── */
     .profile-btn { border: none; font-size: var(--fs-sm); cursor: pointer; transition: box-shadow var(--dur-fast); overflow: hidden; padding: 0; }
     .profile-btn:hover { box-shadow: var(--ring); }
-    /* header icon buttons (theme, help, bell, admin) are .btn-round */
+    /* header icon buttons (clock, help, bell, admin) are .btn-round */
     .help-btn { position: relative; font-size: var(--fs-body); font-weight: var(--fw-bold); padding: 0; font-family: inherit; }
     /* What's New unread dot */
     .wn-dot { position: absolute; top: var(--space-0-5); right: var(--space-0-5); width: var(--size-2); height: var(--size-2); border-radius: var(--radius-round); background: var(--gold); }
@@ -2468,7 +2467,17 @@
     .ob-dot { width: var(--size-3-5); height: var(--size-3-5); border: var(--bw-1-5) solid var(--muted); border-radius: var(--radius-round); flex-shrink: 0; }
     .ob-go { margin-left: auto; color: var(--muted); }
     /* ── Clock page ── the dial keeps its cream face in both themes (--dial-* tokens). */
-    .clock-nav-btn { padding: 0; margin-left: var(--space-0-5); align-self: center; }   /* a .btn-round, beside the logo like the admin gear */
+    /* The top bar's live dial: a .btn-round a touch larger (34px), hands only. */
+    .clock-nav-btn { width: var(--size-8-5); height: var(--size-8-5); padding: 0; align-self: center; }
+    .head-dial { display: block; width: 100%; height: 100%; }
+    .head-dial-face { fill: var(--dial-face); stroke: var(--muted); stroke-width: var(--bw-1-5); transition: stroke var(--dur-fast); }
+    .clock-nav-btn:hover { box-shadow: none; }   /* the outline itself turns gold */
+    @media (hover: hover) { .clock-nav-btn:hover .head-dial-face { stroke: var(--gold); } }   /* not on touch, where hover sticks after a tap */
+    .head-dial-h, .head-dial-m, .head-dial-s { stroke: var(--dial-ink); stroke-linecap: round; }
+    .head-dial-h { stroke-width: var(--bw-2-5); }
+    .head-dial-m { stroke-width: var(--bw-1-5); }
+    .head-dial-s { stroke: var(--dial-acc); stroke-width: var(--bw-1); }
+    .head-dial-hub { fill: var(--dial-acc); }
     .clock-page { max-width: var(--size-115); margin: 0 auto; padding: var(--space-2) var(--space-4) var(--space-4); text-align: center; }
     .clock-back { text-align: left; }
     .clock-date { font-size: var(--fs-xl); }
@@ -3367,7 +3376,16 @@
         <circle cx="16" cy="16" r="2.5" fill="currentColor"/>
       </svg>W<span class="logo-r" data-i18n-skip>Rotate</span>
     </button>
-    <button id="clock-btn" class="btn-round clock-nav-btn" onclick="showClockPage()" title="Clock" style="display:none;" aria-label="Clock"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
+    <!-- The live clock: three hands on a plain dial, after the name (the logo keeps its ring). headClockTick() moves them. -->
+    <button id="clock-btn" class="btn-round clock-nav-btn" onclick="showClockPage()" title="Clock" aria-label="Clock">
+      <svg class="head-dial" viewBox="0 0 36 36" aria-hidden="true">
+        <circle class="head-dial-face" cx="18" cy="18" r="17"/>
+        <path class="head-dial-h" id="head-clock-h" d="M18 18V10.5"/>
+        <path class="head-dial-m" id="head-clock-m" d="M18 18V5.5"/>
+        <path class="head-dial-s" id="head-clock-s" d="M18 22V4"/>
+        <circle class="head-dial-hub" cx="18" cy="18" r="1.8"/>
+      </svg>
+    </button>
     <nav aria-label="Main navigation">
       <button class="active" aria-current="page" data-page="feed" aria-label="Feed"        onclick="nav(this)"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 21V9l8-6 8 6v12h-6v-6h-4v6z"/></svg></span><span class="nav-label">Feed</span></button>
       <button               data-page="track" aria-label="Track"       onclick="nav(this)"><span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 3.5"/></svg></span><span class="nav-label">Track</span></button>
@@ -3379,7 +3397,6 @@
     <div class="header-data">
       <div id="server-dot" class="server-dot" title="Saving to local file"></div>
 
-      <button id="theme-btn" class="btn-round theme-btn" aria-label="Toggle theme" onclick="cycleTheme()" title="Toggle theme"></button>
       <button class="btn-round help-btn" id="help-btn" aria-label="Help" onclick="showHelpPage()" style="display:none;" title="Help &amp; Guide">?<span id="wn-dot" class="wn-dot hidden" aria-hidden="true"></span></button>
       <button class="streak-chip hidden" id="streak-chip" onclick="streakChipTap()" title="Consecutive days you've logged — any activity counts." aria-label="Wear streak"></button>
       <button class="btn-round bell-btn hidden" id="dm-btn" onclick="openMessagesPage()" title="Messages" aria-label="Messages">
@@ -4835,6 +4852,13 @@
           </div>
           <div class="help-step">
             <div class="help-step-num">8</div>
+            <div class="help-step-body">
+              <div class="help-step-title">Light or dark</div>
+              <div class="help-step-desc">Under <strong>Appearance</strong> on your profile, choose <strong>Light mode</strong>, <strong>Dark mode</strong> or <strong>Same as device</strong>, which follows your phone’s own setting.</div>
+            </div>
+          </div>
+          <div class="help-step">
+            <div class="help-step-num">9</div>
             <div class="help-step-body">
               <div class="help-step-title">Recent Posts grid</div>
               <div class="help-step-desc">Below your collection, a 3&#215;3 photo grid shows your latest posts and wears. Photo posts display the photo, wear logs show the watch image, and entries without images show watch initials. Tap any cell to jump to that post in the feed &#8212; or tap the <strong>Posts</strong> title to filter the feed to just that member&#8217;s posts.</div>
@@ -8780,8 +8804,6 @@ async function signOut() {
   if (profileBtn) profileBtn.style.display = 'none';
   const helpBtn = document.getElementById('help-btn');
   if (helpBtn) helpBtn.style.display = 'none';
-  const clockBtn = document.getElementById('clock-btn');
-  if (clockBtn) clockBtn.style.display = 'none';
   const adminNavBtn = document.getElementById('help-admin-btn');
   if (adminNavBtn) adminNavBtn.style.display = 'none';
 }
@@ -9219,7 +9241,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '14.21.30';
+const APP_VERSION = '15.07.31';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -10464,6 +10486,14 @@ function renderProfilePageHTML(profile, isOwn, isFollowing, logCount, recentLogs
           ${I18N_LANGS.map(([code, name]) => `<button type="button" class="chip btn-plain-touch${code === i18nLang() ? ' selected' : ''}" aria-pressed="${code === i18nLang()}" lang="${code}" onclick="setLanguage('${code}')">${name}</button>`).join('')}
         </div>
         <div class="text-caption u-mt-1">Choose the language WRotate is shown in.</div>
+      </div>
+    </div>
+    <div class="profile-page-card">
+      <div class="form-group u-mb-0">
+        <label class="u-fs-sm">Appearance</label>
+        <div class="chips" id="pp-theme-chips">
+          ${[['light', 'Light mode'], ['dark', 'Dark mode'], ['os', 'Same as device']].map(([t, name]) => `<button type="button" class="chip btn-plain-touch${t === getTheme() ? ' selected' : ''}" aria-pressed="${t === getTheme()}" data-mode="${t}" onclick="pickTheme('${t}')">${name}</button>`).join('')}
+        </div>
       </div>
     </div>
     <div class="profile-page-card">
@@ -21536,31 +21566,25 @@ function applyTheme(t) {
   }
   const mc = document.querySelector('meta[name="theme-color"]');
   if (mc) mc.content = dsToken('--bg');           // the theme attribute is already set above
-  updateThemeBtn(t);
+  updateThemeChips(t);
 }
 function setTheme(t) {
   try { safeLS.set(STORE_THEME, t); } catch(e) {}
   applyTheme(t);
   savePrivacyField('theme_preference', t);
 }
-function cycleTheme() {
-  const order = ['dark', 'light', 'os'];
-  const next = order[(order.indexOf(getTheme()) + 1) % order.length];
-  setTheme(next);
+// Profile → Appearance (the top bar's switch moved there on 2026-12-14).
+function pickTheme(t) {
+  if (demoGuard()) return;
+  setTheme(t);
 }
-function updateThemeBtn(t) {
-  const btn = document.getElementById('theme-btn');
-  if (!btn) return;
-  t = t || getTheme();
-  const svgAttrs = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"';
-  const icons = {
-    dark:  `<svg ${svgAttrs}><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`,
-    light: `<svg ${svgAttrs}><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>`,
-    os:    `<svg ${svgAttrs}><rect x="2" y="3" width="20" height="14" rx="2"/><polyline points="8 21 12 17 16 21"/></svg>`,
-  };
-  const labels = { dark: 'Dark mode  →  Light', light: 'Light mode  →  System', os: 'System  →  Dark' };
-  btn.innerHTML = icons[t] || icons.os;
-  btn.title = labels[t] || 'Toggle theme';
+// Keeps the chips right when the saved choice arrives while the profile is open.
+function updateThemeChips(t) {
+  document.querySelectorAll('#pp-theme-chips .chip').forEach(c => {
+    const on = c.dataset.mode === t;
+    c.classList.toggle('selected', on);
+    c.setAttribute('aria-pressed', on);
+  });
 }
 // Re-apply when OS colour scheme changes (only matters when mode = 'os')
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
@@ -22951,7 +22975,7 @@ async function clockSync() {
       clearTimeout(timer);
     }
     const off = pickClockOffset(samples);
-    if (off !== null) { _clockOffsetMs = off; _clockLastSec = -1; }
+    if (off !== null) { _clockOffsetMs = off; _clockLastSec = -1; headClockTick(); }
     return off !== null;
   })();
   try { return await _clockSyncing; } finally { _clockSyncing = null; }
@@ -22970,6 +22994,23 @@ function clockFrame() {
   clockDraw(new Date(Date.now() + _clockOffsetMs));
   requestAnimationFrame(clockFrame);
 }
+
+// The live dial in the top bar: the same clock. The seconds hand sweeps like a mechanical
+// watch's, eight small steps a second (28,800 an hour): each is a fifth of a pixel, so it
+// looks smooth for far less work than redrawing every frame. Stops while the app is hidden.
+let _headClockTimer = null;
+function headClockTick() {
+  clearTimeout(_headClockTimer);
+  if (document.hidden) return;
+  const now = new Date(Date.now() + _clockOffsetMs), ms = now.getMilliseconds();
+  const s = now.getSeconds() + ms / 1000, m = now.getMinutes() + s / 60, h = now.getHours() % 12 + m / 60;
+  _clockEl('head-clock-s').setAttribute('transform', `rotate(${s * 6} 18 18)`);
+  _clockEl('head-clock-m').setAttribute('transform', `rotate(${m * 6} 18 18)`);
+  _clockEl('head-clock-h').setAttribute('transform', `rotate(${h * 30} 18 18)`);
+  _headClockTimer = setTimeout(headClockTick, 125 - ms % 125);
+}
+document.addEventListener('visibilitychange', headClockTick);
+headClockTick();
 
 const _clockP2 = n => (n < 10 ? '0' : '') + n;
 const _clockShort = s => s.replace(/\./g, '').slice(0, 3).toUpperCase();
@@ -39797,7 +39838,6 @@ async function submitFeedback() {
 document.getElementById('app-ver').textContent  = 'v' + APP_VERSION;
 document.getElementById('help-ver').textContent = 'v' + APP_VERSION;
 applyTheme();   // apply saved theme immediately; loadMyProfile() will re-apply once auth resolves
-updateThemeBtn();
 
 // Show dev login button on localhost only
 if (['localhost', '127.0.0.1', '192.168.1.246'].includes(location.hostname)) {
@@ -43939,8 +43979,6 @@ async function bootApp(user) {
   if (profileBtn) profileBtn.style.display = '';
   const helpBtn = document.getElementById('help-btn');
   if (helpBtn) helpBtn.style.display = '';
-  const clockBtn = document.getElementById('clock-btn');
-  if (clockBtn) clockBtn.style.display = '';
   const bellBtn = document.getElementById('bell-btn');
   if (bellBtn) bellBtn.style.display = '';
   syncDmBtn();

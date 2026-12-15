@@ -117,13 +117,13 @@ test.describe('Clock page (mocked)', () => {
   // The whole page shows without scrolling, and the top bar keeps the profile button on
   // screen with a three-digit streak and the Messages button showing (2026-12-13: the
   // new clock button had pushed it off).
-  for (const [w, h] of [[402, 786], [390, 700], [375, 600], [320, 568]]) {
+  for (const [w, h] of [[430, 932], [402, 786], [390, 700], [375, 600], [360, 640], [320, 568]]) {
     test(`fits a ${w}x${h} phone: no scrolling, nothing pushed off the top bar`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h });
       await boot(page, { serverAhead: 0 });
       await page.evaluate(() => {
         const chip = document.getElementById('streak-chip');
-        chip.classList.remove('hidden'); chip.textContent = '368';
+        chip.classList.remove('hidden'); chip.innerHTML = STREAK_FLAME_SVG + '368';   // the real chip: without the flame it is too narrow to catch a cut-off
         document.getElementById('dm-btn').classList.remove('hidden');
       });
       await page.click('#clock-btn');
@@ -131,14 +131,26 @@ test.describe('Clock page (mocked)', () => {
       const m = await page.evaluate(() => {
         const r = (sel) => document.querySelector(sel).getBoundingClientRect();
         const navTop = Math.min(...[...document.querySelectorAll('nav')].map(n => n.getBoundingClientRect().top).filter(t => t > 100), innerHeight);
-        return { scrollW: document.documentElement.scrollWidth, w: innerWidth, rowBottom: r('.clock-row').bottom, navTop, profileRight: r('#profile-btn').right, bell: r('#bell-btn').width };
+        return { scrollW: document.documentElement.scrollWidth, w: innerWidth, rowBottom: r('.clock-row').bottom, navTop, profileRight: r('#profile-btn').right, bell: r('#bell-btn').width, dial: r('#clock-btn').width, header: r('header').height };
       });
       expect(m.scrollW).toBeLessThanOrEqual(m.w);
       expect(m.rowBottom).toBeLessThanOrEqual(m.navTop);
       expect(m.profileRight).toBeLessThanOrEqual(m.w);
       expect(m.bell).toBeGreaterThanOrEqual(24);
+      expect(m.dial).toBe(34);
+      expect(m.header).toBe(62);   // the dial never makes the bar taller
     });
   }
+
+  test('the dial in the top bar is live: it moves by itself and takes the checked time', async ({ page }) => {
+    await boot(page);
+    const angle = (id) => page.evaluate((i) => parseFloat(document.getElementById(i).getAttribute('transform').slice(7)), id);
+    const first = await angle('head-clock-s');
+    await expect.poll(() => angle('head-clock-s')).not.toBe(first);
+    const before = await angle('head-clock-h');
+    await page.click('#clock-btn');   // the server says it is an hour later: the hour hand moves 30 degrees
+    await expect.poll(async () => Math.round(((await angle('head-clock-h')) - before + 360) % 360)).toBe(30);
+  });
 
   test('UTC sits beside the time zone, and the bottom row is moon and leap cycle only', async ({ page }) => {
     await boot(page, { serverAhead: 0 });

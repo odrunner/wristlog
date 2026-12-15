@@ -90,14 +90,14 @@ These are not style preferences; they are the reasons the current values were ch
 | `--surface2` | `#f1f4f7` | `#1c1c25` | 71 |  |
 | `--border` | `#d3d9e1` | `#272734` | 124 |  |
 | `--text` | `#141a24` | `#e6e6f0` | 65 |  |
-| `--muted` | `#566070` | `#82829d` | 124 | #566070 (2a Mineral) measures 6.36 on --surface, 5.40 on --bg and 5.76 on --surface2 — clear of the 4.5:1 WCAG AA floor that the pre-Mineral values (#70708a, then #6a6a84) only just met. Audit U5. |
+| `--muted` | `#566070` | `#82829d` | 125 | #566070 (2a Mineral) measures 6.36 on --surface, 5.40 on --bg and 5.76 on --surface2 — clear of the 4.5:1 WCAG AA floor that the pre-Mineral values (#70708a, then #6a6a84) only just met. Audit U5. |
 | `--overlay-bg` | `color-mix(in srgb, var(--bg) 96%, transparent)` | `color-mix(in srgb, var(--bg) 94%, transparent)` | 1 |  |
 
 ### Brand gold
 
 | Token | Light | Dark | Uses | What it is for |
 |---|---|---|---|---|
-| `--gold` | `#87661a` | `#c9a84c` | 152 |  |
+| `--gold` | `#87661a` | `#c9a84c` | 153 |  |
 | `--gold-text` | `#8b6719` | `var(--gold)` | 99 | Gold as TEXT has its own token from when the surface gold (#9a7628) failed the 4.5:1 WCAG AA floor as text; darkening it would have broken the dark-on-gold buttons, so the two uses got two values… |
 | `--gold-lt` | `#c9a84c` | `#dbbe72` | 17 |  |
 | `--on-gold` | `var(--white)` | `var(--black)` | 10 | Text and glyphs ON a gold fill (the primary button, Follow, the Post button). It flips with the theme because the gold does: white on the light theme's dark gold (5.3:1; 7.1:1 on the --gold-deep… |
@@ -279,9 +279,9 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--space-1` | `.25rem` | 158 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-2` | `.5rem` | 160 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-2` | `.5rem` | 161 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-3` | `.75rem` | 128 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
-| `--space-4` | `1rem` | 131 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
+| `--space-4` | `1rem` | 130 | Spacing is in rem, like every font size here, so it follows the reader's text-size setting. At the default 16px root: 4 / 8 / 12 / 16 / 20 / 24 / 32. |
 | `--space-5` | `1.25rem` | 64 |  |
 | `--space-6` | `1.5rem` | 31 |  |
 | `--space-7` | `1.75rem` | 11 |  |
@@ -291,7 +291,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--space-12` | `3rem` | 5 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-16` | `4rem` | 5 | larger steps (2026-09-22): panel padding, empty states, page breathing room |
 | `--space-px` | `1px` | 17 | optical nudges: a border's width, an icon settling onto a baseline |
-| `--space-0-5` | `.125rem` | 98 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
+| `--space-0-5` | `.125rem` | 97 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 | `--space-1-5` | `.375rem` | 129 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 | `--space-2-5` | `.625rem` | 99 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
 | `--space-3-5` | `.875rem` | 65 | Half steps (2 / 6 / 10 / 14px), added 2026-09-20. The UI is built from 5-7px and 10px gaps; without these, snapping to the scale moved things by 2px+ and it added up across a card. With them… |
@@ -313,6 +313,7 @@ These are not style preferences; they are the reasons the current values were ch
 | `--size-6` | `24px` | 23 |  |
 | `--size-7` | `28px` | 21 |  |
 | `--size-8` | `32px` | 34 |  |
+| `--size-8-5` | `34px` | 2 |  |
 | `--size-9` | `36px` | 16 |  |
 | `--size-10` | `40px` | 11 |  |
 | `--size-11` | `44px` | 21 |  |
@@ -325,8 +326,8 @@ These are not style preferences; they are the reasons the current values were ch
 | `--size-30` | `120px` | 6 |  |
 | `--size-35` | `140px` | 8 |  |
 | `--size-40` | `160px` | 8 |  |
-| `--size-45` | `180px` | 7 |  |
-| `--size-50` | `200px` | 8 |  |
+| `--size-45` | `180px` | 6 |  |
+| `--size-50` | `200px` | 9 |  |
 | `--size-55` | `220px` | 5 |  |
 | `--size-65` | `260px` | 8 |  |
 | `--size-70` | `280px` | 3 |  |
@@ -401,10 +402,10 @@ These are not style preferences; they are the reasons the current values were ch
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
 | `--bw-hair` | `.5px` | 7 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
-| `--bw-1` | `1px` | 128 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
-| `--bw-1-5` | `1.5px` | 15 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+| `--bw-1` | `1px` | 129 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+| `--bw-1-5` | `1.5px` | 17 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-2` | `2px` | 39 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
-| `--bw-2-5` | `2.5px` | 3 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
+| `--bw-2-5` | `2.5px` | 4 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 | `--bw-3` | `3px` | 7 | Line widths: every border, outline, outline offset and chart stroke (2026-12-04). The hairline is half a pixel: one device pixel on a phone, a full pixel where the screen cannot draw a half. |
 
 ### Tint strengths (how much of a colour shows)
@@ -501,7 +502,7 @@ These are not style preferences; they are the reasons the current values were ch
 
 | Token | Value | Uses | What it is for |
 |---|---|---|---|
-| `--dur-fast` | `.15s` | 84 | Motion |
+| `--dur-fast` | `.15s` | 85 | Motion |
 | `--dur-base` | `.2s` | 22 | Motion |
 | `--dur-slow` | `.3s` | 9 | Motion |
 | `--dur-xslow` | `.5s` | 2 | Motion |
@@ -562,11 +563,11 @@ These are not style preferences; they are the reasons the current values were ch
 |---|---|---|---|
 | `--gold-deep` | `var(--gold-deep-fixed)` | 41 | The deep gold: gold ink on the badge / promo cream (clears AA where --gold fails) and the pressed state of a gold button. Took over --badge-accent/-close/-deep and --promo-gold-deep 2026-09-23. |
 | `--gold-deep-fixed` | `#6E5514` | 4 | The same deep gold where the ground does not follow the theme (the promo band is gold in dark too). The value lives here; --gold-deep points at it in light and is overridden in dark. |
-| `--dial-face` | `#f6f0e1` | 3 | Clock dial ── a cream watch face with dark hands, the SAME in both themes (a dial is an object, like the timegrapher readout), so not overridden in dark. |
-| `--dial-ink` | `#2a2416` | 3 | Clock dial ── a cream watch face with dark hands, the SAME in both themes (a dial is an object, like the timegrapher readout), so not overridden in dark. |
+| `--dial-face` | `#f6f0e1` | 4 | Clock dial ── a cream watch face with dark hands, the SAME in both themes (a dial is an object, like the timegrapher readout), so not overridden in dark. |
+| `--dial-ink` | `#2a2416` | 4 | Clock dial ── a cream watch face with dark hands, the SAME in both themes (a dial is an object, like the timegrapher readout), so not overridden in dark. |
 | `--dial-box` | `#fffdf7` | 1 | Clock dial ── a cream watch face with dark hands, the SAME in both themes (a dial is an object, like the timegrapher readout), so not overridden in dark. |
 | `--dial-line` | `#d9cfb6` | 3 | Clock dial ── a cream watch face with dark hands, the SAME in both themes (a dial is an object, like the timegrapher readout), so not overridden in dark. |
-| `--dial-acc` | `#87661a` | 1 | seconds hand: the light theme's gold, fixed |
+| `--dial-acc` | `#87661a` | 3 | seconds hand: the light theme's gold, fixed |
 | `--dial-moon` | `#f3dfa0` | 1 |  |
 | `--dial-sky-1` | `#22346b` | 2 |  |
 | `--dial-sky-2` | `#4c79b8` | 1 |  |
