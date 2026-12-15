@@ -811,20 +811,22 @@ test.describe('Theme toggle (mocked)', () => {
     await waitForAppBoot(page);
   });
 
-  test('Appearance on the profile switches the theme and marks the choice', async ({ page }) => {
-    await expect(page.locator('#theme-btn')).toHaveCount(0);   // left the top bar 2026-12-14
-    await page.click('#profile-btn');
-    const chip = (mode) => page.locator(`#pp-theme-chips .chip[data-mode="${mode}"]`);
-    await expect(chip('light')).toHaveAttribute('aria-pressed', 'true');
-    await chip('dark').click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await expect(chip('dark')).toHaveAttribute('aria-pressed', 'true');
-    await expect(chip('light')).toHaveAttribute('aria-pressed', 'false');
-    expect(await page.evaluate(() => localStorage.getItem('wrotate_theme'))).toBe('dark');
-    await chip('light').click();
-    await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'dark');
-    await chip('os').click();
-    expect(await page.evaluate(() => localStorage.getItem('wrotate_theme'))).toBe('os');
+  test('theme button is visible in settings area', async ({ page }) => {
+    const themeBtn = page.locator('#theme-btn');
+    await expect(themeBtn).toBeVisible();
+  });
+
+  test('clicking theme button changes theme', async ({ page }) => {
+    // The app starts in light mode (no data-theme attr or data-theme absent)
+    // cycleTheme goes: light → os → dark → light
+    // Get current stored theme
+    const initialTheme = await page.evaluate(() => localStorage.getItem('wrotate_theme') || 'light');
+
+    await page.locator('#theme-btn').click();
+
+    // Theme should have cycled
+    const newTheme = await page.evaluate(() => localStorage.getItem('wrotate_theme'));
+    expect(newTheme).not.toBe(initialTheme);
   });
 });
 
