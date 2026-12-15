@@ -5164,3 +5164,10 @@ export function isFullMoonDay(ms) {
   const span = 1.5 * 86400000;
   return Math.abs(ms - moonLastPhase(ms + span, true)) <= span;
 }
+// ISO 8601 week of the year for a calendar day (month 1 to 12): weeks start on Monday and
+// week 1 is the one holding the year's first Thursday, so January 1 can be in week 52 or 53.
+export function isoWeek(year, month, day) {
+  const d = new Date(Date.UTC(year, month - 1, day));
+  d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+  return Math.ceil(((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
+}

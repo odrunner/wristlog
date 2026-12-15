@@ -60,6 +60,7 @@ test.describe('Clock page (mocked)', () => {
     await expect(page.locator('#clock-hm')).toHaveText(/^\d{1,2}:\d{2}$/);
     await expect(page.locator('#clock-sec')).toHaveText(/^\d{2}\.\d$/);
     await expect(page.locator('#clock-marks line')).toHaveCount(60);
+    await expect(page.locator('#clock-week')).toHaveText(/^W([1-9]|[1-4]\d|5[0-3])$/);
   });
 
   test('moon, last full moon and leap cycle are filled in', async ({ page }) => {
@@ -96,6 +97,21 @@ test.describe('Clock page (mocked)', () => {
     await expect.poll(() => page.evaluate(() => window.__clockRunning)).toBe(false);
     await page.click('#clock-btn');
     await expect.poll(() => page.evaluate(() => window.__clockRunning)).toBe(true);
+  });
+
+  test('Back returns to the tab the clock was opened from', async ({ page }) => {
+    await boot(page, { serverAhead: 0 });
+    await page.click('nav button[data-page="collection"]');
+    await page.click('#clock-btn');
+    await expect(page.locator('#page-clock')).toHaveClass(/active/);
+    await page.click('#page-clock button:has-text("Back")');
+    await expect(page.locator('#page-collection')).toHaveClass(/active/);
+    await expect(page.locator('nav button[data-page="collection"]')).toHaveClass(/active/);
+    // Opened twice in a row (the header button is still there): Back still leaves the clock.
+    await page.click('#clock-btn');
+    await page.click('#clock-btn');
+    await page.click('#page-clock button:has-text("Back")');
+    await expect(page.locator('#page-collection')).toHaveClass(/active/);
   });
 
   // The whole page shows without scrolling, and the top bar keeps the profile button on

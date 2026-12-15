@@ -176,7 +176,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=e5a7ae91', it: 'i18n/it.js?v=4e604d84', fr: 'i18n/fr.js?v=b24eb28a', tr: 'i18n/tr.js?v=dae2f286', de: 'i18n/de.js?v=4a4efa69', pt: 'i18n/pt.js?v=939a0b2d' };
+      var FILES = { es: 'i18n/es.js?v=c25082aa', it: 'i18n/it.js?v=146c7fe9', fr: 'i18n/fr.js?v=5842af1c', tr: 'i18n/tr.js?v=d5f811a4', de: 'i18n/de.js?v=1620adae', pt: 'i18n/pt.js?v=d66b34a1' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -2469,13 +2469,14 @@
     .ob-go { margin-left: auto; color: var(--muted); }
     /* ── Clock page ── the dial keeps its cream face in both themes (--dial-* tokens). */
     .clock-nav-btn { padding: 0; margin-left: var(--space-0-5); align-self: center; }   /* a .btn-round, beside the logo like the admin gear */
-    .clock-page { max-width: var(--size-115); margin: 0 auto; padding: var(--space-4) var(--space-4) var(--space-4); text-align: center; }
+    .clock-page { max-width: var(--size-115); margin: 0 auto; padding: var(--space-2) var(--space-4) var(--space-4); text-align: center; }
+    .clock-back { text-align: left; }
     .clock-date { font-size: var(--fs-xl); }
     .clock-time { display: flex; justify-content: center; align-items: baseline; gap: var(--space-2); font-variant-numeric: tabular-nums; }
     .clock-hm { font-size: var(--fs-clock); font-weight: var(--fw-bold); letter-spacing: var(--ls-display); line-height: var(--lh-none); }
     .clock-side { font-size: var(--fs-xl); color: var(--muted); min-width: var(--size-11); text-align: left; }
     .clock-side-l { text-align: right; }
-    .clock-dial { display: block; width: 100%; max-width: min(var(--size-85), calc(var(--vh-60) - var(--size-45))); margin: var(--space-6) auto var(--space-8); }   /* gives way on a short screen: the page fits without scrolling */
+    .clock-dial { display: block; width: 100%; max-width: min(var(--size-85), calc(var(--vh-60) - var(--size-50))); margin: var(--space-6) auto var(--space-8); }   /* gives way on a short screen: the page fits without scrolling */
     .clock-face { fill: var(--dial-face); stroke: var(--dial-line); stroke-width: var(--bw-1); }
     .clock-mark { stroke: var(--dial-ink); stroke-width: var(--bw-1); stroke-linecap: round; }
     .clock-mark-hour { stroke-width: var(--bw-2); }
@@ -4171,9 +4172,10 @@
   <script>document.getElementById('page-admin').innerHTML = document.getElementById('tpl-page-admin').textContent;</script>
 
   <!-- ════ HELP PAGE ════ -->
-  <!-- The clock: server-checked time on an analog dial, for setting a watch (time, date, moon phase, leap cycle). Drawn by clockDraw(). -->
+  <!-- The clock: server-checked time on an analog dial, for setting a watch (time, date, week, moon phase, leap cycle). Drawn by clockDraw(). -->
   <div id="page-clock" class="page">
     <div class="clock-page">
+      <div class="clock-back"><button class="btn btn-sm btn-ghost" onclick="goBackFromClock()">← Back</button></div>
       <div class="clock-date" id="clock-date" data-i18n-skip></div>
       <div class="clock-time" data-i18n-skip><span class="clock-side clock-side-l" id="clock-ampm"></span><span class="clock-hm" id="clock-hm"></span><span class="clock-side" id="clock-sec"></span></div>
       <div class="text-meta clock-zone" data-i18n-skip><span id="clock-tz"></span> · UTC <span id="clock-utc"></span></div>
@@ -4187,9 +4189,11 @@
         <rect class="clock-box" x="112" y="84" width="36" height="20" rx="2"/>
         <rect class="clock-box" x="152" y="84" width="36" height="20" rx="2"/>
         <rect class="clock-box" x="222" y="139" width="30" height="22" rx="2"/>
+        <rect class="clock-box" x="44" y="139" width="40" height="22" rx="2"/>
         <text class="clock-win-text" id="clock-day" x="130" y="99"></text>
         <text class="clock-win-text" id="clock-mon" x="170" y="99"></text>
         <text class="clock-win-text" id="clock-dom" x="237" y="155"></text>
+        <text class="clock-win-text" id="clock-week" x="64" y="155"></text>
         <g clip-path="url(#clock-win)">
           <rect class="clock-sky" x="100" y="190" width="100" height="50"/>
           <circle class="clock-moon" id="clock-moon" cx="150" cy="211" r="15"/>
@@ -4708,6 +4712,13 @@
             <div class="help-step-body">
               <div class="help-step-title">Set the date and the moon phase</div>
               <div class="help-step-desc">The dial shows today’s day, month and date. Under it, <strong>Last full moon</strong> tells you how many days have passed since the last full moon: set your watch’s moon to full, then press its corrector once for each day.</div>
+            </div>
+          </div>
+          <div class="help-step">
+            <div class="help-step-num">—</div>
+            <div class="help-step-body">
+              <div class="help-step-title">Week of the year</div>
+              <div class="help-step-desc">The window on the left of the dial shows the week of the year. Weeks start on Monday, and week 1 is the one with the year’s first Thursday.</div>
             </div>
           </div>
           <div class="help-step">
@@ -9208,7 +9219,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '14.17.16';
+const APP_VERSION = '14.18.26';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -22159,6 +22170,13 @@ function isFullMoonDay(ms) {
   const span = 1.5 * 86400000;
   return Math.abs(ms - moonLastPhase(ms + span, true)) <= span;
 }
+// ISO 8601 week of the year for a calendar day (month 1 to 12): weeks start on Monday and
+// week 1 is the one holding the year's first Thursday, so January 1 can be in week 52 or 53.
+function isoWeek(year, month, day) {
+  const d = new Date(Date.UTC(year, month - 1, day));
+  d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+  return Math.ceil(((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
+}
 
 // ── Wear test (two photos) ── the member photographs the watch twice, at least twelve
 // hours apart, and enters the time it shows in each photo; the change in the watch's
@@ -22849,7 +22867,7 @@ function ptLiveStop() {
 // is silent and the page runs on the device clock; clockSync() resolves true only
 // when a check succeeded, which the wear test requires before it stamps a shot). Nothing on the page says how
 // far off the phone is.
-let _clockOffsetMs = 0, _clockSyncing = null, _clockLastSec = -1, _clockBuilt = false;
+let _clockOffsetMs = 0, _clockSyncing = null, _clockLastSec = -1, _clockBuilt = false, _clockPrev = 'page-feed';
 const _clockEl = id => document.getElementById(id);
 
 // source: 'header' (the top-bar button), 'promo' (a feed card's button) or 'link'
@@ -22857,6 +22875,8 @@ const _clockEl = id => document.getElementById(id);
 function showClockPage(source) {
   if (currentUser && !_isDemoMode) db.from('feature_events').insert({ user_id: currentUser.id, event: 'clock_opened', meta: { source: source || 'header' } }).then(() => {}, () => {});
   if (typeof _msrListening !== 'undefined' && _msrListening) stopMsrListen('navigated_away');
+  const from = document.querySelector('.page.active');
+  if (from && from.id !== 'page-clock') _clockPrev = from.id;
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('nav button').forEach(b => { b.classList.remove('active'); b.removeAttribute('aria-current'); });
   _clockEl('page-clock').classList.add('active');
@@ -22864,6 +22884,12 @@ function showClockPage(source) {
   clockBuild();
   clockSync();
   clockStart();
+}
+
+// Back: the tab the clock was opened from; from anywhere else (a profile, Help), home.
+function goBackFromClock() {
+  const btn = document.querySelector(`nav button[data-page="${_clockPrev.replace('page-', '')}"]`);
+  if (btn) nav(btn); else goHome();
 }
 
 // The sixty minute marks, drawn once.
@@ -22942,6 +22968,7 @@ function clockDraw(now) {
   _clockEl('clock-day').textContent = _clockShort(now.toLocaleDateString(I18N_LOCALE, { weekday: 'short' }));
   _clockEl('clock-mon').textContent = _clockShort(now.toLocaleDateString(I18N_LOCALE, { month: 'short' }));
   _clockEl('clock-dom').textContent = now.getDate();
+  _clockEl('clock-week').textContent = tx('W{n}', { n: isoWeek(now.getFullYear(), now.getMonth() + 1, now.getDate()) });
 
   // Moon: the disc rides behind the window's two humps, in the middle at full moon.
   const moon = moonInfo(now.getTime()), th = (moon.fraction - 0.5) * Math.PI;

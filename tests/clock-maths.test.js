@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { moonPhaseTime, moonLastPhase, moonInfo, daysBetweenLocal, leapCyclePos, pickClockOffset, isFullMoonDay } from '../wrotate_test.js';
+import { moonPhaseTime, moonLastPhase, moonInfo, daysBetweenLocal, leapCyclePos, pickClockOffset, isFullMoonDay, isoWeek } from '../wrotate_test.js';
 
 const MIN = 60000, DAY = 86400000;
 const near = (ms, iso, tol = 10 * MIN) => expect(Math.abs(ms - Date.parse(iso))).toBeLessThan(tol);
@@ -61,6 +61,18 @@ describe('clock page: calendar and time check', () => {
     expect(daysBetweenLocal(Date.parse('2026-12-24T01:28Z'), Date.parse('2026-12-24T07:59Z'), 0, 0)).toBe(0);
     expect(daysBetweenLocal(Date.parse('2026-03-03T10:00Z'), Date.parse('2026-03-10T10:00Z'), 480, 420)).toBe(7);
   });
+  test('isoWeek: weeks start Monday, week 1 holds the first Thursday', () => {
+    expect(isoWeek(2026, 12, 14)).toBe(51);
+    expect(isoWeek(2026, 12, 13)).toBe(50);          // the Sunday before still belongs to week 50
+    expect(isoWeek(2026, 1, 1)).toBe(1);             // a Thursday
+    expect(isoWeek(2026, 12, 31)).toBe(53);          // 2026 has 53 weeks
+    expect(isoWeek(2027, 1, 1)).toBe(53);            // a Friday: still the old year's last week
+    expect(isoWeek(2027, 1, 4)).toBe(1);
+    expect(isoWeek(2024, 12, 30)).toBe(1);           // a Monday that already belongs to 2025
+    expect(isoWeek(2021, 1, 3)).toBe(53);            // a Sunday closing 2020's week 53
+    expect(isoWeek(2023, 1, 1)).toBe(52);
+  });
+
   test('leapCyclePos', () => {
     expect([2024, 2025, 2026, 2027, 2028].map(leapCyclePos)).toEqual([0, 1, 2, 3, 0]);
     expect(leapCyclePos(2000)).toBe(0);

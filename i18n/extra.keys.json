@@ -207,5 +207,6 @@
  "Like@year",
  "Likes@year",
  "Most accurate@stat",
- "highest first"
+ "highest first",
+ "W{n}"
 ]
