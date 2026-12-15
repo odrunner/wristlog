@@ -236,6 +236,19 @@ test.describe('Wear test flow (mocked)', () => {
     await expect(page.locator('#new-post-modal')).toBeHidden();
   });
 
+  test('a watch with a narrower privacy of its own keeps the post that narrow', async ({ page }) => {
+    await boot(page, { watches: [{ ...WATCH, watch_privacy: 'private' }] });
+    const posts = await watchLogs(page);
+    await realShot(page, Date.now());
+    await page.locator('#wrist-start-btn').click();
+    await page.locator('#wrist-ask').waitFor();
+    await page.click('#wrist-ask-save');
+    expect(await page.evaluate(() => getDefaultVis())).not.toBe('private');
+    await page.click('#wrist-post-yes');
+    await expect.poll(() => posts.length).toBe(1);
+    expect([].concat(posts[0])[0]).toMatchObject({ watch_id: 'w-omega', visibility: 'private' });
+  });
+
   test('start: Not now posts nothing and the question goes away', async ({ page }) => {
     await boot(page);
     const posts = await watchLogs(page);

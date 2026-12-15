@@ -9208,7 +9208,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '14.16.16';
+const APP_VERSION = '14.17.16';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -22566,11 +22566,12 @@ async function startWristTest() {
   toast(tx('Wear test started. Come back in a day to finish it.'));
   wristEntryRefresh(true);
 }
-// A wear test photo goes to the feed as an ordinary post of that watch, for the member's
-// usual audience, through the same path as the post screen (never shown here). True when posted.
+// A wear test photo goes to the feed as an ordinary post of that watch, through the same path as the post screen (never shown here). True when posted.
 async function wristPost(blob, watchId, body) {
   const before = logs.length;
   openNewPost({ watchId, prefillBody: body || '', prefillFiles: [new File([blob], 'wear-test.jpg', { type: 'image/jpeg' })], source: 'wrist', headless: true });
+  // The narrower of the watch's own privacy and the member's default, as a one-tap wear.
+  document.getElementById('np-vis-chips').innerHTML = visChipsHtml('np-vis-chips', wearDefaultVis(watches.find(x => x.id === watchId), getDefaultVis()));
   await saveNewPost();
   return logs.length > before;
 }
