@@ -3308,6 +3308,7 @@
       <button type="button" id="wrist-stopped-yes" class="btn btn-ghost btn-lg hidden" onclick="wristResultDiscard()">Yes, discard</button>
       <button type="button" id="wrist-stopped-no" class="btn btn-primary btn-lg hidden" onclick="wristResultShow()">No, show the result</button>
       <button type="button" id="wrist-result-done" class="btn btn-ghost btn-lg hidden" onclick="wristResultClose()">Done</button>
+      <button type="button" id="wrist-post-btn" class="btn btn-ghost btn-lg hidden" onclick="wristResultPost()">Post this photo</button>
       <button type="button" id="wrist-next-btn" class="btn btn-primary btn-lg hidden" onclick="wristNextTest()">Start the next test from this photo</button>
     </div>
   </div>
@@ -9207,7 +9208,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '14.07.27';
+const APP_VERSION = '14.16.16';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -22378,7 +22379,7 @@ function wristCamClose(result) {
 // photos in the private bucket wrist-photos under <user id>/, the saved reading a
 // timegrapher_results row with source 'wrist'. On for the owner through the personal flag
 // wrist_test (Admin → Dev) until it goes out to members as experiment('wrist_test').
-let _wristTests = null, _wristTestsP = null, _wristResult = null, _wristAsk = null;
+let _wristTests = null, _wristTestsP = null, _wristResult = null, _wristAsk = null, _wristOffer = null;
 function wristOn() { return !!currentUser && (featureFlag('wrist_test') || experiment('wrist_test')); }
 function wristWatchId() { const s = document.getElementById('msr-watch-select'); return s ? s.value : ''; }
 function wristWhen(ms, seconds) {
@@ -22428,10 +22429,16 @@ async function wristEntryRefresh(force) {
   const t = tests[watchId];
   btn.classList.toggle('hidden', !!t);
   el.classList.toggle('hidden', !t);
+  if (_wristOffer && (!t || t.id !== _wristOffer.testId) && !Object.values(tests).some(x => x.id === _wristOffer.testId)) _wristOffer = null;
   if (!t) { el.innerHTML = ''; return; }
+  const offer = _wristOffer && _wristOffer.testId === t.id ? `<div id="wrist-post-offer" class="row-between stack-3">
+        <span class="text-meta">${escHtml(tx('Post this photo to the feed?'))}</span>
+        <span class="row-tight"><button type="button" id="wrist-post-yes" class="btn btn-primary btn-sm" onclick="wristOfferPost()">${escHtml(tx('Post'))}</button>
+        <button type="button" id="wrist-post-no" class="btn btn-ghost btn-sm" onclick="wristOfferDismiss()">${escHtml(tx('Not now'))}</button></span>
+      </div>` : '';
   const start = Date.parse(t.start_true_at), ready = wristTestPhase(start, Date.now() + _clockOffsetMs) === 'ready';
   el.innerHTML = `<div class="panel panel-pad-3">
-      <div class="title-sm stack-1">${escHtml(tx('Wear test running since {when}', { when: wristWhen(start) }))}</div>
+      ${offer}<div class="title-sm stack-1">${escHtml(tx('Wear test running since {when}', { when: wristWhen(start) }))}</div>
       <div class="text-meta stack-3">${escHtml(ready ? tx('Ready to finish. A longer gap gives a more precise reading.') : tx('A reading is possible after {when}. A full day gives a better one.', { when: wristWhen(start + WRIST_MIN_GAP_MS) }))}</div>
       <div class="chips" id="wrist-entry-actions">
         ${ready ? `<button type="button" id="wrist-finish-btn" class="btn btn-primary btn-sm" onclick="finishWristTest()">${escHtml(tx('Finish'))}</button>` : ''}
@@ -22555,9 +22562,28 @@ async function startWristTest() {
     start_tz_min: shot.cap.tzMin, start_route: shot.cap.route, start_photo: path,
   });
   if (error) { wristRemovePhotos([path]); toast(tx('Could not start the test. Try again.'), 'error'); return; }
+  _wristOffer = { testId: id, blob: shot.cap.blob, posting: false };
   toast(tx('Wear test started. Come back in a day to finish it.'));
   wristEntryRefresh(true);
 }
+// A wear test photo goes to the feed as an ordinary post of that watch, for the member's
+// usual audience, through the same path as the post screen (never shown here). True when posted.
+async function wristPost(blob, watchId, body) {
+  const before = logs.length;
+  openNewPost({ watchId, prefillBody: body || '', prefillFiles: [new File([blob], 'wear-test.jpg', { type: 'image/jpeg' })], source: 'wrist', headless: true });
+  await saveNewPost();
+  return logs.length > before;
+}
+async function wristOfferPost() {
+  const o = _wristOffer, t = o && Object.values(await loadWristTests()).find(x => x.id === o.testId);
+  if (!o || o.posting || !t) return;
+  o.posting = true;
+  const ok = await wristPost(o.blob, t.watch_id, '');
+  o.posting = false;
+  if (ok && _wristOffer === o) _wristOffer = null;
+  wristEntryRefresh();
+}
+function wristOfferDismiss() { _wristOffer = null; wristEntryRefresh(); }
 async function finishWristTest() {
   const watchId = wristWatchId(), test = wristOn() && (await loadWristTests())[watchId];
   if (!test) return;
@@ -22576,7 +22602,7 @@ async function finishWristTest() {
   if (wristAskStopped(r)) wristResultAskStopped(); else wristResultShow();
 }
 function wristResultButtons(ids) {
-  ['wrist-result-discard', 'wrist-result-save', 'wrist-stopped-yes', 'wrist-stopped-no', 'wrist-result-done', 'wrist-next-btn'].forEach(id => document.getElementById(id).classList.toggle('hidden', !ids.includes(id)));
+  ['wrist-result-discard', 'wrist-result-save', 'wrist-stopped-yes', 'wrist-stopped-no', 'wrist-result-done', 'wrist-post-btn', 'wrist-next-btn'].forEach(id => document.getElementById(id).classList.toggle('hidden', !ids.includes(id)));
 }
 function wristResultAskStopped() {
   const r = _wristResult.r;
@@ -22665,7 +22691,18 @@ async function wristResultSave() {
   checkAndAwardBadges('measurement');
   refreshMsrHistoryHint();
   toast(tx('Reading saved'));
-  wristResultButtons(['wrist-result-done', 'wrist-next-btn']);
+  wristResultButtons(['wrist-result-done', 'wrist-post-btn', 'wrist-next-btn']);
+}
+// The finish photo to the feed, with the result as the post's text.
+async function wristResultPost() {
+  const R = _wristResult;
+  if (!R || !R.saved || R.posting || R.posted) return;
+  R.posting = true;
+  const w = watches.find(x => x.id === R.test.watch_id);
+  const body = tx('Wear test on my {watch}: {rate} s/day over {span}.', { watch: w ? `${w.brand} ${w.name}`.trim() : tx('watch'), rate: wristSigned(R.r.rate), span: wristSpan(R.r.days) });
+  R.posted = await wristPost(R.shot.cap.blob, R.test.watch_id, body);
+  R.posting = false;
+  if (R.posted && _wristResult === R) document.getElementById('wrist-post-btn').classList.add('hidden');
 }
 // The finish photo and its time become the start of a new test (its own copy of the photo).
 async function wristNextTest() {

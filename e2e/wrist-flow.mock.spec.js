@@ -200,6 +200,75 @@ test.describe('Wear test flow (mocked)', () => {
     });
   }
 
+  // The photo of a wear test can go to the feed in one tap, as an ordinary post of that watch.
+  const realShot = (page, shotMs) => page.evaluate(async (shotMs) => {
+    const c = document.createElement('canvas'); c.width = 90; c.height = 160; c.getContext('2d').fillRect(0, 0, 90, 160);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.8));
+    window.wristCapture = async () => ({ blob, shotMs, tzMin: new Date(shotMs).getTimezoneOffset(), route: 'live' });
+  }, shotMs);
+  const watchLogs = async (page) => {
+    const posts = [];
+    await page.route('**/rest/v1/logs*', route => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      posts.push(route.request().postDataJSON());
+      return route.fulfill({ status: 201, contentType: 'application/json', body: '[]' });
+    });
+    return posts;
+  };
+
+  test('start: the photo is offered for the feed; Post makes one post of that watch for the member\'s usual audience', async ({ page }) => {
+    await boot(page);
+    const posts = await watchLogs(page);
+    await realShot(page, Date.now());
+    await page.locator('#wrist-start-btn').click();
+    await page.locator('#wrist-ask').waitFor();
+    await page.click('#wrist-ask-save');
+    await expect(page.locator('#wrist-post-offer')).toContainText('Post this photo to the feed?');
+    const usual = await page.evaluate(() => getDefaultVis());
+    await page.evaluate(() => { const b = document.getElementById('wrist-post-yes'); b.click(); b.click(); });
+    await expect.poll(() => posts.length).toBe(1);
+    const row = [].concat(posts[0])[0];
+    expect(row).toMatchObject({ watch_id: 'w-omega', visibility: usual, notes: null });
+    expect(row.use_case).not.toBe('measurement');                    // it counts as wearing the watch
+    expect(row.photo_url).toBeTruthy();
+    await expect(page.locator('#wrist-post-offer')).toHaveCount(0);
+    await expect(page.locator('#wrist-entry')).toContainText('Wear test running since');
+    await expect(page.locator('#new-post-modal')).toBeHidden();
+  });
+
+  test('start: Not now posts nothing and the question goes away', async ({ page }) => {
+    await boot(page);
+    const posts = await watchLogs(page);
+    await realShot(page, Date.now());
+    await page.locator('#wrist-start-btn').click();
+    await page.locator('#wrist-ask').waitFor();
+    await page.click('#wrist-ask-save');
+    await page.click('#wrist-post-no');
+    await expect(page.locator('#wrist-post-offer')).toHaveCount(0);
+    await page.evaluate(() => wristEntryRefresh(true));
+    await expect(page.locator('#wrist-entry')).toContainText('Wear test running since');
+    await expect(page.locator('#wrist-post-offer')).toHaveCount(0);
+    expect(posts).toHaveLength(0);
+  });
+
+  test('finish: after Save the finish photo can be posted with the result as its text, once', async ({ page }) => {
+    await boot(page, { tests: [running()] });
+    const posts = await watchLogs(page);
+    await realShot(page, START + DAY + 500);
+    await page.click('#wrist-finish-btn');
+    await setField(page, '#wrist-ask-s', '21');
+    await page.click('#wrist-ask-save');
+    await expect(page.locator('#wrist-post-btn')).toBeHidden();       // nothing to post before the reading is saved
+    await page.click('#wrist-result-save');
+    await page.locator('#wrist-post-btn').click();
+    await expect.poll(() => posts.length).toBe(1);
+    const row = [].concat(posts[0])[0];
+    expect(row).toMatchObject({ watch_id: 'w-omega', notes: 'Wear test on my Omega Speedmaster: +5.5 s/day over 1d 0h.' });
+    expect(row.photo_url).toBeTruthy();
+    await expect(page.locator('#wrist-post-btn')).toBeHidden();
+    await expect(page.locator('#wrist-next-btn')).toBeVisible();     // the result stays open
+  });
+
   test('a matching microphone reading says so', async ({ page }) => {
     await boot(page, { tests: [running()], readings: [{ id: 'r-mic', watch_id: 'w-omega', rate: 5, bph: 28800, source: 'auto', created_at: new Date(START).toISOString() }] });
     await fixShot(page, START + DAY + 500);
