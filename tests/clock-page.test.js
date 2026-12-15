@@ -8,11 +8,20 @@ const pageStart = html.indexOf('<div id="page-clock"');
 const page = html.slice(pageStart, html.indexOf('<div id="page-help"'));
 
 describe('clock page wiring', () => {
-  test('a header button for every signed-in member opens it', () => {
-    expect(html).toMatch(/<button id="clock-btn" class="btn-round clock-nav-btn" onclick="showClockPage\(\)" title="Clock" style="display:none;" aria-label="Clock">/);
-    expect(html).toMatch(/clockBtn\.style\.display = '';/);
-    expect(html).toMatch(/clockBtn\.style\.display = 'none';/);
+  test('the top bar carries the live dial, before the name, for everyone signed in', () => {
+    expect(html).toMatch(/<button id="clock-btn" class="btn-round clock-nav-btn" onclick="showClockPage\(\)" title="Clock" aria-label="Clock">/);
+    const header = html.slice(html.indexOf('<header aria-label='), html.indexOf('<nav aria-label="Main navigation">'));
+    expect(header.indexOf('id="clock-btn"')).toBeLessThan(header.indexOf('class="logo"'));
+    expect(header).not.toMatch(/fill="|stroke="|#[0-9a-f]{3,6}\b/i);   // every part of the dial reads a class
     expect(html).not.toMatch(/experiment\('clock|featureFlag\('clock/);
+  });
+
+  test('the live dial ticks once a second on the checked time and stops while hidden', () => {
+    const fn = html.slice(html.indexOf('function headClockTick()'), html.indexOf('const _clockP2'));
+    expect(fn).toContain('if (document.hidden) return;');
+    expect(fn).toContain('Date.now() + _clockOffsetMs');
+    expect(fn).toContain('setTimeout(headClockTick, 1000 - now.getMilliseconds())');
+    expect(fn).not.toContain('requestAnimationFrame');
   });
 
   test('every opening is counted, with where it came from, and Admin Usage shows it', () => {

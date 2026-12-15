@@ -208,5 +208,9 @@
  "Likes@year",
  "Most accurate@stat",
  "highest first",
- "W{n}"
+ "W{n}",
+ "Appearance",
+ "Light mode",
+ "Dark mode",
+ "Same as device"
 ]
