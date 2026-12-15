@@ -3250,7 +3250,7 @@
       <button type="button" id="wrist-cam-cancel" class="btn btn-ghost btn-lg" onclick="wristCamClose(null)">Cancel</button>
       <button type="button" id="wrist-cam-retry" class="btn btn-primary btn-lg hidden" onclick="wristCamOpen()">Try again</button>
       <button type="button" id="wrist-cam-open" class="btn btn-primary btn-lg hidden" onclick="wristCamPick()">Open camera</button>
-      <button type="button" id="wrist-cam-shutter" class="btn btn-primary btn-lg hidden" onpointerdown="wristCamShoot()">Take photo</button>
+      <button type="button" id="wrist-cam-shutter" class="btn btn-primary btn-lg hidden" onpointerdown="wristCamShoot(event)" onclick="wristCamShoot()">Take photo</button>
     </div>
   </div>
 </div>
@@ -9219,7 +9219,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '14.19.59';
+const APP_VERSION = '14.21.30';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -22343,18 +22343,33 @@ async function wristCamOpen() {
     wristCamShow(['wrist-cam-open']);
   }
 }
-// The shutter (pointerdown, so the time is taken before anything else happens).
-function wristCamShoot() {
+// Resolves when the finger that pressed the shutter is up and its click is spent. The photo
+// can be ready before that, and a click that arrives after the next dialog has opened lands
+// on that dialog: on its background (closing it) or on its Save button.
+function wristShutterLifted() {
+  return new Promise(resolve => {
+    const ups = ['pointerup', 'pointercancel'];
+    const done = () => { ups.forEach(t => document.removeEventListener(t, up, true)); document.removeEventListener('click', done, true); resolve(); };
+    const up = () => setTimeout(done, 400);   // a press that slid off the button sends no click
+    ups.forEach(t => document.addEventListener(t, up, true));
+    document.addEventListener('click', done, true);
+  });
+}
+// The shutter (pointerdown, so the time is taken before anything else happens; the click is
+// for a keyboard, and for a press made before the camera had a picture).
+function wristCamShoot(press) {
   const shotMs = Date.now() + _clockOffsetMs;
   const st = _wristCam, video = document.getElementById('wrist-cam-video');
   if (!st || st.shooting || !video.videoWidth) return;
   st.shooting = true;
+  const lifted = press ? wristShutterLifted() : null;
   const c = document.createElement('canvas');
   c.width = video.videoWidth; c.height = video.videoHeight;
   c.getContext('2d').drawImage(video, 0, 0);
   c.toBlob(async (frame) => {
     let blob = frame;
     try { if (frame) blob = await blobToResizedBlobMax(frame, WRIST_PHOTO_MAX, WRIST_PHOTO_QUALITY); } catch (e) { /* keep the full frame */ }
+    await lifted;
     if (_wristCam !== st) return;
     if (!blob) { st.shooting = false; document.getElementById('wrist-cam-msg').textContent = tx('Could not take the photo. Try again.'); return; }
     wristCamClose({ blob, shotMs, tzMin: new Date(shotMs).getTimezoneOffset(), route: 'live' });
@@ -22384,12 +22399,19 @@ async function wristCamFile(input) {
   if (_wristCam !== st) return;
   wristCamClose({ blob, shotMs: shot + _clockOffsetMs, tzMin: new Date(shot).getTimezoneOffset(), route: 'photo' });
 }
+// One dialog hands over to the next (camera to question, Retake back to the camera): the old
+// one goes a turn later, after the new one is up. Closing first steps back in the history while
+// the new one adds its entry; Chrome runs those out of order and the next close left the page.
+function wristHandOver(id, reopened) {
+  setTimeout(() => { if (!reopened()) document.getElementById(id).classList.add('hidden'); }, 0);
+}
 function wristCamClose(result) {
   const st = _wristCam;
   _wristCam = null;
   if (st && st.stream) st.stream.getTracks().forEach(t => t.stop());
   document.getElementById('wrist-cam-video').srcObject = null;
-  document.getElementById('wrist-cam').classList.add('hidden');
+  if (result) wristHandOver('wrist-cam', () => _wristCam);
+  else document.getElementById('wrist-cam').classList.add('hidden');
   if (st) st.resolve(result || null);
 }
 
@@ -22548,7 +22570,8 @@ function wristAskSave() {
 function wristAskClose(result) {
   const st = _wristAsk;
   _wristAsk = null;
-  document.getElementById('wrist-ask').classList.add('hidden');
+  if (result === 'retake') wristHandOver('wrist-ask', () => _wristAsk);
+  else document.getElementById('wrist-ask').classList.add('hidden');
   document.getElementById('wrist-ask-img').removeAttribute('src');
   if (st) { URL.revokeObjectURL(st.url); st.resolve(result); }
 }
@@ -22597,7 +22620,7 @@ async function wristOfferPost() {
   const o = _wristOffer, t = o && Object.values(await loadWristTests()).find(x => x.id === o.testId);
   if (!o || o.posting || !t) return;
   o.posting = true;
-  const ok = await wristPost(o.blob, t.watch_id, '');
+  const ok = await wristPost(o.blob, t.watch_id, o.body || '');
   o.posting = false;
   if (ok && _wristOffer === o) _wristOffer = null;
   wristEntryRefresh();
@@ -22712,14 +22735,16 @@ async function wristResultSave() {
   toast(tx('Reading saved'));
   wristResultButtons(['wrist-result-done', 'wrist-post-btn', 'wrist-next-btn']);
 }
+function wristResultText(R) {
+  const w = watches.find(x => x.id === R.test.watch_id);
+  return tx('Wear test on my {watch}: {rate} s/day over {span}.', { watch: w ? `${w.brand} ${w.name}`.trim() : tx('watch'), rate: wristSigned(R.r.rate), span: wristSpan(R.r.days) });
+}
 // The finish photo to the feed, with the result as the post's text.
 async function wristResultPost() {
   const R = _wristResult;
   if (!R || !R.saved || R.posting || R.posted) return;
   R.posting = true;
-  const w = watches.find(x => x.id === R.test.watch_id);
-  const body = tx('Wear test on my {watch}: {rate} s/day over {span}.', { watch: w ? `${w.brand} ${w.name}`.trim() : tx('watch'), rate: wristSigned(R.r.rate), span: wristSpan(R.r.days) });
-  R.posted = await wristPost(R.shot.cap.blob, R.test.watch_id, body);
+  R.posted = await wristPost(R.shot.cap.blob, R.test.watch_id, wristResultText(R));
   R.posting = false;
   if (R.posted && _wristResult === R) document.getElementById('wrist-post-btn').classList.add('hidden');
 }
@@ -22736,6 +22761,8 @@ async function wristNextTest() {
   });
   R.saving = false;
   if (error) { if (!e1) wristRemovePhotos([path]); toast(tx('Could not start the next test. Try again.'), 'error'); return; }
+  // The result closes here, and its Post button with it: the new test's panel offers the photo instead.
+  if (!R.posted && !R.posting) _wristOffer = { testId: id, blob: R.shot.cap.blob, body: wristResultText(R), posting: false };
   toast(tx('Wear test started. Come back in a day to finish it.'));
   wristResultClose();
 }

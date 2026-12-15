@@ -282,6 +282,25 @@ test.describe('Wear test flow (mocked)', () => {
     await expect(page.locator('#wrist-next-btn')).toBeVisible();     // the result stays open
   });
 
+  test('finish: starting the next test still offers the photo, with the result as its text', async ({ page }) => {
+    await boot(page, { tests: [running()] });
+    const posts = await watchLogs(page);
+    await realShot(page, START + DAY + 500);
+    await page.click('#wrist-finish-btn');
+    await setField(page, '#wrist-ask-s', '21');
+    await page.click('#wrist-ask-save');
+    await page.click('#wrist-result-save');
+    await page.setViewportSize({ width: 402, height: 874 });
+    await expect(page.locator('#wrist-post-btn')).toBeInViewport();
+    await page.locator('#wrist-next-btn').click();
+    await expect(page.locator('#wrist-result')).toBeHidden();
+    await expect(page.locator('#wrist-post-offer')).toContainText('Post this photo to the feed?');
+    await page.click('#wrist-post-yes');
+    await expect.poll(() => posts.length).toBe(1);
+    expect([].concat(posts[0])[0]).toMatchObject({ watch_id: 'w-omega', notes: 'Wear test on my Omega Speedmaster: +5.5 s/day over 1d 0h.' });
+    await expect(page.locator('#wrist-post-offer')).toHaveCount(0);
+  });
+
   test('a matching microphone reading says so', async ({ page }) => {
     await boot(page, { tests: [running()], readings: [{ id: 'r-mic', watch_id: 'w-omega', rate: 5, bph: 28800, source: 'auto', created_at: new Date(START).toISOString() }] });
     await fixShot(page, START + DAY + 500);

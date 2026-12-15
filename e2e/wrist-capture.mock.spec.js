@@ -58,7 +58,7 @@ test.describe('Wear test capture screen (mocked)', () => {
     await expect(page.locator('#wrist-cam-shutter')).toBeVisible();
     await page.waitForFunction(() => document.getElementById('wrist-cam-video').videoWidth > 0);
     const before = Date.now();
-    await page.locator('#wrist-cam-shutter').dispatchEvent('pointerdown');
+    await page.locator('#wrist-cam-shutter').click();
     await page.waitForFunction(() => window.__cap !== 'pending');
     const cap = await page.evaluate(() => window.__cap);
     expect(cap.route).toBe('live');
@@ -129,5 +129,59 @@ test.describe('Wear test capture screen (mocked)', () => {
     await expect(page.locator('#wrist-cam-open')).toBeHidden();
     await expect(page.locator('#wrist-cam-retry')).toBeVisible();
     expect(await page.evaluate(() => window.__cap)).toBe('pending');
+  });
+
+  // The photo is ready in about 130 ms. A finger lifted later than that used to click whatever
+  // the next dialog had under it: its background (closed it) or Save (2026-12-14).
+  test.describe('on a phone', () => {
+    test.use({ viewport: { width: 402, height: 874 }, hasTouch: true, isMobile: true });
+    for (const hold of [20, 300, 900]) {
+      test(`a ${hold} ms press on the shutter leaves the question open, and answering it stays in the app`, async ({ page }) => {
+        await boot(page);
+        await page.evaluate(() => {
+          const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+          navigator.mediaDevices.getUserMedia = () => real({ video: { width: 1080, height: 1920 } });
+          window.__shot = 'pending'; wristShot().then(r => { window.__shot = r ? { shotMs: r.cap.shotMs } : null; });
+        });
+        await page.waitForFunction(() => document.getElementById('wrist-cam-video').videoWidth > 0);
+        await page.waitForTimeout(300);   // the dialog settles at its full height
+        const b = await page.locator('#wrist-cam-shutter').boundingBox();
+        const cdp = await page.context().newCDPSession(page);
+        let before = Date.now();
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] });
+        await page.waitForTimeout(hold);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await expect(page.locator('#wrist-ask')).toBeVisible();
+        await page.waitForTimeout(600);
+        await expect(page.locator('#wrist-ask')).toBeVisible();
+        expect(await page.evaluate(() => window.__shot)).toBe('pending');
+        if (hold === 20) {   // Retake goes back to the camera and on to the question again
+          await page.locator('#wrist-ask-retake').tap();
+          await expect(page.locator('#wrist-ask')).toBeHidden();
+          await expect(page.locator('#wrist-cam-shutter')).toBeVisible();
+          await page.waitForFunction(() => document.getElementById('wrist-cam-video').videoWidth > 0);
+          await page.waitForTimeout(300);
+          before = Date.now();
+          await page.locator('#wrist-cam-shutter').tap();
+          await expect(page.locator('#wrist-ask')).toBeVisible();
+          await expect(page.locator('#wrist-cam')).toBeHidden();
+        }
+        await page.locator('#wrist-ask-save').tap();
+        await page.waitForFunction(() => window.__shot !== 'pending');
+        expect(Math.abs((await page.evaluate(() => window.__shot.shotMs)) - (before + AHEAD))).toBeLessThan(hold === 20 ? 1000 : 250);   // the press, not the lift
+        await page.waitForTimeout(500);
+        expect(page.url()).toContain('localhost');
+        await expect(page.locator('#wrist-ask')).toBeHidden();
+      });
+    }
+  });
+
+  test('the shutter works from a keyboard', async ({ page }) => {
+    await boot(page);
+    await start(page);
+    await page.waitForFunction(() => document.getElementById('wrist-cam-video').videoWidth > 0);
+    await page.locator('#wrist-cam-shutter').press('Enter');
+    await page.waitForFunction(() => window.__cap !== 'pending');
+    expect(await page.evaluate(() => window.__cap.route)).toBe('live');
   });
 });
