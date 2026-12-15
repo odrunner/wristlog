@@ -2469,6 +2469,9 @@
     /* ── Clock page ── the dial keeps its cream face in both themes (--dial-* tokens). */
     /* The top bar's live dial: a .btn-round a touch larger (34px), hands only. */
     .clock-nav-btn { width: var(--size-8-5); height: var(--size-8-5); padding: 0; align-self: center; }
+    /* Air between the name and the dial. It is the first thing to give way when a phone's bar is full. */
+    .clock-gap { flex: 0 9999 var(--space-4); min-width: 0; margin-left: calc(-1 * var(--space-1-5)); }
+    @media (max-width: 375px) { .clock-gap { margin-left: calc(-1 * var(--space-1)); } }   /* the bar's own gap is smaller there */
     .head-dial { display: block; width: 100%; height: 100%; }
     .head-dial-face { fill: var(--dial-face); stroke: var(--muted); stroke-width: var(--bw-1-5); transition: stroke var(--dur-fast); }
     .clock-nav-btn:hover { box-shadow: none; }   /* the outline itself turns gold */
@@ -3377,6 +3380,7 @@
       </svg>W<span class="logo-r" data-i18n-skip>Rotate</span>
     </button>
     <!-- The live clock: three hands on a plain dial, after the name (the logo keeps its ring). headClockTick() moves them. -->
+    <span class="clock-gap" aria-hidden="true"></span>
     <button id="clock-btn" class="btn-round clock-nav-btn" onclick="showClockPage()" title="Clock" aria-label="Clock">
       <svg class="head-dial" viewBox="0 0 36 36" aria-hidden="true">
         <circle class="head-dial-face" cx="18" cy="18" r="17"/>
@@ -9241,7 +9245,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '15.07.31';
+const APP_VERSION = '15.07.42';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments

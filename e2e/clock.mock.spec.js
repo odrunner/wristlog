@@ -131,13 +131,14 @@ test.describe('Clock page (mocked)', () => {
       const m = await page.evaluate(() => {
         const r = (sel) => document.querySelector(sel).getBoundingClientRect();
         const navTop = Math.min(...[...document.querySelectorAll('nav')].map(n => n.getBoundingClientRect().top).filter(t => t > 100), innerHeight);
-        return { scrollW: document.documentElement.scrollWidth, w: innerWidth, rowBottom: r('.clock-row').bottom, navTop, profileRight: r('#profile-btn').right, bell: r('#bell-btn').width, dial: r('#clock-btn').width, header: r('header').height };
+        return { scrollW: document.documentElement.scrollWidth, w: innerWidth, rowBottom: r('.clock-row').bottom, navTop, profileRight: r('#profile-btn').right, bell: r('#bell-btn').width, dial: r('#clock-btn').width, air: r('#clock-btn').left - r('header .logo').right, header: r('header').height };
       });
       expect(m.scrollW).toBeLessThanOrEqual(m.w);
       expect(m.rowBottom).toBeLessThanOrEqual(m.navTop);
       expect(m.profileRight).toBeLessThanOrEqual(m.w);
       expect(m.bell).toBeGreaterThanOrEqual(24);
       expect(m.dial).toBe(34);
+      expect(m.air).toBeGreaterThanOrEqual(w >= 360 ? 14 : 4);   // the dial stands clear of the name
       expect(m.header).toBe(62);   // the dial never makes the bar taller
     });
   }
