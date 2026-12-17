@@ -41,10 +41,10 @@ describe('one email shell', () => {
       expect(`${d}: ${/from\s+["'][^"']*_shared\/ses\.ts/.test(read(`${d}/index.ts`))}`).toBe(`${d}: false`);
     }
   });
-  it('every link the shell and the senders write to the site goes to /open', () => {
+  it('every link the shell and the senders write to the site goes to /open, or to one screen through /p/go/', () => {
     for (const f of ['_shared/email-shell.ts', '_shared/share-comments-lib.ts', ...SENDERS.map((s) => `${s}/lib.ts`)]) {
       const links = [...read(f).matchAll(/(?:href="|ctaRow\(["`])https:\/\/wrotate\.com([^"`?$]*)/g)].map((m) => m[1] || '/');
-      for (const l of links) expect(`${f}: ${l === '/open' ? '' : l}`).toBe(`${f}: `);
+      for (const l of links) expect(`${f}: ${l === '/open' || l === '/p/go/' ? '' : l}`).toBe(`${f}: `);
       if (f.endsWith('email-shell.ts')) expect(links.length).toBe(1);
     }
   });

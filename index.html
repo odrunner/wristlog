@@ -176,7 +176,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=3ff523ae', it: 'i18n/it.js?v=48783da4', fr: 'i18n/fr.js?v=eb8e95a8', tr: 'i18n/tr.js?v=ed92975c', de: 'i18n/de.js?v=c0883942', pt: 'i18n/pt.js?v=9164e04f' };
+      var FILES = { es: 'i18n/es.js?v=ef6d1f0d', it: 'i18n/it.js?v=191c8b16', fr: 'i18n/fr.js?v=d7052906', tr: 'i18n/tr.js?v=15c72b31', de: 'i18n/de.js?v=ae2b3046', pt: 'i18n/pt.js?v=a18658eb' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -2668,6 +2668,11 @@
       <div class="stack-3">
         <span class="eyebrow eyebrow-muted">December 2026</span>
       </div>
+      <!-- Shown only to a member who has the wear test (renderWearTestNotes). -->
+      <div class="stack-3 hidden" id="wn-wear-test">
+        <div class="item-title">Wear Test: Accuracy on Your Wrist</div>
+        <div class="body-muted">Two photos, a day apart, show how your watch runs while you wear it. On <strong>Measure</strong>, tap <strong>Wear test</strong>, photograph the dial and check the time it shows. We remind you in a day to take the second photo, and you get a rate in seconds per day. It works for quartz watches too. The photos are private unless you post them.</div>
+      </div>
       <!-- Shown only to a member whose year has loaded (renderYearRecapEntry); hidden notes do not light the dot (wnVersion). -->
       <div class="stack-3 hidden" id="wn-year-recap">
         <div class="item-title">Year on the Wrist</div>
@@ -3882,6 +3887,9 @@
             <option value="never_logged">Never logged a wear (excl. onboarding drip)</option>
             <option value="year_recap">Has a year story (Year on the Wrist)</option>
             <option value="year_recap_unseen">Has a year story, not been past its cover</option>
+            <option value="has_watch">Has a watch</option>
+            <option value="wear_test_main">Wear test launch: has a watch, no wear test yet</option>
+            <option value="wear_test_tried_mic">Wear test launch: tried the microphone, no saved reading</option>
             <option value="lang_es">Spanish-speaking time zones</option>
             <option value="lang_it">Italian time zones</option>
             <option value="lang_fr">French time zones</option>
@@ -3982,6 +3990,7 @@
             <option value="all">All members (updates opt-in)</option>
             <option value="year_recap">Has a year story (Year on the Wrist)</option>
             <option value="year_recap_unseen">Has a year story, not been past its cover</option>
+            <option value="has_watch">Has a watch</option>
             <option value="internal">Internal accounts only</option>
           </select>
         </div>
@@ -4172,24 +4181,6 @@
       <div id="admin-dev-flags"></div>
       <div class="u-mt-5 u-mr-0 u-mb-3 u-ml-0"><div class="eyebrow">Experiments — force my variant</div></div>
       <div id="admin-dev-experiments"></div>
-      <!-- Throwaway: what time a photo carries, per way of taking it. Remove once the wrist-test design is settled. -->
-      <div class="u-mt-5 u-mr-0 u-mb-3 u-ml-0"><div class="eyebrow">Photo time test</div></div>
-      <div class="text-meta stack-3">Photograph the Clock page on another device with each button, then compare the time in the photo with "Shot time" below.</div>
-      <div class="chips stack-3">
-        <button type="button" class="btn btn-ghost btn-sm" onclick="ptPick('capture')">1 Camera only</button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="ptPick('picker')">2 Normal picker</button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="ptLiveStart()">3 Live camera</button>
-      </div>
-      <input type="file" id="pt-file-capture" accept="image/*" capture="environment" class="hidden" onchange="ptFile(this,'Camera only')">
-      <input type="file" id="pt-file-picker" accept="image/*" class="hidden" onchange="ptFile(this,'Normal picker')">
-      <div id="pt-live" class="hidden stack-3">
-        <video id="pt-video" class="u-maxw-100pct" playsinline autoplay muted></video>
-        <div class="chips u-mt-2">
-          <button type="button" class="btn btn-primary btn-sm" onclick="ptLiveShoot()">Shutter</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="ptLiveStop()">Close camera</button>
-        </div>
-      </div>
-      <div id="pt-results" data-i18n-skip></div>
     </div>
   </script>
   <script>document.getElementById('page-admin').innerHTML = document.getElementById('tpl-page-admin').textContent;</script>
@@ -4412,6 +4403,48 @@
             </div>
           </div>
           <div class="row-start help-tip"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="u-shrink-0 u-mt-0-5"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span><strong>Tip:</strong> Measure in a quiet environment for best results. Watches with display casebacks (transparent backs) produce a stronger signal than solid steel cases.</span></div>
+        </div>
+      </div>
+
+      <!-- ── WEAR TEST ── shown only to a member who has it (renderWearTestNotes) -->
+      <div class="help-section hidden" id="help-wear-test">
+        <div class="help-section-title"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Wear Test</div>
+        <div class="help-card">
+          <div class="help-step">
+            <div class="help-step-num">—</div>
+            <div class="help-step-body">
+              <div class="help-step-title">Take the first photo</div>
+              <div class="help-step-desc">On the <strong>Measure</strong> tab, tap <strong>Wear test</strong> and choose the watch. Photograph the dial so the seconds hand is easy to read, then check the time against the photo and change it to what the watch shows. Any watch with a seconds hand works, quartz included.</div>
+            </div>
+          </div>
+          <div class="help-step">
+            <div class="help-step-num">—</div>
+            <div class="help-step-body">
+              <div class="help-step-title">Wear it, then take the second photo</div>
+              <div class="help-step-desc">We remind you after a day. A reading is possible from 12 hours, and a longer gap gives a more precise one. Do not set the watch or let it stop in between: that spoils the test. A test left for 14 days ends by itself.</div>
+            </div>
+          </div>
+          <div class="help-step">
+            <div class="help-step-num">—</div>
+            <div class="help-step-body">
+              <div class="help-step-title">Read the result</div>
+              <div class="help-step-desc">The rate is how many seconds a day the watch gained or lost while you wore it, and the &plusmn; shows how precise it is. It is saved in the watch&#8217;s accuracy history as <strong>On the wrist</strong>.</div>
+            </div>
+          </div>
+          <div class="help-step">
+            <div class="help-step-num">—</div>
+            <div class="help-step-body">
+              <div class="help-step-title">Why it can differ from the microphone</div>
+              <div class="help-step-desc">The microphone measures a watch lying still for a few seconds. On your wrist it changes position and temperature all day, so a different number is normal.</div>
+            </div>
+          </div>
+          <div class="help-step">
+            <div class="help-step-num">—</div>
+            <div class="help-step-body">
+              <div class="help-step-title">Who sees the photos</div>
+              <div class="help-step-desc">Only you, unless you tap <strong>Post</strong>. If the camera does not open, allow camera access for WRotate in your phone&#8217;s settings.</div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -5088,7 +5121,7 @@
           <option value="36000">36,000</option>
         </select>
         </div>
-        <!-- Wear test: shown by wristEntryRefresh when the watch above has no test running -->
+        <!-- Wear test: shown by wristEntryRefresh unless the watch above has a test running -->
         <button type="button" id="wrist-start-btn" class="btn btn-ghost btn-ghost-gold btn-sm row-tight hidden" onclick="startWristTest()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><span>Wear test</span></button>
         </div>
       </div>
@@ -9247,7 +9280,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '15.16.30';
+const APP_VERSION = '16.21.47';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -9501,6 +9534,7 @@ const CAMPAIGN_MSG_KEYS = {
   wear_reminder: "What's on your wrist today?",
   remeasure_d7: 'Did it hold its rate?', remeasure_d3: 'Did it hold its rate?', remeasure_d14: 'Did it hold its rate?',
   share_comment: 'Comments on shared pages',
+  wrist_test: 'Wear test reminders', wrist_test_expiring: 'Wear test reminders',
   // A broadcast with a queue row is counted under its label in the Broadcast rows, whatever its tag;
   // this row holds only one sent without the queue. Test sends and one-off cohort emails have their own.
   broadcast: 'Broadcasts sent directly', broadcast_test: 'Broadcast tests', cohort_blast: 'Cohort emails',
@@ -9533,7 +9567,7 @@ function campaignSubject(subj) {
   return subj;
 }
 
-// The ten live onboarding drips, in send order (days below; expanded
+// The eleven onboarding drips (day 10, the wear test, starts at its launch), in send order (days below; expanded
 // 2026-10-17, sql/2026-10-17-onboarding-drip-expansion.sql). The
 // fun-fact entry is email_campaigns "Onboarding 2 — Start your streak" (subject
 // "A fun fact about {{watchPhrase}}"), which replaced "Start tracking your
@@ -9549,6 +9583,7 @@ const CAMPAIGN_ONBOARDING = [
   'Look up any watch',
   'How accurate is your watch?',
   'See how every watch you own is running',
+  'Two photos show how your watch runs on your wrist',
   'Look up your own watch',
   'Let us fill in the details of your watches',
   'Add a watch with one photo',
@@ -9557,7 +9592,7 @@ const CAMPAIGN_ONBOARDING = [
 // Retargeted 2026-11-21 (sql/2026-11-21-onboarding-drip-targeting.sql): each
 // drip now has an audience, so no member receives all ten. Days 5, 12, 14 and 21
 // were rewritten 2026-11-26 (sql/2026-11-26-onboarding-drip-rewrite.sql).
-const CAMPAIGN_DRIP_DAYS = [1, 3, 4, 5, 6, 7, 9, 12, 14, 21];
+const CAMPAIGN_DRIP_DAYS = [1, 3, 4, 5, 6, 7, 9, 10, 12, 14, 21];
 // Connections / Comments / Mentions — the recurring social notifications. Their
 // own section: they are ongoing and comparable to each other, unlike finished sends.
 const CAMPAIGN_NOTIFICATIONS = ['Connections', 'Comments', 'Mentions'];
@@ -14945,6 +14980,8 @@ const PROMO_AUDIENCES = {
   never_measured:  (c)   => !!c.canMeasure && (c.measureCount || 0) === 0,
   // Apps only for the same reason: Accuracy History's back button lands on Measure.
   has_measured:    (c)   => !!c.canMeasure && (c.measureCount || 0) > 0,
+  // Apps only as well: the wear test starts on Measure and needs a watch to test.
+  can_wear_test:   (c)   => !!c.canMeasure && (c.watchCount || 0) > 0,
   no_clubs:        (c)   => (c.clubCount || 0) === 0,
   follows_few:     (c)   => (c.followingCount || 0) < 3,
   never_ranked:    (c)   => !c.rankedEver,
@@ -15500,6 +15537,8 @@ const PROMO_ACTIONS = {
   open_year_recap:    (slot) => openYearRecapWhenLoaded(slot ? 'card' : 'link'),
   // The clock for setting a watch (the top-bar button's page).
   open_clock:         (slot) => showClockPage(slot ? 'promo' : 'link'),
+  // The wear test: a test ready to finish, or Measure with the watch list open.
+  open_wear_test:     () => openWearTestEntry(),
 };
 
 // Returns a callable for a slot's cta_action, or null. Null means "render no
@@ -18187,11 +18226,21 @@ function deferredPushAskMode({ authStatus, openedFromPush, iosVersion, asked, ca
   if (openedFromPush) return 'dialog';
   return cardSeen ? null : 'card';
 }
+// VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
+// The card after a wear test starts: its reminder is the one a member is waiting for, so it
+// is offered once on its own, whether or not the card above was seen.
+function wearPushAskShows({ authStatus, platform, iosVersion, asked, seen }) {
+  if (asked || seen) return false;
+  if (authStatus !== 'provisional' && authStatus !== 'notDetermined') return false;
+  return platform === 'android' || iosAtLeast(iosVersion, '2.6');
+}
 const PUSH_HARD_ASKED = 'wr_push_hard_asked';
 const PUSH_CARD_SEEN = 'wr_push_card_seen';
+const PUSH_WEAR_CARD_SEEN = 'wr_push_wear_card_seen';
 // What the card says.
 const PUSH_ASK_COPY = {
   wear: { title: 'Get the 5pm nudge on your lock screen', body: 'Right now your reminders arrive quietly. Turn on notifications and the 5pm nudge names the watch you wore last — one tap to log it again.' },
+  wearTest: { title: 'Know when your wear test is ready', body: 'Turn on notifications and we will remind you in a day, when it is time for the second photo.' },
 };
 function _requestFullPush() {
   safeLS.set(PUSH_HARD_ASKED, '1');
@@ -18228,6 +18277,25 @@ function maybeDeferredPushAsk() {
     _logPostCtaEvent('shown', 'push_ask');
   }, 1200);
   return true;
+}
+function maybeWearPushAsk() {
+  if (!_pushBridgeAvailable() || !wearPushAskShows({
+    authStatus: window._pushAuthStatus || 'notDetermined',
+    platform: nativePlatform(),
+    iosVersion: window._iosAppVersion,
+    asked: safeLS.get(PUSH_HARD_ASKED) === '1',
+    seen: safeLS.get(PUSH_WEAR_CARD_SEEN) === '1',
+  })) return;
+  setTimeout(() => {
+    if (_screenBusy()) return;   // not shown, so it comes after the next test
+    safeLS.set(PUSH_WEAR_CARD_SEEN, '1');
+    safeLS.set(PUSH_CARD_SEEN, '1');   // one ask is enough: the general card does not follow it
+    document.getElementById('push-ask-title').textContent = tx(PUSH_ASK_COPY.wearTest.title);
+    document.getElementById('push-ask-body').textContent = tx(PUSH_ASK_COPY.wearTest.body);
+    document.getElementById('push-ask-modal').classList.remove('hidden');
+    _logPostCtaEvent('shown', 'push_ask');
+    wristEvent('push_ask_shown');
+  }, 1200);
 }
 function pushAskTurnOn() {
   document.getElementById('push-ask-modal').classList.add('hidden');
@@ -22357,6 +22425,7 @@ async function wristCamOpen() {
   if (!synced) {
     document.getElementById('wrist-cam-msg').textContent = tx('A connection is needed to check the time.');
     wristCamShow(['wrist-cam-retry']);
+    wristEvent('no_time_check');
     return;
   }
   document.getElementById('wrist-cam-msg').textContent = '';
@@ -22370,6 +22439,7 @@ async function wristCamOpen() {
   } catch (e) {
     if (_wristCam !== st) return;
     st.refused = !!e && e.name === 'NotAllowedError';
+    wristEvent(st.refused ? 'camera_refused' : 'camera_missing');
     wristCamShow(['wrist-cam-open']);
   }
 }
@@ -22420,6 +22490,7 @@ async function wristCamFile(input) {
   try { shot = photoShotEpoch(photoExifTimes(await file.slice(0, 262144).arrayBuffer())); } catch (e) { shot = null; }
   if (_wristCam !== st) return;
   if (!photoShotAcceptable(shot, st.tappedMs, nowMs)) {
+    wristEvent('photo_refused');
     const settings = st.refused || nativePlatform() === 'ios';
     document.getElementById('wrist-cam-msg').textContent = tx('Take a new photo with the camera.') + (settings ? ' ' + tx('Allow camera access for WRotate in Settings.') : '');
     return;
@@ -22450,6 +22521,10 @@ function wristCamClose(result) {
 // timegrapher_results row with source 'wrist'. On for the owner through the personal flag
 // wrist_test (Admin → Dev) until it goes out to members as experiment('wrist_test').
 let _wristTests = null, _wristTestsP = null, _wristResult = null, _wristAsk = null, _wristOffer = null;
+// One feature_events row per step of a wear test, read by Admin → Usage (Wear test steps).
+function wristEvent(step, extra) {
+  if (currentUser && !_isDemoMode) db.from('feature_events').insert({ user_id: currentUser.id, event: 'wear_test', meta: { step, ...(extra || {}) } }).then(() => {}, () => {});
+}
 function wristOn() { return !!currentUser && (featureFlag('wrist_test') || experiment('wrist_test')); }
 function wristWatchId() { const s = document.getElementById('msr-watch-select'); return s ? s.value : ''; }
 function wristWhen(ms, seconds) {
@@ -22493,7 +22568,8 @@ async function wristEntryRefresh(force) {
   if (!el) return;
   const watchId = wristWatchId();
   const btn = document.getElementById('wrist-start-btn');
-  if (!wristOn() || !watchId) { btn.classList.add('hidden'); el.classList.add('hidden'); el.innerHTML = ''; return; }
+  // With no watch chosen the button still shows: tapping it asks for the watch first.
+  if (!wristOn() || !watchId) { btn.classList.toggle('hidden', !wristOn()); el.classList.add('hidden'); el.innerHTML = ''; return; }
   const tests = await loadWristTests(force);
   if (wristWatchId() !== watchId) return;
   const t = tests[watchId];
@@ -22528,6 +22604,7 @@ async function cancelWristTest() {
   const { error } = await db.from('wrist_tests').delete().eq('id', t.id);
   if (error) { toast(tx('Could not cancel. Try again.'), 'error'); return; }
   wristRemovePhotos([t.start_photo, t.end_photo]);
+  wristEvent('cancelled');
   wristEntryRefresh(true);
 }
 // Edit a running test: the wrong watch was picked, or the start time was mistyped. The
@@ -22622,7 +22699,9 @@ async function wristUpload(path, blob) {
 }
 async function startWristTest() {
   const watchId = wristWatchId();
-  if (!wristOn() || !watchId) return;
+  if (!wristOn()) return;
+  if (!watchId) { openMsrWatchPicker('wear'); return; }
+  wristEvent('start_tapped');
   const shot = await wristShot();
   if (!shot) return;
   const id = crypto.randomUUID(), path = `${currentUser.id}/${id}-start.jpg`;
@@ -22634,8 +22713,10 @@ async function startWristTest() {
   });
   if (error) { wristRemovePhotos([path]); toast(tx('Could not start the test. Try again.'), 'error'); return; }
   _wristOffer = { testId: id, blob: shot.cap.blob, posting: false };
+  wristEvent('started', { route: shot.cap.route });
   toast(tx('Wear test started. Come back in a day to finish it.'));
   wristEntryRefresh(true);
+  maybeWearPushAsk();
 }
 // A wear test photo goes to the feed as an ordinary post of that watch, through the same path as the post screen (never shown here). True when posted.
 async function wristPost(blob, watchId, body) {
@@ -22659,6 +22740,7 @@ function wristOfferDismiss() { _wristOffer = null; wristEntryRefresh(); }
 async function finishWristTest() {
   const watchId = wristWatchId(), test = wristOn() && (await loadWristTests())[watchId];
   if (!test) return;
+  wristEvent('finish_tapped');
   const shot = await wristShot();
   if (!shot) return;
   const r = wristRate(test.start_error_ms, shot.errMs, Date.parse(test.start_true_at), shot.cap.shotMs, test.start_tz_min, shot.cap.tzMin);
@@ -22728,6 +22810,7 @@ async function wristResultDiscard() {
     const { error } = await db.from('wrist_tests').update({ state: 'discarded' }).eq('id', R.test.id).eq('state', 'running');
     if (error) { R.saving = false; toast(tx('Could not discard. Try again.'), 'error'); return; }
     wristRemovePhotos([R.test.start_photo]);
+    wristEvent('discarded');
   }
   wristResultClose();
 }
@@ -22760,6 +22843,7 @@ async function wristResultSave() {
   R.saved = true; R.saving = false; R.end = end;
   btn.disabled = false;
   if (window.posthog) posthog.capture('accuracy_reading_saved', { source: 'wrist' });
+  wristEvent('saved', { route: R.shot.cap.route });
   checkAndAwardBadges('measurement');
   refreshMsrHistoryHint();
   toast(tx('Reading saved'));
@@ -22791,6 +22875,7 @@ async function wristNextTest() {
   });
   R.saving = false;
   if (error) { if (!e1) wristRemovePhotos([path]); toast(tx('Could not start the next test. Try again.'), 'error'); return; }
+  wristEvent('started_next');
   // The result closes here, and its Post button with it: the new test's panel offers the photo instead.
   if (!R.posted && !R.posting) _wristOffer = { testId: id, blob: R.shot.cap.blob, body: wristResultText(R), posting: false };
   toast(tx('Wear test started. Come back in a day to finish it.'));
@@ -22826,98 +22911,28 @@ async function openWristTest(watchId) {
   if (!tests[watchId]) toast(tx('That wear test has ended. You can start a new one.'));
   else wristEntryRefresh();
 }
-
-// ── Photo time test (Admin → Dev, throwaway) ── shows what time a photo carries for
-// each way of taking it: the phone's camera opened directly, the normal picker, and a
-// live camera on our own screen. Remove with the panel once the wrist test is designed.
-function ptClock(ms) {
-  const d = new Date(ms), p2 = n => String(n).padStart(2, '0');
-  return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + String(d.getMilliseconds()).padStart(3, '0');
+// From a launch message or a reminder email (the go key open_wear_test): a test that is
+// ready to finish, the oldest first; otherwise Measure, with the watch list open when no
+// watch is chosen. The member taps Wear test themselves: the camera never opens unasked.
+async function openWearTestEntry() {
+  await (_userDataReady || Promise.resolve());
+  nav(document.getElementById('nav-measure-btn'));
+  if (!_tgHasNative() || !wristOn() || !ownedWatches().length) return;
+  const tests = await loadWristTests(true), now = Date.now() + _clockOffsetMs;
+  const ready = Object.values(tests).filter(t => wristTestPhase(Date.parse(t.start_true_at), now) === 'ready')
+    .sort((a, b) => Date.parse(a.start_true_at) - Date.parse(b.start_true_at))[0];
+  if (ready) { openWristTest(ready.watch_id); return; }
+  // The first-visit help is about the microphone, not what the link promised. It is not
+  // marked as read, so it comes on the next visit.
+  document.getElementById('msr-help-modal').classList.add('hidden');
+  if (!wristWatchId() && !_screenBusy()) openMsrWatchPicker();
 }
-function ptShow(title, lines, imgUrl) {
-  const box = document.createElement('div');
-  box.className = 'panel panel-pad-3 stack-3';
-  const h = document.createElement('div');
-  h.className = 'title-sm stack-2';
-  h.textContent = title;
-  box.appendChild(h);
-  lines.forEach(l => { const d = document.createElement('div'); d.className = 'text-meta'; d.textContent = l; box.appendChild(d); });
-  if (imgUrl) { const img = document.createElement('img'); img.className = 'u-maxw-100pct u-mt-2'; img.alt = ''; img.src = imgUrl; box.appendChild(img); }
-  const host = document.getElementById('pt-results');
-  host.insertBefore(box, host.firstChild);
-  // Recorded (text only, no photo) so the results can be read without screenshots.
-  const where = nativePlatform() + ' ' + (window._nativeAppVersion || window._iosAppVersion || 'web');
-  db.from('timegrapher_tick_logs').insert({ session_id: 'photo-time-test', messages: ['[PHOTOTIME] ' + title + ' | ' + where, navigator.userAgent].concat(lines).join('\n') })
-    .then(({ error }) => { const d = document.createElement('div'); d.className = 'text-meta'; d.textContent = error ? 'Not recorded: ' + error.message : 'Recorded'; box.appendChild(d); });
+// The Help steps and the What's New note about the wear test are only for members who have it.
+function renderWearTestNotes() {
+  for (const id of ['help-wear-test', 'wn-wear-test']) document.getElementById(id)?.classList.toggle('hidden', !wristOn());
+  updateWnBadge();
 }
-let _ptPickedAt = 0;
-function ptPick(kind) {
-  clockSync();
-  _ptPickedAt = Date.now();
-  const input = document.getElementById('pt-file-' + kind);
-  input.value = '';
-  input.click();
-}
-async function ptFile(input, label) {
-  const file = input.files && input.files[0];
-  if (!file) return;
-  const arrived = Date.now();
-  await clockSync();
-  const off = _clockOffsetMs;
-  let exif = null, err = '';
-  try { exif = photoExifTimes(await file.slice(0, 262144).arrayBuffer()); } catch (e) { err = String(e && e.message || e); }
-  const shot = photoShotEpoch(exif);
-  const lines = [];
-  if (shot !== null) {
-    lines.push('Shot time (photo timestamp, corrected): ' + ptClock(shot + off));
-    lines.push('File reached the app: ' + ptClock(arrived + off) + ' (' + ((arrived - shot) / 1000).toFixed(1) + ' s after the shot)');
-    if (_ptPickedAt) lines.push('Shot was ' + ((shot - _ptPickedAt) / 1000).toFixed(1) + ' s after the button tap (negative = an older photo)');
-  } else {
-    lines.push('Shot time: none (' + (err || (exif ? 'no capture time in the photo' : 'no readable photo data block')) + ')');
-    lines.push('File reached the app: ' + ptClock(arrived + off));
-  }
-  lines.push('Phone clock correction: ' + Math.round(off) + ' ms');
-  if (exif) {
-    lines.push('Taken: ' + (exif.original || 'absent') + ' · fraction: ' + (exif.subSecOriginal || 'absent') + ' · zone: ' + (exif.offsetOriginal || 'absent'));
-    lines.push('Saved: ' + (exif.dateTime || 'absent') + ' · fraction: ' + (exif.subSec || 'absent') + ' · zone: ' + (exif.offset || 'absent'));
-    lines.push('Digitized: ' + (exif.digitized || 'absent') + ' · fraction: ' + (exif.subSecDigitized || 'absent'));
-    lines.push('Camera: ' + ((exif.make || '') + ' ' + (exif.model || '')).trim());
-  }
-  lines.push('File date: ' + ptClock(file.lastModified + off) + ' (corrected)');
-  lines.push('File: ' + file.name + ' · ' + (file.type || 'no type') + ' · ' + Math.round(file.size / 1024) + ' KB');
-  ptShow(label, lines, URL.createObjectURL(file));
-}
-let _ptStream = null;
-async function ptLiveStart() {
-  clockSync();
-  try {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('This app has no live camera support');
-    _ptStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-    document.getElementById('pt-video').srcObject = _ptStream;
-    document.getElementById('pt-live').classList.remove('hidden');
-  } catch (e) {
-    ptShow('Live camera', ['Could not open: ' + (e && e.name || '') + ' ' + (e && e.message || e)]);
-  }
-}
-function ptLiveShoot() {
-  const video = document.getElementById('pt-video');
-  const at = Date.now();
-  if (!video.videoWidth) { ptShow('Live camera', ['No picture from the camera yet']); return; }
-  const c = document.createElement('canvas');
-  c.width = video.videoWidth; c.height = video.videoHeight;
-  c.getContext('2d').drawImage(video, 0, 0);
-  ptShow('Live camera', [
-    'Shot time (shutter tap, corrected): ' + ptClock(at + _clockOffsetMs),
-    'Phone clock correction: ' + Math.round(_clockOffsetMs) + ' ms',
-    'Frame: ' + c.width + ' × ' + c.height,
-  ], c.toDataURL('image/jpeg', 0.85));
-}
-function ptLiveStop() {
-  if (_ptStream) _ptStream.getTracks().forEach(t => t.stop());
-  _ptStream = null;
-  document.getElementById('pt-video').srcObject = null;
-  document.getElementById('pt-live').classList.add('hidden');
-}
+document.addEventListener('experiments:loaded', renderWearTestNotes);
 
 // ── Clock page ── the time on the dial is the device clock plus _clockOffsetMs, the
 // difference the server-time function reported (0 until it answers; a failed check
@@ -23081,7 +23096,7 @@ function openWhatsNew() {
   // Someone who has read every note, the hidden ones too, keeps that mark: opening
   // What's New while their year has not loaded (yet, or at all) must not
   // un-read the year's note for the next load.
-  if (safeLS.get('wristlog_wn_seen') !== wnVersion(true)) safeLS.set('wristlog_wn_seen', wnVersion());
+  if (!wnSeen()) safeLS.set('wristlog_wn_seen', wnVersion());
   updateWnBadge();
   if (currentUser && !_isDemoMode) {
     db.from('feature_events').insert({ user_id: currentUser.id, event: 'whats_new_opened', meta: { unseen } }).then(() => {});
@@ -23093,28 +23108,30 @@ function closeWhatsNew() {
 // ── What's New unread dot (shipped via experiment wn_badge, won 2026-11-14) ──
 // The "version" is a hash of the modal's own text: adding or editing an entry
 // lights the dot with no release constant to remember to bump. A note that is
-// hidden for this member (the year recap's, until their year loads) is not
-// counted, so it lights the dot only for those who can read it.
-// withHidden: the hash of every note, hidden ones included.
+// hidden for this member (the year recap's, until their year loads; the wear
+// test's, until they have it) is not counted, so it lights the dot only for
+// those who can read it.
+// withHidden: true = the hash of every note, hidden ones included; a note's id =
+// that hidden note counted as well as the ones on show.
 function wnVersion(withHidden) {
   const el = document.getElementById('whats-new-modal');
   let s = '';
   if (el) {
     const copy = el.cloneNode(true);
-    if (!withHidden) copy.querySelectorAll('.hidden').forEach((n) => n.remove());
+    if (withHidden !== true) copy.querySelectorAll('.hidden').forEach((n) => { if (n.id !== withHidden) n.remove(); });
     s = copy.textContent.replace(/\s+/g, ' ').trim();
   }
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
   return h.toString(36);
 }
-// Read: the mark matches the notes on show, or every note including the
-// hidden ones. The second is a member who read the year's note on an earlier
+// Read: the mark matches the notes on show, or those plus any of the hidden
+// ones. The second is a member who read the year's note on an earlier
 // load while, on this one, their year is still loading or failed to load:
 // the note being hidden for now is not news.
 function wnSeen() {
   const seen = safeLS.get('wristlog_wn_seen');
-  return seen === wnVersion() || seen === wnVersion(true);
+  return [false, 'wn-year-recap', 'wn-wear-test', true].some((k) => seen === wnVersion(k));
 }
 function updateWnBadge() {
   const show = !!currentUser && !wnSeen();
@@ -24155,7 +24172,7 @@ function renderDevFlags() {
         <div class="text-meta u-ff-font-mono">${escHtml(key)}</div>
       </div>
       <label class="u-w-10 u-h-6 u-cur-pointer u-d-inline-block" style="position:relative;">
-        <input type="checkbox" ${on ? 'checked' : ''} data-flag="${escAttr(key)}" onchange="setFeatureFlag(this.dataset.flag,this.checked);renderDevFlags()" style="opacity:0;width:0;height:0;">
+        <input type="checkbox" ${on ? 'checked' : ''} data-flag="${escAttr(key)}" onchange="setFeatureFlag(this.dataset.flag,this.checked);renderDevFlags();renderWearTestNotes()" style="opacity:0;width:0;height:0;">
         <span style="position:absolute;inset:0;background:${on ? 'var(--gold)' : 'var(--border)'};border-radius:var(--radius);transition:background var(--dur-base);"></span>
         <span style="position:absolute;top:var(--size-0-5);left:${on ? 'var(--size-5)' : 'var(--size-0-5)'};width:var(--size-4);height:var(--size-4);background:var(--white);border-radius:var(--radius-round);transition:left var(--dur-base);box-shadow:var(--shadow-1);"></span>
       </label>
@@ -24729,6 +24746,8 @@ function _adminStatsBatch2() {
     db.rpc('admin_feature_event_stats', { p_event: 'wl_rec' }),
     // Clock page openings, by where from (header button, promo card, link)
     db.rpc('admin_feature_event_stats', { p_event: 'clock_opened' }),
+    // Wear test: every step members took (start, camera refused, saved, …)
+    db.rpc('admin_feature_event_stats', { p_event: 'wear_test', p_key: 'step' }),
     // Private messaging (dm tables are participant-RLS'd, so the counts must
     // come from the SECURITY DEFINER RPC). Spec: sql/2026-11-06-admin-dm-stats.sql.
     db.rpc('admin_dm_stats'),
@@ -24875,7 +24894,7 @@ async function loadAdminStats() {
     // between formats.
     const avg = (n, d) => d > 0 ? (n / d).toFixed(3) : '0.000';
 
-    const [dodRes, factRes, dauRes, engineRes, pushRes, wlShareRes, trendRes, histRes, idoRes, collShareRes, npIdoRes, snapIdoRes, simRes, wlRecRes, clockRes, dmRes, langRes, snapRes] = await b2P;
+    const [dodRes, factRes, dauRes, engineRes, pushRes, wlShareRes, trendRes, histRes, idoRes, collShareRes, npIdoRes, snapIdoRes, simRes, wlRecRes, clockRes, wearRes, dmRes, langRes, snapRes] = await b2P;
     const dod = dodRes.data || {};
     const fc = factRes.data || {};
     const dauDod = dauRes.data || {};
@@ -24887,6 +24906,7 @@ async function loadAdminStats() {
     const sim = (simRes && simRes.data) || {};
     const wlRec = (wlRecRes && wlRecRes.data) || {};
     const clk = (clockRes && clockRes.data) || {};
+    const wt = (wearRes && wearRes.data) || {}, wtBy = wt.by_source || {};
     const dms = (dmRes && dmRes.data) || {};
     const langs = (langRes && langRes.data) || {};
     const ido = idoRes.data || {};
@@ -25207,6 +25227,9 @@ async function loadAdminStats() {
         ${statRow('Clock opened', Number(clk.events_total) || 0, Number(clk.events_24h) || 0,
           [(Number(clk.users_total) || 0) + ' user' + (Number(clk.users_total) === 1 ? '' : 's') + ' (' + (Number(clk.users_24h) || 0) + ' in 24h)']
             .concat(Object.entries(clk.by_source || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => escHtml(k) + ' ' + (Number(v) || 0))).join(' · '))}
+        ${statRow('Wear tests started', (Number(wtBy.started) || 0) + (Number(wtBy.started_next) || 0), null, (Number(wt.users_total) || 0) + ' user' + (Number(wt.users_total) === 1 ? '' : 's') + ' tried it')}
+        ${statRow('Wear test readings saved', Number(wtBy.saved) || 0, null,
+          Object.entries(wtBy).sort((a, b) => b[1] - a[1]).map(([k, v]) => escHtml(String(k).replace(/_/g, ' ')) + ' ' + (Number(v) || 0)).join(' · '))}
       </div>
       <div class="admin-card">
         <div class="eyebrow stack-2">AI Features</div>
@@ -28692,7 +28715,7 @@ function scheduleWhenText(iso) {
     : '';
 }
 const ANNOUNCE_SEGMENT_LABELS = {
-  all: 'All members', year_recap: 'Has a year story', year_recap_unseen: 'Year story, not past its cover', internal: 'Internal accounts',
+  all: 'All members', has_watch: 'Has a watch', year_recap: 'Has a year story', year_recap_unseen: 'Year story, not past its cover', internal: 'Internal accounts',
 };
 function announceSegmentLabel(seg) {
   return ANNOUNCE_SEGMENT_LABELS[seg] || (String(seg || '').startsWith('uid:') ? 'One member' : String(seg || ''));
@@ -29478,7 +29501,7 @@ function fillCampaignBody(text) {
 // appears in the admin UI automatically and the two can never drift.
 const PROMO_AUDIENCE_LABELS = {
   all: 'All users', never_logged: 'Never logged a wear', no_wishlist: 'Empty wishlist',
-  never_measured: 'Never measured (iOS + Android apps)', has_measured: 'Has measured a watch (iOS + Android apps)', no_clubs: 'In no club',
+  never_measured: 'Never measured (iOS + Android apps)', has_measured: 'Has measured a watch (iOS + Android apps)', can_wear_test: 'Has a watch (iOS + Android apps)', no_clubs: 'In no club',
   follows_few: 'Follows fewer than 3 people', never_ranked: 'Never played the ranking game',
   internal_only: 'Internal accounts only (testing)',
 };
@@ -29487,7 +29510,7 @@ const PROMO_ACTION_LABELS = {
   open_track: 'Open Track', open_stats: 'Open Stats', open_measure: 'Open Measure', open_clubs: 'Open Clubs',
   open_discover: 'Open Discover', open_my_model: "Open the member's own watch page", open_ranking_game: 'Start the ranking game',
   open_whatif: 'Open the What-if simulator', open_accuracy: 'Open Accuracy History',
-  open_year_recap: 'Open the year recap story', open_clock: 'Open the clock',
+  open_year_recap: 'Open the year recap story', open_clock: 'Open the clock', open_wear_test: 'Open the wear test',
   'url:': 'Custom URL (https only)',
   'feedback:': 'Open feedback form',
 };
@@ -42925,8 +42948,12 @@ function renderMsrWatchCard() {
 // then starts the run: the member pressed Measure and answered the question, and
 // an idle screen with the watch already against the phone reads as listening.
 let _msrPickerFromStart = false;
+// 'wear': the Wear test button opened it. The pick goes on to the camera, unless that watch
+// already has a test running, which is then in view.
+let _msrPickerForWear = false;
 async function openMsrWatchPicker(fromStart) {
   _msrPickerFromStart = fromStart === true;
+  _msrPickerForWear = fromStart === 'wear';
   const watches = ownedWatches();   // past watches are not part of this
   const search = document.getElementById('msr-watch-picker-search');
   if (search) search.value = '';
@@ -42960,17 +42987,27 @@ function renderMsrWatchPicker() {
 function closeMsrWatchPicker() {
   document.getElementById('msr-watch-picker')?.classList.add('hidden');
   _msrPickerFromStart = false;
+  _msrPickerForWear = false;
 }
 function pickMsrWatch(id) {
   const watches = ownedWatches();   // past watches are not part of this
-  const startAfter = _msrPickerFromStart;
-  closeMsrWatchPicker();
+  const startAfter = _msrPickerFromStart, wearAfter = _msrPickerForWear;
   const sel = document.getElementById('msr-watch-select');
-  if (!sel || !watches.some(w => w.id === id) || sel.value === id) return;
+  const fresh = !!sel && watches.some(w => w.id === id) && sel.value !== id;
+  // On the way to the camera the list stays until the camera is up (wristHandOver says why).
+  if (!fresh || !wearAfter) closeMsrWatchPicker();
+  if (!fresh) return;
   sel.value = id;
   // The watch's last beat rate is looked up first, so the run starts with it.
   const ready = onMsrWatchChange();
   if (startAfter) ready.then(() => { if (!_msrListening && sel.value === id) toggleMsrListen(); });
+  if (wearAfter) loadWristTests().then(tests => {
+    const open = !document.getElementById('msr-watch-picker').classList.contains('hidden');
+    if (!open || sel.value !== id) return;   // backed out, or picked another, while the tests loaded
+    if (tests[id]) { closeMsrWatchPicker(); return; }
+    startWristTest();
+    wristHandOver('msr-watch-picker', () => false);
+  }, () => closeMsrWatchPicker());
 }
 
 async function onMsrWatchChange() {

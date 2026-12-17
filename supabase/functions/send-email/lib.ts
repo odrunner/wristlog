@@ -24,6 +24,10 @@ export const TYPE_TO_CATEGORY: Record<string, string> = {
   // "message" is deliberately absent: DMs are push-only. Only a first-contact
   // request is worth an email.
   message_request: "friends",
+  // The wear test's reminders. Only for a member whose phone will not show the push
+  // (reminderNeedsEmail); everyone else has it on their lock screen already.
+  wrist_test: "reminders",
+  wrist_test_expiring: "reminders",
 };
 
 // Default preferences (matches DB default)
@@ -32,6 +36,7 @@ export const DEFAULT_PREFS: Record<string, boolean> = {
   mentions: true,
   clubs: false,
   friends: true,
+  reminders: true,
 };
 
 // Merge a user's stored prefs over the defaults. `email_prefs || DEFAULT_PREFS`
@@ -42,6 +47,27 @@ export function effectivePrefs(
   emailPrefs: Record<string, boolean> | null | undefined,
 ): Record<string, boolean> {
   return { ...DEFAULT_PREFS, ...(emailPrefs || {}) };
+}
+
+export const isWearTestReminder = (type: string): boolean => type === "wrist_test" || type === "wrist_test_expiring";
+
+// Does this reminder need an email? Yes unless a push reaches the member's lock screen: a
+// token exists and no device of theirs reports quiet or refused notifications. A device
+// with a token and no reported status counts as allowed (older builds only got a token after
+// a real grant), the rule remeasure_d7_targets uses. Null = the lookup failed: email, since
+// a second reminder costs less than none.
+export function reminderNeedsEmail(
+  tokens: unknown[] | null,
+  statuses: { status: string | null }[] | null,
+): boolean {
+  if (!tokens || !statuses) return true;
+  return !tokens.length || statuses.some((s) => s.status !== "authorized");
+}
+
+// The two reminders. `watch` is "Brand Name" as the member typed it, or empty.
+export function buildWearTestEmail(type: string, watch: string, lang: Lang = "en"): { subject: string; body: string } {
+  const t = EMAIL_STRINGS[lang][type === "wrist_test_expiring" ? "wrist_test_expiring" : "wrist_test"];
+  return { subject: t[0], body: watch ? fill(t[1], { w: esc(watch) }) : t[2] };
 }
 
 // True if a webhook record carries the fields required to process it.
@@ -163,7 +189,7 @@ export function base64UrlEncode(bytes: Uint8Array): string {
 }
 
 // Build HTML email template — light theme with logo
-export function buildHtmlEmail(subject: string, body: string, unsubUrl?: string, lang: Lang = "en"): string {
+export function buildHtmlEmail(subject: string, body: string, unsubUrl?: string, lang: Lang = "en", type = ""): string {
   const S = EMAIL_STRINGS[lang];
   const unsubLine = unsubUrl
     ? `${aiNote(lang)}${S.why}<br>${unsubLinks(unsubUrl, S)}`
@@ -171,7 +197,10 @@ export function buildHtmlEmail(subject: string, body: string, unsubUrl?: string,
   return emailDocument([
     headerRow(),
     contentRow([headingBlock(subject), bodyBlock(body)]),
-    ctaRow("https://wrotate.com/open", S.open),
+    // /p/go/, not /open: app builds before iOS 2.12 and Android 1.9 drop the go key of an /open link.
+    isWearTestReminder(type)
+      ? ctaRow("https://wrotate.com/p/go/?go=open_wear_test", S.finish)
+      : ctaRow("https://wrotate.com/open", S.open),
     footerRow(unsubLine),
   ], lang);
 }

@@ -408,7 +408,7 @@ Deno.test("isKnownSegment — accepts one_done_winback", () => {
 // RPC — but missing from this whitelist, so choosing it failed with
 // "Unknown segment: never_logged" before the filter ever ran.
 Deno.test("isKnownSegment — accepts every segment the admin dropdown offers", () => {
-  for (const s of ["all", "one_done_winback", "never_logged", "year_recap", "year_recap_unseen"]) {
+  for (const s of ["all", "one_done_winback", "never_logged", "year_recap", "year_recap_unseen", "has_watch", "wear_test_main", "wear_test_tried_mic"]) {
     assertEquals(isKnownSegment(s), true, `expected known: ${s}`);
   }
 });
@@ -1060,7 +1060,7 @@ Deno.test("parseSendAt — a time ahead within a year, as ISO; anything else is 
 });
 
 Deno.test("isAnnouncementSegment — only the audiences the database function knows", () => {
-  for (const s of ["all", "internal", "year_recap", "year_recap_unseen", "uid:0f8fad5b-d9cb-469f-a165-70867728950e"]) assertEquals(isAnnouncementSegment(s), true);
+  for (const s of ["all", "internal", "year_recap", "year_recap_unseen", "has_watch", "uid:0f8fad5b-d9cb-469f-a165-70867728950e"]) assertEquals(isAnnouncementSegment(s), true);
   for (const s of ["never_logged", "lang_de", "uid:nope", "", null, undefined, 3]) assertEquals(isAnnouncementSegment(s), false);
 });
 

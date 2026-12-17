@@ -29,6 +29,7 @@ import {
   excludeIds,
   groupOutcomeRows,
   isCredentialFailure,
+  isListedSegment,
   keepIds,
   filterNeverMeasured,
   filterOptedIn,
@@ -489,6 +490,22 @@ async function handleBody(req: Request, body: any, trusted: boolean): Promise<Re
         if (!rows || rows.length < 1000) break;
       }
       eligibleProfiles = keepIds(eligibleProfiles, ids.filter(Boolean));
+    }
+
+    // Segments listed by SQL (has_watch and the two halves of the wear test launch).
+    // A failed read sends to nobody.
+    if (isListedSegment(segment)) {
+      const ids: string[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data: rows, error: sErr } = await supabase.rpc("broadcast_segment_ids", { p_segment: segment })
+          .order("user_id").range(from, from + 999);
+        if (sErr) {
+          return jsonResponse({ error: `Failed to resolve the ${segment} segment`, details: sErr }, 500);
+        }
+        for (const r of (rows || []) as { user_id: string }[]) ids.push(r.user_id);
+        if (!rows || rows.length < 1000) break;
+      }
+      eligibleProfiles = keepIds(eligibleProfiles, ids);
     }
 
     // Segment filter: "lang_<code>" — members whose timezone is in that

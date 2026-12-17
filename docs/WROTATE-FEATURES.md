@@ -294,6 +294,9 @@ The marquee feature: measure a mechanical watch's rate using the phone mic.
 4. A **preliminary** rate shows within seconds (amber badge), then refines until it **converges** (green badge) — typically 30–60s. Auto-stops on convergence or at a max duration (default 45s).
 5. **Save** the reading (optionally with notes), or **Share** it to the feed as a graphic card.
 
+### Wear test (two photos, in trial)
+A photo of the dial now and another at least 12 hours later give the rate on the wrist, in seconds per day, quartz included. Started from the Wear test button on Measure; a reminder comes after a day (push, or email when the phone does not show the push). Photos are private unless posted. Not yet on for everyone: `docs/wear-test-launch.md`.
+
 ### What's measured & shown
 - **Rate (s/day)** — the headline number, gain (+) or loss (−), one decimal, with a ± uncertainty band.
 - **Beat error (ms)**, **amplitude (°)**, and detected/selected **BPH**.

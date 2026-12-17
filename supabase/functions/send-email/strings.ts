@@ -22,6 +22,11 @@ export interface EmailStrings {
   club_promoted: [string, string];
   // subject, then the lead with no surface / in a post / in a comment
   mention: [string, string, string, string];
+  // The wear test's two reminders: subject, the body naming the watch ({w}), the body without
+  // a name. `finish` is their button.
+  wrist_test: [string, string, string];
+  wrist_test_expiring: [string, string, string];
+  finish: string;
   colon: string;
   open: string;        // the button
   why: string;         // "You're receiving this because…"
@@ -45,6 +50,9 @@ export const EMAIL_STRINGS: Record<Lang, EmailStrings> = {
     club_join_accepted: ["{a} approved your club request", "{a} approved your request to join the club. Welcome in!"],
     club_promoted: ["You were promoted in a club", "{a} made you an owner of the club on WRotate."],
     mention: ["{a} mentioned you", "{a} mentioned you", "{a} mentioned you in a post", "{a} mentioned you in a comment"],
+    wrist_test: ["Your wear test is ready to finish", "It has been a day since the first photo of your {w}. Take the second one to see how it runs on your wrist.<br><br>The longer you wait, the more precise the reading, up to 14 days after the first photo.", "It has been a day since the first photo of your watch. Take the second one to see how it runs on your wrist.<br><br>The longer you wait, the more precise the reading, up to 14 days after the first photo."],
+    wrist_test_expiring: ["Your wear test ends in two days", "The wear test on your {w} ends in two days. Take the second photo before then to get the reading.", "Your wear test ends in two days. Take the second photo before then to get the reading."],
+    finish: "Finish the test",
     colon: ":",
     open: "Open WRotate",
     why: "You're receiving this because you have email notifications enabled in WRotate.",
@@ -66,6 +74,9 @@ export const EMAIL_STRINGS: Record<Lang, EmailStrings> = {
     club_join_accepted: ["{a} aprobó tu solicitud para el club", "{a} aprobó tu solicitud para unirte al club. Ya formas parte."],
     club_promoted: ["Tienes un nuevo rol en un club", "{a} te dio el rol de propietario del club en WRotate."],
     mention: ["{a} te mencionó", "{a} te mencionó", "{a} te mencionó en una publicación", "{a} te mencionó en un comentario"],
+    wrist_test: ["Tu prueba de uso está lista para terminar", "Ha pasado un día desde la primera foto de tu {w}. Haz la segunda para ver cómo funciona en tu muñeca.<br><br>Cuanto más esperes, más precisa será la lectura, hasta 14 días después de la primera foto.", "Ha pasado un día desde la primera foto de tu reloj. Haz la segunda para ver cómo funciona en tu muñeca.<br><br>Cuanto más esperes, más precisa será la lectura, hasta 14 días después de la primera foto."],
+    wrist_test_expiring: ["Tu prueba de uso termina en dos días", "La prueba de uso de tu {w} termina en dos días. Haz la segunda foto antes para obtener la lectura.", "Tu prueba de uso termina en dos días. Haz la segunda foto antes para obtener la lectura."],
+    finish: "Terminar la prueba",
     colon: ":",
     open: "Abrir WRotate",
     why: "Recibes este correo porque tienes activadas las notificaciones por correo en WRotate.",
@@ -87,6 +98,9 @@ export const EMAIL_STRINGS: Record<Lang, EmailStrings> = {
     club_join_accepted: ["{a} ha approvato la tua richiesta per il club", "{a} ha approvato la tua richiesta di unirti al club. Ora ne fai parte."],
     club_promoted: ["Hai un nuovo ruolo in un club", "{a} ti ha dato il ruolo di proprietario del club su WRotate."],
     mention: ["{a} ti ha menzionato", "{a} ti ha menzionato", "{a} ti ha menzionato in un post", "{a} ti ha menzionato in un commento"],
+    wrist_test: ["Il tuo test al polso è pronto per essere concluso", "È passato un giorno dalla prima foto del tuo {w}. Scatta la seconda per vedere come va al polso.<br><br>Più aspetti, più la lettura è precisa, fino a 14 giorni dopo la prima foto.", "È passato un giorno dalla prima foto del tuo orologio. Scatta la seconda per vedere come va al polso.<br><br>Più aspetti, più la lettura è precisa, fino a 14 giorni dopo la prima foto."],
+    wrist_test_expiring: ["Il tuo test al polso termina tra due giorni", "Il test al polso del tuo {w} termina tra due giorni. Scatta la seconda foto prima di allora per ottenere la lettura.", "Il tuo test al polso termina tra due giorni. Scatta la seconda foto prima di allora per ottenere la lettura."],
+    finish: "Concludi il test",
     colon: ":",
     open: "Apri WRotate",
     why: "Ricevi questa email perché hai attivato le notifiche via email in WRotate.",
@@ -108,6 +122,9 @@ export const EMAIL_STRINGS: Record<Lang, EmailStrings> = {
     club_join_accepted: ["{a} a approuvé votre demande pour le club", "{a} a approuvé votre demande pour rejoindre le club. Vous en faites désormais partie."],
     club_promoted: ["Vous avez un nouveau rôle dans un club", "{a} vous a donné le rôle de propriétaire du club sur WRotate."],
     mention: ["{a} vous a mentionné", "{a} vous a mentionné", "{a} vous a mentionné dans une publication", "{a} vous a mentionné dans un commentaire"],
+    wrist_test: ["Votre test au porter est prêt à être terminé", "Un jour s'est écoulé depuis la première photo de votre {w}. Prenez la seconde pour voir comment elle tourne à votre poignet.<br><br>Plus vous attendez, plus la mesure est précise, jusqu'à 14 jours après la première photo.", "Un jour s'est écoulé depuis la première photo de votre montre. Prenez la seconde pour voir comment elle tourne à votre poignet.<br><br>Plus vous attendez, plus la mesure est précise, jusqu'à 14 jours après la première photo."],
+    wrist_test_expiring: ["Votre test au porter se termine dans deux jours", "Le test au porter de votre {w} se termine dans deux jours. Prenez la seconde photo d'ici là pour obtenir la mesure.", "Votre test au porter se termine dans deux jours. Prenez la seconde photo d'ici là pour obtenir la mesure."],
+    finish: "Terminer le test",
     colon: "&nbsp;:",
     open: "Ouvrir WRotate",
     why: "Vous recevez cet e-mail parce que les notifications par e-mail sont activées dans WRotate.",
@@ -129,6 +146,9 @@ export const EMAIL_STRINGS: Record<Lang, EmailStrings> = {
     club_join_accepted: ["{a} kulüp isteğini onayladı", "{a} kulübe katılma isteğini onayladı. Hoş geldin!"],
     club_promoted: ["Bir kulüpte yeni bir rolün var", "{a} seni WRotate'teki kulübün sahibi yaptı."],
     mention: ["{a} senden bahsetti", "{a} senden bahsetti", "{a} bir gönderide senden bahsetti", "{a} bir yorumda senden bahsetti"],
+    wrist_test: ["Kullanım testin bitirilmeye hazır", "İlk fotoğraftan bu yana bir gün geçti ({w}). Saatinin bileğinde nasıl çalıştığını görmek için ikinci fotoğrafı çek.<br><br>Ne kadar beklersen ölçüm o kadar hassas olur; ilk fotoğraftan sonra en fazla 14 gün.", "Saatinin ilk fotoğrafından bu yana bir gün geçti. Bileğinde nasıl çalıştığını görmek için ikinci fotoğrafı çek.<br><br>Ne kadar beklersen ölçüm o kadar hassas olur; ilk fotoğraftan sonra en fazla 14 gün."],
+    wrist_test_expiring: ["Kullanım testin iki gün sonra sona eriyor", "Kullanım testin ({w}) iki gün sonra sona eriyor. Ölçümü almak için ikinci fotoğrafı o zamana kadar çek.", "Kullanım testin iki gün sonra sona eriyor. Ölçümü almak için ikinci fotoğrafı o zamana kadar çek."],
+    finish: "Testi bitir",
     colon: ":",
     open: "WRotate'i aç",
     why: "Bu e-postayı, WRotate'te e-posta bildirimlerin açık olduğu için alıyorsun.",
@@ -150,6 +170,9 @@ export const EMAIL_STRINGS: Record<Lang, EmailStrings> = {
     club_join_accepted: ["{a} hat deine Club-Anfrage bestätigt", "{a} hat deine Anfrage bestätigt, dem Club beizutreten. Willkommen!"],
     club_promoted: ["Du hast eine neue Rolle in einem Club", "{a} hat dir auf WRotate die Inhaberrolle im Club übertragen."],
     mention: ["{a} hat dich erwähnt", "{a} hat dich erwähnt", "{a} hat dich in einem Beitrag erwähnt", "{a} hat dich in einem Kommentar erwähnt"],
+    wrist_test: ["Dein Tragetest kann abgeschlossen werden", "Seit dem ersten Foto deiner {w} ist ein Tag vergangen. Mach das zweite, um zu sehen, wie sie am Handgelenk läuft.<br><br>Je länger du wartest, desto genauer wird die Messung, bis zu 14 Tage nach dem ersten Foto.", "Seit dem ersten Foto deiner Uhr ist ein Tag vergangen. Mach das zweite, um zu sehen, wie sie am Handgelenk läuft.<br><br>Je länger du wartest, desto genauer wird die Messung, bis zu 14 Tage nach dem ersten Foto."],
+    wrist_test_expiring: ["Dein Tragetest endet in zwei Tagen", "Der Tragetest deiner {w} endet in zwei Tagen. Mach das zweite Foto vorher, um die Messung zu erhalten.", "Dein Tragetest endet in zwei Tagen. Mach das zweite Foto vorher, um die Messung zu erhalten."],
+    finish: "Test abschließen",
     colon: ":",
     open: "WRotate öffnen",
     why: "Du erhältst diese E-Mail, weil du E-Mail-Benachrichtigungen in WRotate aktiviert hast.",
@@ -171,6 +194,9 @@ export const EMAIL_STRINGS: Record<Lang, EmailStrings> = {
     club_join_accepted: ["{a} aprovou o teu pedido para o clube", "{a} aprovou o teu pedido para entrar no clube. Já fazes parte."],
     club_promoted: ["Tens uma nova função num clube", "{a} deu-te a função de proprietário do clube no WRotate."],
     mention: ["{a} mencionou-te", "{a} mencionou-te", "{a} mencionou-te numa publicação", "{a} mencionou-te num comentário"],
+    wrist_test: ["O teu teste de uso está pronto para terminar", "Passou um dia desde a primeira foto do teu {w}. Tira a segunda para veres como funciona no teu pulso.<br><br>Quanto mais esperares, mais precisa é a leitura, até 14 dias depois da primeira foto.", "Passou um dia desde a primeira foto do teu relógio. Tira a segunda para veres como funciona no teu pulso.<br><br>Quanto mais esperares, mais precisa é a leitura, até 14 dias depois da primeira foto."],
+    wrist_test_expiring: ["O teu teste de uso termina dentro de dois dias", "O teste de uso do teu {w} termina dentro de dois dias. Tira a segunda foto antes disso para obteres a leitura.", "O teu teste de uso termina dentro de dois dias. Tira a segunda foto antes disso para obteres a leitura."],
+    finish: "Terminar o teste",
     colon: ":",
     open: "Abrir o WRotate",
     why: "Recebes este e-mail porque tens as notificações por e-mail ativadas no WRotate.",

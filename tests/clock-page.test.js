@@ -34,7 +34,7 @@ describe('clock page wiring', () => {
     expect(html).toContain("open_clock: 'Open the clock'");
     // The RPC sits between wl_rec and admin_dm_stats, the same place clockRes is read from.
     expect(html).toMatch(/p_event: 'wl_rec' \}\),\n[^\n]*\n\s+db\.rpc\('admin_feature_event_stats', \{ p_event: 'clock_opened' \}\),/);
-    expect(html).toMatch(/wlRecRes, clockRes, dmRes,/);
+    expect(html).toMatch(/wlRecRes, clockRes, wearRes, dmRes,/);
     expect(html).toContain("statRow('Clock opened', Number(clk.events_total) || 0, Number(clk.events_24h) || 0,");
   });
 

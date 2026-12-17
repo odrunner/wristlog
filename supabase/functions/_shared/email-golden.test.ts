@@ -28,10 +28,11 @@ for (const lang of LANGS) {
   });
 }
 
-Deno.test("golden: every button and footer link opens /open, never the bare root", () => {
+Deno.test("golden: every button and footer link opens the app (/open, or /p/go/ for one screen), never the bare root", () => {
   for (const [name, html] of Object.entries(goldenCases())) {
     for (const m of html.matchAll(/href="(https:\/\/wrotate\.com[^"]*)"/g)) {
-      assertEquals(`${name} ${m[1].startsWith("https://wrotate.com/open")}`, `${name} true`);
+      const ok = m[1].startsWith("https://wrotate.com/open") || m[1].startsWith("https://wrotate.com/p/go/?go=");
+      assertEquals(`${name} ${ok}`, `${name} true`);
     }
   }
 });

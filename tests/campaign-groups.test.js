@@ -37,6 +37,9 @@ describe('campaignSubject — emails tagged with a message id', () => {
     expect(campaignSubject('msg:drip_d4')).toBe('A fun fact about your watch');
     expect(campaignSubject('msg:drip_d21')).toBe('Add a watch with one photo');
     expect(campaignGroupOf(campaignSubject('msg:drip_d7'), new Set()).group).toBe(0);
+    expect(campaignSubject('msg:drip_d10')).toBe('Two photos show how your watch runs on your wrist');
+    expect(campaignSubject('msg:wrist_test')).toBe('Wear test reminders');
+    expect(campaignSubject('msg:wrist_test_expiring')).toBe('Wear test reminders');
     expect(campaignSubject('msg:drip_d2')).toBe('msg:drip_d2');
   });
   it('files an English drip under the same row as its subject (drips are tagged in every language)', () => {
@@ -153,6 +156,7 @@ describe('campaignGroupOf', () => {
     'Look up any watch',
     'How accurate is your watch?',
     'See how every watch you own is running',
+    'Two photos show how your watch runs on your wrist',
     'Look up your own watch',
     'Let us fill in the details of your watches',
   ];
@@ -299,11 +303,11 @@ describe('index.html mirrors the campaign constants', () => {
     expect(arrayIn('CAMPAIGN_ONBOARDING')[2]).toBe('CAMPAIGN_FUNFACT_DRIP');
   });
 
-  it('onboarding lists all ten drips in send order', () => {
+  it('onboarding lists all eleven drips in send order', () => {
     // Order is the display order in the admin Onboarding group — the numbering
     // ("8. Add a watch with one photo") comes from this array's index, so a drip added
     // to email_campaigns but not here renders as an unnumbered "Older campaign".
-    // Days 1, 3, 4, 5, 6, 7, 9, 12, 14, 21 (sql/2026-11-21-onboarding-drip-targeting.sql).
+    // Days 1, 3, 4, 5, 6, 7, 9, 10, 12, 14, 21 (day 10, the wear test, is off until its launch).
     expect(arrayIn('CAMPAIGN_ONBOARDING')).toEqual([
       '3 things you can do with WRotate',
       'Add your first watch',
@@ -312,6 +316,7 @@ describe('index.html mirrors the campaign constants', () => {
       'Look up any watch',
       'How accurate is your watch?',
       'See how every watch you own is running',
+      'Two photos show how your watch runs on your wrist',
       'Look up your own watch',
       'Let us fill in the details of your watches',
       'Add a watch with one photo',

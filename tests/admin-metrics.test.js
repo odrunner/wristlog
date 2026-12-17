@@ -170,7 +170,7 @@ describe('Totals card day-over-day deltas', () => {
   // with an internal account on either side.
   it('fetches DM stats from the admin_dm_stats RPC in batch 2', () => {
     expect(html).toContain("db.rpc('admin_dm_stats')");
-    expect(html).toMatch(/snapIdoRes, simRes, wlRecRes, clockRes, dmRes, langRes, snapRes\] = await b2P;/);
+    expect(html).toMatch(/snapIdoRes, simRes, wlRecRes, clockRes, wearRes, dmRes, langRes, snapRes\] = await b2P;/);
   });
 
   it('DM messages row: total stands alone, 24h figure + change vs prior 24h in the sub', () => {

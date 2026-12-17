@@ -252,6 +252,21 @@ struct WebView: UIViewRepresentable {
             return nil
         }
 
+        // Camera permission for the page (the wear test's live camera). Without this WebKit
+        // shows its own question on top of the system one, and asks again after every page
+        // load. The system's question (NSCameraUsageDescription) still comes once, and a
+        // refusal in Settings still holds: `.grant` cannot override it.
+        func webView(
+            _ webView: WKWebView,
+            requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+            initiatedByFrame frame: WKFrameInfo,
+            type: WKMediaCaptureType,
+            decisionHandler: @escaping (WKPermissionDecision) -> Void
+        ) {
+            let ours = origin.protocol == "https" && ["wrotate.com", "www.wrotate.com"].contains(origin.host)
+            decisionHandler(ours && frame.isMainFrame && type == .camera ? .grant : .prompt)
+        }
+
         // MARK: OAuth (PKCE — weekly security audit F1, mirrors Android 369f0fe1)
 
         /// Rewrite `redirect_to` to our custom scheme AND attach the code challenge, so GoTrue

@@ -85,6 +85,12 @@ export function filterByLanguageTimezone<T extends { timezone?: string | null }>
   });
 }
 
+// Segments whose members SQL lists: broadcast_segment_ids(p_segment)
+// (sql/2026-12-17-wear-test-launch-audiences.sql).
+export function isListedSegment(segment: string | undefined | null): boolean {
+  return segment === "has_watch" || segment === "wear_test_main" || segment === "wear_test_tried_mic";
+}
+
 // Whitelist of recognized segments. An unknown/typo'd segment used to fall through
 // batchSegment's pass-through and silently blast EVERY opted-in user, so anything
 // not matched here is rejected by validateBroadcastInput.
@@ -96,6 +102,7 @@ export function isKnownSegment(segment: string | undefined | null): boolean {
   if (segment === "year_recap") return true;               // members who have a year story
   if (segment === "year_recap_unseen") return true;        // ... and have not been past its cover
   if (segment === "batch_1" || segment === "batch_2" || segment === "batch_3") return true;
+  if (isListedSegment(segment)) return true;               // members listed by broadcast_segment_ids()
   if (segmentUserId(segment)) return true;                 // uid:<uuid>
   if (segmentLanguage(segment)) return true;               // lang_<code>
   const hasSuffix = /_\d+of\d+$/.test(segment);
@@ -123,7 +130,7 @@ export const ANNOUNCEMENT_MAX = 178;   // what a lock screen shows without cutti
 // The audiences announcement_audience() knows. An unknown one would reach nobody there.
 export function isAnnouncementSegment(segment: unknown): boolean {
   if (typeof segment !== "string") return false;
-  if (["all", "internal", "year_recap", "year_recap_unseen"].includes(segment)) return true;
+  if (["all", "internal", "year_recap", "year_recap_unseen", "has_watch"].includes(segment)) return true;
   return segmentUserId(segment) !== null;
 }
 // `action` is a key of the page's PROMO_ACTIONS (where a tap goes); none = the bell.

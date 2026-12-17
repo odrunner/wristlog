@@ -111,6 +111,7 @@ const CAMPAIGN_MSG_KEYS = {
   wear_reminder: "What's on your wrist today?",
   remeasure_d7: 'Did it hold its rate?', remeasure_d3: 'Did it hold its rate?', remeasure_d14: 'Did it hold its rate?',
   share_comment: 'Comments on shared pages',
+  wrist_test: 'Wear test reminders', wrist_test_expiring: 'Wear test reminders',
   // A broadcast with a queue row is counted under its label in the Broadcast rows, whatever its tag;
   // this row holds only one sent without the queue. Test sends and one-off cohort emails have their own.
   broadcast: 'Broadcasts sent directly', broadcast_test: 'Broadcast tests', cohort_blast: 'Cohort emails',
@@ -159,6 +160,7 @@ const CAMPAIGN_ONBOARDING = [
   'Look up any watch',
   'How accurate is your watch?',
   'See how every watch you own is running',
+  'Two photos show how your watch runs on your wrist',
   'Look up your own watch',
   'Let us fill in the details of your watches',
   'Add a watch with one photo',
@@ -167,7 +169,7 @@ const CAMPAIGN_ONBOARDING = [
 // Retargeted 2026-11-21 (sql/2026-11-21-onboarding-drip-targeting.sql): each
 // drip now has an audience, so no member receives all ten. Days 5, 12, 14 and 21
 // were rewritten 2026-11-26 (sql/2026-11-26-onboarding-drip-rewrite.sql).
-const CAMPAIGN_DRIP_DAYS = [1, 3, 4, 5, 6, 7, 9, 12, 14, 21];
+const CAMPAIGN_DRIP_DAYS = [1, 3, 4, 5, 6, 7, 9, 10, 12, 14, 21];
 // Connections / Comments / Mentions — the recurring social notifications. Their
 // own section: they are ongoing and comparable to each other, unlike finished sends.
 const CAMPAIGN_NOTIFICATIONS = ['Connections', 'Comments', 'Mentions'];
@@ -2373,6 +2375,11 @@ export function deferredPushAskMode({ authStatus, openedFromPush, iosVersion, as
   if (openedFromPush) return 'dialog';
   return cardSeen ? null : 'card';
 }
+export function wearPushAskShows({ authStatus, platform, iosVersion, asked, seen }) {
+  if (asked || seen) return false;
+  if (authStatus !== 'provisional' && authStatus !== 'notDetermined') return false;
+  return platform === 'android' || iosAtLeast(iosVersion, '2.6');
+}
 
 // Did this measurement run end without a reading in a way that counts toward the
 // troubleshoot tips? A weak or lost signal does not.
@@ -3855,6 +3862,7 @@ export const PROMO_AUDIENCES = {
   no_wishlist:     (c)   => (c.wishlistCount || 0) === 0,
   never_measured:  (c)   => !!c.canMeasure && (c.measureCount || 0) === 0,
   has_measured:    (c)   => !!c.canMeasure && (c.measureCount || 0) > 0,
+  can_wear_test:   (c)   => !!c.canMeasure && (c.watchCount || 0) > 0,
   no_clubs:        (c)   => (c.clubCount || 0) === 0,
   follows_few:     (c)   => (c.followingCount || 0) < 3,
   never_ranked:    (c)   => !c.rankedEver,

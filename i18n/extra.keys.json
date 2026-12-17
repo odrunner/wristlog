@@ -212,5 +212,7 @@
  "Appearance",
  "Light mode",
  "Dark mode",
- "Same as device"
+ "Same as device",
+ "{d}d {h}h",
+ "Turn on notifications and we will remind you in a day, when it is time for the second photo."
 ]

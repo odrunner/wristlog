@@ -32,7 +32,7 @@ const VERBATIM = [
   'wristWatchErrorMs', 'wristDriftMs', 'wristRate', 'wristAskStopped', 'wristTestPhase', 'wristCompareLine', 'wristSpanParts', 'photoExifTimes', 'photoShotEpoch', 'photoShotAcceptable',
   'TG_ALG_VERSION', 'TG_PRESETS', 'autoSuggestTags', 'buildGameQueue',
   'canDeleteComment', 'sessionSettleAction', 'decodeAuthUser', 'decodeAuthUserId', 'eloExpected', 'followNeedsRequest',
-  'badgeRevealNames', 'escAttr', 'escHtml', 'fmtDate', 'fmtMonYear', 'guessOEMStrap', 'imgSnippet', 'iosAtLeast', 'nativeAtLeast', 'nativePlatform',
+  'badgeRevealNames', 'escAttr', 'escHtml', 'fmtDate', 'fmtMonYear', 'guessOEMStrap', 'imgSnippet', 'iosAtLeast', 'wearPushAskShows', 'nativeAtLeast', 'nativePlatform',
   'inlineImages', 'isVideoUrl', 'isVideoPostLog', 'marketPriceRowHTML', 'matchIdentifiedToCollection', 'lookAlikeMatches',
   'msrCardHasEnoughData', 'unsavedReadingLabel', 'logAgainCandidate', 'shouldAutoKeepReading', 'groupReadingsByDay', 'filterDaysByRange', 'CHART_DOT_R', 'accuracyTrendSvg', 'accuracyStatus', 'summarizeWatchAccuracy', 'buildAccuracyOverview', 'watchModelName', 'msrPickerList', 'accuracyStripSvg', 'collectionValueSummary', 'priceFreshDays', 'neglectedWatches', 'msrCardResultText', 'msrCardShowScope', 'msrCardAmpText', 'normalizeLocation', 'onboardingChecklistState', 'parsePhotoUrl', 'displayImageFor', '_q2Ls',
   'nextWishlistView', 'nextCollView', 'posterUrlFor', 'rankWishlistByElo', 'rowToLog', 'rowToWatch', 'rowToWish',

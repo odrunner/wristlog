@@ -4,7 +4,7 @@ import { PROMO_AUDIENCES, promoAudienceMatches } from '../wrotate_test.js';
 // A fully-engaged user: every gap audience below should reject them. `all` and
 // the positive audiences (POSITIVE: they target something the member HAS done)
 // are the exceptions.
-const POSITIVE = new Set(['all', 'has_measured']);
+const POSITIVE = new Set(['all', 'has_measured', 'can_wear_test']);
 const FULL = {
   watchCount: 5, wearCount: 40, wishlistCount: 3, followingCount: 9,
   measureCount: 7, clubCount: 2, rankedEver: true, daysSinceSignup: 90, canMeasure: true,
@@ -48,6 +48,14 @@ describe('promoAudienceMatches', () => {
     expect(promoAudienceMatches('has_measured', { ...FULL, measureCount: 1, canMeasure: true })).toBe(true);
     expect(promoAudienceMatches('has_measured', { ...FULL, measureCount: 0, canMeasure: true })).toBe(false);
     expect(promoAudienceMatches('has_measured', { ...FULL, measureCount: 4, canMeasure: false })).toBe(false);
+  });
+
+  it('can_wear_test targets app members who own a watch, measured or not', () => {
+    expect(promoAudienceMatches('can_wear_test', FULL)).toBe(true);
+    expect(promoAudienceMatches('can_wear_test', { ...FULL, watchCount: 1, measureCount: 0 })).toBe(true);
+    expect(promoAudienceMatches('can_wear_test', { ...FULL, watchCount: 0 })).toBe(false);
+    expect(promoAudienceMatches('can_wear_test', { ...FULL, canMeasure: false })).toBe(false);
+    expect(promoAudienceMatches('can_wear_test', {})).toBe(false);
   });
 
   it('no_clubs targets people in no club', () => {

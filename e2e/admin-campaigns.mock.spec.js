@@ -94,11 +94,11 @@ test.describe('Admin — By Campaign grouping (mocked)', () => {
     expect(older).not.toContain('Mentions');
   });
 
-  test('onboarding drips keep their 1-10 numbering, with fun fact at 3', async ({ page }) => {
+  test('onboarding drips keep their 1-11 numbering, with fun fact at 3', async ({ page }) => {
     const labels = await renderLabels(page);
     expect(labels).toContain('2. Add your first watch');
     expect(labels).toContain('3. A fun fact about your watch');
-    expect(labels).toContain('9. Let us fill in the details of your watches');
+    expect(labels).toContain('10. Let us fill in the details of your watches');
     // The personalized variants collapsed rather than rendering one row each.
     expect(labels).not.toContain('A fun fact about your Seiko Sekonda');
     expect(labels).not.toContain('A fun fact about the Omega Speedmaster');

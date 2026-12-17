@@ -75,6 +75,70 @@ test.describe('Wear test flow (mocked)', () => {
     await expect(page.locator('#wrist-start-btn')).toBeVisible();
   });
 
+  // Every route in (the button, a launch message) must lead somewhere with no watch chosen.
+  const noWatch = (page) => page.evaluate(() => { document.getElementById('msr-watch-select').value = ''; return onMsrWatchChange(); });
+
+  test('with no watch chosen the button still shows: it opens the watch list, and the pick goes on to the camera', async ({ page }) => {
+    const calls = await boot(page);
+    await noWatch(page);
+    await fixShot(page, START);
+    await expect(page.locator('#wrist-start-btn')).toBeVisible();
+    await page.click('#wrist-start-btn');
+    await expect(page.locator('#msr-watch-picker')).toBeVisible();
+    await page.locator('#msr-watch-picker-list').getByText('Speedmaster').click();
+    await expect(page.locator('#wrist-ask')).toBeVisible();
+    await page.click('#wrist-ask-save');
+    await expect.poll(() => calls.testPosts.length).toBe(1);
+    expect(calls.testPosts[0].watch_id).toBe('w-omega');
+    await expect(page.locator('#msr-watch-picker')).toBeHidden();
+    await expect(page.locator('#wrist-entry')).toContainText('Wear test running since');   // still on the page
+  });
+
+  test('a watch picked that way with a test already running shows that test, no camera', async ({ page }) => {
+    await boot(page, { tests: [running()] });
+    await noWatch(page);
+    await fixShot(page, START);
+    await page.click('#wrist-start-btn');
+    await page.locator('#msr-watch-picker-list').getByText('Speedmaster').click();
+    await expect(page.locator('#wrist-entry')).toContainText('Ready to finish');
+    await expect(page.locator('#wrist-ask')).toBeHidden();
+  });
+
+  test('a launch link opens the watch list on Measure, or the test that is ready to finish', async ({ page }) => {
+    // Two watches: with one, Measure chooses it and the button is right there.
+    await boot(page, { watches: [WATCH, { ...WATCH, id: 'w-seiko', brand: 'Seiko', name: 'Alpinist' }] });
+    await page.evaluate(() => localStorage.removeItem('wristlog_msr_help_seen'));
+    await noWatch(page);
+    await page.evaluate(() => PROMO_ACTIONS.open_wear_test());
+    await expect(page.locator('#msr-watch-picker')).toBeVisible();
+    await expect(page.locator('#wrist-ask')).toBeHidden();      // the camera never opens unasked
+  });
+  test('... the test that is ready to finish', async ({ page }) => {
+    await boot(page, { tests: [running()] });
+    await noWatch(page);
+    await page.evaluate(() => PROMO_ACTIONS.open_wear_test());
+    await expect(page.locator('#wrist-entry')).toContainText('Ready to finish');
+    await expect(page.locator('#msr-watch-picker')).toBeHidden();
+  });
+
+  test('Help and What\'s New speak of it only to a member who has it', async ({ page }) => {
+    await boot(page, { on: false });
+    const hidden = () => page.evaluate(() => ['help-wear-test', 'wn-wear-test'].map(id => document.getElementById(id).classList.contains('hidden')));
+    expect(await hidden()).toEqual([true, true]);
+    await page.evaluate(() => { EXPERIMENTS.wrist_test = 'treatment'; document.dispatchEvent(new Event('experiments:loaded')); });
+    expect(await hidden()).toEqual([false, false]);
+  });
+
+  test('a member with quiet notifications is offered them once, after a test starts', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => { window._pushAuthStatus = 'provisional'; window._iosAppVersion = '2.12'; window._pushBridgeAvailable = () => true;
+      localStorage.removeItem('wr_push_hard_asked'); maybeWearPushAsk(); });
+    await expect(page.locator('#push-ask-modal')).toContainText('Know when your wear test is ready');
+    await page.evaluate(() => { document.getElementById('push-ask-modal').classList.add('hidden'); maybeWearPushAsk(); });
+    await page.waitForTimeout(1600);
+    await expect(page.locator('#push-ask-modal')).toBeHidden();
+  });
+
   // A portrait photo is taller than the phone screen; the photo gives way, never the buttons.
   for (const vp of [{ width: 375, height: 667 }, { width: 402, height: 874 }]) {
     test(`the time question fits a ${vp.width}x${vp.height} screen with a portrait photo: Save needs no scrolling`, async ({ page }) => {

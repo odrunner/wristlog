@@ -4,12 +4,14 @@ import {
   buildEmailContent,
   buildHtmlEmail,
   buildUnsubUrl,
+  buildWearTestEmail,
   commentQuote,
   DEFAULT_PREFS,
   effectivePrefs,
   esc,
   isValidRecord,
   pickMentionText,
+  reminderNeedsEmail,
   resolveActorName,
   shouldFetchCommentBody,
   TYPE_TO_CATEGORY,
@@ -43,7 +45,7 @@ Deno.test("TYPE_TO_CATEGORY — maps known types and omits hearts", () => {
 });
 
 Deno.test("DEFAULT_PREFS — matches DB defaults (clubs off)", () => {
-  assertEquals(DEFAULT_PREFS, { comments: true, mentions: true, clubs: false, friends: true });
+  assertEquals(DEFAULT_PREFS, { comments: true, mentions: true, clubs: false, friends: true, reminders: true });
 });
 
 Deno.test("isValidRecord — requires user_id and type", () => {
@@ -313,4 +315,31 @@ Deno.test("buildHtmlEmail — footer and button follow the language; English is 
   assertEquals(buildHtmlEmail("s", "b").includes("To change your preferences, open WRotate"), true);
   assertEquals(buildHtmlEmail("s", "b", undefined, "de").includes("Um deine Einstellungen zu ändern"), true);
   for (const lang of LANGS) assertEquals(EMAIL_STRINGS[lang].open.length > 0, true);
+});
+
+Deno.test("wear test reminder: emailed only when no push reaches the lock screen", () => {
+  const t = [{ token: "x" }];
+  assertEquals(reminderNeedsEmail(t, [{ status: "authorized" }]), false);
+  assertEquals(reminderNeedsEmail(t, []), false);                       // a token from an older build
+  assertEquals(reminderNeedsEmail(t, [{ status: "provisional" }]), true);
+  assertEquals(reminderNeedsEmail(t, [{ status: "denied" }]), true);
+  assertEquals(reminderNeedsEmail([], [{ status: "authorized" }]), true);
+  assertEquals(reminderNeedsEmail([], []), true);
+  assertEquals(reminderNeedsEmail(null, []), true);                     // lookup failed
+  assertEquals(reminderNeedsEmail(t, null), true);
+  assertEquals(TYPE_TO_CATEGORY.wrist_test, "reminders");
+  assertEquals(TYPE_TO_CATEGORY.wrist_test_expiring, "reminders");
+});
+
+Deno.test("wear test reminder: names the watch escaped, has its own button, every language", () => {
+  for (const lang of ["en", "es", "it", "fr", "tr", "de", "pt"] as const) {
+    for (const type of ["wrist_test", "wrist_test_expiring"]) {
+      const named = buildWearTestEmail(type, "Seiko <5>", lang), plain = buildWearTestEmail(type, "", lang);
+      assertEquals(named.body.includes("Seiko &lt;5&gt;"), true, lang);
+      assertEquals(/[{}]/.test(named.body + plain.body + named.subject), false, lang);
+      const html = buildHtmlEmail(named.subject, named.body, "https://x/unsub", lang, type);
+      assertEquals(html.includes("https://wrotate.com/p/go/?go=open_wear_test"), true);
+    }
+  }
+  assertEquals(buildWearTestEmail("wrist_test", "").subject, "Your wear test is ready to finish");
 });

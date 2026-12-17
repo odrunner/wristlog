@@ -372,20 +372,21 @@ describe('Help and What\'s New', () => {
     const modal = /<div id="whats-new-modal"[\s\S]*?closeWhatsNew\(\)">Close/.exec(idx)[0];
     const at = modal.indexOf('id="wn-year-recap"');
     expect(at).toBeGreaterThan(modal.indexOf('>December 2026<'));
-    expect(modal.indexOf('class="item-title"', modal.indexOf('>December 2026<'))).toBeGreaterThan(at);   // the first note of the month
+    // the first note of the month, after the wear test's (hidden until a member has it)
+    expect(modal.slice(0, at).match(/class="item-title"/g)).toHaveLength(1);
     expect(at).toBeLessThan(modal.indexOf('<div data-i18n-skip>'));
   });
   it('a hidden note does not light the What\'s New dot', () => {
     const v = idx.slice(idx.indexOf('function wnVersion('), idx.indexOf('function updateWnBadge('));
-    expect(v).toMatch(/if \(!withHidden\) copy\.querySelectorAll\('\.hidden'\)\.forEach\(\(n\) => n\.remove\(\)\)/);
+    expect(v).toMatch(/if \(withHidden !== true\) copy\.querySelectorAll\('\.hidden'\)\.forEach\(\(n\) => \{ if \(n\.id !== withHidden\) n\.remove\(\); \}\)/);
   });
   it('a member who read every note, hidden ones too, stays read while the year loads or fails to', () => {
     const seen = idx.slice(idx.indexOf('function wnSeen('), idx.indexOf('function updateWnBadge('));
-    expect(seen).toMatch(/return seen === wnVersion\(\) \|\| seen === wnVersion\(true\);/);
+    expect(seen).toMatch(/\[false, 'wn-year-recap', 'wn-wear-test', true\]\.some\(\(k\) => seen === wnVersion\(k\)\)/);
     expect(idx.slice(idx.indexOf('function updateWnBadge('), idx.indexOf("document.addEventListener('experiments:loaded', updateWnBadge)"))).toMatch(/!wnSeen\(\)/);
     // Opening What's New while the note is hidden keeps the mark that covers it.
     const open = idx.slice(idx.indexOf('function openWhatsNew('), idx.indexOf('function closeWhatsNew('));
-    expect(open).toMatch(/if \(safeLS\.get\('wristlog_wn_seen'\) !== wnVersion\(true\)\) safeLS\.set\('wristlog_wn_seen', wnVersion\(\)\);/);
+    expect(open).toMatch(/if \(!wnSeen\(\)\) safeLS\.set\('wristlog_wn_seen', wnVersion\(\)\);/);
   });
 });
 

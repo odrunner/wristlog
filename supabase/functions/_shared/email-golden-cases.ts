@@ -89,6 +89,14 @@ export function goldenCases(): Record<string, string> {
     const c = notify.buildEmailContent("friend_request", notify.resolveActorName(null, lang), undefined, undefined, lang)!;
     out[`notify/no-unsub/${lang}`] = notify.buildHtmlEmail(c.subject, c.body, undefined, lang);
 
+    // send-email: the wear test's two reminders, with the watch's name and without
+    for (const type of ["wrist_test", "wrist_test_expiring"]) {
+      for (const [k, name] of [["named", `Seiko 5 "Sports" <SRPD>`], ["plain", ""]]) {
+        const w = notify.buildWearTestEmail(type, name, lang);
+        out[`notify/${type}-${k}/${lang}`] = notify.buildHtmlEmail(w.subject, w.body, UNSUB, lang, type);
+      }
+    }
+
     // run-campaign: a drip, a drip whose button opens a screen, the footer-less queue row
     out[`campaign/drip/${lang}`] = campaign.buildHtmlEmail("Day 3", BODY, UNSUB, "Day 3: Measure your watch", lang);
     out[`campaign/go/${lang}`] = campaign.buildHtmlEmail("Day 7", BODY, UNSUB, "Day 7 — did it hold?", lang, "open_measure");

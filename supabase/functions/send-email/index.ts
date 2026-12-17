@@ -18,9 +18,12 @@ import {
   buildEmailContent,
   buildHtmlEmail,
   buildUnsubUrl,
+  buildWearTestEmail,
   effectivePrefs,
   isValidRecord,
+  isWearTestReminder,
   pickMentionText,
+  reminderNeedsEmail,
   resolveActorName,
   shouldFetchCommentBody,
   TYPE_TO_CATEGORY,
@@ -105,6 +108,17 @@ serve(async (req) => {
       return new Response(JSON.stringify({ skipped: "category disabled", category }), { status: 200 });
     }
 
+    if (isWearTestReminder(type)) {
+      const [tok, st] = await Promise.all([
+        supabase.from("device_tokens").select("token").eq("user_id", user_id),
+        supabase.from("push_auth_status").select("status").eq("user_id", user_id),
+      ]);
+      if (tok.error || st.error) console.error("[send-email] push status lookup failed:", tok.error ?? st.error);
+      if (!reminderNeedsEmail(tok.data, st.data)) {
+        return new Response(JSON.stringify({ skipped: "push reaches this member" }), { status: 200 });
+      }
+    }
+
     // Get recipient's email from auth.users (requires service role)
     const { data: authUser, error: authError } = await supabase.auth.admin.getUserById(user_id);
     if (authError || !authUser?.user?.email) {
@@ -161,7 +175,13 @@ serve(async (req) => {
     }
 
     // Build email content
-    const content = buildEmailContent(type, actorName, commentBody, mentionSource, lang);
+    let content: { subject: string; body: string } | null;
+    if (isWearTestReminder(type)) {
+      const { data: w } = await supabase.from("watches").select("brand, name").eq("id", dbRecord.ref_id).eq("user_id", user_id).maybeSingle();
+      content = buildWearTestEmail(type, w ? `${w.brand ?? ""} ${w.name ?? ""}`.trim() : "", lang);
+    } else {
+      content = buildEmailContent(type, actorName, commentBody, mentionSource, lang);
+    }
     if (!content) {
       return new Response(JSON.stringify({ skipped: "no template for type" }), { status: 200 });
     }
@@ -176,7 +196,7 @@ serve(async (req) => {
     const sig = await hmacSign(user_id, category, unsubKey);
     const unsubUrl = buildUnsubUrl(supabaseUrl, user_id, category, sig);
 
-    const html = buildHtmlEmail(content.subject, content.body, unsubUrl, lang);
+    const html = buildHtmlEmail(content.subject, content.body, unsubUrl, lang, type);
 
     // Send via SES
     const result = await sendEmail({
