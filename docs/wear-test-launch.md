@@ -8,7 +8,7 @@ The app part ships behind `experiment('wrist_test')`. Nothing below is sent or s
 | Before the trial | Drafts | `sql/2026-12-17-wear-test-launch-drafts.sql` |
 | Dec 22 | On for 20%, no announcement | Admin → Experiments → Wear test |
 | Jan 4 | Go or no-go | At least 10 members started, half of them finished, no camera dead ends (Admin → Usage) |
-| Tue Jan 5 | Everyone; promo card on; onboarding day 10 on; day 7 and day 9 lines added | Admin |
+| Tue Jan 5 | Everyone; What's New note added; promo card on; onboarding day 10 on; day 7 and day 9 lines added | Admin |
 | Thu Jan 7 | Push and bell, audience "Has a watch" | Admin → Broadcast → Announcement |
 | Tue Jan 12 | The two emails | Admin → Broadcast → drafts |
 | Jan 26 | Results | Goal: 60 members start, half finish |
@@ -25,6 +25,16 @@ There is no draft state for an announcement, so the text is here. Button action:
 - Day 9, before "The WRotate team": `You can also see how a watch runs on your wrist: tap <b>Wear test</b> on the Measure page.<br><br>`
 
 Edit them in Admin → campaigns. The translations refresh on the next daily run.
+
+## What's New, on launch day only
+Goes first under January 2027 in `#whats-new-modal`. Keep the wording: the translations are already in `i18n/<lang>.json`. After adding it, run `node scripts/i18n.mjs extract` and `build`.
+
+```html
+      <div class="stack-3">
+        <div class="item-title">Wear Test: Accuracy on Your Wrist</div>
+        <div class="body-muted">Two photos, a day apart, show how your watch runs while you wear it. On <strong>Measure</strong>, tap <strong>Wear test</strong>, photograph the dial and check the time it shows. We remind you in a day to take the second photo, and you get a rate in seconds per day. It works for quartz watches too. The photos are private unless you post them.</div>
+      </div>
+```
 
 ## Audiences
 `broadcast_segment_ids(p_segment)`: `has_watch`, `wear_test_main`, `wear_test_tried_mic`. The last two share nobody. Reminder emails go only to a member whose phone does not show the push (`reminderNeedsEmail` in `send-email/lib.ts`).

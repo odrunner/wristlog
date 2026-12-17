@@ -121,12 +121,13 @@ test.describe('Wear test flow (mocked)', () => {
     await expect(page.locator('#msr-watch-picker')).toBeHidden();
   });
 
-  test('Help and What\'s New speak of it only to a member who has it', async ({ page }) => {
+  test('Help speaks of it only to a member who has it; What\'s New says nothing before the launch', async ({ page }) => {
     await boot(page, { on: false });
-    const hidden = () => page.evaluate(() => ['help-wear-test', 'wn-wear-test'].map(id => document.getElementById(id).classList.contains('hidden')));
-    expect(await hidden()).toEqual([true, true]);
+    const hidden = () => page.evaluate(() => document.getElementById('help-wear-test').classList.contains('hidden'));
+    expect(await hidden()).toBe(true);
     await page.evaluate(() => { EXPERIMENTS.wrist_test = 'treatment'; document.dispatchEvent(new Event('experiments:loaded')); });
-    expect(await hidden()).toEqual([false, false]);
+    expect(await hidden()).toBe(false);
+    expect(await page.locator('#whats-new-modal').textContent()).not.toMatch(/wear test/i);
   });
 
   test('a member with quiet notifications is offered them once, after a test starts', async ({ page }) => {
