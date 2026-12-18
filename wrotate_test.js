@@ -160,7 +160,7 @@ const CAMPAIGN_ONBOARDING = [
   'Look up any watch',
   'How accurate is your watch?',
   'See how every watch you own is running',
-  'Two photos show how your watch runs on your wrist',
+  'Two photos show how accurate your watch is',
   'Look up your own watch',
   'Let us fill in the details of your watches',
   'Add a watch with one photo',

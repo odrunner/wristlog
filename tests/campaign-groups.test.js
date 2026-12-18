@@ -37,7 +37,7 @@ describe('campaignSubject — emails tagged with a message id', () => {
     expect(campaignSubject('msg:drip_d4')).toBe('A fun fact about your watch');
     expect(campaignSubject('msg:drip_d21')).toBe('Add a watch with one photo');
     expect(campaignGroupOf(campaignSubject('msg:drip_d7'), new Set()).group).toBe(0);
-    expect(campaignSubject('msg:drip_d10')).toBe('Two photos show how your watch runs on your wrist');
+    expect(campaignSubject('msg:drip_d10')).toBe('Two photos show how accurate your watch is');
     expect(campaignSubject('msg:wrist_test')).toBe('Wear test reminders');
     expect(campaignSubject('msg:wrist_test_expiring')).toBe('Wear test reminders');
     expect(campaignSubject('msg:drip_d2')).toBe('msg:drip_d2');
@@ -156,7 +156,7 @@ describe('campaignGroupOf', () => {
     'Look up any watch',
     'How accurate is your watch?',
     'See how every watch you own is running',
-    'Two photos show how your watch runs on your wrist',
+    'Two photos show how accurate your watch is',
     'Look up your own watch',
     'Let us fill in the details of your watches',
   ];
@@ -316,7 +316,7 @@ describe('index.html mirrors the campaign constants', () => {
       'Look up any watch',
       'How accurate is your watch?',
       'See how every watch you own is running',
-      'Two photos show how your watch runs on your wrist',
+      'Two photos show how accurate your watch is',
       'Look up your own watch',
       'Let us fill in the details of your watches',
       'Add a watch with one photo',
