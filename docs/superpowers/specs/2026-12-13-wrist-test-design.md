@@ -144,10 +144,11 @@ It is normal for these to differ.   (one line, see below)
 
    The line under the microphone number (owner, 2026-12-13): when the two
    differ by more than the wear test's ±, "It is normal for these to differ. The
-   microphone hears the watch for a few seconds. This reading covers all the
-   time between the photos, and the rate changes with position, temperature
-   and how fully the watch is wound." (reworded 2026-12-17: the watch may
-   spend that time on a desk, so the line does not say it was worn.) When
+   microphone reads the movement right now. The wear test shows what the
+   watch gained or lost in real use between the photos, where position,
+   temperature and how fully it is wound all play a part." (reworded
+   2026-12-17: it does not say the watch was worn, and it does not talk the
+   microphone down; the two are different ways to measure.) When
    they agree within the ±, "This matches your microphone reading." With no
    microphone reading for the watch, neither the number nor a line is shown.
    It never says which number is right.

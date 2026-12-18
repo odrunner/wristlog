@@ -18,11 +18,11 @@ iOS 2.13 (stops the repeated camera question) should be approved before Jan 5. T
 ## Announcement text
 There is no draft state for an announcement, so the text is here. Button action: "Open the wear test".
 
-> New: the wear test. Two photos a day apart show how many seconds a day your watch gains or loses.
+> New: the wear test. Two photos a day apart show what your watch gains or loses in real use.
 
 ## Onboarding lines, on launch day only
-- Day 7, before "Tap below to measure your watch.": `Quartz watch, or no luck with the microphone? Try the <b>wear test</b>: two photos, a day apart.<br><br>`
-- Day 9, before "The WRotate team": `You can also measure a watch over a full day: tap <b>Wear test</b> on the Measure page.<br><br>`
+- Day 7, before "Tap below to measure your watch.": `There is a second way to measure, and it works for quartz watches too: the <b>wear test</b>, two photos a day apart.<br><br>`
+- Day 9, before "The WRotate team": `You can also measure a watch over a day or more of real use: tap <b>Wear test</b> on the Measure page.<br><br>`
 
 Edit them in Admin → campaigns. The translations refresh on the next daily run.
 
