@@ -1,6 +1,6 @@
 # Wear test launch
 
-**Launched for everyone on 2026-12-17** at the owner's call, without the 20% trial and without waiting for iOS 2.13: experiment `won` at 100%, What's New note, promo card, onboarding day 10 and the day 7 and 9 lines all went on that day. The push and bell went out the same day (`sql/2026-12-17-wear-test-launch-push.sql`); the two emails are scheduled for 2026-12-18 17:00 UTC, everyone at once (Admin → Broadcast → Scheduled, where they can be cancelled). The table below is the original plan.
+**Launched for everyone on 2026-12-17** at the owner's call, without the 20% trial and without waiting for iOS 2.13: experiment `won` at 100%, What's New note, promo card, onboarding day 10 and the day 7 and 9 lines all went on that day. The push and bell went out the same day (`sql/2026-12-17-wear-test-launch-push.sql`); the two emails are scheduled for 2026-12-18 11:00 UTC (6 am Eastern), everyone at once (Admin → Broadcast → Scheduled, where they can be cancelled). The table below is the original plan.
 
 | When | What | How |
 |---|---|---|
