@@ -176,7 +176,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=443f691e', it: 'i18n/it.js?v=73984c61', fr: 'i18n/fr.js?v=3d788939', tr: 'i18n/tr.js?v=069f4b9f', de: 'i18n/de.js?v=525e5f9e', pt: 'i18n/pt.js?v=041a2547' };
+      var FILES = { es: 'i18n/es.js?v=64ff5c2b', it: 'i18n/it.js?v=0234b6a0', fr: 'i18n/fr.js?v=ae4cf8a2', tr: 'i18n/tr.js?v=8cacf645', de: 'i18n/de.js?v=4e295424', pt: 'i18n/pt.js?v=60318cb2' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -2667,6 +2667,10 @@
     <div class="u-maxh-60vh" style="overflow-y:auto;">
       <div class="stack-3">
         <span class="eyebrow eyebrow-muted">December 2026</span>
+      </div>
+      <div class="stack-3">
+        <div class="item-title">Wear Test: A Second Way to Measure</div>
+        <div class="body-muted">Two photos, a day or more apart, show what your watch gains or loses in real use. On <strong>Measure</strong>, tap <strong>Wear test</strong>, photograph the dial and check the time it shows. We remind you in a day to take the second photo, and you get a rate in seconds per day. It works for quartz watches too. The photos are private unless you post them.</div>
       </div>
       <!-- Shown only to a member whose year has loaded (renderYearRecapEntry); hidden notes do not light the dot (wnVersion). -->
       <div class="stack-3 hidden" id="wn-year-recap">
@@ -9275,7 +9279,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '17.19.30';
+const APP_VERSION = '17.19.51';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments

@@ -1,6 +1,6 @@
 # Wear test launch
 
-The app part ships behind `experiment('wrist_test')`. Nothing below is sent or switched on without the owner's go-ahead.
+**Launched for everyone on 2026-12-17** at the owner's call, without the 20% trial and without waiting for iOS 2.13: experiment `won` at 100%, What's New note, promo card, onboarding day 10 and the day 7 and 9 lines all went on that day. The push and the two emails still wait for the owner's go-ahead. The table below is the original plan.
 
 | When | What | How |
 |---|---|---|
