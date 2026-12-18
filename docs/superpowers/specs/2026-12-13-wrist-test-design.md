@@ -143,8 +143,11 @@ It is normal for these to differ.   (one line, see below)
 ```
 
    The line under the microphone number (owner, 2026-12-13): when the two
-   differ by more than the wear test's ±, "It is normal for these to differ. A
-   watch runs differently through a day of wear than lying on a desk." When
+   differ by more than the wear test's ±, "It is normal for these to differ. The
+   microphone hears the watch for a few seconds. This reading covers all the
+   time between the photos, and the rate changes with position, temperature
+   and how fully the watch is wound." (reworded 2026-12-17: the watch may
+   spend that time on a desk, so the line does not say it was worn.) When
    they agree within the ±, "This matches your microphone reading." With no
    microphone reading for the watch, neither the number nor a line is shown.
    It never says which number is right.

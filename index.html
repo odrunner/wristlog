@@ -176,7 +176,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=d8967757', it: 'i18n/it.js?v=d0a6a2bf', fr: 'i18n/fr.js?v=6515e168', tr: 'i18n/tr.js?v=fdefeefb', de: 'i18n/de.js?v=d91ba979', pt: 'i18n/pt.js?v=17c925c8' };
+      var FILES = { es: 'i18n/es.js?v=4f5e376b', it: 'i18n/it.js?v=e4b6604e', fr: 'i18n/fr.js?v=4ef85f29', tr: 'i18n/tr.js?v=56ca2db7', de: 'i18n/de.js?v=bc90f7c2', pt: 'i18n/pt.js?v=3f77831a' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -4430,7 +4430,7 @@
             <div class="help-step-num">—</div>
             <div class="help-step-body">
               <div class="help-step-title">Why it can differ from the microphone</div>
-              <div class="help-step-desc">The microphone measures a watch lying still for a few seconds. On your wrist it changes position and temperature all day, so a different number is normal.</div>
+              <div class="help-step-desc">The microphone hears the watch for a few seconds. A wear test covers all the time between the two photos, and the rate changes with position, temperature and how fully the watch is wound. A different number is normal.</div>
             </div>
           </div>
           <div class="help-step">
@@ -9275,7 +9275,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '16.22.11';
+const APP_VERSION = '17.18.46';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -22769,7 +22769,7 @@ function wristResultShow() {
   const line = wristCompareLine(r.rate, r.pm, R.micRate);
   const mic = line ? `<div class="panel panel-pad-3 stack-3">
       <div class="row-between"><span class="text-meta">${escHtml(tx('Microphone, on the desk'))}</span><span class="title-sm">${escHtml(wristSigned(R.micRate))} s/d</span></div>
-      <div class="text-meta u-mt-1">${escHtml(line === 'match' ? tx('This matches your microphone reading.') : tx('It is normal for these to differ. A watch runs differently through a day of wear than lying on a desk.'))}</div>
+      <div class="text-meta u-mt-1">${escHtml(line === 'match' ? tx('This matches your microphone reading.') : tx('It is normal for these to differ. The microphone hears the watch for a few seconds. This reading covers all the time between the photos, and the rate changes with position, temperature and how fully the watch is wound.'))}</div>
     </div>` : '';
   const startErr = R.test.start_error_ms, startTrue = Date.parse(R.test.start_true_at);
   const shown = new Date(startTrue + startErr), p2 = n => String(n).padStart(2, '0');
