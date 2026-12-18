@@ -368,13 +368,13 @@ describe('Help and What\'s New', () => {
     expect(body).toMatch(/\['year-recap-entry', 'help-year-recap', 'wn-year-recap'\]/);
     expect(body).toMatch(/updateWnBadge\(\);/);
   });
-  it('the What\'s New note sits in December under the wear test note (launched 2026-12-17), above the older notes that stay English', () => {
+  it('the What\'s New note stays first, above the later notes (the wear test note follows it) and the older ones that stay English', () => {
     const modal = /<div id="whats-new-modal"[\s\S]*?closeWhatsNew\(\)">Close/.exec(idx)[0];
     const at = modal.indexOf('id="wn-year-recap"');
     expect(at).toBeGreaterThan(modal.indexOf('>December 2026<'));
-    const dec = modal.slice(modal.indexOf('>December 2026<'), at);
-    expect(dec.match(/class="item-title"/g)).toHaveLength(1);   // only the wear test note is newer
-    expect(dec).toContain('Wear Test: A Second Way to Measure');
+    expect(modal.indexOf('class="item-title"', modal.indexOf('>December 2026<'))).toBeGreaterThan(at);   // the first note of the month
+    const titles = [...modal.slice(at).matchAll(/class="item-title">([^<]+)</g)].map((m) => m[1]);
+    expect(titles.slice(0, 3)).toEqual(['Year on the Wrist', 'Wear Test: A Second Way to Measure', 'A Clock for Setting Your Watch']);
     expect(at).toBeLessThan(modal.indexOf('<div data-i18n-skip>'));
   });
   it('a hidden note does not light the What\'s New dot', () => {
