@@ -15,8 +15,8 @@ ON CONFLICT (key) DO NOTHING;
 -- The feed card.
 INSERT INTO public.promo_slots
   (eyebrow, heading, body, cta_label, cta_action, audience, status, variant, size, priority, max_impressions)
-SELECT 'New', 'How does your watch run on your wrist?',
-  'Two photos, a day apart. See how your watch runs on your wrist, quartz included.',
+SELECT 'New', 'Wear test: accuracy from two photos',
+  'Photograph your watch now and again a day later to see how many seconds a day it gains or loses. Quartz included.',
   'Open the wear test', 'open_wear_test', 'can_wear_test', 'draft', 'band', 'prompt', 0, 3
 WHERE NOT EXISTS (SELECT 1 FROM public.promo_slots WHERE cta_action = 'open_wear_test');
 
