@@ -84,7 +84,7 @@ How the member tells us the watch's time
 
 ## What the member sees
 
-Name: **Wear test** (owner, 2026-12-13), with the line "Two photos, a day apart." under the button. Readings are labelled "On the wrist" in the history. Entry is on the Measure page only (owner). Older text below still says "wrist test"; the member-facing name is Wear test.
+Name: **Wear test** (owner, 2026-12-13), with the line "Two photos, a day apart." under the button. Readings are labelled "Wear test" (was "On the wrist" until 2026-12-17: the labels use the name and do not say where the watch was) in the history. Entry is on the Measure page only (owner). Older text below still says "wrist test"; the member-facing name is Wear test.
 
 Entry (builder's choice of exact placement, see Left to the builder): on the
 Measure page, for the watch selected there, beside the microphone measurement.
@@ -131,7 +131,7 @@ Omega Speedmaster
 
 The watch gained 5.5 s in that time.
 
-Microphone, on the desk        +2.4 s/d      (latest microphone reading for
+Microphone                     +2.4 s/d      (latest microphone reading for
                                               this watch, when there is one)
 It is normal for these to differ.   (one line, see below)
 [ start photo ]  [ finish photo ]

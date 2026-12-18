@@ -176,7 +176,7 @@
        which also stamps the ?v= hash below (docs/i18n.md). -->
   <script>
     (function () {
-      var FILES = { es: 'i18n/es.js?v=4f5e376b', it: 'i18n/it.js?v=e4b6604e', fr: 'i18n/fr.js?v=4ef85f29', tr: 'i18n/tr.js?v=56ca2db7', de: 'i18n/de.js?v=bc90f7c2', pt: 'i18n/pt.js?v=3f77831a' };
+      var FILES = { es: 'i18n/es.js?v=e837f24e', it: 'i18n/it.js?v=c584c466', fr: 'i18n/fr.js?v=62fd4687', tr: 'i18n/tr.js?v=e254d4e2', de: 'i18n/de.js?v=08ba8aa7', pt: 'i18n/pt.js?v=41635f70' };
       var m = /[?&]lang=([a-z]{2})\b/.exec(location.search);
       if (m) safeLS.set('wr_lang', m[1]);
       var lang = safeLS.get('wr_lang');
@@ -4423,7 +4423,7 @@
             <div class="help-step-num">—</div>
             <div class="help-step-body">
               <div class="help-step-title">Read the result</div>
-              <div class="help-step-desc">The rate is how many seconds a day the watch gained or lost while you wore it, and the &plusmn; shows how precise it is. It is saved in the watch&#8217;s accuracy history as <strong>On the wrist</strong>.</div>
+              <div class="help-step-desc">The rate is how many seconds a day the watch gained or lost between the two photos, and the &plusmn; shows how precise it is. It is saved in the watch&#8217;s accuracy history as <strong>Wear test</strong>.</div>
             </div>
           </div>
           <div class="help-step">
@@ -9275,7 +9275,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '17.18.46';
+const APP_VERSION = '17.19.08';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -22768,7 +22768,7 @@ function wristResultShow() {
   const w = watches.find(x => x.id === R.test.watch_id), r = R.r;
   const line = wristCompareLine(r.rate, r.pm, R.micRate);
   const mic = line ? `<div class="panel panel-pad-3 stack-3">
-      <div class="row-between"><span class="text-meta">${escHtml(tx('Microphone, on the desk'))}</span><span class="title-sm">${escHtml(wristSigned(R.micRate))} s/d</span></div>
+      <div class="row-between"><span class="text-meta">${escHtml(tx('Microphone'))}</span><span class="title-sm">${escHtml(wristSigned(R.micRate))} s/d</span></div>
       <div class="text-meta u-mt-1">${escHtml(line === 'match' ? tx('This matches your microphone reading.') : tx('It is normal for these to differ. The microphone hears the watch for a few seconds. This reading covers all the time between the photos, and the rate changes with position, temperature and how fully the watch is wound.'))}</div>
     </div>` : '';
   const startErr = R.test.start_error_ms, startTrue = Date.parse(R.test.start_true_at);
@@ -22777,7 +22777,7 @@ function wristResultShow() {
   const pic = (url) => url ? `<img alt="" src="${escAttr(url)}">` : '<div></div>';
   const cap = (ms, entered) => `<div><div class="text-meta">${escHtml(wristWhen(ms, true))}</div>
       <div class="text-meta">${escHtml(tx('watch {time}', { time: entered }))}</div></div>`;
-  document.getElementById('wrist-result-body').innerHTML = `<div class="eyebrow u-ta-center stack-1">${escHtml(tx('Rate on the wrist'))}</div>
+  document.getElementById('wrist-result-body').innerHTML = `<div class="eyebrow u-ta-center stack-1">${escHtml(tx('Wear test'))}</div>
     <div class="title-sm u-ta-center stack-2">${escHtml(w ? `${w.brand} ${w.name}`.trim() : '')}</div>
     <div id="wrist-result-rate" class="u-fs-3xl u-fw-bold u-ta-center">${escHtml(wristSigned(r.rate))}</div>
     <div class="text-meta u-ta-center">${escHtml(tx('seconds per day'))}</div>
@@ -42024,7 +42024,7 @@ function renderMsrHistoryView() {
         const t = new Date(r.created_at).toLocaleTimeString(I18N_DATE_LOCALE, { hour: 'numeric', minute: '2-digit' });
         // A wear-test reading (two photos) has no amplitude or beat error: it says what it is, with its ± and length.
         const extra = r.source === 'wrist'
-          ? [tx('On the wrist'), r.rate_std != null && r.duration_seconds ? tx('±{pm} s/day over {span}', { pm: Number(r.rate_std).toFixed(1), span: wristSpan(r.duration_seconds / 86400) }) : ''].filter(Boolean).join(' · ')
+          ? [tx('Wear test'), r.rate_std != null && r.duration_seconds ? tx('±{pm} s/day over {span}', { pm: Number(r.rate_std).toFixed(1), span: wristSpan(r.duration_seconds / 86400) }) : ''].filter(Boolean).join(' · ')
           : [r.amplitude ? tx('Amp {n}°', { n: r.amplitude }) : '', r.beat_error != null ? tx('BE {n}ms', { n: Number(r.beat_error).toFixed(2) }) : ''].filter(Boolean).join(' · ');
         return `<div class="row-between u-pt-1 u-pr-0 u-pb-1 u-pl-4 u-fs-sm u-bdt-1px-dashed-border">
           <div><span class="u-fw-semibold">${_fmtRateSigned(r.rate)}</span>${extra ? `<span class="u-c-muted u-ml-1-5">${extra}</span>` : ''}<span class="text-caption u-ml-1-5">${t}</span></div>

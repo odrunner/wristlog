@@ -484,7 +484,7 @@ test.describe('Wear test flow (mocked)', () => {
     await page.click('.acc-ov-row[data-watch-id="w-omega"]');
     await page.locator('#msr-hist-days .card').first().click();
     const row = page.locator('#msr-hist-days .card').first();
-    await expect(row).toContainText('On the wrist');
+    await expect(row).toContainText('Wear test');
     await expect(row).toContainText('±1.2 s/day over 1d 4h');
     await expect(row).not.toContainText('BE');
     await row.locator('button[aria-label="Discard reading"]').click();
