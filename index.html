@@ -9295,7 +9295,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '19.13.18';
+const APP_VERSION = '19.13.54';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -26741,12 +26741,14 @@ const FACTORY_STATUS_LABELS = {
   building: 'Being built', reviewing: 'Being checked', ready: 'Built, ready to ship', shipping: 'Going live',
   live: 'Live', stuck: 'Stuck', dropped: 'Dropped',
 };
-const FACTORY_LANES = { auto: 'Ships by itself', approval: 'Needs your approval at each step', never: 'Not one for the factory to build' };
+const FACTORY_LANES = { auto: 'Ships by itself', approval: 'Needs your approval at each step', never: 'The factory will not do this' };
 // _factoryData: the last list that came back (null until one has); _factoryReq numbers the
-// fetches so only the newest may paint; _factoryFails counts failed fetches in a row.
-let _factoryData = null, _factoryTimer = null, _factoryChangeId = null, _factoryReq = 0, _factoryFails = 0;
+// fetches so only the newest may paint; _factoryFails counts failed fetches in a row;
+// _factoryPausing is true while a Pause/Resume call runs.
+let _factoryData = null, _factoryTimer = null, _factoryChangeId = null, _factoryReq = 0, _factoryFails = 0, _factoryPausing = false;
 
-async function loadAdminFactory() {
+// `fromPoll`: the 30-second refresh, which leaves the list alone while a note is being typed.
+async function loadAdminFactory(fromPoll) {
   if (currentUser?.id !== ADMIN_USER_ID) return;
   const req = ++_factoryReq;
   let data = null;
@@ -26755,15 +26757,15 @@ async function loadAdminFactory() {
     if (!error && d && typeof d === 'object' && !Array.isArray(d)) data = d;
   } catch (e) { /* not set up yet, or out of reach: handled below */ }
   if (req !== _factoryReq) return;  // a newer fetch has started: its answer wins
-  if (data) { _factoryData = data; _factoryFails = 0; renderAdminFactory(); return; }
+  if (data) { _factoryData = data; _factoryFails = 0; renderAdminFactory(fromPoll); return; }
   _factoryFails++;
   // Never reached it: most likely the SQL is not applied yet. Once it has answered,
-  // keep the last list on screen and say the refresh failed.
-  if (_factoryData) toast('Could not reach the factory just now.', 'error');
-  renderAdminFactory();
+  // keep the last list on screen and say the refresh failed (once for a run of failures).
+  if (_factoryData && _factoryFails === 1) toast('Could not reach the factory just now.', 'error');
+  renderAdminFactory(fromPoll);
 }
 
-function renderAdminFactory() {
+function renderAdminFactory(fromPoll) {
   const listEl = document.getElementById('admin-factory-list');
   const compose = document.getElementById('factory-compose');
   if (!listEl || !compose) return;
@@ -26775,17 +26777,26 @@ function renderAdminFactory() {
   }
   compose.classList.remove('hidden');
   // Three failed fetches in a row: an unreachable factory must not read as a healthy one.
-  const line = _factoryFails >= 3 ? { text: 'Could not reach the factory.', warn: true } : factoryStatusLine(data, Date.now());
+  const now = Date.now();
+  const line = _factoryFails >= 3 ? { text: 'Could not reach the factory.', warn: true }
+    : factoryStatusLine(data, now, factoryWorking(data.items, now), factoryClock);
   const status = document.getElementById('factory-status');
   status.textContent = line.text;
   status.className = line.warn ? 'text-meta u-c-danger-text' : 'text-meta';
-  document.getElementById('factory-pause-btn').textContent = data.state && data.state.paused ? 'Resume' : 'Pause';
+  const pause = document.getElementById('factory-pause-btn');
+  pause.textContent = data.state && data.state.paused ? 'Resume' : 'Pause';
+  // Pause/Resume is decided from the state on screen: not while that may be out of date.
+  pause.disabled = _factoryPausing || _factoryFails > 0;
+  const noteEl = _factoryChangeId ? document.getElementById('factory-note-' + _factoryChangeId) : null;
+  // The owner is typing a note: a poll leaves the list (and the field) alone, so a phone
+  // keyboard stays up. The list catches up on the next poll after the note closes or loses
+  // focus, or at once when the owner acts.
+  if (fromPoll && noteEl && document.activeElement === noteEl) return;
   const g = factoryGroups(data.items);
   // A change note belongs to a planned item; once that item has moved on, the note goes.
   if (_factoryChangeId && !g.waiting.some(it => it.id === _factoryChangeId && it.status === 'planned')) _factoryChangeId = null;
   // Carry an open note's text and focus across the re-render.
-  const noteEl = _factoryChangeId ? document.getElementById('factory-note-' + _factoryChangeId) : null;
-  const note = noteEl ? { value: noteEl.value, focused: document.activeElement === noteEl, start: noteEl.selectionStart, end: noteEl.selectionEnd } : null;
+  const note = noteEl && _factoryChangeId ? { value: noteEl.value, focused: document.activeElement === noteEl, start: noteEl.selectionStart, end: noteEl.selectionEnd } : null;
   listEl.innerHTML = _factorySection('factory-waiting', 'Waiting for you', g.waiting, 'Nothing waiting for you.')
     + _factorySection('factory-progress', 'In progress', g.progress, 'Nothing in progress.')
     + _factorySection('factory-done', 'Done', g.done, 'Nothing done yet.');
@@ -26809,13 +26820,17 @@ function _factoryItemHtml(it) {
   const text = v => escHtml(String(v));
   const drop = `<button type="button" class="btn btn-danger btn-sm" data-id="${id}" onclick="factoryDecide(this.dataset.id, 'drop')">Drop</button>`;
   let buttons = '';
-  if (it.status === 'planned') buttons = `<button type="button" class="btn btn-primary btn-sm" data-id="${id}" onclick="factoryDecide(this.dataset.id, 'approve')">Approve</button>`
+  // Drop is offered wherever the owner may still stop an item that is not being worked on.
+  if (it.status === 'idea' || it.status === 'queued' || it.status === 'stuck') buttons = drop;
+  else if (it.status === 'planned') buttons = `<button type="button" class="btn btn-primary btn-sm" data-id="${id}" onclick="factoryDecide(this.dataset.id, 'approve')">Approve</button>`
     + `<button type="button" class="btn btn-ghost btn-sm" data-id="${id}" onclick="factoryOpenChange(this.dataset.id)">Change</button>` + drop;
   else if (it.status === 'ready') buttons = `<button type="button" class="btn btn-primary btn-sm" data-id="${id}" onclick="factoryDecide(this.dataset.id, 'ship')">Ship</button>` + drop;
   else if (it.status === 'live') buttons = `<button type="button" class="btn btn-ghost btn-sm" data-id="${id}" onclick="factoryDecide(this.dataset.id, 'undo')">Undo</button>`;
   const waiting = it.status === 'planned' || it.status === 'ready';
   const laneKey = it.lane || plan.lane;
-  const lane = waiting && typeof laneKey === 'string' && Object.prototype.hasOwnProperty.call(FACTORY_LANES, laneKey) ? FACTORY_LANES[laneKey] : '';
+  // An idea the planner would not take on: its summary says why.
+  const refused = it.status === 'dropped' && laneKey === 'never';
+  const lane = (waiting || refused) && typeof laneKey === 'string' && Object.prototype.hasOwnProperty.call(FACTORY_LANES, laneKey) ? FACTORY_LANES[laneKey] : '';
   const questions = Array.isArray(plan.questions) ? plan.questions.filter(q => typeof q === 'string' && q.trim()) : [];
   const pr = it.status === 'ready' && typeof it.pr_url === 'string' && it.pr_url.startsWith('https://github.com/')
     ? `<a class="text-gold" href="${escAttr(it.pr_url)}" target="_blank" rel="noopener">Pull request</a>` : '';
@@ -26826,7 +26841,7 @@ function _factoryItemHtml(it) {
     </div>` : '';
   return `<div class="list-row u-fd-column u-items-flex-start u-bdb-1px-solid-border" data-factory-id="${id}">
     <div class="u-fw-semibold u-ws-pre-wrap u-wb-break-word">${text(it.text || '')}</div>
-    ${plan.summary && waiting ? `<div class="u-ws-pre-wrap u-wb-break-word">${text(plan.summary)}</div>` : ''}
+    ${plan.summary && (waiting || refused) ? `<div class="u-ws-pre-wrap u-wb-break-word">${text(plan.summary)}</div>` : ''}
     <div class="text-meta">${text(FACTORY_STATUS_LABELS[it.status] || it.status || '')}${lane ? ' · ' + lane : ''}</div>
     ${waiting ? questions.map(q => `<div class="u-ws-pre-wrap u-wb-break-word">Question: ${text(q)}</div>`).join('') : ''}
     ${it.status === 'stuck' && it.last_error ? `<div class="text-danger u-ws-pre-wrap u-wb-break-word">${text(it.last_error)}</div>` : ''}
@@ -26867,10 +26882,12 @@ async function factorySubmit() {
 async function factoryDecide(id, decision) {
   if (decision === 'drop' && !await showConfirm('Nothing more is done with this idea.', { title: 'Drop this idea?', confirmLabel: 'Drop' })) return;
   if (decision === 'undo' && !await showConfirm('The factory takes this change back out of the live app.', { title: 'Undo this change?', confirmLabel: 'Undo' })) return;
-  _factoryChangeId = null;
   const buttons = _factoryRowButtons(id);
   _factoryHold(buttons, true);
-  if (!await _factoryCall('factory_decide', { p_id: id, p_decision: decision }, decision)) _factoryHold(buttons, false);
+  const ok = await _factoryCall('factory_decide', { p_id: id, p_decision: decision }, decision);
+  // An open note goes only with its own item, and only when the call went through.
+  if (ok && _factoryChangeId === id) _factoryChangeId = null;
+  if (!ok) _factoryHold(buttons, false);
   loadAdminFactory();
 }
 
@@ -26896,15 +26913,17 @@ async function factorySendChange(id) {
 async function factoryTogglePause() {
   const btn = document.getElementById('factory-pause-btn');
   const paused = !!(_factoryData && _factoryData.state && _factoryData.state.paused);
+  _factoryPausing = true;
   btn.disabled = true;
   await _factoryCall('factory_set_paused', { p_paused: !paused }, paused ? 'resume the factory' : 'pause the factory');
   await loadAdminFactory();
-  btn.disabled = false;
+  _factoryPausing = false;
+  btn.disabled = _factoryFails > 0;
 }
 
 // Poll every 30 seconds while the Factory tab is the admin tab on screen and the app is
-// in front; leaving the tab or the admin page stops it. An open change note keeps what
-// was typed across the refresh (renderAdminFactory carries it).
+// in front; leaving the tab or the admin page stops it. While a change note is being
+// typed a poll updates only the status line and Pause (renderAdminFactory).
 function _factoryTabShown() {
   const tab = document.getElementById('admin-tab-factory');
   return !!tab && !tab.hidden && tab.style.display !== 'none' && !!document.getElementById('page-admin')?.classList.contains('active');
@@ -26921,21 +26940,26 @@ function startFactoryPoll() {
 function _factoryTick() {
   if (!_factoryTabShown()) { stopFactoryPoll(); return; }
   if (document.visibilityState !== 'visible') return;
-  loadAdminFactory();
+  loadAdminFactory(true);
 }
 
 // VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
 // The admin Factory tab's status line, from factory_list(): when the runner on the Mac
-// Mini last checked in, the pause switch, whether it is signed in to Claude, and today's
-// builds against the cap. `warn` = show it in the danger colour (no check-in for more
-// than 15 minutes or never, not signed in, or paused). `nowMs` is the current time.
-function factoryStatusLine(data, nowMs) {
+// Mini last checked in (or, while `working`, that a plan is running: see factoryWorking),
+// the pause switch, a wait for the plan limit (its end on the viewer's clock: `clock`,
+// factoryClock when not given), whether it is signed in to Claude (null = not known yet,
+// so nothing is said), today's builds against the cap, and the runner's own note (written
+// by the runner: the caller shows the line as text). `warn` = show it in the danger colour
+// (no check-in for more than 15 minutes or never while no plan runs, a wait, not signed
+// in, paused, or a note). `nowMs` is the current time.
+function factoryStatusLine(data, nowMs, working, clock) {
   const state = (data && data.state) || {};
   const today = (data && data.today) || {};
   const n = (k, unit) => k + ' ' + unit + (k === 1 ? '' : 's');
   const hb = state.heartbeat_at ? Date.parse(state.heartbeat_at) : NaN;
   const parts = [];
-  if (Number.isNaN(hb)) parts.push('The factory has not checked in yet.');
+  if (working) parts.push('Working on a plan.');
+  else if (Number.isNaN(hb)) parts.push('The factory has not checked in yet.');
   else {
     const mins = Math.max(0, Math.floor((nowMs - hb) / 60000));
     const ago = mins < 1 ? 'just now' : mins < 60 ? n(mins, 'minute') + ' ago'
@@ -26943,13 +26967,36 @@ function factoryStatusLine(data, nowMs) {
     parts.push('Factory checked in ' + ago + '.');
   }
   if (state.paused) parts.push('Paused.');
+  const until = state.backoff_until ? Date.parse(state.backoff_until) : NaN;
+  const waiting = until > nowMs;
+  if (waiting) parts.push('Waiting for the plan limit until ' + (clock || factoryClock)(until) + '.');
   if (state.auth_ok === false) parts.push('Not signed in to Claude.');
   else if (state.auth_ok === true) parts.push('Signed in.');
   const builds = Number(today.builds) || 0;
   const max = today.max_builds != null ? today.max_builds : state.max_builds;
   parts.push('Today: ' + (max != null ? builds + ' of ' + n(Number(max), 'build') : n(builds, 'build')) + '.');
-  const warn = Number.isNaN(hb) || nowMs - hb > 15 * 60000 || state.auth_ok === false || !!state.paused;
+  const note = typeof state.note === 'string' ? state.note.trim() : '';
+  if (note) parts.push(note);
+  const stale = !working && (Number.isNaN(hb) || nowMs - hb > 15 * 60000);
+  const warn = stale || waiting || state.auth_ok === false || !!state.paused || !!note;
   return { text: parts.join(' '), warn };
+}
+
+// VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
+// Is a plan being made right now? A `planning` item whose step started under 20 minutes
+// ago (the planner's own limit is 15). The runner does not check in while it waits for a
+// plan, so an older check-in then does not mean the factory stopped.
+function factoryWorking(items, nowMs) {
+  return (Array.isArray(items) ? items : []).some(it => !!it && it.status === 'planning' && !!it.step_started_at
+    && nowMs - Date.parse(it.step_started_at) < 20 * 60000);
+}
+
+// VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
+// A time on the viewer's own clock, 24-hour: "07:05".
+function factoryClock(ms) {
+  const d = new Date(ms);
+  const two = v => String(v).padStart(2, '0');
+  return two(d.getHours()) + ':' + two(d.getMinutes());
 }
 
 // VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).

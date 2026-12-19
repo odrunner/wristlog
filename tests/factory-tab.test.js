@@ -4,10 +4,13 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import { factoryStatusLine, factoryGroups } from '../wrotate_test.js';
+import { factoryStatusLine, factoryGroups, factoryWorking, factoryClock } from '../wrotate_test.js';
 
 const NOW = Date.parse('2026-12-19T12:00:00Z');
 const ago = mins => new Date(NOW - mins * 60000).toISOString();
+const ahead = mins => new Date(NOW + mins * 60000).toISOString();
+// A stand-in for the viewer's clock, so the expected text does not depend on the time zone.
+const clock = ms => 'T' + new Date(ms).toISOString().slice(11, 16);
 const list = (state = {}, today = {}) => ({
   state: { paused: false, max_builds: null, heartbeat_at: ago(3), auth_ok: true, ...state },
   today: { builds: 2, max_builds: null, ...today },
@@ -62,6 +65,89 @@ describe('factoryStatusLine', () => {
   it('copes with no data at all', () => {
     expect(factoryStatusLine(null, NOW)).toEqual({ text: 'The factory has not checked in yet. Today: 0 builds.', warn: true });
     expect(factoryStatusLine({}, NOW).text).toBe('The factory has not checked in yet. Today: 0 builds.');
+  });
+});
+
+describe('factoryStatusLine: plan-limit wait, runner note, unknown sign-in, a plan running', () => {
+  it('names the end of a plan-limit wait in the viewer clock and warns', () => {
+    expect(factoryStatusLine(list({ backoff_until: ahead(40) }), NOW, false, clock)).toEqual({
+      text: 'Factory checked in 3 minutes ago. Waiting for the plan limit until T12:40. Signed in. Today: 2 builds.', warn: true });
+  });
+
+  it('says nothing about a wait that is over, missing or unreadable', () => {
+    for (const backoff_until of [ago(1), new Date(NOW).toISOString(), null, 'not a time']) {
+      expect(factoryStatusLine(list({ backoff_until }), NOW, false, clock)).toEqual({
+        text: 'Factory checked in 3 minutes ago. Signed in. Today: 2 builds.', warn: false });
+    }
+  });
+
+  it("uses the viewer's 24-hour clock when no formatter is passed", () => {
+    const until = ahead(40);
+    expect(factoryStatusLine(list({ backoff_until: until }), NOW).text).toContain('until ' + factoryClock(Date.parse(until)) + '.');
+  });
+
+  it("appends the runner's note and warns", () => {
+    const note = 'The last tick stopped on an error; factory.log on the Mac Mini has the details.';
+    expect(factoryStatusLine(list({ note }), NOW)).toEqual({
+      text: 'Factory checked in 3 minutes ago. Signed in. Today: 2 builds. ' + note, warn: true });
+  });
+
+  it('ignores a blank note or one that is not text', () => {
+    for (const note of ['   ', '', 5, null, { a: 1 }]) {
+      expect(factoryStatusLine(list({ note }), NOW)).toEqual({ text: 'Factory checked in 3 minutes ago. Signed in. Today: 2 builds.', warn: false });
+    }
+  });
+
+  it('prints nothing about sign-in while it is unknown, and does not warn for it', () => {
+    expect(factoryStatusLine(list({ auth_ok: null }), NOW)).toEqual({ text: 'Factory checked in 3 minutes ago. Today: 2 builds.', warn: false });
+    expect(factoryStatusLine(list({ auth_ok: undefined }), NOW).warn).toBe(false);
+  });
+
+  it('while a plan runs: "Working on a plan." in place of the check-in, and no warning for its age', () => {
+    expect(factoryStatusLine(list({ heartbeat_at: ago(18) }), NOW, true)).toEqual({ text: 'Working on a plan. Signed in. Today: 2 builds.', warn: false });
+    expect(factoryStatusLine(list({ heartbeat_at: null }), NOW, true).warn).toBe(false);
+    // the other warnings still count
+    expect(factoryStatusLine(list({ heartbeat_at: ago(18), paused: true }), NOW, true).warn).toBe(true);
+    expect(factoryStatusLine(list({ heartbeat_at: ago(18), auth_ok: false }), NOW, true).warn).toBe(true);
+    // not working: the same heartbeat warns
+    expect(factoryStatusLine(list({ heartbeat_at: ago(18) }), NOW, false).warn).toBe(true);
+  });
+
+  it('keeps one order: check-in, paused, wait, sign-in, builds, note', () => {
+    expect(factoryStatusLine(list({ paused: true, backoff_until: ahead(90), auth_ok: false, note: 'Disk full.' }), NOW, false, clock).text)
+      .toBe('Factory checked in 3 minutes ago. Paused. Waiting for the plan limit until T13:30. Not signed in to Claude. Today: 2 builds. Disk full.');
+  });
+});
+
+describe('factoryWorking', () => {
+  const planning = mins => ({ status: 'planning', step_started_at: mins == null ? null : ago(mins) });
+
+  it('is true while a plan started under 20 minutes ago', () => {
+    expect(factoryWorking([planning(0)], NOW)).toBe(true);
+    expect(factoryWorking([{ status: 'idea' }, planning(19)], NOW)).toBe(true);
+  });
+
+  it('is false from 20 minutes, without a start time, or for any other status', () => {
+    expect(factoryWorking([planning(20)], NOW)).toBe(false);
+    expect(factoryWorking([planning(45)], NOW)).toBe(false);
+    expect(factoryWorking([planning(null)], NOW)).toBe(false);
+    expect(factoryWorking([{ status: 'planning', step_started_at: 'not a time' }], NOW)).toBe(false);
+    expect(factoryWorking([{ status: 'building', step_started_at: ago(2) }], NOW)).toBe(false);
+  });
+
+  it('copes with no list and empty rows', () => {
+    expect(factoryWorking(null, NOW)).toBe(false);
+    expect(factoryWorking({}, NOW)).toBe(false);
+    expect(factoryWorking([null, undefined], NOW)).toBe(false);
+  });
+});
+
+describe('factoryClock', () => {
+  it('gives the local time as HH:MM on a 24-hour clock', () => {
+    expect(factoryClock(new Date(2026, 11, 19, 7, 5).getTime())).toBe('07:05');
+    expect(factoryClock(new Date(2026, 11, 19, 23, 59).getTime())).toBe('23:59');
+    expect(factoryClock(new Date(2026, 11, 19, 0, 0).getTime())).toBe('00:00');
+    expect(factoryClock(new Date(2026, 11, 19, 13, 30).getTime())).toBe('13:30');
   });
 });
 
@@ -125,5 +211,14 @@ describe('Factory tab wiring in index.html', () => {
 
   it('prints a lane only when it is one of the known ones', () => {
     expect(html).toContain('Object.prototype.hasOwnProperty.call(FACTORY_LANES, laneKey)');
+  });
+
+  it("names the planner's refusal lane", () => {
+    expect(html).toMatch(/never: 'The factory will not do this'/);
+  });
+
+  it('a poll tick tells the render it is a poll, so an open note is not rebuilt', () => {
+    const body = name => { const i = html.indexOf('function ' + name); return html.slice(i, html.indexOf('\n}\n', i)); };
+    expect(body('_factoryTick')).toContain('loadAdminFactory(true)');
   });
 });
