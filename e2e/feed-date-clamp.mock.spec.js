@@ -27,9 +27,14 @@ async function feedOrder(page) {
 }
 
 test.describe('Feed date clamping (mocked)', () => {
+  // The viewer is in Vancouver. The clamp is relative to the VIEWER's calendar
+  // day, so the browser's zone is part of the scenario: the frozen instant is
+  // 8 Aug in Vancouver but already 9 Aug in UTC (the CI runner), where the
+  // Sydney posts are not "tomorrow" and rightly keep their place.
+  test.use({ timezoneId: 'America/Vancouver' });
+
   test('a tomorrow-dated post made earlier no longer outranks a post made now', async ({ page }) => {
-    // Freeze the viewer's clock so "today" is deterministic regardless of the
-    // machine's timezone — the clamp is relative to the VIEWER's calendar day.
+    // Freeze the viewer's clock so "today" does not depend on when the suite runs.
     await page.addInitScript(() => {
       const FIXED = new Date('2026-08-08T20:00:00-07:00').getTime(); // Vancouver
       const _D = Date;
