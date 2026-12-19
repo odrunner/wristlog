@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openSignedOut } from './helpers.js';
 
 test('a modal that fired this session suppresses the slot', async ({ page }) => {
   await page.goto('/');
@@ -41,7 +42,7 @@ test('openFactModal marks the session as having shown a modal', async ({ page })
 // false (the identical modal-opened sequence must still produce a card).
 test.describe('end-to-end: a real modal opener suppresses the promo slot, and only when configured to', () => {
   async function setupFeedAfterRealModal(page, { suppress }) {
-    await page.goto('/');
+    await openSignedOut(page);
     await page.evaluate(({ suppress }) => {
       currentUser = { id: 'u1' };
       document.getElementById('auth-screen').style.display = 'none';
@@ -106,7 +107,7 @@ test.describe('a modal that fires AFTER injection still wins', () => {
   };
 
   async function placeThenOpenModal(page, { suppress = true, seen = false } = {}) {
-    await page.goto('/');
+    await openSignedOut(page);
     return page.evaluate(({ SLOT, suppress, seen }) => {
       currentUser = { id: 'u1' };
       document.getElementById('auth-screen').style.display = 'none';
