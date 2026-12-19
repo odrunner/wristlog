@@ -9295,7 +9295,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '19.13.09';
+const APP_VERSION = '19.13.18';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -26742,16 +26742,24 @@ const FACTORY_STATUS_LABELS = {
   live: 'Live', stuck: 'Stuck', dropped: 'Dropped',
 };
 const FACTORY_LANES = { auto: 'Ships by itself', approval: 'Needs your approval at each step', never: 'Not one for the factory to build' };
-let _factoryData = null, _factoryTimer = null, _factoryChangeId = null;
+// _factoryData: the last list that came back (null until one has); _factoryReq numbers the
+// fetches so only the newest may paint; _factoryFails counts failed fetches in a row.
+let _factoryData = null, _factoryTimer = null, _factoryChangeId = null, _factoryReq = 0, _factoryFails = 0;
 
 async function loadAdminFactory() {
   if (currentUser?.id !== ADMIN_USER_ID) return;
+  const req = ++_factoryReq;
   let data = null;
   try {
     const { data: d, error } = await withTimeout(db.rpc('factory_list'), 20000);
     if (!error && d && typeof d === 'object' && !Array.isArray(d)) data = d;
-  } catch (e) { /* not set up yet, or out of reach: the tab says so */ }
-  _factoryData = data;
+  } catch (e) { /* not set up yet, or out of reach: handled below */ }
+  if (req !== _factoryReq) return;  // a newer fetch has started: its answer wins
+  if (data) { _factoryData = data; _factoryFails = 0; renderAdminFactory(); return; }
+  _factoryFails++;
+  // Never reached it: most likely the SQL is not applied yet. Once it has answered,
+  // keep the last list on screen and say the refresh failed.
+  if (_factoryData) toast('Could not reach the factory just now.', 'error');
   renderAdminFactory();
 }
 
@@ -26766,15 +26774,26 @@ function renderAdminFactory() {
     return;
   }
   compose.classList.remove('hidden');
-  const line = factoryStatusLine(data, Date.now());
+  // Three failed fetches in a row: an unreachable factory must not read as a healthy one.
+  const line = _factoryFails >= 3 ? { text: 'Could not reach the factory.', warn: true } : factoryStatusLine(data, Date.now());
   const status = document.getElementById('factory-status');
   status.textContent = line.text;
-  status.className = line.warn ? 'text-alert' : 'text-meta';
+  status.className = line.warn ? 'text-meta u-c-danger-text' : 'text-meta';
   document.getElementById('factory-pause-btn').textContent = data.state && data.state.paused ? 'Resume' : 'Pause';
   const g = factoryGroups(data.items);
+  // A change note belongs to a planned item; once that item has moved on, the note goes.
+  if (_factoryChangeId && !g.waiting.some(it => it.id === _factoryChangeId && it.status === 'planned')) _factoryChangeId = null;
+  // Carry an open note's text and focus across the re-render.
+  const noteEl = _factoryChangeId ? document.getElementById('factory-note-' + _factoryChangeId) : null;
+  const note = noteEl ? { value: noteEl.value, focused: document.activeElement === noteEl, start: noteEl.selectionStart, end: noteEl.selectionEnd } : null;
   listEl.innerHTML = _factorySection('factory-waiting', 'Waiting for you', g.waiting, 'Nothing waiting for you.')
     + _factorySection('factory-progress', 'In progress', g.progress, 'Nothing in progress.')
     + _factorySection('factory-done', 'Done', g.done, 'Nothing done yet.');
+  const fresh = note && document.getElementById('factory-note-' + _factoryChangeId);
+  if (fresh) {
+    fresh.value = note.value;
+    if (note.focused) { fresh.focus(); fresh.setSelectionRange(note.start, note.end); }
+  }
 }
 
 function _factorySection(id, title, items, empty) {
@@ -26795,7 +26814,8 @@ function _factoryItemHtml(it) {
   else if (it.status === 'ready') buttons = `<button type="button" class="btn btn-primary btn-sm" data-id="${id}" onclick="factoryDecide(this.dataset.id, 'ship')">Ship</button>` + drop;
   else if (it.status === 'live') buttons = `<button type="button" class="btn btn-ghost btn-sm" data-id="${id}" onclick="factoryDecide(this.dataset.id, 'undo')">Undo</button>`;
   const waiting = it.status === 'planned' || it.status === 'ready';
-  const lane = waiting ? FACTORY_LANES[it.lane || plan.lane] : '';
+  const laneKey = it.lane || plan.lane;
+  const lane = waiting && typeof laneKey === 'string' && Object.prototype.hasOwnProperty.call(FACTORY_LANES, laneKey) ? FACTORY_LANES[laneKey] : '';
   const questions = Array.isArray(plan.questions) ? plan.questions.filter(q => typeof q === 'string' && q.trim()) : [];
   const pr = it.status === 'ready' && typeof it.pr_url === 'string' && it.pr_url.startsWith('https://github.com/')
     ? `<a class="text-gold" href="${escAttr(it.pr_url)}" target="_blank" rel="noopener">Pull request</a>` : '';
@@ -26823,6 +26843,14 @@ async function _factoryCall(name, args, what) {
   if (error) toast('Could not ' + what + ': ' + (error.message || String(error)), 'error');
   return !error;
 }
+// Hold a set of buttons while their call runs, so a second tap sends nothing.
+function _factoryHold(buttons, on) {
+  buttons.forEach(b => { b.disabled = on; });
+}
+function _factoryRowButtons(id) {
+  const row = [...document.querySelectorAll('#admin-factory-list [data-factory-id]')].find(r => r.dataset.factoryId === id);
+  return row ? [...row.querySelectorAll('button')] : [];
+}
 
 async function factorySubmit() {
   const box = document.getElementById('factory-idea');
@@ -26839,7 +26867,10 @@ async function factorySubmit() {
 async function factoryDecide(id, decision) {
   if (decision === 'drop' && !await showConfirm('Nothing more is done with this idea.', { title: 'Drop this idea?', confirmLabel: 'Drop' })) return;
   if (decision === 'undo' && !await showConfirm('The factory takes this change back out of the live app.', { title: 'Undo this change?', confirmLabel: 'Undo' })) return;
-  await _factoryCall('factory_decide', { p_id: id, p_decision: decision }, decision);
+  _factoryChangeId = null;
+  const buttons = _factoryRowButtons(id);
+  _factoryHold(buttons, true);
+  if (!await _factoryCall('factory_decide', { p_id: id, p_decision: decision }, decision)) _factoryHold(buttons, false);
   loadAdminFactory();
 }
 
@@ -26855,19 +26886,25 @@ function factoryCloseChange() {
 async function factorySendChange(id) {
   const note = (document.getElementById('factory-note-' + id)?.value || '').trim();
   if (!note) { toast('Say what the plan should change', 'error'); return; }
+  const buttons = _factoryRowButtons(id);
+  _factoryHold(buttons, true);
   if (await _factoryCall('factory_decide', { p_id: id, p_decision: 'change', p_note: note }, 'send the change')) _factoryChangeId = null;
+  else _factoryHold(buttons, false);
   loadAdminFactory();
 }
 
 async function factoryTogglePause() {
+  const btn = document.getElementById('factory-pause-btn');
   const paused = !!(_factoryData && _factoryData.state && _factoryData.state.paused);
+  btn.disabled = true;
   await _factoryCall('factory_set_paused', { p_paused: !paused }, paused ? 'resume the factory' : 'pause the factory');
-  loadAdminFactory();
+  await loadAdminFactory();
+  btn.disabled = false;
 }
 
 // Poll every 30 seconds while the Factory tab is the admin tab on screen and the app is
-// in front; leaving the tab or the admin page stops it. A tick is skipped while a change
-// note is open, so a re-render never wipes what is being typed.
+// in front; leaving the tab or the admin page stops it. An open change note keeps what
+// was typed across the refresh (renderAdminFactory carries it).
 function _factoryTabShown() {
   const tab = document.getElementById('admin-tab-factory');
   return !!tab && !tab.hidden && tab.style.display !== 'none' && !!document.getElementById('page-admin')?.classList.contains('active');
@@ -26875,14 +26912,16 @@ function _factoryTabShown() {
 function stopFactoryPoll() {
   clearInterval(_factoryTimer);
   _factoryTimer = null;
+  _factoryChangeId = null;
 }
 function startFactoryPoll() {
   stopFactoryPoll();
-  _factoryTimer = setInterval(() => {
-    if (!_factoryTabShown()) { stopFactoryPoll(); return; }
-    if (document.visibilityState !== 'visible' || _factoryChangeId) return;
-    loadAdminFactory();
-  }, 30000);
+  _factoryTimer = setInterval(_factoryTick, 30000);
+}
+function _factoryTick() {
+  if (!_factoryTabShown()) { stopFactoryPoll(); return; }
+  if (document.visibilityState !== 'visible') return;
+  loadAdminFactory();
 }
 
 // VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).

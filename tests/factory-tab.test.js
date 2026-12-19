@@ -113,9 +113,17 @@ describe('Factory tab wiring in index.html', () => {
   });
 
   it('polls every 30 seconds only while the tab and the page are visible', () => {
-    const fn = html.slice(html.indexOf('function startFactoryPoll'), html.indexOf('function startFactoryPoll') + 600);
-    expect(fn).toContain('30000');
-    expect(fn).toContain('_factoryTabShown()');
-    expect(fn).toContain("document.visibilityState !== 'visible'");
+    const body = name => { const i = html.indexOf('function ' + name); return html.slice(i, html.indexOf('\n}\n', i)); };
+    expect(body('startFactoryPoll')).toContain('setInterval(_factoryTick, 30000)');
+    const tick = body('_factoryTick');
+    expect(tick).toContain('_factoryTabShown()');
+    expect(tick).toContain("document.visibilityState !== 'visible'");
+    // An open change note never stops the poll (fix round 1): the status line keeps updating.
+    expect(tick).not.toContain('_factoryChangeId');
+    expect(body('stopFactoryPoll')).toContain('_factoryChangeId = null');
+  });
+
+  it('prints a lane only when it is one of the known ones', () => {
+    expect(html).toContain('Object.prototype.hasOwnProperty.call(FACTORY_LANES, laneKey)');
   });
 });

@@ -35,19 +35,23 @@ function listBody({ heartbeat = minsAgo(3), paused = false, auth_ok = true, item
 
 // Signs in as the admin, mocks the four RPCs, opens the Factory tab. Returns the
 // recorded calls by RPC name.
-async function openFactory(page, { list = listBody(), listError = false } = {}) {
+async function openFactory(page, { list = listBody(), listError = false, clock = false } = {}) {
   await page.setViewportSize({ width: 402, height: 860 });
+  if (clock) await page.clock.install();
   await mockSupabase(page);
   const calls = { factory_list: 0, factory_submit: [], factory_decide: [], factory_set_paused: [] };
-  const state = { list };
+  // state.listError fails factory_list from then on; state.hold keeps decide/pause calls
+  // open until state.release() is called.
+  const state = { list, listError, hold: false, release: () => {} };
   await page.route('**/rest/v1/rpc/factory_list*', r => {
     calls.factory_list++;
-    if (listError) return r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST202', message: 'Could not find the function public.factory_list' }) });
+    if (state.listError) return r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST202', message: 'Could not find the function public.factory_list' }) });
     return r.fulfill(json(state.list));
   });
   for (const name of ['factory_submit', 'factory_decide', 'factory_set_paused']) {
-    await page.route(`**/rest/v1/rpc/${name}*`, r => {
+    await page.route(`**/rest/v1/rpc/${name}*`, async r => {
       calls[name].push(r.request().postDataJSON());
+      if (state.hold && name !== 'factory_submit') await new Promise(res => { state.release = res; });
       return r.fulfill(json(name === 'factory_submit' ? '99999999-9999-4999-8999-999999999999' : null));
     });
   }
@@ -80,7 +84,7 @@ test.describe('Admin Factory tab (mocked)', () => {
     const { calls } = await openFactory(page);
     const status = page.locator('#factory-status');
     await expect(status).toHaveText('Factory checked in 3 minutes ago. Signed in. Today: 2 builds.');
-    await expect(status).not.toHaveClass(/text-alert/);
+    await expect(status).not.toHaveClass(/u-c-danger-text/);
 
     const waiting = page.locator('#factory-waiting');
     await expect(waiting).toContainText('Waiting for you');
@@ -153,19 +157,118 @@ test.describe('Admin Factory tab (mocked)', () => {
     await expect.poll(() => calls.factory_set_paused.length).toBe(1);
     expect(calls.factory_set_paused[0]).toEqual({ p_paused: true });
     await expect(page.locator('#factory-pause-btn')).toHaveText('Resume');
-    await expect(page.locator('#factory-status')).toHaveClass(/text-alert/);
+    await expect(page.locator('#factory-status')).toHaveClass(/u-c-danger-text/);
   });
 
   test('a stale heartbeat and a missing sign-in show the warning', async ({ page }) => {
     await openFactory(page, { list: listBody({ heartbeat: minsAgo(40), auth_ok: false, builds: 1, max: 3 }) });
     const status = page.locator('#factory-status');
     await expect(status).toHaveText('Factory checked in 40 minutes ago. Not signed in to Claude. Today: 1 of 3 builds.');
-    await expect(status).toHaveClass(/text-alert/);
+    await expect(status).toHaveClass(/u-c-danger-text/);
+    // The warning changes the colour only, not the size.
+    const size = await status.evaluate(el => getComputedStyle(el).fontSize);
+    const meta = await page.evaluate(() => { const d = document.createElement('div'); d.className = 'text-meta'; document.body.appendChild(d); const f = getComputedStyle(d).fontSize; d.remove(); return f; });
+    expect(size).toBe(meta);
   });
 
   test('before the SQL is applied the tab says so in one line', async ({ page }) => {
     await openFactory(page, { listError: true });
     await expect(page.locator('#admin-tab-factory')).toContainText('The factory is not set up yet.');
     await expect(page.locator('#factory-compose')).toBeHidden();
+  });
+
+  test('fix round 1: Change then Drop on the same item does not stop the poll', async ({ page }) => {
+    const { calls } = await openFactory(page, { clock: true });
+    const item = page.locator(`[data-factory-id="${PLANNED.id}"]`);
+    await item.getByRole('button', { name: 'Change' }).click();
+    await item.getByRole('button', { name: 'Drop' }).click();
+    await page.waitForSelector('#confirm-modal:not(.hidden)');
+    await page.click('#confirm-ok-btn');
+    await expect.poll(() => calls.factory_decide.length).toBe(1);
+    const before = calls.factory_list;
+    await page.clock.runFor(31000);
+    await expect.poll(() => calls.factory_list).toBeGreaterThan(before);
+    const next = calls.factory_list;
+    await page.clock.runFor(31000);
+    await expect.poll(() => calls.factory_list).toBeGreaterThan(next);
+  });
+
+  test('fix round 1: a second tap while the call runs sends nothing', async ({ page }) => {
+    const { calls, state } = await openFactory(page);
+    state.hold = true;
+    const item = page.locator(`[data-factory-id="${PLANNED.id}"]`);
+    await item.getByRole('button', { name: 'Approve' }).click();
+    await expect.poll(() => calls.factory_decide.length).toBe(1);
+    await expect(item.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    await expect(item.getByRole('button', { name: 'Drop' })).toBeDisabled();
+    await item.getByRole('button', { name: 'Approve' }).click({ force: true });
+    await page.waitForTimeout(300);
+    expect(calls.factory_decide.length).toBe(1);
+    state.release();
+    // Pause is held too while its call runs.
+    await page.locator('#factory-pause-btn').click();
+    await expect.poll(() => calls.factory_set_paused.length).toBe(1);
+    await expect(page.locator('#factory-pause-btn')).toBeDisabled();
+    await page.locator('#factory-pause-btn').click({ force: true });
+    await page.waitForTimeout(300);
+    expect(calls.factory_set_paused.length).toBe(1);
+    state.release();
+    await expect(page.locator('#factory-pause-btn')).toBeEnabled();
+  });
+
+  test('fix round 1: a typed change note survives a poll re-render', async ({ page }) => {
+    const { calls } = await openFactory(page, { clock: true });
+    const item = page.locator(`[data-factory-id="${PLANNED.id}"]`);
+    await item.getByRole('button', { name: 'Change' }).click();
+    const note = page.locator(`#factory-note-${PLANNED.id}`);
+    await note.fill('All time, please');
+    const before = calls.factory_list;
+    await page.clock.runFor(31000);
+    await expect.poll(() => calls.factory_list).toBeGreaterThan(before);
+    await expect(note).toHaveValue('All time, please');
+    await expect(note).toBeFocused();
+  });
+
+  test('fix round 1: a failed refresh keeps what was on screen and says so', async ({ page }) => {
+    const { calls, state } = await openFactory(page, { clock: true });
+    await expect(page.locator(`[data-factory-id="${PLANNED.id}"]`)).toBeVisible();
+    state.listError = true;
+    for (let i = 1; i <= 2; i++) {
+      await page.clock.runFor(31000);
+      await expect.poll(() => calls.factory_list).toBe(1 + i);
+      await expect(page.locator('#toast')).toHaveText('Could not reach the factory just now.');
+    }
+    await expect(page.locator(`[data-factory-id="${PLANNED.id}"]`)).toBeVisible();
+    await expect(page.locator('#factory-compose')).toBeVisible();
+    await expect(page.locator('#admin-tab-factory')).not.toContainText('The factory is not set up yet.');
+    // The last list stays; its check-in time keeps ageing with the clock.
+    await expect(page.locator('#factory-status')).toHaveText(/^Factory checked in [34] minutes ago\. Signed in\. Today: 2 builds\.$/);
+    // The third failure in a row: the status line no longer looks healthy.
+    await page.clock.runFor(31000);
+    await expect.poll(() => calls.factory_list).toBe(4);
+    await expect(page.locator('#factory-status')).toHaveText('Could not reach the factory.');
+    await expect(page.locator('#factory-status')).toHaveClass(/u-c-danger-text/);
+    // Back again: the real line returns.
+    state.listError = false;
+    await page.clock.runFor(31000);
+    await expect(page.locator('#factory-status')).toHaveText(/^Factory checked in/);
+  });
+
+  test('fix round 1: an older answer never paints over a newer one', async ({ page }) => {
+    await openFactory(page);
+    const painted = await page.evaluate(async () => {
+      const real = db.rpc.bind(db);
+      let n = 0;
+      db.rpc = (name, args) => {
+        if (name !== 'factory_list') return real(name, args);
+        const mine = ++n;
+        const body = { state: { heartbeat_at: new Date().toISOString(), auth_ok: true }, today: { builds: mine === 1 ? 7 : 8 }, items: [] };
+        return new Promise(res => setTimeout(() => res({ data: body, error: null }), mine === 1 ? 300 : 10));
+      };
+      await Promise.all([loadAdminFactory(), loadAdminFactory()]);
+      db.rpc = real;
+      return document.getElementById('factory-status').textContent;
+    });
+    expect(painted).toContain('Today: 8 builds.');
   });
 });
