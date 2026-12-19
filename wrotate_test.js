@@ -2305,16 +2305,21 @@ export function googleCostSummary(rows, today) {
 }
 
 // The admin Factory tab's status line, from factory_list(): when the runner on the Mac
-// Mini last checked in, the pause switch, whether it is signed in to Claude, and today's
-// builds against the cap. `warn` = show it in the danger colour (no check-in for more
-// than 15 minutes or never, not signed in, or paused). `nowMs` is the current time.
-export function factoryStatusLine(data, nowMs) {
+// Mini last checked in (or, while `working`, that a plan is running: see factoryWorking),
+// the pause switch, a wait for the plan limit (its end on the viewer's clock: `clock`,
+// factoryClock when not given), whether it is signed in to Claude (null = not known yet,
+// so nothing is said), today's builds against the cap, and the runner's own note (written
+// by the runner: the caller shows the line as text). `warn` = show it in the danger colour
+// (no check-in for more than 15 minutes or never while no plan runs, a wait, not signed
+// in, paused, or a note). `nowMs` is the current time.
+export function factoryStatusLine(data, nowMs, working, clock) {
   const state = (data && data.state) || {};
   const today = (data && data.today) || {};
   const n = (k, unit) => k + ' ' + unit + (k === 1 ? '' : 's');
   const hb = state.heartbeat_at ? Date.parse(state.heartbeat_at) : NaN;
   const parts = [];
-  if (Number.isNaN(hb)) parts.push('The factory has not checked in yet.');
+  if (working) parts.push('Working on a plan.');
+  else if (Number.isNaN(hb)) parts.push('The factory has not checked in yet.');
   else {
     const mins = Math.max(0, Math.floor((nowMs - hb) / 60000));
     const ago = mins < 1 ? 'just now' : mins < 60 ? n(mins, 'minute') + ' ago'
@@ -2322,13 +2327,34 @@ export function factoryStatusLine(data, nowMs) {
     parts.push('Factory checked in ' + ago + '.');
   }
   if (state.paused) parts.push('Paused.');
+  const until = state.backoff_until ? Date.parse(state.backoff_until) : NaN;
+  const waiting = until > nowMs;
+  if (waiting) parts.push('Waiting for the plan limit until ' + (clock || factoryClock)(until) + '.');
   if (state.auth_ok === false) parts.push('Not signed in to Claude.');
   else if (state.auth_ok === true) parts.push('Signed in.');
   const builds = Number(today.builds) || 0;
   const max = today.max_builds != null ? today.max_builds : state.max_builds;
   parts.push('Today: ' + (max != null ? builds + ' of ' + n(Number(max), 'build') : n(builds, 'build')) + '.');
-  const warn = Number.isNaN(hb) || nowMs - hb > 15 * 60000 || state.auth_ok === false || !!state.paused;
+  const note = typeof state.note === 'string' ? state.note.trim() : '';
+  if (note) parts.push(note);
+  const stale = !working && (Number.isNaN(hb) || nowMs - hb > 15 * 60000);
+  const warn = stale || waiting || state.auth_ok === false || !!state.paused || !!note;
   return { text: parts.join(' '), warn };
+}
+
+// Is a plan being made right now? A `planning` item whose step started under 20 minutes
+// ago (the planner's own limit is 15). The runner does not check in while it waits for a
+// plan, so an older check-in then does not mean the factory stopped.
+export function factoryWorking(items, nowMs) {
+  return (Array.isArray(items) ? items : []).some(it => !!it && it.status === 'planning' && !!it.step_started_at
+    && nowMs - Date.parse(it.step_started_at) < 20 * 60000);
+}
+
+// A time on the viewer's own clock, 24-hour: "07:05".
+export function factoryClock(ms) {
+  const d = new Date(ms);
+  const two = v => String(v).padStart(2, '0');
+  return two(d.getHours()) + ':' + two(d.getMinutes());
 }
 
 // The admin Factory tab's three lists, newest first: waiting for the owner (a plan to

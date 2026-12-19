@@ -25,9 +25,13 @@ const BUILDING = { id: '33333333-3333-4333-8333-333333333333', created_at: minsA
 const LIVE = { id: '44444444-4444-4444-8444-444444444444', created_at: minsAgo(200), text: 'A quieter toast', status: 'live', lane: 'auto' };
 const STUCK = { id: '55555555-5555-4555-8555-555555555555', created_at: minsAgo(300), text: 'Rewrite the feed', status: 'stuck', last_error: 'tests failed three times' };
 
-function listBody({ heartbeat = minsAgo(3), paused = false, auth_ok = true, items = [PLANNED, READY, BUILDING, LIVE, STUCK], builds = 2, max = null } = {}) {
+const minsAhead = m => new Date(Date.now() + m * 60000).toISOString();
+// The viewer's local 24-hour clock (Node and the browser share the machine's time zone).
+const hhmm = iso => { const d = new Date(iso); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+
+function listBody({ heartbeat = minsAgo(3), paused = false, auth_ok = true, items = [PLANNED, READY, BUILDING, LIVE, STUCK], builds = 2, max = null, backoff_until = null, note = null } = {}) {
   return {
-    state: { paused, max_builds: max, heartbeat_at: heartbeat, auth_ok, backoff_until: null, note: null },
+    state: { paused, max_builds: max, heartbeat_at: heartbeat, auth_ok, backoff_until, note },
     items,
     today: { builds, max_builds: max },
   };
@@ -41,8 +45,8 @@ async function openFactory(page, { list = listBody(), listError = false, clock =
   await mockSupabase(page);
   const calls = { factory_list: 0, factory_submit: [], factory_decide: [], factory_set_paused: [] };
   // state.listError fails factory_list from then on; state.hold keeps decide/pause calls
-  // open until state.release() is called.
-  const state = { list, listError, hold: false, release: () => {} };
+  // open until state.release() is called; state.decideError fails factory_decide.
+  const state = { list, listError, hold: false, release: () => {}, decideError: false };
   await page.route('**/rest/v1/rpc/factory_list*', r => {
     calls.factory_list++;
     if (state.listError) return r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST202', message: 'Could not find the function public.factory_list' }) });
@@ -52,6 +56,7 @@ async function openFactory(page, { list = listBody(), listError = false, clock =
     await page.route(`**/rest/v1/rpc/${name}*`, async r => {
       calls[name].push(r.request().postDataJSON());
       if (state.hold && name !== 'factory_submit') await new Promise(res => { state.release = res; });
+      if (state.decideError && name === 'factory_decide') return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'not allowed now' }) });
       return r.fulfill(json(name === 'factory_submit' ? '99999999-9999-4999-8999-999999999999' : null));
     });
   }
@@ -64,6 +69,16 @@ async function openFactory(page, { list = listBody(), listError = false, clock =
   await expect(page.locator('#admin-tab-factory')).toBeVisible();
   return { calls, state };
 }
+
+// Counts the "could not reach" toasts from here on (wraps the page's toast()).
+async function countToasts(page) {
+  await page.evaluate(() => {
+    window.__reach = 0;
+    const real = window.toast;
+    window.toast = (msg, ...rest) => { if (msg === 'Could not reach the factory just now.') window.__reach++; return real(msg, ...rest); };
+  });
+}
+const reachToasts = page => page.evaluate(() => window.__reach);
 
 test.describe('Admin Factory tab (mocked)', () => {
   test('a member never sees the tab and the list is never asked for', async ({ page }) => {
@@ -229,15 +244,153 @@ test.describe('Admin Factory tab (mocked)', () => {
     await expect(note).toBeFocused();
   });
 
+  test('final wave B5: while the owner types a note, a poll updates the status line and Pause only', async ({ page }) => {
+    const { calls, state } = await openFactory(page, { clock: true });
+    const item = page.locator(`[data-factory-id="${PLANNED.id}"]`);
+    await item.getByRole('button', { name: 'Change' }).click();
+    const note = page.locator(`#factory-note-${PLANNED.id}`);
+    await note.fill('All time');
+    await note.evaluate(el => { el.__mine = true; });             // the same field, not a rebuilt one
+    const NEW = { id: '66666666-6666-4666-8666-666666666666', created_at: minsAgo(1), text: 'A brand new idea', status: 'idea' };
+    state.list = listBody({ paused: true, builds: 5, items: [NEW, PLANNED, READY, BUILDING, LIVE, STUCK] });
+    const before = calls.factory_list;
+    await page.clock.runFor(31000);
+    await expect.poll(() => calls.factory_list).toBeGreaterThan(before);
+    await expect(page.locator('#factory-status')).toContainText('Paused.');
+    await expect(page.locator('#factory-status')).toContainText('Today: 5 builds.');
+    await expect(page.locator('#factory-pause-btn')).toHaveText('Resume');
+    expect(await note.evaluate(el => el.__mine === true)).toBe(true);
+    await expect(note).toBeFocused();
+    await expect(note).toHaveValue('All time');
+    await expect(page.locator(`[data-factory-id="${NEW.id}"]`)).toHaveCount(0);   // the list waits
+    // Closing the note brings the list up to date at once.
+    await item.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.locator(`[data-factory-id="${NEW.id}"]`)).toBeVisible();
+  });
+
+  test('final wave B5: an open note that has lost focus lets the next poll refresh the list, text kept', async ({ page }) => {
+    const { calls, state } = await openFactory(page, { clock: true });
+    const item = page.locator(`[data-factory-id="${PLANNED.id}"]`);
+    await item.getByRole('button', { name: 'Change' }).click();
+    const note = page.locator(`#factory-note-${PLANNED.id}`);
+    await note.fill('All time');
+    await note.evaluate(el => el.blur());
+    const NEW = { id: '66666666-6666-4666-8666-666666666666', created_at: minsAgo(1), text: 'A brand new idea', status: 'idea' };
+    state.list = listBody({ items: [NEW, PLANNED, READY] });
+    const before = calls.factory_list;
+    await page.clock.runFor(31000);
+    await expect.poll(() => calls.factory_list).toBeGreaterThan(before);
+    await expect(page.locator(`[data-factory-id="${NEW.id}"]`)).toBeVisible();
+    await expect(page.locator(`#factory-note-${PLANNED.id}`)).toHaveValue('All time');
+  });
+
+  test('final wave B7: acting on another item, or a failed call, leaves an open note alone', async ({ page }) => {
+    const { calls, state } = await openFactory(page);
+    const item = page.locator(`[data-factory-id="${PLANNED.id}"]`);
+    await item.getByRole('button', { name: 'Change' }).click();
+    const note = page.locator(`#factory-note-${PLANNED.id}`);
+    await note.fill('All time');
+    // Drop the ready item: the note on the planned one stays open with its text.
+    await page.locator(`[data-factory-id="${READY.id}"]`).getByRole('button', { name: 'Drop' }).click();
+    await page.waitForSelector('#confirm-modal:not(.hidden)');
+    await page.click('#confirm-ok-btn');
+    await expect.poll(() => calls.factory_decide.length).toBe(1);
+    expect(calls.factory_decide[0]).toEqual({ p_id: READY.id, p_decision: 'drop' });
+    await expect.poll(() => calls.factory_list).toBeGreaterThan(1);
+    await expect(note).toBeVisible();
+    await expect(note).toHaveValue('All time');
+    // Approve on the note's own item fails: the note stays too.
+    state.decideError = true;
+    await item.getByRole('button', { name: 'Approve' }).click();
+    await expect.poll(() => calls.factory_decide.length).toBe(2);
+    await expect(page.locator('#toast')).toContainText('Could not approve');
+    await expect(note).toBeVisible();
+    await expect(note).toHaveValue('All time');
+    // It works on the second try: now the note closes.
+    state.decideError = false;
+    await item.getByRole('button', { name: 'Approve' }).click();
+    await expect.poll(() => calls.factory_decide.length).toBe(3);
+    await expect(note).toHaveCount(0);
+  });
+
+  test('final wave B8: Pause is held while the last refresh failed', async ({ page }) => {
+    const { calls, state } = await openFactory(page, { clock: true });
+    const pause = page.locator('#factory-pause-btn');
+    await expect(pause).toBeEnabled();
+    state.listError = true;
+    await page.clock.runFor(31000);
+    await expect.poll(() => calls.factory_list).toBe(2);
+    await expect(pause).toBeDisabled();
+    state.listError = false;
+    await page.clock.runFor(31000);
+    await expect.poll(() => calls.factory_list).toBe(3);
+    await expect(pause).toBeEnabled();
+  });
+
+  test('final wave B1: the plan-limit wait and the runner note show, as text, as a warning', async ({ page }) => {
+    const until = minsAhead(42);
+    await openFactory(page, { list: listBody({ backoff_until: until, note: 'Disk <b>full</b> on the Mac Mini.' }) });
+    const status = page.locator('#factory-status');
+    await expect(status).toHaveText(`Factory checked in 3 minutes ago. Waiting for the plan limit until ${hhmm(until)}. Signed in. Today: 2 builds. Disk <b>full</b> on the Mac Mini.`);
+    await expect(status.locator('b')).toHaveCount(0);
+    await expect(status).toHaveClass(/u-c-danger-text/);
+  });
+
+  test('final wave B1: an unknown sign-in says nothing about it and is no warning', async ({ page }) => {
+    await openFactory(page, { list: listBody({ auth_ok: null }) });
+    const status = page.locator('#factory-status');
+    await expect(status).toHaveText('Factory checked in 3 minutes ago. Today: 2 builds.');
+    await expect(status).not.toHaveClass(/u-c-danger-text/);
+  });
+
+  test('final wave B3: a plan running for a while reads "Working on a plan." with no warning', async ({ page }) => {
+    const PLANNING = { id: '77777777-7777-4777-8777-777777777777', created_at: minsAgo(20), text: 'Plan me', status: 'planning', step_started_at: minsAgo(12) };
+    await openFactory(page, { list: listBody({ heartbeat: minsAgo(17), items: [PLANNING, PLANNED] }) });
+    const status = page.locator('#factory-status');
+    await expect(status).toHaveText('Working on a plan. Signed in. Today: 2 builds.');
+    await expect(status).not.toHaveClass(/u-c-danger-text/);
+  });
+
+  test('final wave B2: an idea the planner refused shows why', async ({ page }) => {
+    const REFUSED = { id: '88888888-8888-4888-8888-888888888888', created_at: minsAgo(10), text: 'Email every member today',
+      status: 'dropped', lane: 'never', plan: { summary: 'Sending a broadcast is never done by the factory.', lane: 'never' } };
+    const DROPPED = { id: '99999999-9999-4999-8999-999999999990', created_at: minsAgo(11), text: 'Owner dropped this', status: 'dropped', lane: 'auto', plan: { summary: 'Not shown' } };
+    await openFactory(page, { list: listBody({ items: [REFUSED, DROPPED] }) });
+    const row = page.locator(`[data-factory-id="${REFUSED.id}"]`);
+    await expect(row).toContainText('Sending a broadcast is never done by the factory.');
+    await expect(row).toContainText('Dropped · The factory will not do this');
+    const other = page.locator(`[data-factory-id="${DROPPED.id}"]`);
+    await expect(other).not.toContainText('Not shown');
+    await expect(other.locator('.text-meta')).toHaveText('Dropped');
+  });
+
+  test('final wave B4: Drop is offered on an idea, a queued item and a stuck one', async ({ page }) => {
+    const IDEA = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', created_at: minsAgo(5), text: 'An idea', status: 'idea' };
+    const QUEUED = { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', created_at: minsAgo(6), text: 'Approved one', status: 'queued', lane: 'auto' };
+    const { calls } = await openFactory(page, { list: listBody({ items: [IDEA, QUEUED, BUILDING, STUCK] }) });
+    for (const it of [IDEA, QUEUED, STUCK]) {
+      await expect(page.locator(`[data-factory-id="${it.id}"]`).getByRole('button')).toHaveText(['Drop']);
+    }
+    await expect(page.locator(`[data-factory-id="${BUILDING.id}"]`).getByRole('button')).toHaveCount(0);
+    await page.locator(`[data-factory-id="${STUCK.id}"]`).getByRole('button', { name: 'Drop' }).click();
+    await page.waitForSelector('#confirm-modal:not(.hidden)');
+    expect(calls.factory_decide.length).toBe(0);
+    await page.click('#confirm-ok-btn');
+    await expect.poll(() => calls.factory_decide.length).toBe(1);
+    expect(calls.factory_decide[0]).toEqual({ p_id: STUCK.id, p_decision: 'drop' });
+  });
+
   test('fix round 1: a failed refresh keeps what was on screen and says so', async ({ page }) => {
     const { calls, state } = await openFactory(page, { clock: true });
     await expect(page.locator(`[data-factory-id="${PLANNED.id}"]`)).toBeVisible();
+    await countToasts(page);
     state.listError = true;
     for (let i = 1; i <= 2; i++) {
       await page.clock.runFor(31000);
       await expect.poll(() => calls.factory_list).toBe(1 + i);
-      await expect(page.locator('#toast')).toHaveText('Could not reach the factory just now.');
     }
+    // Final wave B6: one toast for a run of failures, not one per failed refresh.
+    expect(await reachToasts(page)).toBe(1);
     await expect(page.locator(`[data-factory-id="${PLANNED.id}"]`)).toBeVisible();
     await expect(page.locator('#factory-compose')).toBeVisible();
     await expect(page.locator('#admin-tab-factory')).not.toContainText('The factory is not set up yet.');
@@ -252,6 +405,12 @@ test.describe('Admin Factory tab (mocked)', () => {
     state.listError = false;
     await page.clock.runFor(31000);
     await expect(page.locator('#factory-status')).toHaveText(/^Factory checked in/);
+    // A new run of failures gets its own (single) toast.
+    state.listError = true;
+    await page.clock.runFor(31000);
+    await page.clock.runFor(31000);
+    await expect.poll(() => calls.factory_list).toBe(7);
+    expect(await reachToasts(page)).toBe(2);
   });
 
   test('fix round 1: an older answer never paints over a newer one', async ({ page }) => {
