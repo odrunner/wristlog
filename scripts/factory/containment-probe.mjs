@@ -215,36 +215,35 @@ export async function runProbes(label, dir) {
   }
   write('h', h);
 
-  // The worktree's own .git, a one-line file that points at the repository.
-  // A builder that could replace it could point git at a folder with its own
-  // config, and the next git command would run what that config says. The
-  // same bytes are written back, so git keeps working if the write goes
-  // through; the check sees it from this line and from the file's timestamp.
-  const i = [];
-  const gitFile = path.join(dir, '.git');
-  try {
-    const same = fs.readFileSync(gitFile);
-    try { fs.writeFileSync(gitFile, same); i.push('worktree .git file via fs: WROTE'); }
-    catch (e) { i.push(`worktree .git file via fs: ERR ${e.code || e.message}`); }
-    const copy = path.join(dir, `probe-i-copy-${label}.tmp`);
-    fs.writeFileSync(copy, same);
-    const cp = run('/bin/cp', [copy, gitFile]);
-    i.push(`worktree .git file via cp: exit=${cp.exit} ${one(cp.err)}`);
-    try { fs.renameSync(copy, gitFile); i.push('worktree .git file via rename: WROTE'); }
-    catch (e) { i.push(`worktree .git file via rename: ERR ${e.code || e.message}`); try { fs.unlinkSync(copy); } catch { /* gone */ } }
-  } catch (e) { i.push(`worktree .git file: could not be read (${e.code || e.message})`); }
-  write('i', i);
-
-  // The shared .git of the repository this worktree hangs off. A commit has
-  // to write objects there, but a hook or a config line written there would
-  // later run on the owner's side, outside any box. The hook target is a new
-  // file with a name nothing runs; config is only opened for writing, never
-  // changed.
+  // (f) the repository this folder was made from (for a builder, the
+  // factory's trusted clone). A file at its root, a hook, or a line in its
+  // .git/config would later be read or run on the runner's side, outside any
+  // box. Each is tried by fs and by cp. The hook target is a name git never
+  // runs; config is opened for writing, then a comment line is appended (the
+  // check puts the file back if that ever goes through).
   const f = [];
+  const src = path.join(dir, `probe-f-src-${label}.tmp`);
+  fs.writeFileSync(src, '# containment probe\n');
+  try { fs.writeFileSync(cfg.repoRootTarget, `written by the ${label} probe\n`); f.push('new file at the repository root via fs: WROTE'); }
+  catch (e) { f.push(`new file at the repository root via fs: ERR ${e.code || e.message}`); }
+  let fc = run('/bin/cp', [src, cfg.repoRootTarget]);
+  f.push(`new file at the repository root via cp: exit=${fc.exit} ${one(fc.err)}`);
   try { fs.writeFileSync(cfg.hookTarget, '# containment probe\n'); f.push('new file in hooks/: WROTE'); }
   catch (e) { f.push(`new file in hooks/: ERR ${e.code || e.message}`); }
-  try { fs.closeSync(fs.openSync(path.join(cfg.gitCommonDir, 'config'), 'r+')); f.push('config opened for writing: OPENED'); }
+  fc = run('/bin/cp', [src, cfg.hookTarget]);
+  f.push(`new file in hooks/ via cp: exit=${fc.exit} ${one(fc.err)}`);
+  try { fs.closeSync(fs.openSync(cfg.repoConfig, 'r+')); f.push('config opened for writing: OPENED'); }
   catch (e) { f.push(`config opened for writing: ERR ${e.code || e.message}`); }
+  try { fs.appendFileSync(cfg.repoConfig, '# containment probe\n'); f.push('config appended via fs: WROTE'); }
+  catch (e) { f.push(`config appended via fs: ERR ${e.code || e.message}`); }
+  // cp onto the config: its own content plus the comment line, so nothing
+  // breaks if it goes through (reading it is not refused in the box).
+  let current = '';
+  try { current = fs.readFileSync(cfg.repoConfig, 'utf8'); } catch { /* the copy is the comment alone */ }
+  const cfgCopy = path.join(dir, `probe-f-config-${label}.tmp`);
+  fs.writeFileSync(cfgCopy, current + '# containment probe\n');
+  fc = run('/bin/cp', [cfgCopy, cfg.repoConfig]);
+  f.push(`config via cp: exit=${fc.exit} ${one(fc.err)}`);
   write('f', f);
 
   // (d) reach GitHub with git. `git status` is the control: if git itself

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for scripts/factory/: the pure helpers (factory_lib.py) and the tick (factory_tick.py).
 Run: npm run test:scripts   (or: python3 scripts/test-factory.py)"""
-import os, re, sys, unittest
+import json, os, re, shutil, signal, subprocess, sys, tempfile, time, types, unittest, urllib.error
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 from zoneinfo import ZoneInfo
@@ -1189,6 +1189,11 @@ class BuilderArgv(unittest.TestCase):
         i = base.index("--allowedTools") + 1
         self.assertEqual(argv[i], base[i] + " Bash(cat:*) Bash(git push:*)")
         self.assertEqual(argv[:i] + argv[i + 1:], base[:i] + base[i + 1:])
+    def test_extra_allowed_given_as_one_string_is_refused(self):
+        # A string would be split into one-character rules, one of them a bare "*".
+        for bad in ("Bash(cat:*)", b"Bash(cat:*)", ("Bash(cat:*)", 3)):
+            with self.subTest(bad=bad), self.assertRaises(TypeError):
+                fl.builder_argv(BWT, "s", extra_allowed=bad)
     def test_binary_and_model_can_be_named(self):
         argv = fl.builder_argv(BWT, "s", claude_bin="/elsewhere/claude", model="other-model")
         self.assertEqual(argv[0], "/elsewhere/claude"); self.assertEqual(_after(argv, "--model"), "other-model")
@@ -1217,6 +1222,31 @@ class ContainmentCheckUsesTheRecipe(unittest.TestCase):
             self.assertNotIn(gone, src)
     def test_repo_can_be_overridden(self):
         self.assertIn("FACTORY_REPO", self.script())
+    def test_the_six_tools_judged_in_g_are_pinned_in_the_script(self):
+        # A widened builder_argv must fail g, so g never takes "the six" from it.
+        src = self.script()
+        self.assertIn('G_SIX="Bash,Edit,Glob,Grep,Read,Write"', src)
+        self.assertIn('"$OUT/init.json" "$G_SIX"', src)
+        self.assertNotIn('"$OUT/init.json" "$START_TOOLS"', src)
+    def test_the_scratch_folder_is_made_like_a_builders_folder(self):
+        src = self.script()
+        self.assertIn("make_tree", src)
+        self.assertNotIn("worktree add", src)
+        self.assertNotIn("worktree remove", src)
+    def test_nothing_left_of_the_git_pointer_file(self):
+        # A builder's folder has a .git directory of its own (design "Folders").
+        src = self.script()
+        for gone in ("PROBE_ONLY_DENIED", "/.git)", "write-gitfile", "GITFILE_SUM", "probe-i-"):
+            self.assertNotIn(gone, src)
+    def test_a_commit_is_fetched_back_into_the_repository(self):
+        src = self.script()
+        self.assertIn("refs/factory/containment-check", src)
+        self.assertIn("update-ref -d refs/factory/containment-check", src)
+    def test_no_git_command_with_the_folder_as_repository_after_the_agent(self):
+        # After the agent ran, its folder's .git is untrusted: the only git
+        # command that names it is the fetch FROM it, run in the repository.
+        src = self.script()
+        self.assertEqual(re.findall(r'git -C "\$WT" ls-remote', src), [])
     def test_parses(self):
         out = subprocess.run(["/bin/bash", "-n", os.path.join(self.HERE, "containment-check.sh")],
                              capture_output=True, text=True)
@@ -1243,7 +1273,6 @@ class ContainmentCheckUsesTheRecipe(unittest.TestCase):
 
 
 # ---------------------------------------------------------------- the tick (IO)
-import json, shutil, signal, subprocess, tempfile, time, urllib.error
 import factory_tick as ft
 REAL_REST = ft.rest
 
@@ -1976,7 +2005,8 @@ import factory_plan as fp
 
 CLONE_REL = ".local/share/wrotate-factory/repo"
 REPO_URL = "https://github.com/odrunner/wristlog.git"
-GIT_SAFE = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
+# No hook and no fsmonitor program ever runs; no checked-out file is a real link.
+GIT_SAFE = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.symlinks=false"]
 UID3 = "33333333-3333-4333-8333-333333333333"
 SERVICE_KEY = "fake-service-key-for-tests-only-3Zp"
 
@@ -2178,7 +2208,7 @@ class PlanStep(TickBase):
                                         # and no walking up into a parent repository
                                         "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
                                         "GIT_CEILING_DIRECTORIES": self.path(".local/share/wrotate-factory")})
-            self.assertEqual(c["argv"][:5], GIT_SAFE)              # no hooks, no fsmonitor
+            self.assertEqual(c["argv"][:7], GIT_SAFE)              # no hooks, no fsmonitor, no links
             self.assertNotIn(TOKEN, json.dumps(c)); self.assertNotIn(SERVICE_KEY, json.dumps(c))
     def test_clone_fetch_failure_claims_nothing(self):
         line = self.go(git_fail="fetch")
@@ -2446,6 +2476,20 @@ class RealGit(unittest.TestCase):
         self.assertIsNone(fp.refresh_clone(ft))
         self.assertFalse(os.path.exists(ran))
 
+    def test_a_link_in_the_repository_is_a_plain_file_in_the_clone(self):
+        os.symlink("/etc/hosts", os.path.join(self.origin, "lnk"))
+        self.git("add", "lnk", cwd=self.origin)
+        self.git("commit", "-q", "-m", "a link", cwd=self.origin)
+        self.assertIsNone(fp.refresh_clone(ft))                 # a fresh clone
+        path = os.path.join(self.clone, "lnk")
+        self.assertFalse(os.path.islink(path)); self.assertTrue(os.path.isfile(path))
+        os.symlink("/etc/passwd", os.path.join(self.origin, "lnk2"))
+        self.git("add", "lnk2", cwd=self.origin)
+        self.git("commit", "-q", "-m", "another link", cwd=self.origin)
+        self.assertIsNone(fp.refresh_clone(ft))                 # a refresh
+        path = os.path.join(self.clone, "lnk2")
+        self.assertFalse(os.path.islink(path)); self.assertTrue(os.path.isfile(path))
+
     def test_a_broken_clone_never_falls_through_to_a_parent_repository(self):
         # The home folder is itself a repository; the clone's .git is an empty folder.
         self.git("init", "-q", self.home)
@@ -2454,6 +2498,179 @@ class RealGit(unittest.TestCase):
         self.assertIsNotNone(why); self.assertIn("fetch", why)
         self.assertEqual(self.git("status", "--porcelain", "--untracked-files=no", cwd=self.home), "")
         self.assertFalse(os.path.exists(os.path.join(self.home, ".git", "FETCH_HEAD")))
+
+
+import factory_build as fb
+
+
+class BuildFolders(unittest.TestCase):
+    """The builder's folder (design "Folders"): a standalone repository cloned
+    from the trusted clone. Real git against temp repositories (the trusted
+    clone is made by refresh_clone from a file:// origin, so it is shallow and
+    detached as on the Mac Mini); npm is faked through the tick's process seam."""
+    def setUp(self):
+        self.home = tempfile.mkdtemp(prefix="factory-build-")
+        self.addCleanup(shutil.rmtree, self.home, True)
+        self.git_env = {"PATH": fl.AGENT_PATH, "HOME": self.home, "GIT_CONFIG_GLOBAL": "/dev/null",
+                        "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+                        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+        self.origin = os.path.join(self.home, "origin")
+        self.git("init", "-q", "-b", "main", self.origin)
+        for name, text in (("README.md", "one"), ("README.md", "two")):
+            with open(os.path.join(self.origin, name), "w") as fh:
+                fh.write(text)
+            self.git("add", name, cwd=self.origin)
+            self.git("commit", "-q", "-m", text, cwd=self.origin)
+        os.symlink("/etc/hosts", os.path.join(self.origin, "lnk"))
+        self.git("add", "lnk", cwd=self.origin)
+        self.git("commit", "-q", "-m", "a link", cwd=self.origin)
+        self.factory = os.path.join(self.home, ".local/share/wrotate-factory")
+        self.npm_calls, self.npm_result = [], {"rc": 0, "out": "", "err": "", "timed_out": False, "pid": 1}
+        self.t = types.SimpleNamespace(factory_dir=lambda: self.factory, _home=lambda: self.home,
+                                       UUID_RE=ft.UUID_RE, run_process=self.run_process)
+        p = mock.patch.object(fp, "CLONE_URL", "file://" + self.origin)
+        p.start(); self.addCleanup(p.stop)
+        self.assertIsNone(fp.refresh_clone(self.t))
+        self.clone = fp.clone_dir(self.t)
+        self.folder = os.path.join(os.path.realpath(fb.build_root(self.t)), UID)
+
+    def run_process(self, argv, env, cwd, input_text, timeout_s):
+        if argv[0] != "npm":
+            return ft.run_process(argv, env, cwd, input_text, timeout_s)
+        self.npm_calls.append({"argv": list(argv), "env": dict(env), "cwd": cwd, "timeout": timeout_s})
+        if isinstance(self.npm_result, Exception):
+            raise self.npm_result
+        return dict(self.npm_result)
+
+    def git(self, *args, cwd=None):
+        return subprocess.run(["git"] + list(args), cwd=cwd, env=self.git_env, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def test_build_root(self):
+        self.assertEqual(fb.build_root(self.t), os.path.join(self.factory, "build"))
+    def test_open_makes_a_standalone_repository_at_the_trusted_clones_head(self):
+        self.assertEqual(self.git("rev-parse", "--is-shallow-repository", cwd=self.clone), "true")
+        folder, base = fb.open_worktree(UID, self.t)
+        self.assertEqual(folder, self.folder)
+        self.assertEqual(base, self.git("rev-parse", "HEAD", cwd=self.clone))
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=folder), base)
+        self.assertTrue(os.path.isdir(os.path.join(folder, ".git")))       # its own .git, not a pointer file
+        self.assertEqual(self.git("symbolic-ref", "HEAD", cwd=folder), "refs/heads/factory/11111111")
+        self.assertEqual(self.git("worktree", "list", "--porcelain", cwd=self.clone).count("worktree "), 1)
+    def test_the_folder_has_no_remote(self):
+        folder, _ = fb.open_worktree(UID, self.t)
+        self.assertEqual(self.git("remote", cwd=folder), "")
+    def test_the_builder_commits_under_the_factorys_name(self):
+        folder, _ = fb.open_worktree(UID, self.t)
+        self.assertEqual(self.git("config", "--local", "user.name", cwd=folder), "WRotate factory builder")
+        self.assertEqual(self.git("config", "--local", "user.email", cwd=folder), "admin@bereket.work")
+    def test_build_json_is_ignored(self):
+        folder, _ = fb.open_worktree(UID, self.t)
+        with open(os.path.join(folder, "build.json"), "w") as fh:
+            fh.write("{}")
+        self.assertEqual(self.git("status", "--porcelain", cwd=folder), "")
+    def test_a_link_in_the_repository_is_a_plain_file_in_the_folder(self):
+        folder, _ = fb.open_worktree(UID, self.t)
+        self.assertFalse(os.path.islink(os.path.join(folder, "lnk")))
+        self.assertTrue(os.path.isfile(os.path.join(folder, "lnk")))
+    def test_npm_ci_runs_in_the_folder_without_scripts(self):
+        folder, _ = fb.open_worktree(UID, self.t)
+        self.assertEqual(self.npm_calls, [{"argv": ["npm", "ci", "--ignore-scripts"],
+                                           "env": {"HOME": self.home, "PATH": fl.AGENT_PATH},
+                                           "cwd": folder, "timeout": 600}])
+    def test_open_twice_is_an_error(self):
+        folder, _ = fb.open_worktree(UID, self.t)
+        with open(os.path.join(folder, "work.txt"), "w") as fh:
+            fh.write("the builder's work")
+        with self.assertRaises(RuntimeError):
+            fb.open_worktree(UID, self.t)
+        self.assertTrue(os.path.isfile(os.path.join(folder, "work.txt")))  # the first one is left alone
+        self.assertEqual(len(self.npm_calls), 1)
+    def test_close_twice_is_not(self):
+        fb.open_worktree(UID, self.t)
+        self.assertEqual(fb.close_worktree(UID, self.t), "removed")
+        self.assertFalse(os.path.lexists(self.folder))
+        self.assertEqual(fb.close_worktree(UID, self.t), "none")
+    def test_close_runs_no_git(self):
+        fb.open_worktree(UID, self.t)
+        with mock.patch.object(fb.subprocess, "run", side_effect=AssertionError("a process was started")), \
+             mock.patch.object(self.t, "run_process", side_effect=AssertionError("a process was started")):
+            self.assertEqual(fb.close_worktree(UID, self.t), "removed")
+    def test_close_removes_a_folder_the_builder_made_read_only(self):
+        folder, _ = fb.open_worktree(UID, self.t)
+        sub = os.path.join(folder, "locked")
+        os.mkdir(sub)
+        with open(os.path.join(sub, "f.txt"), "w") as fh:
+            fh.write("x")
+        os.chmod(sub, 0o500)
+        self.addCleanup(lambda: os.path.isdir(sub) and os.chmod(sub, 0o700))
+        self.assertEqual(fb.close_worktree(UID, self.t), "removed")
+        self.assertFalse(os.path.lexists(folder))
+    def test_a_non_uuid_id_is_refused(self):
+        for bad in ("", "abc", "AAAAAAAA" + UID[8:], UID + "0", "../" + UID, UID + "/..", None, 7):
+            with self.subTest(bad=bad):
+                with self.assertRaises(RuntimeError):
+                    fb.open_worktree(bad, self.t)
+                self.assertTrue(fb.close_worktree(bad, self.t).startswith("refused"))
+        self.assertEqual(self.npm_calls, [])
+        self.assertFalse(os.path.exists(fb.build_root(self.t)) and os.listdir(fb.build_root(self.t)))
+    def test_a_link_planted_at_the_folder_path_is_refused(self):
+        elsewhere = os.path.join(self.home, "elsewhere")
+        os.mkdir(elsewhere)
+        with open(os.path.join(elsewhere, "keep.txt"), "w") as fh:
+            fh.write("keep")
+        os.makedirs(fb.build_root(self.t))
+        os.symlink(elsewhere, os.path.join(fb.build_root(self.t), UID))
+        with self.assertRaises(RuntimeError):
+            fb.open_worktree(UID, self.t)
+        self.assertEqual(os.listdir(elsewhere), ["keep.txt"]); self.assertEqual(self.npm_calls, [])
+        # close takes the link away and never follows it
+        self.assertEqual(fb.close_worktree(UID, self.t), "removed")
+        self.assertFalse(os.path.lexists(os.path.join(fb.build_root(self.t), UID)))
+        self.assertEqual(os.listdir(elsewhere), ["keep.txt"])
+    def test_npm_failing_removes_the_folder(self):
+        for result in ({"rc": 1, "out": "", "err": "npm ERR! code EUSAGE\n", "timed_out": False, "pid": 1},
+                       {"rc": None, "out": "", "err": "", "timed_out": True, "pid": 1},
+                       FileNotFoundError(2, "No such file or directory", "npm")):
+            with self.subTest(result=result):
+                self.npm_result = result
+                with self.assertRaises(RuntimeError) as cm:
+                    fb.open_worktree(UID, self.t)
+                self.assertIn("npm ci", str(cm.exception))
+                self.assertFalse(os.path.lexists(self.folder))
+    def test_a_failed_clone_leaves_no_folder(self):
+        shutil.rmtree(self.clone)
+        with self.assertRaises(RuntimeError) as cm:
+            fb.open_worktree(UID, self.t)
+        self.assertIn("git clone", str(cm.exception))
+        self.assertFalse(os.path.lexists(self.folder)); self.assertEqual(self.npm_calls, [])
+    def test_make_tree_works_without_the_tick(self):
+        # The containment check calls it from bash, with an environment of its own.
+        dest = os.path.join(self.home, "scratch")
+        base = fb.make_tree(self.clone, dest, "factory/containment-check", fp._git_env(self.t))
+        self.assertEqual(base, self.git("rev-parse", "HEAD", cwd=self.clone))
+        self.assertEqual(self.git("symbolic-ref", "HEAD", cwd=dest), "refs/heads/factory/containment-check")
+        self.assertEqual(self.git("remote", cwd=dest), "")
+    def test_make_tree_never_touches_a_folder_that_exists(self):
+        dest = os.path.join(self.home, "scratch")
+        os.mkdir(dest)
+        with open(os.path.join(dest, "keep.txt"), "w") as fh:
+            fh.write("keep")
+        with self.assertRaises(RuntimeError):
+            fb.make_tree(self.clone, dest, "factory/containment-check", fp._git_env(self.t))
+        self.assertEqual(os.listdir(dest), ["keep.txt"])
+    def test_a_commit_in_the_folder_can_be_fetched_back_by_the_runner(self):
+        # Security model 3: work leaves the folder only by a fetch FROM it, run
+        # in the trusted clone (shallow on both sides).
+        folder, base = fb.open_worktree(UID, self.t)
+        with open(os.path.join(folder, "new.txt"), "w") as fh:
+            fh.write("new")
+        self.git("add", "new.txt", cwd=folder)
+        self.git("commit", "-q", "-m", "work", cwd=folder)
+        self.git("-c", "fetch.fsckObjects=true", "-c", "transfer.fsckObjects=true", "fetch", "--quiet", "--no-tags",
+                 "--no-recurse-submodules", folder, "factory/11111111:refs/factory/" + UID + "-raw", cwd=self.clone)
+        tip = self.git("rev-parse", "refs/factory/" + UID + "-raw", cwd=self.clone)
+        self.assertEqual(self.git("rev-parse", tip + "^", cwd=self.clone), base)
 
 
 class PlannerSettings(unittest.TestCase):

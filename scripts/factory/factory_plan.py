@@ -23,8 +23,9 @@ LIST_CAP = 30          # entries kept in each list of a stored plan
 STR_CAP = 2000         # characters kept in each string of a stored plan
 ERROR_CAP = 300        # characters of last_error
 MAX_ATTEMPTS = 2       # the second failed plan makes the item stuck
-# Every git command: no hook and no fsmonitor program from the clone ever runs.
-GIT = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
+# Every git command: no hook and no fsmonitor program from the clone ever runs,
+# and no checked-out file is a real link (one could point anywhere on the Mac).
+GIT = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.symlinks=false"]
 # Files in the clone that `--setting-sources project` would load into the planner.
 CLONE_SETTINGS = (".claude/settings.json", ".claude/settings.local.json", ".mcp.json")
 

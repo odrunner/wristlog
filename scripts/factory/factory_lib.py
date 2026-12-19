@@ -70,6 +70,9 @@ def builder_argv(worktree: str, settings_path: str, extra_allowed: tuple = (),
     check's probes: appended to the allowlist, nothing else changes."""
     if not isinstance(worktree, str) or not _PLAIN_PATH.fullmatch(worktree):
         raise ValueError(f"not a plain absolute folder: {worktree!r}")
+    # One string would be split into one-character rules, one of them a bare "*".
+    if isinstance(extra_allowed, (str, bytes)) or not all(isinstance(r, str) for r in extra_allowed):
+        raise TypeError("extra_allowed must be a sequence of rule strings")
     parts = [p for p in worktree.split("/") if p not in ("", ".")]
     if not parts or ".." in parts:
         raise ValueError(f"not a plain absolute folder: {worktree!r}")
