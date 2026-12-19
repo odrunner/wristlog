@@ -7,11 +7,21 @@ on:
     branches: [main]
   workflow_call:
 
+# These jobs run whatever code the branch carries (tests are code). Without
+# this the job's token could write to the repository, and checkout would leave
+# it in .git/config for any test to use: a pull-request branch could push to
+# main. Read-only, and not kept on disk. A called workflow can only narrow its
+# caller's permissions, so the deploy job in pages.yml keeps its own.
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 20
@@ -36,6 +46,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 20
