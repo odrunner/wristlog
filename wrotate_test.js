@@ -2305,7 +2305,7 @@ export function googleCostSummary(rows, today) {
 }
 
 // The admin Factory tab's status line, from factory_list(): when the runner on the Mac
-// Mini last checked in (or, while `working`, that a plan is running: see factoryWorking),
+// Mini last checked in (or, while `working`, which step is running: see factoryWorking),
 // the pause switch, a wait for the plan limit (its end on the viewer's clock: `clock`,
 // factoryClock when not given), whether it is signed in to Claude (null = not known yet,
 // so nothing is said; refused = say so, and the wait is when it tries again), today's
@@ -2319,7 +2319,8 @@ export function factoryStatusLine(data, nowMs, working, clock) {
   const n = (k, unit) => k + ' ' + unit + (k === 1 ? '' : 's');
   const hb = state.heartbeat_at ? Date.parse(state.heartbeat_at) : NaN;
   const parts = [];
-  if (working) parts.push('Working on a plan.');
+  const doing = { planning: 'Working on a plan.', building: 'Building a change.', reviewing: 'Reviewing a change.', shipping: 'Putting a change live.' };
+  if (working) parts.push(doing[working] || 'Working.');
   else if (Number.isNaN(hb)) parts.push('The factory has not checked in yet.');
   else {
     const mins = Math.max(0, Math.floor((nowMs - hb) / 60000));
@@ -2333,7 +2334,7 @@ export function factoryStatusLine(data, nowMs, working, clock) {
   const at = waiting ? (clock || factoryClock)(until) : '';
   // A refused sign-in also sets a wait: then it is the next try, not the plan limit.
   if (state.auth_ok === false) {
-    parts.push('Claude refused the sign-in.');
+    parts.push('The factory could not sign in to Claude.');
     if (waiting) parts.push('Trying again at ' + at + '.');
   } else {
     if (waiting) parts.push('Waiting for the plan limit until ' + at + '.');
@@ -2349,12 +2350,17 @@ export function factoryStatusLine(data, nowMs, working, clock) {
   return { text: parts.join(' '), warn };
 }
 
-// Is a plan being made right now? A `planning` item whose step started under 20 minutes
-// ago (the planner's own limit is 15). The runner does not check in while it waits for a
-// plan, so an older check-in then does not mean the factory stopped.
+// What the factory is doing right now: the status of the first item whose step started
+// less than its time limit plus 5 minutes ago (the runner's limits: plan 15, build 90,
+// review 20, release 30), or '' when nothing runs. A review counts only before its pull
+// request exists: waiting for GitHub's tests is not the factory working. The runner does
+// not check in while an agent runs, so an older check-in then does not mean it stopped.
 export function factoryWorking(items, nowMs) {
-  return (Array.isArray(items) ? items : []).some(it => !!it && it.status === 'planning' && !!it.step_started_at
-    && nowMs - Date.parse(it.step_started_at) < 20 * 60000);
+  const limit = { planning: 20, building: 95, reviewing: 25, shipping: 35 };
+  const busy = (Array.isArray(items) ? items : []).find(it => !!it && Object.prototype.hasOwnProperty.call(limit, it.status)
+    && !!it.step_started_at && !(it.status === 'reviewing' && factoryPrUrl(it))
+    && nowMs - Date.parse(it.step_started_at) < limit[it.status] * 60000);
+  return busy ? busy.status : '';
 }
 
 // What each item status is called on the Factory tab (see factoryStatusLabel).
@@ -2364,11 +2370,12 @@ export const FACTORY_STATUS_LABELS = {
   live: 'Live', stuck: 'Stuck', dropped: 'Dropped',
 };
 
-// What an item's status line says. A reviewing item has two stages: the reviewer is
-// reading it (no pull request yet), then its pull request waits for the tests on GitHub.
+// What an item's status line says. A reviewing item has three stages: waiting for its
+// reviewer (no start time), the reviewer reading it (a start time), then its pull request
+// (a GitHub link, as factoryPrUrl) waiting for the tests on GitHub.
 export function factoryStatusLabel(it) {
   const s = it && it.status;
-  if (s === 'reviewing' && typeof it.pr_url === 'string' && it.pr_url.trim()) return 'Waiting for the tests on GitHub';
+  if (s === 'reviewing') return factoryPrUrl(it) ? 'Waiting for the tests on GitHub' : it.step_started_at ? 'Being reviewed' : 'Waiting for review';
   return Object.prototype.hasOwnProperty.call(FACTORY_STATUS_LABELS, s) ? FACTORY_STATUS_LABELS[s] : String(s || '');
 }
 
