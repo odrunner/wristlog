@@ -29,6 +29,8 @@ The file is static. Paths use `~`, so nothing has to be filled in per run. The w
 
 Flags on the command line, kept in `containment-check.sh` (`BUILDER_EXTRA_FLAGS`):
 
+- `--tools "Read,Edit,Write,Glob,Grep,Bash"` (`BUILDER_TOOLS`): the builder's whole tool set. `--allowedTools` only adds permission rules; without `--tools` a headless agent is also offered subagents (Task), WebSearch, WebFetch, scheduling, messaging and a dozen more. The check reads the harness's own list of offered tools (the init event of `--output-format stream-json --verbose`) and fails if anything beyond these six is there.
+- `--disallowedTools` (`BUILDER_DISALLOWED_TOOLS`): Edit and Write on the worktree's `.claude/`, and Task, Agent, WebFetch, WebSearch by name as a second lock.
 - `--permission-mode dontAsk`: anything not on the allowlist is refused without a question.
 - `--setting-sources project`: the owner's `~/.claude/settings.json` holds allow rules made for interactive work (`git push`, `npm run *`, Read on the whole home folder). Without this flag a builder inherits them.
 - `--strict-mcp-config`: no MCP servers from the owner's configuration.
