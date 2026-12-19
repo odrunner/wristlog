@@ -398,7 +398,7 @@ REAL_REST = ft.rest
 
 UID = "11111111-1111-4111-8111-111111111111"
 UID2 = "22222222-2222-4222-8222-222222222222"
-TOKEN = "sk-ant-oat01-SEKRIT-token-123"
+TOKEN = "fake-plan-token-for-tests-only-7Qx"   # plainly fake: matches no key pattern in tests/no-committed-secrets.test.js
 LIMIT_OUT = '{"is_error": true, "result": "Claude AI usage limit reached|1766102400", "total_cost_usd": 0}'
 OK_OUT = '{"is_error": false, "subtype": "success", "result": "planned", "total_cost_usd": 0.5}'
 
@@ -512,6 +512,10 @@ class TickBase(unittest.TestCase):
         p = mock.patch.object(ft, "SETTINGS_DIR", self.settings_dir)
         p.start(); self.addCleanup(p.stop)
         self.write("settings/planner-settings.json", "{}")
+        self.claude_bin = self.write("bin/claude", "#!/bin/sh\nexit 0\n")
+        os.chmod(self.claude_bin, 0o755)
+        p = mock.patch.object(ft, "CLAUDE_BIN", self.claude_bin)
+        p.start(); self.addCleanup(p.stop)
         self.write(".config/wrotate/claude-agent.env", "CLAUDE_CODE_OAUTH_TOKEN=%s\n" % TOKEN)
         self.write(".local/share/wrotate-factory/prompts/planner.md",
                    "Idea: __ITEM_TEXT__\nPlan: __PLAN__\nIn: __WORKDIR__\nOut: __OUT__\n")
@@ -598,6 +602,21 @@ class Lock(TickBase):
         self.assertTrue(line.startswith("idle"), line)
         self.assertTrue(any(c[1] == "factory_state" for c in self.db.calls))
         self.assertFalse(os.path.exists(self.lock()))
+    def test_old_lock_with_a_live_pid_is_taken_over_and_logged(self):
+        self.write(".local/share/wrotate-factory/tick.lock", str(os.getpid()))   # alive, but 121 minutes old
+        old = time.time() - 121 * 60
+        os.utime(self.lock(), (old, old))
+        self.assertEqual(ft.main(), 0)
+        self.assertTrue(any(c[1] == "factory_state" for c in self.db.calls))
+        self.assertIn("taken over", self.log_text())
+        self.assertEqual(len(self.log_text().strip().splitlines()), 1)
+        self.assertFalse(os.path.exists(self.lock()))
+    def test_lock_under_two_hours_with_a_live_pid_still_exits_silently(self):
+        self.write(".local/share/wrotate-factory/tick.lock", str(os.getpid()))
+        recent = time.time() - 119 * 60
+        os.utime(self.lock(), (recent, recent))
+        self.assertEqual(ft.main(), 0)
+        self.assertEqual(self.db.calls, []); self.assertEqual(self.log_text(), "")
     def test_garbage_lock_is_taken_over(self):
         self.write(".local/share/wrotate-factory/tick.lock", "not a pid")
         self.assertTrue(ft.tick().startswith("idle"))
@@ -731,6 +750,70 @@ class RunStep(TickBase):
         ft.run_step(plan_item(), "planner", "idea", "planning", self.workdir())
         self.assertEqual(db.item(UID)["status"], "dropped")
         self.assertIn(UID, self.log_text())              # one log line, never an overwrite
+
+
+class RunStepPreflight(TickBase):
+    """A step that cannot start is never claimed; one that fails to start after the claim is put back."""
+    def try_step(self, role="planner", in_status="planning"):
+        self.use(FakeDB(items=[plan_item()]), FakePopen())
+        return ft.run_step(plan_item(), role, "idea", in_status, self.workdir())
+
+    def assert_not_claimed(self, out, word):
+        self.assertEqual((out["claimed"], out["started"]), (False, False))
+        self.assertIn(word, out["why"])
+        self.assertEqual(self.db.patches("factory_items"), [])
+        self.assertEqual(self.procs.claude_calls(), [])      # (a missing token still sends its email)
+        self.assertEqual(self.db.item(UID)["status"], "idea")
+        self.assertEqual(self.db.tables["factory_runs"], [])
+
+    def test_bad_in_status_never_claims(self):
+        for bad in ("thinking", "queued", "idea", ""):
+            with self.subTest(bad=bad):
+                self.assert_not_claimed(self.try_step(in_status=bad), "status")
+    def test_unknown_role_never_claims(self):
+        self.assert_not_claimed(self.try_step(role="builder"), "role")
+    def test_missing_settings_never_claims(self):
+        os.remove(os.path.join(self.settings_dir, "planner-settings.json"))
+        self.assert_not_claimed(self.try_step(), "settings file missing")
+    def test_missing_prompt_never_claims(self):
+        os.remove(self.path(".local/share/wrotate-factory/prompts/planner.md"))
+        self.assert_not_claimed(self.try_step(), "prompt file missing")
+    def test_missing_token_never_claims(self):
+        os.remove(self.path(".config/wrotate/claude-agent.env"))
+        self.assert_not_claimed(self.try_step(), "token")
+        self.assertIs(self.db.state["auth_ok"], False)
+    def test_missing_claude_binary_never_claims(self):
+        os.remove(self.claude_bin)
+        self.assert_not_claimed(self.try_step(), "claude")
+    def test_claude_binary_not_executable_never_claims(self):
+        os.chmod(self.claude_bin, 0o644)
+        self.assert_not_claimed(self.try_step(), "claude")
+
+    def assert_put_back(self, out):
+        self.assertEqual((out["claimed"], out["started"], out["ok"]), (True, False, False))
+        it = self.db.item(UID)
+        self.assertEqual((it["status"], it["attempts"], it["step_started_at"]), ("idea", 0, None))
+        self.assertIsNone(self.db.state["backoff_until"])
+        self.assertEqual(self.db.tables["factory_runs"], [])
+        claim, back = self.db.patches("factory_items")
+        self.assertEqual(back[2], {"id": "eq." + UID, "status": "eq.planning"})
+        self.assertIn(UID, self.log_text())
+
+    def test_start_failure_after_the_claim_is_put_back_uncounted(self):
+        class NoStart(FakePopen):
+            def __call__(s, argv, env, cwd):
+                s.calls.append({"argv": list(argv), "env": dict(env), "cwd": cwd})
+                raise FileNotFoundError(2, "No such file or directory")
+        self.use(FakeDB(items=[plan_item()]), NoStart())
+        out = ft.run_step(plan_item(), "planner", "idea", "planning", self.workdir())
+        self.assert_put_back(out)
+        self.assertIn("FileNotFoundError", out["text"])
+    def test_workdir_failure_after_the_claim_is_put_back_uncounted(self):
+        blocker = self.write("not-a-dir", "x")            # a file where a folder must go
+        self.use(FakeDB(items=[plan_item()]), FakePopen())
+        out = ft.run_step(plan_item(), "planner", "idea", "planning", os.path.join(blocker, "w"))
+        self.assert_put_back(out)
+        self.assertEqual(self.procs.calls, [])
 
 
 class RunAgent(TickBase):

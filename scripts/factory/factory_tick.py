@@ -33,6 +33,9 @@ CLAUDE_BIN = "/opt/homebrew/bin/claude"
 # <role>-settings.json is deployed beside this file.
 SETTINGS_DIR = os.path.dirname(os.path.abspath(__file__))
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+# A lock older than this is stale whatever its pid (a pid can be reused after
+# a restart); the longest step runs 90 minutes.
+LOCK_STALE_MIN = 120
 ERROR_NOTE = "The last tick stopped on an error; factory.log on the Mac Mini has the details."
 _SECRETS = set()   # values never to be written anywhere (token, service key)
 
@@ -217,22 +220,34 @@ def _fail(text: str) -> dict:
     return {"ok": False, "cost_usd": 0.0, "limit_hit": False, "text": text, "started": False}
 
 
-def run_agent(role, item, workdir, timeout_s, prompt_vars=None) -> dict:
-    """Run one headless agent on an item and record it in factory_runs."""
+def _preflight(role):
+    """Everything an agent needs before it can start: (argv, prompt template,
+    token, None), or (None, None, None, why) when something is missing.
+    An unknown role raises ValueError."""
     settings = os.path.join(SETTINGS_DIR, f"{role}-settings.json")
-    argv = fl.agent_argv(role, CLAUDE_BIN, settings)          # ValueError for an unknown role
+    argv = fl.agent_argv(role, CLAUDE_BIN, settings)
     if not os.path.isfile(settings):
-        return _fail(f"settings file missing: {settings}")
+        return None, None, None, f"settings file missing: {settings}"
     prompt_file = os.path.join(_p("prompts"), f"{role}.md")
     try:
         with open(prompt_file) as fh:
             template = fh.read()
     except OSError:
-        return _fail(f"prompt file missing: {prompt_file}")
+        return None, None, None, f"prompt file missing: {prompt_file}"
+    if not (os.path.isfile(CLAUDE_BIN) and os.access(CLAUDE_BIN, os.X_OK)):
+        return None, None, None, f"claude is not installed at {CLAUDE_BIN}"
     token = read_token()
     if not token:
         set_auth(False, _now())
-        return _fail("no sign-in token in ~/.config/wrotate/claude-agent.env")
+        return None, None, None, "no sign-in token in ~/.config/wrotate/claude-agent.env"
+    return argv, template, token, None
+
+
+def run_agent(role, item, workdir, timeout_s, prompt_vars=None) -> dict:
+    """Run one headless agent on an item and record it in factory_runs."""
+    argv, template, token, why = _preflight(role)              # ValueError for an unknown role
+    if why:
+        return _fail(why)
     plan = item.get("plan")
     values = {"__ITEM_TEXT__": str(item.get("text") or ""),
               "__PLAN__": "" if plan is None else json.dumps(plan, indent=2),
@@ -242,7 +257,10 @@ def run_agent(role, item, workdir, timeout_s, prompt_vars=None) -> dict:
     prompt = re.sub(r"__[A-Z_]+__", lambda m: str(values.get(m.group(0), m.group(0))), template)
 
     started = _now()
-    proc = run_process(argv, fl.agent_env(_home(), token), workdir, prompt, timeout_s)
+    try:
+        proc = run_process(argv, fl.agent_env(_home(), token), workdir, prompt, timeout_s)
+    except OSError as e:                     # the process never started: no run to record
+        return _fail(f"could not start the agent: {type(e).__name__}: {_scrub(str(e))[:200]}")
     if proc["timed_out"]:
         result = {"ok": False, "cost_usd": 0.0, "limit_hit": False, "text": "timed out"}
     else:
@@ -264,10 +282,30 @@ def _pacific_midnight_utc(now: datetime) -> str:
     return _iso(datetime.combine(day, time(0, 0), tzinfo=fl.PACIFIC))
 
 
+def _put_back(item_id, role, pre_status, in_status, why) -> None:
+    """In-step -> pre-step, attempts untouched; never over an owner's change."""
+    back = rest("PATCH", "factory_items", {"id": f"eq.{item_id}", "status": f"eq.{in_status}"},
+                {"status": pre_status, "step_started_at": None, "updated_at": _iso(_now())},
+                prefer="return=representation")
+    log_line(f"{role} {item_id}: {why}; " + ("put back to " + pre_status if back
+                                            else "not put back, its status changed meanwhile"))
+
+
 def run_step(item, role, pre_status, in_status, workdir, prompt_vars=None) -> dict:
     """Claim an item (pre_status -> in_status), run the role's agent on it.
-    A usage-limit refusal puts the item back uncounted and sets the backoff;
-    anything else leaves it in in_status for the caller to finish."""
+    Nothing is claimed unless the agent can start ({"claimed": False,
+    "started": False, "why": …}; the caller logs it). An agent that still
+    fails to start, or a usage-limit refusal, puts the item back uncounted
+    (the refusal also sets the backoff); anything else leaves it in
+    in_status for the caller to finish."""
+    if in_status not in fl.ROLE_TIMEOUT_MIN:
+        return {"claimed": False, "started": False, "why": f"{in_status!r} is not a step status"}
+    try:
+        why = _preflight(role)[3]
+    except ValueError as e:
+        why = str(e)
+    if why:
+        return {"claimed": False, "started": False, "why": why}
     now = _now()
     claimed = rest("PATCH", "factory_items", {"id": f"eq.{item['id']}", "status": f"eq.{pre_status}"},
                    {"status": in_status, "step_started_at": _iso(now), "updated_at": _iso(now)},
@@ -275,14 +313,17 @@ def run_step(item, role, pre_status, in_status, workdir, prompt_vars=None) -> di
     if not claimed:
         log_line(f"{role} {item['id']}: not started, its status is no longer {pre_status}")
         return {"claimed": False}
-    os.makedirs(workdir, exist_ok=True)
-    result = run_agent(role, claimed[0], workdir, fl.ROLE_TIMEOUT_MIN[in_status] * 60, prompt_vars)
+    try:
+        os.makedirs(workdir, exist_ok=True)
+    except OSError as e:
+        result = _fail(f"could not make the work folder: {type(e).__name__}: {e}")
+    else:
+        result = run_agent(role, claimed[0], workdir, fl.ROLE_TIMEOUT_MIN[in_status] * 60, prompt_vars)
+    if result.get("started") is False:
+        _put_back(item["id"], role, pre_status, in_status, "did not start (" + result["text"] + ")")
+        return dict(result, claimed=True, why=result["text"])
     if result.get("limit_hit"):
-        back = rest("PATCH", "factory_items", {"id": f"eq.{item['id']}", "status": f"eq.{in_status}"},
-                    {"status": pre_status, "step_started_at": None, "updated_at": _iso(_now())},
-                    prefer="return=representation")
-        if not back:
-            log_line(f"{role} {item['id']}: hit the plan limit; not put back, its status changed meanwhile")
+        _put_back(item["id"], role, pre_status, in_status, "hit the plan limit")
         hits = rest("GET", "factory_runs", {"started_at": "gte." + _pacific_midnight_utc(now),
                                             "limit_hit": "is.true", "select": "id"}) or []
         _set_state({"backoff_until": _iso(fl.backoff_until(max(len(hits), 1), now))})
@@ -337,7 +378,13 @@ def take_lock() -> bool:
                     pid = int(fh.read().strip() or 0)
             except (OSError, ValueError):
                 pid = 0
-            if pid > 0 and _pid_alive(pid):
+            try:
+                age_min = (datetime.now(timezone.utc).timestamp() - os.path.getmtime(path)) / 60
+            except OSError:
+                age_min = 0.0
+            if age_min > LOCK_STALE_MIN:
+                log_line(f"tick.lock is {age_min:.0f} minutes old (pid {pid}); taken over")
+            elif pid > 0 and _pid_alive(pid):
                 return False
             try:
                 os.unlink(path)                  # the holder is gone: take it over
