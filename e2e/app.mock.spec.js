@@ -1205,12 +1205,12 @@ test.describe('Admin chips (mocked)', () => {
 
   test('admin tab chips are button elements', async ({ page }) => {
     const chips = page.locator('#admin-tabs button.chip');
-    await expect(chips).toHaveCount(13);
+    await expect(chips).toHaveCount(14);
   });
 
   test('admin tab chips have correct labels', async ({ page }) => {
     const labels = await page.locator('#admin-tabs button.chip').allTextContents();
-    expect(labels).toEqual(['Usage', 'Traffic', 'Cost', 'Promos', 'Broadcast', 'Campaigns', 'Feedback', 'Featured', 'Official', 'Reports', 'Dev', 'Experiments', 'Models']);
+    expect(labels).toEqual(['Usage', 'Traffic', 'Cost', 'Factory', 'Promos', 'Broadcast', 'Campaigns', 'Feedback', 'Featured', 'Official', 'Reports', 'Dev', 'Experiments', 'Models']);
   });
 
   test('admin tab chips are keyboard focusable', async ({ page }) => {
