@@ -3676,6 +3676,7 @@
       <button type="button" class="chip selected" data-tab="usage" role="tab" aria-selected="true" aria-controls="admin-tab-usage" onclick="switchAdminTab('usage')">Usage</button>
       <button type="button" class="chip" data-tab="traffic" role="tab" aria-selected="false" aria-controls="admin-tab-traffic" onclick="switchAdminTab('traffic')">Traffic</button>
       <button type="button" class="chip" data-tab="cost" role="tab" aria-selected="false" aria-controls="admin-tab-cost" onclick="switchAdminTab('cost')">Cost</button>
+      <button type="button" class="chip" data-tab="factory" role="tab" aria-selected="false" aria-controls="admin-tab-factory" onclick="switchAdminTab('factory')">Factory</button>
       <button type="button" class="chip" data-tab="promos" role="tab" aria-selected="false" aria-controls="admin-tab-promos" onclick="switchAdminTab('promos')">Promos</button>
       <button type="button" class="chip" data-tab="broadcast" role="tab" aria-selected="false" aria-controls="admin-tab-broadcast" onclick="switchAdminTab('broadcast')">Broadcast</button>
       <button type="button" class="chip" data-tab="campaigns" role="tab" aria-selected="false" aria-controls="admin-tab-campaigns" onclick="switchAdminTab('campaigns')">Campaigns</button>
@@ -3715,6 +3716,21 @@
     <!-- Tab: Cost -->
     <div id="admin-tab-cost" class="admin-tab" role="tabpanel" hidden>
       <div id="admin-cost" class="u-c-muted u-fs-md">Loading…</div>
+    </div>
+
+    <!-- Tab: Factory (AI factory: ideas in, plans back, the owner approves) -->
+    <div id="admin-tab-factory" class="admin-tab" role="tabpanel" hidden>
+      <div id="factory-compose" class="admin-card hidden">
+        <div class="row-between stack-2">
+          <div id="factory-status" class="text-meta" aria-live="polite"></div>
+          <button type="button" id="factory-pause-btn" class="btn btn-ghost btn-sm" onclick="factoryTogglePause()">Pause</button>
+        </div>
+        <textarea id="factory-idea" rows="2" maxlength="2000" placeholder="An idea, in a line or two" aria-label="New idea for the factory"></textarea>
+        <div class="row u-mt-2">
+          <button type="button" id="factory-send-btn" class="btn btn-primary btn-sm" onclick="factorySubmit()">Send</button>
+        </div>
+      </div>
+      <div id="admin-factory-list" class="u-fs-md"><div class="text-meta">Loading…</div></div>
     </div>
 
     <!-- Tab: Usage -->
@@ -9279,7 +9295,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '17.20.10';
+const APP_VERSION = '19.13.09';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -23363,6 +23379,7 @@ function showAdminPage() {
   renderBroadcastScheduled();
   renderDevFlags();
   renderDevExperiments();
+  if (_factoryTabShown()) { loadAdminFactory(); startFactoryPoll(); }
 }
 
 // Must match DAILY_EMAIL_LIMIT and DRAIN_RESERVE in send-broadcast/lib.ts —
@@ -24220,6 +24237,7 @@ function switchAdminTab(tab) {
   const target = document.getElementById('admin-tab-' + tab);
   if (target) { target.style.display = ''; target.hidden = false; }
   if (tab === 'cost') loadAdminCost();
+  if (tab === 'factory') { loadAdminFactory(); startFactoryPoll(); } else stopFactoryPoll();
   if (tab === 'campaigns') loadCampaigns();
   if (tab === 'featured') loadAdminFeatured();
   if (tab === 'promos') loadPromoAdmin();
@@ -26709,6 +26727,205 @@ function renderAnthropicCost(rows) {
     <div class="text-meta u-mb-2">What the app's own API calls were charged, by day. A Claude subscription is not in here; add it under Monthly bills.</div>
     ${rows.slice(0, 21).map(r => _costRow(escHtml(r.day), _costUsd(r.total), '')).join('')}
   </div>`;
+}
+
+// ── Admin Factory tab ───────────────────────────────────────────────────────
+// The AI factory's queue (sql/2026-12-19-factory.sql). The owner writes an idea down,
+// the runner on the Mac Mini turns it into a plan, and the owner approves, changes or
+// drops it here; a built change waits here to be shipped. Only four RPCs, all admin
+// only. Everything an item carries was written by an agent or typed by the owner, so
+// it goes on the page as text (escHtml), never as markup. Until the SQL is applied
+// factory_list() does not exist and the tab says so in one line.
+const FACTORY_STATUS_LABELS = {
+  idea: 'Waiting for a plan', planning: 'Being planned', planned: 'Plan ready', queued: 'Approved, waiting to be built',
+  building: 'Being built', reviewing: 'Being checked', ready: 'Built, ready to ship', shipping: 'Going live',
+  live: 'Live', stuck: 'Stuck', dropped: 'Dropped',
+};
+const FACTORY_LANES = { auto: 'Ships by itself', approval: 'Needs your approval at each step', never: 'Not one for the factory to build' };
+let _factoryData = null, _factoryTimer = null, _factoryChangeId = null;
+
+async function loadAdminFactory() {
+  if (currentUser?.id !== ADMIN_USER_ID) return;
+  let data = null;
+  try {
+    const { data: d, error } = await withTimeout(db.rpc('factory_list'), 20000);
+    if (!error && d && typeof d === 'object' && !Array.isArray(d)) data = d;
+  } catch (e) { /* not set up yet, or out of reach: the tab says so */ }
+  _factoryData = data;
+  renderAdminFactory();
+}
+
+function renderAdminFactory() {
+  const listEl = document.getElementById('admin-factory-list');
+  const compose = document.getElementById('factory-compose');
+  if (!listEl || !compose) return;
+  const data = _factoryData;
+  if (!data) {
+    compose.classList.add('hidden');
+    listEl.innerHTML = '<div class="text-meta">The factory is not set up yet.</div>';
+    return;
+  }
+  compose.classList.remove('hidden');
+  const line = factoryStatusLine(data, Date.now());
+  const status = document.getElementById('factory-status');
+  status.textContent = line.text;
+  status.className = line.warn ? 'text-alert' : 'text-meta';
+  document.getElementById('factory-pause-btn').textContent = data.state && data.state.paused ? 'Resume' : 'Pause';
+  const g = factoryGroups(data.items);
+  listEl.innerHTML = _factorySection('factory-waiting', 'Waiting for you', g.waiting, 'Nothing waiting for you.')
+    + _factorySection('factory-progress', 'In progress', g.progress, 'Nothing in progress.')
+    + _factorySection('factory-done', 'Done', g.done, 'Nothing done yet.');
+}
+
+function _factorySection(id, title, items, empty) {
+  return `<div class="admin-card" id="${id}">
+    <div class="eyebrow stack-2">${title}</div>
+    ${items.length ? items.map(_factoryItemHtml).join('') : `<div class="text-meta">${empty}</div>`}
+  </div>`;
+}
+
+function _factoryItemHtml(it) {
+  const id = escAttr(String(it.id || ''));
+  const plan = it.plan && typeof it.plan === 'object' ? it.plan : {};
+  const text = v => escHtml(String(v));
+  const drop = `<button type="button" class="btn btn-danger btn-sm" data-id="${id}" onclick="factoryDecide(this.dataset.id, 'drop')">Drop</button>`;
+  let buttons = '';
+  if (it.status === 'planned') buttons = `<button type="button" class="btn btn-primary btn-sm" data-id="${id}" onclick="factoryDecide(this.dataset.id, 'approve')">Approve</button>`
+    + `<button type="button" class="btn btn-ghost btn-sm" data-id="${id}" onclick="factoryOpenChange(this.dataset.id)">Change</button>` + drop;
+  else if (it.status === 'ready') buttons = `<button type="button" class="btn btn-primary btn-sm" data-id="${id}" onclick="factoryDecide(this.dataset.id, 'ship')">Ship</button>` + drop;
+  else if (it.status === 'live') buttons = `<button type="button" class="btn btn-ghost btn-sm" data-id="${id}" onclick="factoryDecide(this.dataset.id, 'undo')">Undo</button>`;
+  const waiting = it.status === 'planned' || it.status === 'ready';
+  const lane = waiting ? FACTORY_LANES[it.lane || plan.lane] : '';
+  const questions = Array.isArray(plan.questions) ? plan.questions.filter(q => typeof q === 'string' && q.trim()) : [];
+  const pr = it.status === 'ready' && typeof it.pr_url === 'string' && it.pr_url.startsWith('https://github.com/')
+    ? `<a class="text-gold" href="${escAttr(it.pr_url)}" target="_blank" rel="noopener">Pull request</a>` : '';
+  const change = it.status === 'planned' && _factoryChangeId === it.id ? `<div class="row u-w-100pct u-fw--wrap">
+      <input type="text" id="factory-note-${id}" class="u-flex-1 u-minw-30" maxlength="1000" placeholder="What should change?" aria-label="What should the plan change">
+      <button type="button" class="btn btn-primary btn-sm" data-id="${id}" onclick="factorySendChange(this.dataset.id)">Send change</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="factoryCloseChange()">Cancel</button>
+    </div>` : '';
+  return `<div class="list-row u-fd-column u-items-flex-start u-bdb-1px-solid-border" data-factory-id="${id}">
+    <div class="u-fw-semibold u-ws-pre-wrap u-wb-break-word">${text(it.text || '')}</div>
+    ${plan.summary && waiting ? `<div class="u-ws-pre-wrap u-wb-break-word">${text(plan.summary)}</div>` : ''}
+    <div class="text-meta">${text(FACTORY_STATUS_LABELS[it.status] || it.status || '')}${lane ? ' · ' + lane : ''}</div>
+    ${waiting ? questions.map(q => `<div class="u-ws-pre-wrap u-wb-break-word">Question: ${text(q)}</div>`).join('') : ''}
+    ${it.status === 'stuck' && it.last_error ? `<div class="text-danger u-ws-pre-wrap u-wb-break-word">${text(it.last_error)}</div>` : ''}
+    ${pr}
+    ${buttons ? `<div class="row-tight u-fw--wrap">${buttons}</div>` : ''}
+    ${change}
+  </div>`;
+}
+
+// One RPC call; a refusal or an unreachable server shows a toast. Returns true when it went through.
+async function _factoryCall(name, args, what) {
+  let error = null;
+  try { ({ error } = await withTimeout(db.rpc(name, args), 20000)); } catch (e) { error = e; }
+  if (error) toast('Could not ' + what + ': ' + (error.message || String(error)), 'error');
+  return !error;
+}
+
+async function factorySubmit() {
+  const box = document.getElementById('factory-idea');
+  const btn = document.getElementById('factory-send-btn');
+  const text = box.value.trim();
+  if (!text) { toast('Write the idea first', 'error'); return; }
+  btn.disabled = true;
+  const ok = await _factoryCall('factory_submit', { p_text: text }, 'send the idea');
+  btn.disabled = false;
+  if (ok) { box.value = ''; toast('Sent', 'success'); }
+  loadAdminFactory();
+}
+
+async function factoryDecide(id, decision) {
+  if (decision === 'drop' && !await showConfirm('Nothing more is done with this idea.', { title: 'Drop this idea?', confirmLabel: 'Drop' })) return;
+  if (decision === 'undo' && !await showConfirm('The factory takes this change back out of the live app.', { title: 'Undo this change?', confirmLabel: 'Undo' })) return;
+  await _factoryCall('factory_decide', { p_id: id, p_decision: decision }, decision);
+  loadAdminFactory();
+}
+
+function factoryOpenChange(id) {
+  _factoryChangeId = id;
+  renderAdminFactory();
+  document.getElementById('factory-note-' + id)?.focus();
+}
+function factoryCloseChange() {
+  _factoryChangeId = null;
+  renderAdminFactory();
+}
+async function factorySendChange(id) {
+  const note = (document.getElementById('factory-note-' + id)?.value || '').trim();
+  if (!note) { toast('Say what the plan should change', 'error'); return; }
+  if (await _factoryCall('factory_decide', { p_id: id, p_decision: 'change', p_note: note }, 'send the change')) _factoryChangeId = null;
+  loadAdminFactory();
+}
+
+async function factoryTogglePause() {
+  const paused = !!(_factoryData && _factoryData.state && _factoryData.state.paused);
+  await _factoryCall('factory_set_paused', { p_paused: !paused }, paused ? 'resume the factory' : 'pause the factory');
+  loadAdminFactory();
+}
+
+// Poll every 30 seconds while the Factory tab is the admin tab on screen and the app is
+// in front; leaving the tab or the admin page stops it. A tick is skipped while a change
+// note is open, so a re-render never wipes what is being typed.
+function _factoryTabShown() {
+  const tab = document.getElementById('admin-tab-factory');
+  return !!tab && !tab.hidden && tab.style.display !== 'none' && !!document.getElementById('page-admin')?.classList.contains('active');
+}
+function stopFactoryPoll() {
+  clearInterval(_factoryTimer);
+  _factoryTimer = null;
+}
+function startFactoryPoll() {
+  stopFactoryPoll();
+  _factoryTimer = setInterval(() => {
+    if (!_factoryTabShown()) { stopFactoryPoll(); return; }
+    if (document.visibilityState !== 'visible' || _factoryChangeId) return;
+    loadAdminFactory();
+  }, 30000);
+}
+
+// VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
+// The admin Factory tab's status line, from factory_list(): when the runner on the Mac
+// Mini last checked in, the pause switch, whether it is signed in to Claude, and today's
+// builds against the cap. `warn` = show it in the danger colour (no check-in for more
+// than 15 minutes or never, not signed in, or paused). `nowMs` is the current time.
+function factoryStatusLine(data, nowMs) {
+  const state = (data && data.state) || {};
+  const today = (data && data.today) || {};
+  const n = (k, unit) => k + ' ' + unit + (k === 1 ? '' : 's');
+  const hb = state.heartbeat_at ? Date.parse(state.heartbeat_at) : NaN;
+  const parts = [];
+  if (Number.isNaN(hb)) parts.push('The factory has not checked in yet.');
+  else {
+    const mins = Math.max(0, Math.floor((nowMs - hb) / 60000));
+    const ago = mins < 1 ? 'just now' : mins < 60 ? n(mins, 'minute') + ' ago'
+      : mins < 2880 ? n(Math.floor(mins / 60), 'hour') + ' ago' : n(Math.floor(mins / 1440), 'day') + ' ago';
+    parts.push('Factory checked in ' + ago + '.');
+  }
+  if (state.paused) parts.push('Paused.');
+  if (state.auth_ok === false) parts.push('Not signed in to Claude.');
+  else if (state.auth_ok === true) parts.push('Signed in.');
+  const builds = Number(today.builds) || 0;
+  const max = today.max_builds != null ? today.max_builds : state.max_builds;
+  parts.push('Today: ' + (max != null ? builds + ' of ' + n(Number(max), 'build') : n(builds, 'build')) + '.');
+  const warn = Number.isNaN(hb) || nowMs - hb > 15 * 60000 || state.auth_ok === false || !!state.paused;
+  return { text: parts.join(' '), warn };
+}
+
+// VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
+// The admin Factory tab's three lists, newest first: waiting for the owner (a plan to
+// approve, a build to ship), in progress (the agents' turn), and done (live, stuck,
+// dropped; the newest 20). An item with a status none of them knows is left out.
+function factoryGroups(items) {
+  const where = { planned: 'waiting', ready: 'waiting', idea: 'progress', planning: 'progress', queued: 'progress',
+    building: 'progress', reviewing: 'progress', shipping: 'progress', live: 'done', stuck: 'done', dropped: 'done' };
+  const groups = { waiting: [], progress: [], done: [] };
+  const sorted = (Array.isArray(items) ? items : []).filter(Boolean)
+    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  for (const it of sorted) { const list = groups[where[it.status]]; if (list) list.push(it); }
+  groups.done = groups.done.slice(0, 20);
+  return groups;
 }
 
 // VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).

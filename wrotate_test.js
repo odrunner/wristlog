@@ -2304,6 +2304,47 @@ export function googleCostSummary(rows, today) {
   };
 }
 
+// The admin Factory tab's status line, from factory_list(): when the runner on the Mac
+// Mini last checked in, the pause switch, whether it is signed in to Claude, and today's
+// builds against the cap. `warn` = show it in the danger colour (no check-in for more
+// than 15 minutes or never, not signed in, or paused). `nowMs` is the current time.
+export function factoryStatusLine(data, nowMs) {
+  const state = (data && data.state) || {};
+  const today = (data && data.today) || {};
+  const n = (k, unit) => k + ' ' + unit + (k === 1 ? '' : 's');
+  const hb = state.heartbeat_at ? Date.parse(state.heartbeat_at) : NaN;
+  const parts = [];
+  if (Number.isNaN(hb)) parts.push('The factory has not checked in yet.');
+  else {
+    const mins = Math.max(0, Math.floor((nowMs - hb) / 60000));
+    const ago = mins < 1 ? 'just now' : mins < 60 ? n(mins, 'minute') + ' ago'
+      : mins < 2880 ? n(Math.floor(mins / 60), 'hour') + ' ago' : n(Math.floor(mins / 1440), 'day') + ' ago';
+    parts.push('Factory checked in ' + ago + '.');
+  }
+  if (state.paused) parts.push('Paused.');
+  if (state.auth_ok === false) parts.push('Not signed in to Claude.');
+  else if (state.auth_ok === true) parts.push('Signed in.');
+  const builds = Number(today.builds) || 0;
+  const max = today.max_builds != null ? today.max_builds : state.max_builds;
+  parts.push('Today: ' + (max != null ? builds + ' of ' + n(Number(max), 'build') : n(builds, 'build')) + '.');
+  const warn = Number.isNaN(hb) || nowMs - hb > 15 * 60000 || state.auth_ok === false || !!state.paused;
+  return { text: parts.join(' '), warn };
+}
+
+// The admin Factory tab's three lists, newest first: waiting for the owner (a plan to
+// approve, a build to ship), in progress (the agents' turn), and done (live, stuck,
+// dropped; the newest 20). An item with a status none of them knows is left out.
+export function factoryGroups(items) {
+  const where = { planned: 'waiting', ready: 'waiting', idea: 'progress', planning: 'progress', queued: 'progress',
+    building: 'progress', reviewing: 'progress', shipping: 'progress', live: 'done', stuck: 'done', dropped: 'done' };
+  const groups = { waiting: [], progress: [], done: [] };
+  const sorted = (Array.isArray(items) ? items : []).filter(Boolean)
+    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  for (const it of sorted) { const list = groups[where[it.status]]; if (list) list.push(it); }
+  groups.done = groups.done.slice(0, 20);
+  return groups;
+}
+
 // Days before a price on file can be looked up again: 30 for one we looked up, 7 for one
 // the member typed. The same rule as freshDays() in supabase/functions/watch-value/lib.ts.
 export function priceFreshDays(w) {
