@@ -250,7 +250,8 @@ class NextAction(unittest.TestCase):
         self.assertEqual(fl.ROLE_TIMEOUT_MIN,
                          {"planning": 15, "building": 90, "reviewing": 20, "shipping": 30})
     def test_in_step_without_a_start_time_is_stale(self):
-        for status in ("planning", "building", "shipping"):
+        # (shipping with no start time is waiting for the ship step: Stages below)
+        for status in ("planning", "building"):
             with self.subTest(status=status):
                 self.assertEqual(decide([item("x", status)]), {"do": "recover", "item": "x"})
     def test_oldest_stale_item_is_recovered(self):
@@ -323,8 +324,6 @@ class NextAction(unittest.TestCase):
         self.assertEqual(decide(items, can={"review"}), {"do": "review", "item": "rev1"})
     def test_a_stale_shipping_item_is_never_shipped(self):
         out = decide([item("stale", "shipping", started_min=45)], can={"ship"})
-        self.assertEqual(out["do"], "idle")
-        out = decide([item("stale", "shipping")], can={"ship", "plan"})       # no start time: stale too
         self.assertEqual(out["do"], "idle")
     def test_can_empty_is_idle(self):
         out = decide(self.busy() + [item("stale", "building", started_min=100)], can=set())
@@ -430,6 +429,637 @@ class ValidatePlan(unittest.TestCase):
     def test_several_problems_are_all_listed(self):
         p = good_plan(steps=[], lane="x"); del p["tests"]
         self.assertEqual(len(fl.validate_plan(p)), 3)
+
+
+class LaneForDiff(unittest.TestCase):
+    """The lane the runner gives the real diff: never looser than the plan's."""
+    NEVER = (".claude/settings.json", ".claude/agents/x.md", ".mcp.json",
+             "scripts/factory/factory_lib.py", "scripts/git-hooks/pre-commit",
+             ".github/workflows/pages.yml", "CLAUDE.md",
+             "tests/design-system-budget.json", "tests/design-system-button-budget.json",
+             ".well-known/apple-app-site-association", ".gitmodules", ".gitattributes", ".npmrc",
+             "vitest.config.js", "playwright.config.js", "playwright.int.config.js", "build.json",
+             "scripts/design-system/compare.sh", "scripts/ds-count.mjs", "scripts/ds-buttons.mjs",
+             "scripts/ds-shapes.mjs", "scripts/ds-stamp.mjs", "tests/no-committed-secrets.test.js")
+    APPROVAL = ("sql/2026-12-20-x.sql", "supabase/functions/send-push/index.ts",
+                "android/app/build.gradle.kts", "ios/Wrotate/Wrotate/App.swift",
+                "infra/click-tracking/app.ts", "scripts/gen-sitemap.mjs", "privacy.html", "terms.html",
+                "open.html", "package.json", "package-lock.json")
+
+    def test_each_never_path(self):
+        for path in self.NEVER:
+            for plan_lane in ("auto", "approval"):
+                with self.subTest(path=path, plan_lane=plan_lane):
+                    lane, reasons = fl.lane_for_diff(["index.html", path], plan_lane)
+                    self.assertEqual(lane, "never")
+                    self.assertEqual(len(reasons), 1); self.assertIn(path, reasons[0])
+    def test_a_budget_json_edit_is_never_even_for_an_auto_plan(self):
+        lane, reasons = fl.lane_for_diff(["tests/design-system-budget.json"], "auto", ["index.html"])
+        self.assertEqual(lane, "never"); self.assertIn("tests/design-system-budget.json", reasons[0])
+    def test_index_html_and_a_test_with_an_auto_plan_stay_auto(self):
+        self.assertEqual(fl.lane_for_diff(["index.html", "tests/x.test.js"], "auto"), ("auto", []))
+        self.assertEqual(fl.lane_for_diff(["index.html", "tests/x.test.js"], "auto", ["index.html"]), ("auto", []))
+    def test_each_approval_path(self):
+        for path in self.APPROVAL:
+            with self.subTest(path=path):
+                lane, reasons = fl.lane_for_diff(["index.html", path], "auto")
+                self.assertEqual(lane, "approval")
+                self.assertEqual(len(reasons), 1); self.assertIn(path, reasons[0])
+    def test_the_design_system_scripts_are_never_not_approval(self):
+        # Checked before the general scripts/ approval rule.
+        for path in ("scripts/design-system/README.md", "scripts/ds-stamp.mjs"):
+            with self.subTest(path=path):
+                self.assertEqual(fl.lane_for_diff([path], "auto")[0], "never")
+    def test_matching_is_on_whole_segments_from_the_root(self):
+        for path, lane in (("docs/scripts/factory/x.md", "auto"), ("e2e/.github/x.spec.js", "auto"),
+                           ("scripts/factoryx.py", "approval"), ("scripts/factory", "approval"),
+                           (".claudex/a.txt", "auto"), ("w/CLAUDE.md", "auto"),
+                           ("tests/sub/design-system-budget.json", "auto"), ("sqlx/a.sql", "auto"),
+                           ("docs/privacy.html", "auto"), ("tests/design-system-ratchet.test.js", "auto"),
+                           ("tests/design-system-x/budget.json", "auto"), ("e2e/playwright.config.js", "auto")):
+            with self.subTest(path=path):
+                self.assertEqual(fl.lane_for_diff([path], "auto")[0], lane)
+    def test_matching_ignores_letter_case(self):
+        # macOS folders ignore case, so .Claude/ is .claude/ on the Mac.
+        for path in (".Claude/settings.json", ".GITHUB/workflows/x.yml", "Scripts/Factory/a.py",
+                     "claude.md", "Tests/Design-System-Budget.json"):
+            with self.subTest(path=path):
+                self.assertEqual(fl.lane_for_diff([path], "auto")[0], "never")
+        self.assertEqual(fl.lane_for_diff(["SQL/a.sql"], "auto")[0], "approval")
+    def test_a_gitattributes_file_anywhere_is_never(self):
+        # One in a subfolder can hide a file's changes from the diff the reviewer reads.
+        for path in ("w/.gitattributes", "tests/.gitmodules"):
+            with self.subTest(path=path):
+                self.assertEqual(fl.lane_for_diff([path], "auto")[0], "never")
+    def test_an_unusual_file_name_is_never(self):
+        for path in ("", "/etc/hosts", "a/../b", "..", "a\\b", "a\x01b", "a\nb", "tab\there", "x\x7f",
+                     "./index.html", "a//b", "w/", ".", None, 5):
+            with self.subTest(path=path):
+                lane, reasons = fl.lane_for_diff([path], "auto")
+                self.assertEqual(lane, "never")
+                self.assertEqual(len(reasons), 1); self.assertIn("an unusual file name", reasons[0])
+                self.assertIsNone(re.search(r"[\x00-\x08\x0b-\x1f\x7f]", reasons[0]))
+    def test_a_file_outside_the_plan_needs_approval(self):
+        lane, reasons = fl.lane_for_diff(["index.html", "model-page.js"], "auto", ["index.html"])
+        self.assertEqual(lane, "approval")
+        self.assertEqual(len(reasons), 1)
+        self.assertIn("model-page.js", reasons[0]); self.assertIn("plan", reasons[0])
+    def test_tests_and_docs_are_never_outside_the_plan(self):
+        paths = ["index.html", "tests/a.test.js", "e2e/x.spec.js", "docs/a.txt", "wrotate_test.js",
+                 "README.md", "w/notes.md"]
+        self.assertEqual(fl.lane_for_diff(paths, "auto", ["index.html"]), ("auto", []))
+    def test_a_folder_entry_in_the_plan(self):
+        self.assertEqual(fl.lane_for_diff(["w/index.html"], "auto", ["w/"]), ("auto", []))
+        self.assertEqual(fl.lane_for_diff(["w/index.html"], "auto", ["w"])[0], "approval")
+        self.assertEqual(fl.lane_for_diff(["wx/index.html"], "auto", ["w/"])[0], "approval")
+    def test_no_files_expected_skips_the_plan_rule(self):
+        for expected in (None, []):
+            with self.subTest(expected=expected):
+                self.assertEqual(fl.lane_for_diff(["model-page.js"], "auto", expected), ("auto", []))
+    def test_never_looser_than_the_plan(self):
+        self.assertEqual(fl.lane_for_diff(["index.html"], "approval", ["index.html"]), ("approval", []))
+        self.assertEqual(fl.lane_for_diff(["index.html"], "never"), ("never", []))
+        self.assertEqual(fl.lane_for_diff(["sql/a.sql"], "never")[0], "never")
+        self.assertEqual(fl.lane_for_diff([], "auto"), ("auto", []))
+    def test_an_unknown_plan_lane_counts_as_approval(self):
+        for plan_lane in ("fast", None, "", "AUTO"):
+            with self.subTest(plan_lane=plan_lane):
+                self.assertEqual(fl.lane_for_diff(["index.html"], plan_lane)[0], "approval")
+                self.assertEqual(fl.lane_for_diff([".github/x.yml"], plan_lane)[0], "never")
+    def test_never_wins_and_its_reasons_come_first(self):
+        lane, reasons = fl.lane_for_diff(["sql/a.sql", ".github/x.yml"], "auto")
+        self.assertEqual(lane, "never")
+        self.assertIn(".github/x.yml", reasons[0]); self.assertIn("sql/a.sql", reasons[1])
+    def test_at_most_ten_reasons(self):
+        paths = [f".github/workflows/w{i}.yml" for i in range(15)]
+        lane, reasons = fl.lane_for_diff(paths, "auto")
+        self.assertEqual(lane, "never"); self.assertEqual(len(reasons), 10)
+    def test_reasons_are_plain_sentences(self):
+        _, reasons = fl.lane_for_diff([".github/x.yml", "sql/a.sql", "model-page.js"], "auto", ["index.html"])
+        self.assertEqual(len(reasons), 3)
+        for r in reasons:
+            self.assertTrue(r[0].isupper() and r.endswith("."), r)
+        long = "w/" + "a" * 500 + ".js"
+        _, reasons = fl.lane_for_diff([long], "auto", ["index.html"])
+        self.assertLess(len(reasons[0]), 250)
+
+
+SHA_A, SHA_B = "a" * 40, "b" * 40
+ZERO = "0" * 40
+
+
+def raw(*records):
+    """git diff-tree -r -z --raw --no-renames output for (old_mode, new_mode, status, path) records."""
+    return "".join(f":{om} {nm} {SHA_A if om != '000000' else ZERO} {SHA_B if nm != '000000' else ZERO} {st}\0{p}\0"
+                   for om, nm, st, p in records)
+
+
+class ParseRawDiff(unittest.TestCase):
+    def test_records(self):
+        text = raw(("100644", "100644", "M", "index.html"), ("000000", "100755", "A", "tests/new file.sh"),
+                   ("100644", "000000", "D", "w/old\nname.js"), ("100644", "120000", "T", "link"))
+        self.assertEqual(fl.parse_raw_diff(text), [
+            {"path": "index.html", "old_mode": "100644", "new_mode": "100644", "status": "M"},
+            {"path": "tests/new file.sh", "old_mode": "000000", "new_mode": "100755", "status": "A"},
+            {"path": "w/old\nname.js", "old_mode": "100644", "new_mode": "000000", "status": "D"},
+            {"path": "link", "old_mode": "100644", "new_mode": "120000", "status": "T"}])
+    def test_empty(self):
+        self.assertEqual(fl.parse_raw_diff(""), [])
+    def test_sha256_ids(self):
+        text = f":100644 100644 {'c' * 64} {'d' * 64} M\0a.js\0"
+        self.assertEqual(fl.parse_raw_diff(text)[0]["path"], "a.js")
+    def test_anything_else_is_an_error(self):
+        good = raw(("100644", "100644", "M", "a.js"))
+        for bad in ("garbage", good[:-1] + "x", good + "junk", good + ":100644", good.replace(":", "", 1),
+                    good.replace("100644 100644", "10064 100644"), good.replace(SHA_A, "a" * 39),
+                    good.replace(" M\0", " R100\0") + "b.js\0", good.replace(" M\0", " Q\0"),
+                    good.replace("a.js", ""), "\0", good.replace(SHA_A, "A" * 40)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                fl.parse_raw_diff(bad)
+
+
+def entry(path, new_mode="100644", old_mode="100644", status="M"):
+    return {"path": path, "old_mode": old_mode, "new_mode": new_mode, "status": status}
+
+
+class TreeProblems(unittest.TestCase):
+    def test_plain_files_are_fine(self):
+        entries = [entry("a.js"), entry("run.sh", "100755"), entry("gone.js", "000000", status="D"),
+                   entry("was-a-link", "100644", old_mode="120000", status="T")]
+        self.assertEqual(fl.tree_problems(entries), [])
+        self.assertEqual(fl.tree_problems([]), [])
+    def test_a_link(self):
+        problems = fl.tree_problems([entry("a.js"), entry("w/x", "120000", status="A")])
+        self.assertEqual(len(problems), 1); self.assertIn("w/x", problems[0]); self.assertIn("link", problems[0])
+    def test_a_nested_repository(self):
+        problems = fl.tree_problems([entry("vendor/lib", "160000", status="A")])
+        self.assertEqual(len(problems), 1); self.assertIn("vendor/lib", problems[0])
+        self.assertIn("repository", problems[0])
+    def test_any_other_mode(self):
+        for mode in ("100664", "040000", "100600"):
+            with self.subTest(mode=mode):
+                problems = fl.tree_problems([entry("odd", mode)])
+                self.assertEqual(len(problems), 1); self.assertIn("odd", problems[0])
+    def test_more_than_200_files(self):
+        self.assertEqual(fl.tree_problems([entry(f"f{i}.js") for i in range(200)]), [])
+        problems = fl.tree_problems([entry(f"f{i}.js") for i in range(201)])
+        self.assertEqual(len(problems), 1); self.assertIn("201", problems[0]); self.assertIn("200", problems[0])
+    def test_build_json_at_the_root(self):
+        problems = fl.tree_problems([entry("build.json", "100644", "000000", "A")])
+        self.assertEqual(len(problems), 1); self.assertIn("build.json", problems[0])
+        self.assertEqual(fl.tree_problems([entry("docs/build.json")]), [])
+    def test_plain_sentences_and_a_cap(self):
+        problems = fl.tree_problems([entry(f"l{i}", "120000") for i in range(30)])
+        self.assertLessEqual(len(problems), 10)
+        for p in problems:
+            self.assertTrue(p[0].isupper() and p.endswith("."), p)
+
+
+# Secret-shaped fixtures are joined from pieces at run time: tests/no-committed-secrets.test.js
+# scans this file, and none of these strings appears whole in it.
+def _fake(*parts):
+    return "".join(parts)
+
+
+FAKE_SECRETS = {
+    "an Anthropic key": _fake("sk", "-ant-", "api03-", "Q" * 40),
+    "a long JWT": _fake("ey", "J", "h" * 30, ".", "ey", "J", "p" * 60, ".", "s" * 40),
+    "a Supabase secret key": _fake("sb", "_secret_", "k" * 30),
+    "a Supabase access token": _fake("sb", "p_", "0123456789abcdef" * 3),
+    "a trigger secret": _fake("x-campaign", "-secret': '", "0123456789abcdef" * 2, "'"),
+    "an AWS access key": _fake("AK", "IA", "ABCDEFGHIJ234567"),
+    "a private key": _fake("-----BEGIN ", "RSA PRIVATE", " KEY-----"),
+    "a GitHub token": _fake("gh", "p_", "G" * 36),
+    "a PostHog personal key": _fake("ph", "x_", "P" * 40),
+    "a Google API key": _fake("AI", "za", "Sy", "B" * 33),
+    "a Slack token": _fake("xo", "xb-", "1234567890-", "abcdefghij"),
+}
+
+
+class SecretHits(unittest.TestCase):
+    def test_each_family_by_name(self):
+        for name, secret in FAKE_SECRETS.items():
+            with self.subTest(name=name):
+                hits = fl.secret_hits("+const x = '" + secret + "';\n")
+                self.assertEqual(hits, [name])
+                for h in hits:
+                    self.assertNotIn(secret, h)
+    def test_more_shapes_of_the_same_families(self):
+        for name, secret in (("a GitHub token", _fake("gh", "o_", "g" * 36)),
+                             ("a GitHub token", _fake("gh", "s_", "g" * 36)),
+                             ("a GitHub token", _fake("git", "hub_pat_", "A" * 22, "_", "b" * 59)),
+                             ("a private key", _fake("-----BEGIN ", "PRIVATE", " KEY-----")),
+                             ("a private key", _fake("-----BEGIN ", "OPENSSH PRIVATE", " KEY-----")),
+                             ("an AWS access key", _fake("AS", "IA", "ABCDEFGHIJ234567")),
+                             ("a Slack token", _fake("xo", "xp-", "1234-5678-abcd"))):
+            with self.subTest(secret=secret):
+                self.assertEqual(fl.secret_hits(secret), [name])
+    def test_a_short_jwt_shape_is_not_a_hit(self):
+        short = _fake("ey", "J", "h" * 10, ".", "ey", "J", "p" * 10, ".", "s" * 10)
+        self.assertEqual(fl.secret_hits(short), [])
+    def test_plain_code_has_no_hits(self):
+        for text in ("", "const sk = 'ask-anything';", "AKIA is a prefix", "see -----BEGIN CERTIFICATE-----",
+                     "the phx_ prefix", "sb_secret_ keys are rotated", "eyJ.", "AIza short"):
+            with self.subTest(text=text):
+                self.assertEqual(fl.secret_hits(text), [])
+    def test_a_known_value(self):
+        known = ("fake-plan-token-for-tests-only-7Qx", "short", "", None, 42)
+        self.assertEqual(fl.secret_hits("x = 'fake-plan-token-for-tests-only-7Qx'", known), ["a known secret"])
+        self.assertEqual(fl.secret_hits("short words only", known), [])
+        self.assertEqual(fl.secret_hits("eight888", ("eight888",)), ["a known secret"])
+        self.assertEqual(fl.secret_hits("seven77", ("seven77",)), [])
+    def test_each_name_once_known_first_in_a_fixed_order(self):
+        text = "\n".join([FAKE_SECRETS["a GitHub token"], FAKE_SECRETS["an Anthropic key"],
+                          FAKE_SECRETS["an Anthropic key"] + "x", "my-own-secret-1"])
+        self.assertEqual(fl.secret_hits(text, ("my-own-secret-1",)),
+                         ["a known secret", "an Anthropic key", "a GitHub token"])
+
+
+def tool_use(id, name, command=None):
+    inp = {"command": command} if command is not None else {"file_path": "/x"}
+    return json.dumps({"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "id": id, "name": name, "input": inp}]}})
+
+
+def tool_result(id, is_error=None):
+    block = {"type": "tool_result", "tool_use_id": id, "content": "out"}
+    if is_error is not None:
+        block["is_error"] = is_error
+    return json.dumps({"type": "user", "message": {"content": [block]}})
+
+
+def stream(*lines):
+    return "\n".join(lines) + "\n"
+
+
+class BashCalls(unittest.TestCase):
+    def test_every_call_in_order_with_its_outcome(self):
+        text = stream('{"type":"system","subtype":"init"}', "not json",
+                      tool_use("t1", "Bash", "npm test"), tool_result("t1", False),
+                      tool_use("t2", "Read"), tool_result("t2", True),
+                      tool_use("t3", "Bash", "npm run test:coverage"), tool_result("t3", True),
+                      tool_use("t4", "Bash", "git status"), tool_result("t4"),
+                      tool_use("t5", "Bash", "git commit -m x"),
+                      '{"type":"result","subtype":"success","is_error":false,"result":"done"}')
+        self.assertEqual(fl.bash_calls(text), [
+            {"command": "npm test", "ok": True}, {"command": "npm run test:coverage", "ok": False},
+            {"command": "git status", "ok": True}, {"command": "git commit -m x", "ok": False}])
+    def test_a_result_before_its_call_and_odd_lines(self):
+        text = stream(tool_result("t1"), tool_use("t1", "Bash", "npm test"), "[1]", "{}", '"x"',
+                      '{"message": {"content": "text"}}', '{"message": null}')
+        self.assertEqual(fl.bash_calls(text), [{"command": "npm test", "ok": True}])
+    def test_nothing(self):
+        self.assertEqual(fl.bash_calls(""), [])
+        self.assertEqual(fl.bash_calls("garbage\n"), [])
+
+
+def calls(*pairs):
+    return [{"command": c, "ok": ok} for c, ok in pairs]
+
+
+GOOD_CALLS = (("npm test", True), ("npm run test:coverage", True))
+
+
+class TestsProven(unittest.TestCase):
+    def test_both_suites_run_and_green(self):
+        self.assertEqual(fl.tests_proven(calls(*GOOD_CALLS), [], ["index.html"]), [])
+    def test_a_missing_suite(self):
+        problems = fl.tests_proven(calls(("npm test", True)), [], ["index.html"])
+        self.assertEqual(len(problems), 1); self.assertIn("npm run test:coverage", problems[0])
+        self.assertEqual(len(fl.tests_proven([], [], ["index.html"])), 2)
+    def test_the_last_run_decides(self):
+        green_last = calls(("npm test", False), ("npm test", True), ("npm run test:coverage", True))
+        self.assertEqual(fl.tests_proven(green_last, [], ["a.js"]), [])
+        red_last = calls(("npm test", True), ("npm run test:coverage", True), ("npm test", False))
+        problems = fl.tests_proven(red_last, [], ["a.js"])
+        self.assertEqual(len(problems), 1); self.assertIn("npm test", problems[0])
+    def test_what_counts_as_the_command(self):
+        for cmd, counts in (("npm test -- tests/a.test.js", True), ("  npm test  ", True),
+                            ("npm test:coverage", False), ("echo npm test", False), ("npm testx", False),
+                            ("npm test && true", False), ("npm test; true", False), ("npm test | tee x", False),
+                            ("npm test\ntrue", False), ("npm test || true", False), ("npm test &", False)):
+            with self.subTest(cmd=cmd):
+                problems = fl.tests_proven(calls((cmd, True), ("npm run test:coverage", True)), [], ["a.js"])
+                self.assertEqual(problems == [], counts)
+    def test_a_chained_last_call_does_not_hide_a_red_one(self):
+        c = calls(("npm test", False), ("npm test || true", True), ("npm run test:coverage", True))
+        self.assertEqual(len(fl.tests_proven(c, [], ["a.js"])), 1)
+    def test_function_tests_when_a_function_changed(self):
+        paths = ["supabase/functions/send-push/index.ts"]
+        problems = fl.tests_proven(calls(*GOOD_CALLS), [], paths)
+        self.assertEqual(len(problems), 1); self.assertIn("npm run test:functions", problems[0])
+        self.assertEqual(fl.tests_proven(calls(*GOOD_CALLS, ("npm run test:functions", True)), [], paths), [])
+        self.assertEqual(fl.tests_proven(calls(*GOOD_CALLS), [], ["supabase/config.toml", "sql/a.sql"]), [])
+    def test_every_listed_command_must_be_in_the_record(self):
+        listed = [{"command": "npm test -- tests/a.test.js", "exit_code": 0}, {"command": "npm test", "exit_code": 0}]
+        problems = fl.tests_proven(calls(*GOOD_CALLS), listed, ["a.js"])
+        self.assertEqual(len(problems), 1); self.assertIn("npm test -- tests/a.test.js", problems[0])
+        ran = calls(*GOOD_CALLS, ("npm test -- tests/a.test.js", True))
+        self.assertEqual(fl.tests_proven(ran, listed, ["a.js"]), [])
+        red = calls(("npm test -- tests/a.test.js", False), *GOOD_CALLS)
+        problems = fl.tests_proven(red, listed, ["a.js"])
+        self.assertEqual(len(problems), 1); self.assertIn("npm test -- tests/a.test.js", problems[0])
+    def test_a_later_red_run_with_arguments_counts_against_npm_test(self):
+        # "npm test -- x" is a run of npm test: when it is the last one, it decides.
+        problems = fl.tests_proven(calls(*GOOD_CALLS, ("npm test -- tests/a.test.js", False)), [], ["a.js"])
+        self.assertEqual(problems, ["The last run of npm test did not pass."])
+    def test_entries_without_a_command_are_skipped(self):
+        listed = [{"exit_code": 0}, {"command": "  ", "exit_code": 0}, "npm test", None]
+        self.assertEqual(fl.tests_proven(calls(*GOOD_CALLS), listed, ["a.js"]), [])
+    def test_plain_sentences(self):
+        for p in fl.tests_proven(calls(("npm test", False)), [{"command": "npm run x\x07", "exit_code": 1}], []):
+            self.assertTrue(p[0].isupper() and p.endswith("."), p)
+            self.assertNotIn("\x07", p)
+
+
+def good_build(**over):
+    b = {"done": True, "summary": "Added the wear count.", "left_out": [],
+         "tests_run": [{"command": "npm test", "exit_code": 0}]}
+    b.update(over)
+    return b
+
+
+class ValidateBuild(unittest.TestCase):
+    def test_good(self):
+        self.assertEqual(fl.validate_build(good_build()), [])
+        self.assertEqual(fl.validate_build(good_build(done=False, summary="x" * 400, tests_run=[],
+                                                      left_out=["the email"])), [])
+    def test_not_a_dict(self):
+        for obj in (None, [], "build", 3):
+            with self.subTest(obj=obj):
+                self.assertEqual(len(fl.validate_build(obj)), 1)
+    def test_missing_key(self):
+        for key in good_build():
+            with self.subTest(key=key):
+                b = good_build(); del b[key]
+                problems = fl.validate_build(b)
+                self.assertEqual(len(problems), 1); self.assertIn(key, problems[0])
+    def test_bad_values(self):
+        for key, bad in (("done", 1), ("done", "true"), ("done", None),
+                         ("summary", ""), ("summary", "  "), ("summary", "x" * 401), ("summary", None),
+                         ("tests_run", "npm test"), ("tests_run", [{"command": "npm test"}]),
+                         ("tests_run", [{"command": "", "exit_code": 0}]),
+                         ("tests_run", [{"command": "npm test", "exit_code": "0"}]),
+                         ("tests_run", [{"command": "npm test", "exit_code": True}]),
+                         ("tests_run", [{"command": 3, "exit_code": 0}]), ("tests_run", ["npm test"]),
+                         ("left_out", "nothing"), ("left_out", [1]), ("left_out", None)):
+            with self.subTest(key=key, bad=bad):
+                problems = fl.validate_build(good_build(**{key: bad}))
+                self.assertEqual(len(problems), 1); self.assertIn(key, problems[0])
+
+
+def good_review(**over):
+    r = {"verdict": "pass", "findings": [], "beyond_plan": [], "member_visible": True,
+         "gated_by_experiment": True}
+    r.update(over)
+    return r
+
+
+FINDING = {"file": "index.html", "line": 12, "problem": "The count is not translated."}
+
+
+class ValidateReview(unittest.TestCase):
+    def test_good(self):
+        self.assertEqual(fl.validate_review(good_review()), [])
+        self.assertEqual(fl.validate_review(good_review(verdict="fix", beyond_plan=["a new button"],
+                                                        findings=[FINDING, dict(FINDING, line=None)])), [])
+    def test_not_a_dict(self):
+        for obj in (None, [], "pass"):
+            with self.subTest(obj=obj):
+                self.assertEqual(len(fl.validate_review(obj)), 1)
+    def test_missing_key(self):
+        for key in good_review():
+            with self.subTest(key=key):
+                r = good_review(); del r[key]
+                problems = fl.validate_review(r)
+                self.assertEqual(len(problems), 1); self.assertIn(key, problems[0])
+    def test_bad_values(self):
+        for key, bad in (("verdict", "ok"), ("verdict", "PASS"), ("verdict", None),
+                         ("findings", "none"), ("findings", ["bad"]), ("findings", [dict(FINDING, line="12")]),
+                         ("findings", [dict(FINDING, line=True)]), ("findings", [dict(FINDING, file=None)]),
+                         ("findings", [dict(FINDING, problem="")]), ("findings", [{"file": "a", "line": 1}]),
+                         ("beyond_plan", "x"), ("beyond_plan", [None]),
+                         ("member_visible", 1), ("member_visible", None), ("gated_by_experiment", "no")):
+            with self.subTest(key=key, bad=bad):
+                problems = fl.validate_review(good_review(**{key: bad}))
+                self.assertEqual(len(problems), 1); self.assertIn(key, problems[0])
+
+
+class TrimReview(unittest.TestCase):
+    def test_caps_and_cleans(self):
+        r = good_review(verdict="fix", findings=[dict(FINDING, problem="p\x00" + "x" * 600)] * 25,
+                        beyond_plan=["b\x07" + "y" * 600] * 25, extra="dropped")
+        out = fl.trim_review(r)
+        self.assertEqual(set(out), {"verdict", "findings", "beyond_plan", "member_visible", "gated_by_experiment"})
+        self.assertEqual(len(out["findings"]), 20); self.assertEqual(len(out["beyond_plan"]), 20)
+        self.assertEqual(out["findings"][0], {"file": "index.html", "line": 12, "problem": ("p" + "x" * 600)[:500]})
+        self.assertEqual(out["beyond_plan"][0], ("b" + "y" * 600)[:500])
+        self.assertEqual((out["verdict"], out["member_visible"], out["gated_by_experiment"]), ("fix", True, True))
+    def test_a_good_review_is_kept_as_it_is(self):
+        r = good_review(findings=[FINDING, dict(FINDING, line=None)], beyond_plan=["a"])
+        self.assertEqual(fl.trim_review(r), r)
+
+
+class ReviewOutcome(unittest.TestCase):
+    def test_outcomes(self):
+        self.assertEqual(fl.review_outcome(good_review()), "pass")
+        self.assertEqual(fl.review_outcome(good_review(verdict="fix")), "fix")
+        self.assertEqual(fl.review_outcome(good_review(verdict="reject")), "reject")
+        self.assertEqual(fl.review_outcome(good_review(verdict="reject", beyond_plan=["x"])), "reject")
+    def test_anything_beyond_the_plan_is_a_fix_even_with_pass(self):
+        self.assertEqual(fl.review_outcome(good_review(beyond_plan=["a new setting"])), "fix")
+    def test_an_unknown_verdict_is_never_a_pass(self):
+        self.assertEqual(fl.review_outcome(good_review(verdict="ok")), "fix")
+        self.assertEqual(fl.review_outcome({}), "fix")
+
+
+class AfterFailedRound(unittest.TestCase):
+    def test_first_failed_round_goes_back_to_the_queue(self):
+        self.assertEqual(fl.after_failed_round(0), ("queued", 1))
+        self.assertEqual(fl.after_failed_round(None), ("queued", 1))
+    def test_second_is_stuck(self):
+        self.assertEqual(fl.after_failed_round(1), ("stuck", 2))
+        self.assertEqual(fl.after_failed_round(4), ("stuck", 5))
+
+
+class Names(unittest.TestCase):
+    ID = "3f2a9c1e-1111-4111-8111-111111111111"
+    def test_short_id_and_branch(self):
+        self.assertEqual(fl.short_id(self.ID), "3f2a9c1e")
+        self.assertEqual(fl.branch_name(self.ID), "factory/3f2a9c1e")
+    def test_only_a_full_uuid(self):
+        for bad in ("3f2a9c1e", "../../etc", "-3f2a9c1-1111-4111-8111-111111111111", self.ID + "\n",
+                    self.ID.upper(), None, 5):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                fl.branch_name(bad)
+
+
+class StripCiMarkers(unittest.TestCase):
+    def test_markers_go_whatever_the_case(self):
+        for marker in ("[skip ci]", "[ci skip]", "[no ci]", "[skip actions]", "[actions skip]",
+                       "[SKIP CI]", "[Skip Actions]", "[skip  ci]"):
+            with self.subTest(marker=marker):
+                self.assertEqual(fl.strip_ci_markers(f"Add a count {marker} now"), "Add a count  now")
+    def test_a_skip_checks_line_goes(self):
+        self.assertEqual(fl.strip_ci_markers("Add a count\n\nskip-checks: true\nmore"), "Add a count\n\nmore")
+        self.assertEqual(fl.strip_ci_markers("Add\n  Skip-Checks:true"), "Add\n")
+        self.assertEqual(fl.strip_ci_markers("we skip-checks: here"), "we skip-checks: here")
+    def test_a_marker_rebuilt_by_removal_also_goes(self):
+        self.assertEqual(fl.strip_ci_markers("a [skip [skip ci]ci] b"), "a  b")
+    def test_control_characters_go(self):
+        self.assertEqual(fl.strip_ci_markers("a\x00b\x1b[1m"), "ab[1m")
+
+
+ITEM_ID = "3f2a9c1e-1111-4111-8111-111111111111"
+
+
+class CommitMessage(unittest.TestCase):
+    def test_shape(self):
+        self.assertEqual(fl.commit_message(good_plan(), ITEM_ID),
+                         f"Factory: Show the wear count on the watch card.\n\nItem {ITEM_ID}")
+    def test_first_line_only_cut_at_72(self):
+        plan = good_plan(summary="  " + "w" * 100 + "\nsecond line")
+        first = fl.commit_message(plan, ITEM_ID).split("\n")[0]
+        self.assertEqual(first, "Factory: " + "w" * 72)
+    def test_markers_and_control_characters_never_reach_it(self):
+        plan = good_plan(summary="Add a count [skip ci]\x00 [CI SKIP]")
+        msg = fl.commit_message(plan, ITEM_ID)
+        self.assertEqual(msg.split("\n")[0], "Factory: Add a count")
+        self.assertNotIn("skip", msg.lower()); self.assertNotIn("\x00", msg)
+    def test_empty_falls_back(self):
+        for summary in ("", "  ", "[skip ci]", "\x00\x01", None, 5):
+            with self.subTest(summary=summary):
+                msg = fl.commit_message(good_plan(summary=summary), ITEM_ID)
+                self.assertEqual(msg, f"Factory change\n\nItem {ITEM_ID}")
+    def test_a_bad_id_is_refused(self):
+        with self.assertRaises(ValueError):
+            fl.commit_message(good_plan(), "not-a-uuid")
+
+
+class PrText(unittest.TestCase):
+    def test_title_and_body(self):
+        title, body = fl.pr_text(good_plan(), good_review(member_visible=True, gated_by_experiment=False), ITEM_ID)
+        self.assertEqual(title, "Factory: Show the wear count on the watch card.")
+        self.assertEqual(body, "Show the wear count on the watch card.\n\n"
+                               "1. Add the count\n2. Test it\n\n"
+                               "Changes what members see: yes\nBehind an experiment: no\n\n"
+                               f"Built and reviewed by the WRotate factory. Item {ITEM_ID}.")
+    def test_flags_read_no_when_absent(self):
+        _, body = fl.pr_text(good_plan(), {"verdict": "pass"}, ITEM_ID)
+        self.assertIn("Changes what members see: no\nBehind an experiment: no", body)
+    def test_markers_never_reach_title_or_body(self):
+        plan = good_plan(summary="Add [skip ci] a count\nskip-checks: true",
+                         steps=["One [no ci]", "Two\nskip-checks:true"])
+        title, body = fl.pr_text(plan, good_review(), ITEM_ID)
+        for text in (title, body):
+            self.assertNotIn("skip", text.lower()); self.assertNotIn("no ci", text.lower())
+    def test_a_step_stays_on_its_line(self):
+        _, body = fl.pr_text(good_plan(steps=["Add\nthe\tcount", "Test"]), good_review(), ITEM_ID)
+        self.assertIn("1. Add the count\n2. Test\n", body)
+    def test_mentions_and_issue_numbers_notify_no_one(self):
+        plan = good_plan(summary="Ask @someone and fix #12 for admin@bereket.work", steps=["Ping @org/team"])
+        title, body = fl.pr_text(plan, good_review(), ITEM_ID)
+        for text in (title, body):
+            self.assertIsNone(re.search(r"(?<![\w`])@\w", text), text)
+            self.assertIsNone(re.search(r"(?<![\w`])#\d", text), text)
+        self.assertIn("admin@bereket.work", body)
+        self.assertIn("`@someone`", body); self.assertIn("`#12`", body)
+    def test_empty_summary_falls_back(self):
+        title, _ = fl.pr_text(good_plan(summary=""), good_review(), ITEM_ID)
+        self.assertEqual(title, "Factory change")
+    def test_title_matches_the_commit_message(self):
+        plan = good_plan(summary="x" * 90)
+        self.assertEqual(fl.pr_text(plan, good_review(), ITEM_ID)[0],
+                         fl.commit_message(plan, ITEM_ID).split("\n")[0])
+
+
+def check(name, bucket):
+    return {"name": name, "bucket": bucket}
+
+
+class ChecksVerdict(unittest.TestCase):
+    def test_no_checks_yet_waits(self):
+        self.assertEqual(fl.checks_verdict([]), ("wait", []))
+    def test_pending_waits(self):
+        self.assertEqual(fl.checks_verdict([check("unit", "pass"), check("e2e", "pending")]), ("wait", []))
+    def test_unknown_bucket_counts_as_pending(self):
+        for bad in ("queued", None, ""):
+            with self.subTest(bad=bad):
+                self.assertEqual(fl.checks_verdict([check("unit", "pass"), check("e2e", bad)]), ("wait", []))
+        self.assertEqual(fl.checks_verdict([check("unit", "pass"), "odd"]), ("wait", []))
+    def test_all_green(self):
+        self.assertEqual(fl.checks_verdict([check("unit", "pass"), check("e2e", "skipping")]), ("pass", []))
+    def test_only_skipped_is_not_a_pass(self):
+        self.assertEqual(fl.checks_verdict([check("e2e", "skipping")]), ("wait", []))
+    def test_red_names_the_checks_even_while_others_run(self):
+        out = fl.checks_verdict([check("unit", "fail"), check("e2e", "pending"), check("lint", "cancel"),
+                                 check("deploy", "pass")])
+        self.assertEqual(out, ("fail", ["unit", "lint"]))
+    def test_red_names_are_clean(self):
+        verdict, names = fl.checks_verdict([check("unit\x00\x1b", "fail"), {"bucket": "fail"}])
+        self.assertEqual(verdict, "fail"); self.assertEqual(names[0], "unit")
+        self.assertEqual(len(names), 2); self.assertTrue(names[1])
+
+
+def pr_item(id, status, started_min=None, pr=True, **over):
+    i = item(id, status, started_min=started_min, **over)
+    i["pr_url"] = "https://github.com/odrunner/wristlog/pull/7" if pr else None
+    return i
+
+
+class Stages(unittest.TestCase):
+    """reviewing has three stages and shipping a waiting one (no new status, no new column)."""
+    def test_checks_timeout_is_one_named_constant(self):
+        self.assertEqual(fl.CHECKS_TIMEOUT_MIN, 90)
+    def test_waiting_for_checks_is_polled_until_90_minutes(self):
+        self.assertEqual(decide([pr_item("x", "reviewing", started_min=89)]), {"do": "review", "item": "x"})
+        self.assertEqual(decide([pr_item("x", "reviewing", started_min=91)]), {"do": "recover", "item": "x"})
+    def test_waiting_for_checks_with_no_start_time_is_stale(self):
+        self.assertEqual(decide([pr_item("x", "reviewing")]), {"do": "recover", "item": "x"})
+        self.assertEqual(decide([pr_item("x", "reviewing")], can={"review"})["do"], "idle")
+    def test_reviewer_running_keeps_its_20_minutes(self):
+        self.assertEqual(decide([pr_item("x", "reviewing", started_min=21, pr=False)]),
+                         {"do": "recover", "item": "x"})
+        self.assertEqual(decide([pr_item("x", "reviewing", started_min=5, pr=False)])["do"], "idle")
+    def test_shipping_with_no_start_time_waits_for_the_ship_step(self):
+        self.assertEqual(decide([item("x", "shipping")]), {"do": "ship", "item": "x"})
+        self.assertEqual(decide([item("x", "shipping")], can={"recover"})["do"], "idle")
+    def test_review_order_is_unchanged(self):
+        items = [pr_item("checks", "reviewing", started_min=5, age_min=900), item("q1", "queued", age_min=900),
+                 item("ship1", "shipping", age_min=10)]
+        self.assertEqual(decide(items), {"do": "ship", "item": "ship1"})
+        self.assertEqual(decide(items[:2]), {"do": "review", "item": "checks"})
+    def test_recovering_a_review_waiting_for_checks_is_stuck(self):
+        for attempts in (0, None, 1):
+            with self.subTest(attempts=attempts):
+                i = pr_item("x", "reviewing", started_min=100)
+                i["attempts"] = attempts
+                self.assertEqual(fl.recover_status(i), ("stuck", attempts or 0))
+        self.assertEqual(fl.recover_status(pr_item("x", "reviewing", started_min=30, pr=False)), ("queued", 1))
+    def test_review_stage(self):
+        self.assertEqual(fl.review_stage(pr_item("x", "reviewing", pr=False)), "reviewer")
+        self.assertEqual(fl.review_stage(pr_item("x", "reviewing", started_min=3, pr=False)), "running")
+        self.assertEqual(fl.review_stage(pr_item("x", "reviewing", started_min=3)), "checks")
+        self.assertEqual(fl.review_stage(pr_item("x", "reviewing")), "checks")
+        self.assertEqual(fl.review_stage(item("x", "reviewing")), "reviewer")      # no pr_url key at all
+
+
+class Close(unittest.TestCase):
+    def test_close_is_an_action(self):
+        self.assertIn("close", fl.ACTIONS)
+    def test_a_dropped_item_with_a_pull_request_is_closed(self):
+        items = [pr_item("d1", "dropped"), item("d2", "dropped")]
+        self.assertEqual(decide(items), {"do": "close", "item": "d1"})
+        self.assertEqual(decide([item("d2", "dropped")])["do"], "idle")
+    def test_after_ship_before_review(self):
+        items = [pr_item("d1", "dropped", age_min=10), item("rev1", "reviewing", age_min=900),
+                 item("ship1", "shipping", started_min=2, age_min=5)]
+        self.assertEqual(decide(items), {"do": "ship", "item": "ship1"})
+        self.assertEqual(decide(items[:2]), {"do": "close", "item": "d1"})
+    def test_can_without_close_skips_it(self):
+        items = [pr_item("d1", "dropped"), item("rev1", "reviewing")]
+        self.assertEqual(decide(items, can={"recover", "review"}), {"do": "review", "item": "rev1"})
+        self.assertEqual(decide(items[:1], can={"recover", "plan"})["do"], "idle")
 
 
 class AgentArgv(unittest.TestCase):
