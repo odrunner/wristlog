@@ -249,10 +249,9 @@ def next_action(items: list[dict], state: dict, runs_today: list[dict], now: dat
         ("ship", lambda i: i.get("status") == "shipping" and not _is_stale(i, now)),
         # The owner dropped an item that already has a pull request: close it.
         ("close", lambda i: i.get("status") == "dropped" and bool(i.get("pr_url"))),
-        # Waiting for its reviewer, or (with a pull request) for GitHub's checks,
-        # which the runner polls on every tick.
-        ("review", lambda i: i.get("status") == "reviewing" and review_stage(i) != "running"
-                             and not _is_stale(i, now)),
+        # Waiting for its reviewer. One waiting for GitHub's checks is polled by
+        # the runner before its next step (checks_due), never as the step.
+        ("review", lambda i: i.get("status") == "reviewing" and review_stage(i) == "reviewer"),
         ("build", lambda i: build_ok and i.get("status") == "queued"),
         ("plan", lambda i: i.get("status") == "idea"),
     )
@@ -263,6 +262,16 @@ def next_action(items: list[dict], state: dict, runs_today: list[dict], now: dat
     if not build_ok and "build" in allowed and any(i.get("status") == "queued" for i in items):
         return {"do": "idle", "why": build_why}
     return {"do": "idle", "why": "nothing to do"}
+
+
+def checks_due(items: list[dict], now: datetime) -> list[dict]:
+    """Every reviewing item waiting for GitHub's checks that is not stale,
+    oldest pull request first (by step_started_at). The runner polls all of
+    them at the start of every tick, with no agent, then still takes its one
+    next step. Pause and backoff do not stop it: polling costs nothing."""
+    due = [i for i in items if i.get("status") == "reviewing" and review_stage(i) == "checks"
+           and not _is_stale(i, now)]
+    return sorted(due, key=lambda i: _parse_iso(i["step_started_at"]))
 
 
 def recover_status(item: dict) -> tuple[str, int]:
@@ -522,14 +531,15 @@ FUNCTION_TESTS = "npm run test:functions"
 _CHAINED = re.compile(r"[;&|\n\r]")
 
 
-def _proof(calls: list[dict], command: str):
-    """None = never run on its own; else whether its last such run was ok."""
+def _proof(calls: list[dict], command: str, exact: bool):
+    """None = never run on its own; else whether its last such run was ok.
+    exact: only the command itself counts, no arguments after it."""
     last = None
     for call in calls:
         cmd = str(call.get("command") or "").strip()
         if _CHAINED.search(cmd):
             continue
-        if cmd == command or cmd.startswith(command + " "):
+        if cmd == command or (not exact and cmd.startswith(command + " ")):
             last = bool(call.get("ok"))
     return last
 
@@ -537,20 +547,22 @@ def _proof(calls: list[dict], command: str):
 def tests_proven(calls: list[dict], tests_run: list, paths: list) -> list[str]:
     """What the stream record does not prove about the build's tests; [] when
     proven. npm test and npm run test:coverage always, npm run test:functions
-    when a function changed, and every command build.json says it ran."""
-    needed = list(REQUIRED_TESTS)
+    when a function changed: each by a call of exactly that command (with
+    arguments it could be a filter that runs nothing). Every command build.json
+    says it ran: by a call of it, arguments after it allowed."""
+    needed = [(c, True) for c in REQUIRED_TESTS]
     if any(isinstance(p, str) and p.startswith("supabase/functions/") for p in paths):
-        needed.append(FUNCTION_TESTS)
+        needed.append((FUNCTION_TESTS, True))
     for entry in tests_run or []:
         command = entry.get("command") if isinstance(entry, dict) else None
         if isinstance(command, str) and command.strip():
-            needed.append(command.strip())
+            needed.append((command.strip(), False))
     problems, seen = [], set()
-    for command in needed:
-        if command in seen:
+    for command, exact in needed:
+        if command in seen:          # a required command listed again keeps its stricter proof
             continue
         seen.add(command)
-        proof = _proof(calls, command)
+        proof = _proof(calls, command, exact)
         shown = clean_text(command).replace("\n", " ").replace("\t", " ")[:200]
         if proof is None:
             problems.append(f"The build never ran {shown} on its own.")

@@ -734,7 +734,7 @@ class TestsProven(unittest.TestCase):
         problems = fl.tests_proven(red_last, [], ["a.js"])
         self.assertEqual(len(problems), 1); self.assertIn("npm test", problems[0])
     def test_what_counts_as_the_command(self):
-        for cmd, counts in (("npm test -- tests/a.test.js", True), ("  npm test  ", True),
+        for cmd, counts in (("npm test -- tests/a.test.js", False), ("  npm test  ", True), ("npm test ", True),
                             ("npm test:coverage", False), ("echo npm test", False), ("npm testx", False),
                             ("npm test && true", False), ("npm test; true", False), ("npm test | tee x", False),
                             ("npm test\ntrue", False), ("npm test || true", False), ("npm test &", False)):
@@ -759,10 +759,22 @@ class TestsProven(unittest.TestCase):
         red = calls(("npm test -- tests/a.test.js", False), *GOOD_CALLS)
         problems = fl.tests_proven(red, listed, ["a.js"])
         self.assertEqual(len(problems), 1); self.assertIn("npm test -- tests/a.test.js", problems[0])
-    def test_a_later_red_run_with_arguments_counts_against_npm_test(self):
-        # "npm test -- x" is a run of npm test: when it is the last one, it decides.
-        problems = fl.tests_proven(calls(*GOOD_CALLS, ("npm test -- tests/a.test.js", False)), [], ["a.js"])
-        self.assertEqual(problems, ["The last run of npm test did not pass."])
+    def test_a_required_command_is_proven_only_by_itself(self):
+        # A run with arguments (a filter that may match nothing) proves nothing for npm test,
+        # and a later red filtered run does not touch npm test's own proof.
+        problems = fl.tests_proven(calls(("npm test -- tests/a.test.js", True), ("npm run test:coverage", True)),
+                                   [], ["a.js"])
+        self.assertEqual(problems, ["The build never ran npm test on its own."])
+        self.assertEqual(fl.tests_proven(calls(*GOOD_CALLS, ("npm test -- tests/a.test.js", False)), [], ["a.js"]), [])
+        for extra in ("npm run test:coverage -- --x", "npm run test:functions -- send-push"):
+            with self.subTest(extra=extra):
+                c = calls(("npm test", True), (extra, True))
+                paths = ["supabase/functions/send-push/index.ts"]
+                self.assertEqual(len(fl.tests_proven(c, [], paths)), 2)
+    def test_a_listed_entry_keeps_the_looser_rule(self):
+        listed = [{"command": "npm test -- tests/a.test.js", "exit_code": 0}]
+        ran = calls(*GOOD_CALLS, ("npm test -- tests/a.test.js --reporter=dot", True))
+        self.assertEqual(fl.tests_proven(ran, listed, ["a.js"]), [])
     def test_entries_without_a_command_are_skipped(self):
         listed = [{"exit_code": 0}, {"command": "  ", "exit_code": 0}, "npm test", None]
         self.assertEqual(fl.tests_proven(calls(*GOOD_CALLS), listed, ["a.js"]), [])
@@ -1012,8 +1024,26 @@ class Stages(unittest.TestCase):
     def test_checks_timeout_is_one_named_constant(self):
         self.assertEqual(fl.CHECKS_TIMEOUT_MIN, 90)
     def test_waiting_for_checks_is_polled_until_90_minutes(self):
-        self.assertEqual(decide([pr_item("x", "reviewing", started_min=89)]), {"do": "review", "item": "x"})
+        self.assertEqual(fl.checks_due([pr_item("x", "reviewing", started_min=89)], NOW)[0]["id"], "x")
+        self.assertEqual(fl.checks_due([pr_item("x", "reviewing", started_min=91)], NOW), [])
         self.assertEqual(decide([pr_item("x", "reviewing", started_min=91)]), {"do": "recover", "item": "x"})
+    def test_waiting_for_checks_never_holds_the_queue(self):
+        items = [pr_item("young_pr", "reviewing", started_min=5, age_min=900),
+                 pr_item("old_pr", "reviewing", started_min=40, age_min=10),
+                 item("q1", "queued", age_min=5)]
+        self.assertEqual(decide(items), {"do": "build", "item": "q1"})
+        self.assertEqual([i["id"] for i in fl.checks_due(items, NOW)], ["old_pr", "young_pr"])
+        self.assertEqual(decide(items[:2]), {"do": "idle", "why": "nothing to do"})
+    def test_a_stale_check_wait_is_recovered_not_polled(self):
+        items = [pr_item("stale", "reviewing", started_min=95), pr_item("ok", "reviewing", started_min=10),
+                 item("q1", "queued")]
+        self.assertEqual([i["id"] for i in fl.checks_due(items, NOW)], ["ok"])
+        self.assertEqual(decide(items), {"do": "recover", "item": "stale"})
+    def test_checks_due_takes_only_reviewing_items_with_a_pull_request(self):
+        items = [pr_item("waiting", "reviewing", pr=False), pr_item("running", "reviewing", started_min=3, pr=False),
+                 pr_item("ready", "ready", started_min=3), pr_item("dropped", "dropped"), item("q1", "queued")]
+        self.assertEqual(fl.checks_due(items, NOW), [])
+        self.assertEqual(fl.checks_due([], NOW), [])
     def test_waiting_for_checks_with_no_start_time_is_stale(self):
         self.assertEqual(decide([pr_item("x", "reviewing")]), {"do": "recover", "item": "x"})
         self.assertEqual(decide([pr_item("x", "reviewing")], can={"review"})["do"], "idle")
@@ -1028,7 +1058,9 @@ class Stages(unittest.TestCase):
         items = [pr_item("checks", "reviewing", started_min=5, age_min=900), item("q1", "queued", age_min=900),
                  item("ship1", "shipping", age_min=10)]
         self.assertEqual(decide(items), {"do": "ship", "item": "ship1"})
-        self.assertEqual(decide(items[:2]), {"do": "review", "item": "checks"})
+        self.assertEqual(decide(items[:2]), {"do": "build", "item": "q1"})
+        waiting = pr_item("rev", "reviewing", pr=False, age_min=1)
+        self.assertEqual(decide(items[:2] + [waiting]), {"do": "review", "item": "rev"})
     def test_recovering_a_review_waiting_for_checks_is_stuck(self):
         for attempts in (0, None, 1):
             with self.subTest(attempts=attempts):
