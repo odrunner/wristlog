@@ -21,9 +21,11 @@ export function sanitizeBrandName(raw: string): string {
     .replace(/[“”„‟]/g, '"');  // smart double quotes → ASCII
 }
 
-// True if a brand name contains only safe characters.
+// True if a brand name contains only safe characters. The slash is allowed
+// since 2026-12-18: "echo/neutra" is that brand's own spelling, and refusing it
+// left a member's request unanswered. The page escapes names where it shows them.
 export function isValidBrandName(name: string): boolean {
-  return /^[a-zA-Z0-9 \-\.&']+$/.test(name);
+  return /^[a-zA-Z0-9 \-\.&'\/]+$/.test(name);
 }
 
 // Pick the canonical name to store, preferring Claude's canonical spelling.

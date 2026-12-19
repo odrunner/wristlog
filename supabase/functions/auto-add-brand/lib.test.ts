@@ -72,10 +72,16 @@ Deno.test("isValidBrandName — accepts letters, numbers, spaces, dash, dot, amp
   assertEquals(isValidBrandName("Seiko 5"), true);
 });
 
+// 2026-12-18: the verifier answered "echo/neutra" and the request was refused.
+Deno.test("isValidBrandName — accepts a slash", () => {
+  assertEquals(isValidBrandName("echo/neutra"), true);
+});
+
 Deno.test("isValidBrandName — rejects unsafe characters", () => {
   assertEquals(isValidBrandName("Rolex<script>"), false);
   assertEquals(isValidBrandName("Brand;DROP TABLE"), false);
-  assertEquals(isValidBrandName("Brand/Slash"), false);
+  assertEquals(isValidBrandName("Brand\\Backslash"), false);
+  assertEquals(isValidBrandName('Brand"Quote'), false);
   assertEquals(isValidBrandName(""), false);
 });
 

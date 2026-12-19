@@ -122,7 +122,7 @@ describe('brandRequestTitle', () => {
     const m = title.match(/Please add "(.+)" to the WRotate brand list/i);
     return m ? m[1] : null;
   };
-  const isValidBrandName = (n) => /^[a-zA-Z0-9 \-\.&']+$/.test(n);
+  const isValidBrandName = (n) => /^[a-zA-Z0-9 \-\.&'\/]+$/.test(n);
 
   it('does not HTML-escape an ampersand', () => {
     const t = brandRequestTitle('Marole & Wood');
@@ -133,6 +133,12 @@ describe('brandRequestTitle', () => {
   it('round-trips an & brand through the edge function parser', () => {
     const name = parseBrandRequest(brandRequestTitle('Marole & Wood'));
     expect(name).toBe('Marole & Wood');
+    expect(isValidBrandName(name)).toBe(true);
+  });
+
+  it('round-trips a slash brand', () => {
+    const name = parseBrandRequest(brandRequestTitle('echo/neutra'));
+    expect(name).toBe('echo/neutra');
     expect(isValidBrandName(name)).toBe(true);
   });
 
@@ -164,7 +170,7 @@ describe('auto-add-brand parser has not drifted', () => {
   });
 
   it('still restricts brand characters to the set we round-trip against', () => {
-    expect(lib).toContain("/^[a-zA-Z0-9 \\-\\.&']+$/");
+    expect(lib).toContain("/^[a-zA-Z0-9 \\-\\.&'\\/]+$/");
   });
 });
 
