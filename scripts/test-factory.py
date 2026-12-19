@@ -136,5 +136,244 @@ class Backoff(unittest.TestCase):
         self.assertEqual(fl.backoff_until(3, now_utc), datetime(2026, 12, 18, 0, 0, tzinfo=PT))
 
 
+def iso(t):
+    """PostgREST form: UTC with +00:00."""
+    return t.astimezone(timezone.utc).isoformat()
+
+
+def item(id, status, age_min=60, started_min=None, attempts=0):
+    """An item created age_min minutes ago; its step started started_min minutes ago (None = not set)."""
+    return {"id": id, "created_at": iso(NOW - timedelta(minutes=age_min)), "source": "owner",
+            "text": "an idea", "status": status, "lane": None, "plan": None, "attempts": attempts,
+            "step_started_at": None if started_min is None else iso(NOW - timedelta(minutes=started_min)),
+            "last_error": None, "updated_at": iso(NOW)}
+
+
+STATE = {"paused": False, "max_builds": None, "backoff_until": None}
+
+
+def decide(items, state=None, runs=(), now=NOW, can=None):
+    return fl.next_action(items, dict(STATE, **(state or {})), list(runs), now, can)
+
+
+class NextAction(unittest.TestCase):
+    # One of everything, nothing stale: the order below decides what wins.
+    def busy(self):
+        return [item("idea1", "idea"), item("q1", "queued"), item("rev1", "reviewing"),
+                item("ship1", "shipping", started_min=5), item("build1", "building", started_min=10)]
+
+    # paused -> idle
+    def test_paused_is_idle(self):
+        out = decide(self.busy() + [item("stale", "building", started_min=500)], {"paused": True})
+        self.assertEqual(out["do"], "idle"); self.assertIn("paused", out["why"])
+
+    # backoff not over -> idle
+    def test_backoff_not_over_is_idle(self):
+        later = iso(NOW + timedelta(minutes=10))
+        out = decide(self.busy(), {"backoff_until": later})
+        self.assertEqual(out["do"], "idle"); self.assertIn(later, out["why"])
+    def test_backoff_over_goes_on(self):
+        out = decide(self.busy(), {"backoff_until": iso(NOW - timedelta(minutes=1))})
+        self.assertNotEqual(out["do"], "idle")
+    def test_backoff_with_a_short_fraction_parses(self):
+        out = decide(self.busy(), {"backoff_until": "2026-12-18T18:30:00.1234+00:00"})   # 10:30 Pacific
+        self.assertEqual(out["do"], "idle")
+
+    # a stale in-step item -> recover (before everything else)
+    def test_stale_item_is_recovered_first(self):
+        out = decide(self.busy() + [item("stale", "building", started_min=91)])
+        self.assertEqual(out, {"do": "recover", "item": "stale"})
+    def test_each_role_timeout(self):
+        for status, minutes in (("planning", 15), ("building", 90), ("reviewing", 20), ("shipping", 30)):
+            with self.subTest(status=status):
+                self.assertEqual(decide([item("x", status, started_min=minutes + 1)]),
+                                 {"do": "recover", "item": "x"})
+                self.assertNotEqual(decide([item("x", status, started_min=minutes - 1)])["do"], "recover")
+    def test_timeouts_are_one_named_constant(self):
+        self.assertEqual(fl.ROLE_TIMEOUT_MIN,
+                         {"planning": 15, "building": 90, "reviewing": 20, "shipping": 30})
+    def test_in_step_without_a_start_time_is_stale(self):
+        for status in ("planning", "building", "shipping"):
+            with self.subTest(status=status):
+                self.assertEqual(decide([item("x", status)]), {"do": "recover", "item": "x"})
+    def test_oldest_stale_item_is_recovered(self):
+        items = [item("young", "planning", age_min=30, started_min=20),
+                 item("old", "building", age_min=300, started_min=200),
+                 item("mid", "shipping", age_min=100, started_min=40)]
+        self.assertEqual(decide(items), {"do": "recover", "item": "old"})
+
+    # oldest shipping -> ship
+    def test_shipping_is_shipped_before_review(self):
+        items = [item("rev1", "reviewing", age_min=500), item("q1", "queued", age_min=500),
+                 item("ship_new", "shipping", age_min=10, started_min=2),
+                 item("ship_old", "shipping", age_min=90, started_min=3)]
+        self.assertEqual(decide(items), {"do": "ship", "item": "ship_old"})
+
+    # oldest reviewing not started -> review
+    def test_waiting_review_is_reviewed_before_build(self):
+        items = [item("q1", "queued", age_min=500), item("idea1", "idea", age_min=500),
+                 item("rev_new", "reviewing", age_min=10), item("rev_old", "reviewing", age_min=80)]
+        self.assertEqual(decide(items), {"do": "review", "item": "rev_old"})
+    def test_review_already_running_is_not_started_again(self):
+        items = [item("rev1", "reviewing", started_min=5), item("q1", "queued")]
+        self.assertEqual(decide(items), {"do": "build", "item": "q1"})
+
+    # oldest queued (if budget_ok) -> build
+    def test_queued_is_built_before_planning(self):
+        items = [item("idea1", "idea", age_min=500),
+                 item("q_new", "queued", age_min=10), item("q_old", "queued", age_min=70)]
+        self.assertEqual(decide(items), {"do": "build", "item": "q_old"})
+    def test_build_limit_reached_plans_instead(self):
+        runs = [run("builder", NOW - timedelta(hours=1))]
+        items = [item("q1", "queued"), item("idea1", "idea")]
+        self.assertEqual(decide(items, {"max_builds": 1}, runs), {"do": "plan", "item": "idea1"})
+    def test_build_limit_reached_with_nothing_else_says_why(self):
+        runs = [run("builder", NOW - timedelta(hours=1))]
+        out = decide([item("q1", "queued")], {"max_builds": 1}, runs)
+        self.assertEqual(out["do"], "idle"); self.assertIn("limit of 1", out["why"])
+    def test_build_under_the_limit_builds(self):
+        runs = [run("builder", NOW - timedelta(hours=1))]
+        self.assertEqual(decide([item("q1", "queued")], {"max_builds": 2}, runs), {"do": "build", "item": "q1"})
+
+    # oldest idea -> plan
+    def test_oldest_idea_is_planned(self):
+        items = [item("new", "idea", age_min=5), item("old", "idea", age_min=500), item("mid", "idea", age_min=50)]
+        self.assertEqual(decide(items), {"do": "plan", "item": "old"})
+
+    # nothing -> idle
+    def test_nothing_to_do(self):
+        items = [item(s, s) for s in ("planned", "ready", "live", "stuck", "dropped")]
+        items.append(item("plan1", "planning", started_min=3))
+        out = decide(items)
+        self.assertEqual(out["do"], "idle"); self.assertIn("nothing to do", out["why"])
+        self.assertEqual(decide([])["do"], "idle")
+
+    def test_oldest_compares_times_not_strings(self):
+        # 09:00 at -08:00 is 17:00 UTC: younger than 16:30 UTC, though it sorts first as text.
+        a = dict(item("a", "idea"), created_at="2026-12-18T09:00:00-08:00")
+        b = dict(item("b", "idea"), created_at="2026-12-18T16:30:00.12+00:00")
+        self.assertEqual(decide([a, b]), {"do": "plan", "item": "b"})
+
+    # can: what the caller may start right now
+    def test_can_skips_to_the_next_rule(self):
+        items = [item("q1", "queued", age_min=500), item("idea1", "idea", age_min=10)]
+        self.assertEqual(decide(items, can={"recover", "plan"}), {"do": "plan", "item": "idea1"})
+    def test_can_still_recovers(self):
+        items = [item("q1", "queued"), item("idea1", "idea"), item("stale", "building", started_min=100)]
+        self.assertEqual(decide(items, can=frozenset({"recover", "plan"})), {"do": "recover", "item": "stale"})
+    def test_can_without_recover_leaves_a_stale_item(self):
+        items = [item("stale", "building", started_min=100), item("rev1", "reviewing")]
+        self.assertEqual(decide(items, can={"review"}), {"do": "review", "item": "rev1"})
+    def test_a_stale_shipping_item_is_never_shipped(self):
+        out = decide([item("stale", "shipping", started_min=45)], can={"ship"})
+        self.assertEqual(out["do"], "idle")
+        out = decide([item("stale", "shipping")], can={"ship", "plan"})       # no start time: stale too
+        self.assertEqual(out["do"], "idle")
+    def test_can_empty_is_idle(self):
+        out = decide(self.busy() + [item("stale", "building", started_min=100)], can=set())
+        self.assertEqual(out["do"], "idle")
+    def test_can_none_means_all(self):
+        self.assertEqual(decide(self.busy(), can=None), {"do": "ship", "item": "ship1"})
+
+
+class RecoverStatus(unittest.TestCase):
+    def test_first_time_goes_back_one_step(self):
+        for status, back in (("planning", "idea"), ("building", "queued"),
+                             ("reviewing", "queued"), ("shipping", "ready")):
+            with self.subTest(status=status):
+                self.assertEqual(fl.recover_status(item("x", status, attempts=0)), (back, 1))
+    def test_attempts_none_counts_as_zero(self):
+        self.assertEqual(fl.recover_status(dict(item("x", "building"), attempts=None)), ("queued", 1))
+    def test_stale_building_with_one_attempt_is_stuck(self):
+        self.assertEqual(fl.recover_status(item("x", "building", started_min=100, attempts=1)), ("stuck", 1))
+    def test_more_attempts_stay_stuck(self):
+        self.assertEqual(fl.recover_status(item("x", "shipping", attempts=3)), ("stuck", 3))
+    def test_other_status_is_an_error(self):
+        for status in ("idea", "queued", "stuck", "live"):
+            with self.subTest(status=status), self.assertRaises(ValueError):
+                fl.recover_status(item("x", status))
+
+
+def good_plan(**over):
+    p = {"summary": "Show the wear count on the watch card.", "steps": ["Add the count", "Test it"],
+         "lane": "auto", "member_visible": True, "needs_sql": False, "needs_function_deploy": False,
+         "touches_native": False, "files_expected": ["index.html"], "questions": [],
+         "tests": ["unit test for the count"]}
+    p.update(over)
+    return p
+
+
+class AfterPlan(unittest.TestCase):
+    def test_auto_with_sql_needs_approval(self):
+        self.assertEqual(fl.after_plan(good_plan(needs_sql=True)), ("planned", "approval"))
+    def test_each_risk_forces_approval(self):
+        for over in ({"needs_sql": True}, {"needs_function_deploy": True}, {"touches_native": True},
+                     {"questions": ["Which screen?"]}):
+            with self.subTest(over=over):
+                self.assertEqual(fl.after_plan(good_plan(**over)), ("planned", "approval"))
+    def test_clean_auto_stays_auto(self):
+        self.assertEqual(fl.after_plan(good_plan()), ("planned", "auto"))
+    def test_approval_stays_approval(self):
+        self.assertEqual(fl.after_plan(good_plan(lane="approval")), ("planned", "approval"))
+    def test_never_is_dropped(self):
+        self.assertEqual(fl.after_plan(good_plan(lane="never")), ("dropped", "never"))
+        self.assertEqual(fl.after_plan(good_plan(lane="never", needs_sql=True)), ("dropped", "never"))
+    def test_unknown_lane_is_approval(self):
+        for lane in ("fast", None, ""):
+            with self.subTest(lane=lane):
+                self.assertEqual(fl.after_plan(good_plan(lane=lane)), ("planned", "approval"))
+
+
+class ValidatePlan(unittest.TestCase):
+    def test_good_plan_has_no_problems(self):
+        self.assertEqual(fl.validate_plan(good_plan()), [])
+        self.assertEqual(fl.validate_plan(good_plan(steps=["s"] * 12, summary="x" * 400)), [])
+    def test_missing_key(self):
+        for key in good_plan():
+            with self.subTest(key=key):
+                p = good_plan(); del p[key]
+                problems = fl.validate_plan(p)
+                self.assertEqual(len(problems), 1); self.assertIn(key, problems[0])
+    def test_thirteen_steps(self):
+        problems = fl.validate_plan(good_plan(steps=["s"] * 13))
+        self.assertEqual(len(problems), 1); self.assertIn("steps", problems[0])
+    def test_no_steps(self):
+        self.assertEqual(len(fl.validate_plan(good_plan(steps=[]))), 1)
+    def test_steps_must_be_non_empty_strings(self):
+        for steps in ("do it", ["ok", ""], ["ok", 3], ["ok", "   "]):
+            with self.subTest(steps=steps):
+                problems = fl.validate_plan(good_plan(steps=steps))
+                self.assertEqual(len(problems), 1); self.assertIn("steps", problems[0])
+    def test_not_a_dict(self):
+        for obj in (None, [], "plan", 3):
+            with self.subTest(obj=obj):
+                self.assertEqual(len(fl.validate_plan(obj)), 1)
+    def test_summary(self):
+        for summary in ("x" * 401, "", "  ", None, ["a"]):
+            with self.subTest(summary=summary):
+                problems = fl.validate_plan(good_plan(summary=summary))
+                self.assertEqual(len(problems), 1); self.assertIn("summary", problems[0])
+    def test_lane(self):
+        for lane in ("sometimes", None, "AUTO"):
+            with self.subTest(lane=lane):
+                problems = fl.validate_plan(good_plan(lane=lane))
+                self.assertEqual(len(problems), 1); self.assertIn("lane", problems[0])
+    def test_flags_must_be_real_bools(self):
+        for key in ("member_visible", "needs_sql", "needs_function_deploy", "touches_native"):
+            for bad in (1, 0, "true", None):
+                with self.subTest(key=key, bad=bad):
+                    problems = fl.validate_plan(good_plan(**{key: bad}))
+                    self.assertEqual(len(problems), 1); self.assertIn(key, problems[0])
+    def test_lists_must_be_lists(self):
+        for key in ("files_expected", "questions", "tests"):
+            for bad in ("index.html", None, {"a": 1}):
+                with self.subTest(key=key, bad=bad):
+                    problems = fl.validate_plan(good_plan(**{key: bad}))
+                    self.assertEqual(len(problems), 1); self.assertIn(key, problems[0])
+    def test_several_problems_are_all_listed(self):
+        p = good_plan(steps=[], lane="x"); del p["tests"]
+        self.assertEqual(len(fl.validate_plan(p)), 3)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

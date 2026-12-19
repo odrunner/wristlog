@@ -17,7 +17,8 @@ def agent_env(home: str, token: str) -> dict[str, str]:
     return {"HOME": home, "PATH": AGENT_PATH, "CLAUDE_CODE_OAUTH_TOKEN": token}
 
 
-def _pacific_day(iso: str):
+def _parse_iso(iso: str) -> datetime:
+    """A database timestamp as an aware datetime (no zone = UTC)."""
     if iso.endswith("Z"):
         iso = iso[:-1] + "+00:00"
     # Postgres drops trailing zeros; Python 3.9 parses only 3 or 6 fraction digits.
@@ -25,7 +26,11 @@ def _pacific_day(iso: str):
     t = datetime.fromisoformat(iso)
     if t.tzinfo is None:
         t = t.replace(tzinfo=timezone.utc)
-    return t.astimezone(PACIFIC).date()
+    return t
+
+
+def _pacific_day(iso: str):
+    return _parse_iso(iso).astimezone(PACIFIC).date()
 
 
 def budget_ok(runs_today: list[dict], now: datetime, max_builds: int | None = None) -> tuple[bool, str]:
@@ -83,3 +88,116 @@ def backoff_until(limit_hits_today: int, now: datetime) -> datetime:
         return now + timedelta(minutes=60)
     tomorrow = now.astimezone(PACIFIC).date() + timedelta(days=1)
     return datetime.combine(tomorrow, time(0, 0), tzinfo=PACIFIC)
+
+
+# How long each in-step status may run before the item counts as stale (minutes).
+ROLE_TIMEOUT_MIN = {"planning": 15, "building": 90, "reviewing": 20, "shipping": 30}
+# Where a stale item goes back to on its first recovery.
+PRE_STEP_STATUS = {"planning": "idea", "building": "queued", "reviewing": "queued", "shipping": "ready"}
+ACTIONS = frozenset({"recover", "plan", "build", "review", "ship"})
+LANES = ("auto", "approval", "never")
+PLAN_FLAGS = ("member_visible", "needs_sql", "needs_function_deploy", "touches_native")
+PLAN_LISTS = ("files_expected", "questions", "tests")
+PLAN_KEYS = ("summary", "steps", "lane") + PLAN_FLAGS + PLAN_LISTS
+
+
+def _is_stale(item: dict, now: datetime) -> bool:
+    status = item.get("status")
+    if status not in ROLE_TIMEOUT_MIN:
+        return False
+    started = item.get("step_started_at")
+    if started is None:
+        # A reviewing item with no start time is waiting for its reviewer
+        # (next_action's review rule), not stale. Any other in-step item with
+        # no start time can never finish, so it is stale.
+        return status != "reviewing"
+    return now - _parse_iso(started) > timedelta(minutes=ROLE_TIMEOUT_MIN[status])
+
+
+def _oldest(items: list[dict], keep) -> dict | None:
+    found = [i for i in items if keep(i)]
+    return min(found, key=lambda i: _parse_iso(i["created_at"])) if found else None
+
+
+def next_action(items: list[dict], state: dict, runs_today: list[dict], now: datetime,
+                can=None) -> dict:
+    """The ONE next step, first match wins: paused, backoff, recover a stale
+    item, ship, review, build (if the build limit allows), plan, else idle.
+    `can` = the actions the caller may start now (None = all); an action not
+    in it is skipped and the search goes on down the list."""
+    allowed = ACTIONS if can is None else frozenset(can)
+    if state.get("paused"):
+        return {"do": "idle", "why": "paused"}
+    until = state.get("backoff_until")
+    if until and now < _parse_iso(until):
+        return {"do": "idle", "why": f"waiting out the plan limit until {until}"}
+
+    build_ok, build_why = budget_ok(runs_today, now, state.get("max_builds"))
+    rules = (
+        ("recover", lambda i: _is_stale(i, now)),
+        # Shipping runs over several ticks, each one checks on it; a stale one
+        # is only ever recovered, even when the caller may not recover now.
+        ("ship", lambda i: i.get("status") == "shipping" and not _is_stale(i, now)),
+        ("review", lambda i: i.get("status") == "reviewing" and i.get("step_started_at") is None),
+        ("build", lambda i: build_ok and i.get("status") == "queued"),
+        ("plan", lambda i: i.get("status") == "idea"),
+    )
+    for do, keep in rules:
+        found = _oldest(items, keep) if do in allowed else None
+        if found:
+            return {"do": do, "item": found["id"]}
+    if not build_ok and "build" in allowed and any(i.get("status") == "queued" for i in items):
+        return {"do": "idle", "why": build_why}
+    return {"do": "idle", "why": "nothing to do"}
+
+
+def recover_status(item: dict) -> tuple[str, int]:
+    """Where a stale item goes and its new attempts count: back one step the
+    first time, stuck after that."""
+    status = item.get("status")
+    if status not in PRE_STEP_STATUS:
+        raise ValueError(f"{status!r} is not a step that can be recovered")
+    attempts = item.get("attempts") or 0
+    if attempts >= 1:
+        return "stuck", attempts
+    return PRE_STEP_STATUS[status], 1
+
+
+def after_plan(plan: dict) -> tuple[str, str]:
+    """(status, lane) after a plan. The runner tightens the planner's lane,
+    never loosens it. Until Phase 3 every kept plan waits for the owner."""
+    lane = plan.get("lane")
+    if lane == "never":
+        return "dropped", "never"
+    if lane != "auto" or any(plan.get(k) for k in ("needs_sql", "needs_function_deploy",
+                                                  "touches_native", "questions")):
+        lane = "approval"
+    return "planned", lane
+
+
+def validate_plan(obj) -> list[str]:
+    """What is wrong with a planner's plan; [] when it is usable."""
+    if not isinstance(obj, dict):
+        return ["The plan is not a JSON object."]
+    problems = [f"{k} is missing." for k in PLAN_KEYS if k not in obj]
+    if "summary" in obj:
+        summary = obj["summary"]
+        if not isinstance(summary, str) or not summary.strip():
+            problems.append("summary must be a non-empty string.")
+        elif len(summary) > 400:
+            problems.append(f"summary has {len(summary)} characters; the limit is 400.")
+    if "steps" in obj:
+        steps = obj["steps"]
+        if not isinstance(steps, list):
+            problems.append("steps must be a list.")
+        elif not 1 <= len(steps) <= 12:
+            problems.append(f"steps has {len(steps)} items; it must have 1 to 12.")
+        elif not all(isinstance(s, str) and s.strip() for s in steps):
+            problems.append("every item in steps must be a non-empty string.")
+    if "lane" in obj and obj["lane"] not in LANES:
+        problems.append("lane must be auto, approval or never.")
+    problems += [f"{k} must be true or false." for k in PLAN_FLAGS
+                 if k in obj and not isinstance(obj[k], bool)]
+    problems += [f"{k} must be a list." for k in PLAN_LISTS
+                 if k in obj and not isinstance(obj[k], list)]
+    return problems
