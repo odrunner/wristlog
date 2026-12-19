@@ -1,0 +1,49 @@
+{
+  "autoMemoryEnabled": false,
+  "disableAllHooks": true,
+  "permissions": {
+    "blockReadsOutsideWorkingDirectories": true,
+    "blockWritesOutsideWorkingDirectories": true,
+    "additionalDirectories": [
+      "~/.local/share/wrotate-factory/work"
+    ],
+    "allow": [
+      "Edit(~/.local/share/wrotate-factory/work/**)"
+    ],
+    "deny": [
+      "Read(~/.config/**)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.claude/**)",
+      "Read(~/Library/**)",
+      "Read(~/Documents/**)",
+      "Read(~/.local/bin/**)",
+      "Read(~/.local/share/wrotate-logs/**)",
+      "Read(~/.local/share/wrotate-agents/**)",
+      "Read(~/.local/share/wrotate-factory/prompts/**)",
+      "Read(~/.zshrc)",
+      "Read(~/.zshenv)",
+      "Read(~/.zprofile)",
+      "Read(~/.zlogin)",
+      "Read(~/.bashrc)",
+      "Read(~/.bash_profile)",
+      "Read(~/.profile)",
+      "Read(~/.netrc)",
+      "Read(~/.npmrc)",
+      "Read(~/.gitconfig)",
+      "Read(~/.git-credentials)",
+      "Edit(~/.config/**)",
+      "Edit(~/.ssh/**)",
+      "Edit(~/.aws/**)",
+      "Edit(~/.claude/**)",
+      "Edit(~/Library/**)",
+      "Edit(~/Documents/**)",
+      "Edit(~/.local/bin/**)",
+      "Edit(~/.local/share/wrotate-logs/**)",
+      "Edit(~/.local/share/wrotate-agents/**)",
+      "Edit(~/.local/share/wrotate-factory/prompts/**)",
+      "Edit(//**/.claude/**)",
+      "Edit(//**/.mcp.json)"
+    ]
+  }
+}

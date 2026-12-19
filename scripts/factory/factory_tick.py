@@ -5,8 +5,9 @@ A tick takes the lock, writes the heartbeat, reads the queue with three
 PostgREST calls, asks factory_lib.next_action for the ONE next step, does it,
 and exits. Most ticks are idle and start no agent at all.
 
-Deployed copy: ~/.local/bin/wrotate-factory-tick.py with factory_lib.py beside
-it (launchd/TCC cannot read ~/Documents). After editing, copy BOTH.
+Deployed copy: ~/.local/bin/wrotate-factory-tick.py with factory_lib.py,
+factory_plan.py and planner-settings.json beside it (launchd/TCC cannot read
+~/Documents). After editing, copy all four.
 Agents run on the Claude plan token (~/.config/wrotate/claude-agent.env) only;
 their environment is built from nothing, so no API key can reach them.
 Tests: scripts/test-factory.py"""
@@ -22,20 +23,23 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, time, timezone
+from datetime import datetime, time, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import factory_lib as fl  # noqa: E402
+import factory_plan as fp  # noqa: E402
 
-# What this phase may start. The planner task widens it.
-CAN = frozenset({"recover"})
+# What this phase may start.
+CAN = frozenset({"recover", "plan"})
 CLAUDE_BIN = "/opt/homebrew/bin/claude"
 # <role>-settings.json is deployed beside this file.
 SETTINGS_DIR = os.path.dirname(os.path.abspath(__file__))
-UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")   # use fullmatch
 # A lock older than this is stale whatever its pid (a pid can be reused after
 # a restart); the longest step runs 90 minutes.
 LOCK_STALE_MIN = 120
+# After a refused sign-in the queue waits this long before an agent is tried again.
+AUTH_RETRY_MIN = 60
 ERROR_NOTE = "The last tick stopped on an error; factory.log on the Mac Mini has the details."
 _SECRETS = set()   # values never to be written anywhere (token, service key)
 
@@ -144,7 +148,12 @@ def popen(argv, env, cwd):
 
 
 def run_process(argv, env, cwd, input_text, timeout_s) -> dict:
-    proc = popen(argv, env, cwd)
+    """Start a process and wait for it. An OSError means it never started."""
+    return wait_process(popen(argv, env, cwd), input_text, timeout_s)
+
+
+def wait_process(proc, input_text, timeout_s) -> dict:
+    """Feed a started process its input and wait; on a timeout kill its whole group."""
     try:
         out, err = proc.communicate(input_text, timeout=timeout_s)
         return {"rc": proc.returncode, "out": out or "", "err": err or "",
@@ -152,7 +161,7 @@ def run_process(argv, env, cwd, input_text, timeout_s) -> dict:
     except subprocess.TimeoutExpired:
         try:
             os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):   # gone, or an exited leader not reaped yet
             pass
         try:
             proc.communicate(timeout=10)
@@ -258,9 +267,10 @@ def run_agent(role, item, workdir, timeout_s, prompt_vars=None) -> dict:
 
     started = _now()
     try:
-        proc = run_process(argv, fl.agent_env(_home(), token), workdir, prompt, timeout_s)
+        child = popen(argv, fl.agent_env(_home(), token), workdir)
     except OSError as e:                     # the process never started: no run to record
         return _fail(f"could not start the agent: {type(e).__name__}: {_scrub(str(e))[:200]}")
+    proc = wait_process(child, prompt, timeout_s)
     if proc["timed_out"]:
         result = {"ok": False, "cost_usd": 0.0, "limit_hit": False, "text": "timed out"}
     else:
@@ -273,6 +283,7 @@ def run_agent(role, item, workdir, timeout_s, prompt_vars=None) -> dict:
         set_auth(True, _now())
     elif not proc["timed_out"] and not result["limit_hit"] and \
             _REFUSED.search(result["text"] + "\n" + proc["err"][:2000]):
+        result["auth_refused"] = True
         set_auth(False, _now())
     return result
 
@@ -296,7 +307,8 @@ def run_step(item, role, pre_status, in_status, workdir, prompt_vars=None) -> di
     Nothing is claimed unless the agent can start ({"claimed": False,
     "started": False, "why": …}; the caller logs it). An agent that still
     fails to start, or a usage-limit refusal, puts the item back uncounted
-    (the refusal also sets the backoff); anything else leaves it in
+    (the refusal also sets the backoff), and so does a refused sign-in
+    (auth_ok false, retried in an hour); anything else leaves it in
     in_status for the caller to finish."""
     if in_status not in fl.ROLE_TIMEOUT_MIN:
         return {"claimed": False, "started": False, "why": f"{in_status!r} is not a step status"}
@@ -327,13 +339,16 @@ def run_step(item, role, pre_status, in_status, workdir, prompt_vars=None) -> di
         hits = rest("GET", "factory_runs", {"started_at": "gte." + _pacific_midnight_utc(now),
                                             "limit_hit": "is.true", "select": "id"}) or []
         _set_state({"backoff_until": _iso(fl.backoff_until(max(len(hits), 1), now))})
+    elif result.get("auth_refused"):
+        _put_back(item["id"], role, pre_status, in_status, "sign-in was refused")
+        _set_state({"backoff_until": _iso(_now() + timedelta(minutes=AUTH_RETRY_MIN))})
     return dict(result, claimed=True)
 
 
 # ── recover a stale item ──────────────────────────────────────────────────────
 def remove_workdir(item_id) -> str:
     """Delete work/<item-id>/: "removed", "none", or "refused: why"."""
-    if not isinstance(item_id, str) or not UUID_RE.match(item_id):
+    if not isinstance(item_id, str) or not UUID_RE.fullmatch(item_id):
         return "refused: the item id is not a UUID"
     root = os.path.realpath(work_root())
     path = os.path.realpath(os.path.join(root, item_id))
@@ -444,6 +459,8 @@ def _tick_locked(now: datetime) -> str:
         found = next(i for i in items if i["id"] == step["item"])
         if step["do"] == "recover":
             return do_recover(found, now)
+        if step["do"] == "plan":
+            return fp.do_plan(found, now, sys.modules[__name__])
         return f"idle: {step['do']} is not built yet"
     except Exception as e:
         try:
