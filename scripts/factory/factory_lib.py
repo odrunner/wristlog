@@ -42,18 +42,33 @@ def budget_ok(runs_today: list[dict], now: datetime, max_builds: int | None = No
 
 
 def parse_agent_result(stdout: str) -> dict:
-    """Read `claude -p --output-format json` output. Anything that is not a
-    JSON object is a failed run."""
+    """Read what `claude -p` printed: one JSON object (--output-format json)
+    or one JSON event per line (--output-format stream-json --verbose, which
+    builders use), where the last line of type "result" is that same object.
+    Anything else, or a stream with no result line, is a failed run."""
+    data = None
     try:
         data = json.loads(stdout)
     except ValueError:
-        data = None
+        for line in stdout.splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(event, dict) and event.get("type") == "result":
+                data = event
     if not isinstance(data, dict):
         return {"ok": False, "cost_usd": 0.0, "limit_hit": False, "text": stdout.strip()}
     text = str(data.get("result") or "")
     is_error = bool(data.get("is_error"))
-    return {"ok": not is_error,
-            "cost_usd": float(data.get("total_cost_usd") or 0.0),
+    try:
+        cost = float(data.get("total_cost_usd") or 0.0)
+    except (TypeError, ValueError):
+        cost = 0.0
+    # A run that stopped for another reason than finishing (error_max_turns,
+    # error_during_execution) is not ok even when is_error is false.
+    return {"ok": not is_error and data.get("subtype") in (None, "success"),
+            "cost_usd": cost,
             # Until a real refusal's text is captured: an error that mentions a limit.
             "limit_hit": is_error and "limit" in text.lower(),
             "text": text}
