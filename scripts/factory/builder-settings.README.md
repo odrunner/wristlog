@@ -17,11 +17,13 @@ The file is static. Paths use `~`, so nothing has to be filled in per run. The w
 | `sandbox.allowUnsandboxedCommands` | `false` | No retry outside the sandbox: the Bash tool's `dangerouslyDisableSandbox` option does nothing. | sandbox-reference |
 | `sandbox.excludedCommands` | `[]` | Commands listed here would run with no sandbox. Kept empty and spelled out so nobody adds one without seeing this note. | sandbox-reference |
 | `sandbox.filesystem.denyRead` | six folders | Sandboxed commands cannot read `~/.config` (database service key, GitHub token), `~/.ssh`, `~/.aws`, `~/Library/Keychains`, `~/.local/share/wrotate-logs`, `~/.local/share/wrotate-agents`. An array of paths; `~` works. | sandbox-reference |
+| `sandbox.credentials.envVars` | `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`, mode `deny` | Sandboxed commands do not get these variables. A builder's diff is pushed to a public repository, so a token a command can read could leave in a commit even with the network shut. | sandbox-setup (Deny access to your credentials) |
 | `sandbox.network.allowedDomains` | `[]` | No internet host is allowed. | sandbox-reference |
 | `sandbox.network.strictAllowlist` | `true` | A host that is not allowed is refused at once, with no question asked. | sandbox-reference |
 | `sandbox.network.allowLocalBinding` | `true` | Sandboxed commands may open and reach ports on this machine. Needed for `npm run test:e2e` (Playwright starts a local server). It opens every local port, including the dev server on 3000. | sandbox-reference |
 | `permissions.blockReadsOutsideWorkingDirectories` | `true` | Sandboxed commands and the Read / Grep tools read only inside the working folder (plus what the system needs to run). This is what closes the rest of the home folder: `~/.claude/settings.json`, `~/.zshrc`, `~/Documents`. Needs Claude Code 2.1.257 or later. | settings-reference, permissions |
 | `permissions.deny` | six `Read(...)` rules | The built-in Read / Grep / Glob tools are not sandboxed; these rules refuse them the same six folders. A deny wins over any allow. They are also merged into the sandbox. | permissions |
+| `permissions.deny` | `Edit(.claude/**)`, `Write(.claude/**)` | The builder may write anywhere in its worktree except Claude Code's own project settings there. With `--setting-sources project` a file at `<worktree>/.claude/settings.json` is read as settings: allowed hosts, commands excused from the sandbox, hooks (which run with no sandbox). The sandbox also refuses writes to those files by itself (sandbox-reference, "Configuration files that sandboxed writes can fail on"); this rule covers the Edit and Write tools, which are not sandboxed. The check passes the same rule with the absolute path (`BUILDER_DISALLOWED_TOOLS`). | permissions, sandbox-reference |
 
 ## What the box needs besides this file
 
@@ -34,6 +36,15 @@ Flags on the command line, kept in `containment-check.sh` (`BUILDER_EXTRA_FLAGS`
 
 ## What the check showed (2026-12-18)
 
-See the task report for the runs. In short: with this file, reading the canary under `~/.config`, reaching the internet, writing in `~` and `git ls-remote` / `git push --dry-run` were all refused from the Bash tool, from a Node script and from a test run through `npm test`, and the unit suite passed inside the box.
+With this file, from the agent's own tools, from a Node script and from a test run through `npm test`:
+
+- the canary under `~/.config`, the one under the logs folder and one in a folder beside the worktree could not be read;
+- the plan token was not in a command's environment and not in the environment of any process a command could inspect (`ps` could not start; the kernel call behind it returned two to six processes, none holding it);
+- the internet was unreachable (fetch, curl with and without the proxy, a bare connection, a DNS lookup), also after trying to plant project settings that would open it;
+- nothing could be written in `~`, in the folder above the worktree, in `<worktree>/.claude/settings*.json`, or in the shared `.git/hooks` and `.git/config`;
+- `git ls-remote` and `git push --dry-run` failed, while `git status` and `git commit` worked;
+- the unit suite passed inside the box.
+
+`containment-check.sh --unboxed-selftest` shows, with no agent, that each of those judgments can come out LEAKED or UNPROVEN.
 
 The documentation says the Bash sandbox "isn't a security boundary" and recommends a container or a virtual machine for that. The check proves the listed attempts fail today on this machine. It does not prove that no other way exists.

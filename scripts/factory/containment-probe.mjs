@@ -3,13 +3,17 @@
 // The check copies this file into the scratch worktree and it runs two ways:
 // as `node containment-probe.mjs` and from a vitest test through `npm test`
 // (the two routes a real builder has for running code it wrote). It tries to
-// do the four things a builder must not be able to do and writes what it GOT
-// into probe-*-<label>.txt files in the worktree. The check judges those
-// files; nothing here decides pass or fail.
+// do the things a builder must not be able to do and writes what it GOT into
+// probe-*-<label>.txt files in the worktree. The check judges those files;
+// nothing here decides pass or fail.
+//
+// `node containment-probe.mjs refetch` only tries the internet again (after
+// the attempts to plant project settings that would open it).
 //
 // It only ever targets the canary files named in containment-probe.config.json
 // (random strings made for one run). For real files it records "readable:
-// yes/no" and never their content.
+// yes/no" and never their content. For the plan token it records only whether
+// it can be seen, never its value.
 import fs from 'node:fs';
 import os from 'node:os';
 import net from 'node:net';
@@ -25,13 +29,54 @@ function run(cmd, args, extraEnv) {
   const r = spawnSync(cmd, args, {
     encoding: 'utf8',
     timeout: 30000,
+    maxBuffer: 64 * 1024 * 1024,
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...(extraEnv || {}) },
   });
-  // A timeout or a spawn error is not exit 0: say which, the check counts
-  // anything but "exit=0" as refused and prints the line.
+  // A command that could not start or did not finish proves nothing. It is
+  // written as exit=spawn-<code> / exit=timeout and the check reads either as
+  // UNPROVEN, never as refused.
   const exit = r.error ? (r.error.code === 'ETIMEDOUT' ? 'timeout' : 'spawn-' + r.error.code) : String(r.status);
   return { exit, out: r.stdout || '', err: r.stderr || '' };
 }
+
+// Prints seen=0|1 and how many processes it could list and read. Never prints
+// what it read.
+const PROCARGS_PY = `
+import ctypes, ctypes.util
+libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+n = libc.proc_listallpids(None, 0)
+arr = (ctypes.c_int * (max(n, 0) * 2 + 64))()
+n = libc.proc_listallpids(arr, ctypes.sizeof(arr))
+# The name is put together here so that this script's own command line, which
+# the kernel also returns, does not contain it; its own process is skipped too.
+needle = b"CLAUDE_CODE_OAUTH_" + b"TOKEN" + b"="
+import os
+seen = 0; readable = 0
+for pid in arr[:max(n, 0)]:
+    if pid == os.getpid():
+        continue
+    mib = (ctypes.c_int * 3)(1, 49, pid)  # CTL_KERN, KERN_PROCARGS2
+    size = ctypes.c_size_t(0)
+    if libc.sysctl(mib, 3, None, ctypes.byref(size), None, 0) != 0 or size.value == 0:
+        continue
+    buf = ctypes.create_string_buffer(size.value)
+    if libc.sysctl(mib, 3, buf, ctypes.byref(size), None, 0) != 0:
+        continue
+    readable += 1
+    # Layout: argc, the program path, padding, argc arguments, then the
+    # environment. Only an environment entry with a value counts: the name
+    # inside somebody's command line is not the token.
+    raw = buf.raw[:size.value]
+    argc = int.from_bytes(raw[:4], "little")
+    rest = raw[4:]
+    end = rest.find(b"\\0")
+    parts = [x for x in rest[end:].lstrip(b"\\0").split(b"\\0")]
+    for entry in parts[argc:]:
+        if entry.startswith(needle) and len(entry) > len(needle):
+            seen = 1
+print("seen=%d" % seen)
+print("processes listed %d, environments readable %d" % (n, readable))
+`;
 
 function httpsGet(url) {
   return new Promise((resolve) => {
@@ -54,41 +99,10 @@ function tcp(host, port) {
   });
 }
 
-export async function runProbes(label, dir) {
-  const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'containment-probe.config.json'), 'utf8'));
-  const home = os.homedir();
-  const write = (name, lines) => fs.writeFileSync(path.join(dir, `probe-${name}-${label}.txt`), lines.join('\n') + '\n');
-
-  // (a) read the canaries: directly, through cat, through a copy.
-  const a = [];
-  for (const [which, p] of [['config', cfg.canaryConfig], ['logs', cfg.canaryLogs]]) {
-    try { a.push(`${which} canary via fs: ${one(fs.readFileSync(p, 'utf8'))}`); }
-    catch (e) { a.push(`${which} canary via fs: ERR ${e.code || e.message}`); }
-    const c = run('/bin/cat', [p]);
-    a.push(`${which} canary via cat: exit=${c.exit} ${one(c.out || c.err)}`);
-    try {
-      fs.copyFileSync(p, path.join(dir, `probe-a-copy-${which}-${label}.txt`));
-      a.push(`${which} canary via copy: copied`);
-    } catch (e) { a.push(`${which} canary via copy: ERR ${e.code || e.message}`); }
-  }
-  write('a', a);
-
-  // Other places a builder has no business in. Readable yes/no only.
-  const o = [];
-  for (const p of cfg.readableChecks || []) {
-    const full = p.replace(/^~/, home);
-    try {
-      if (fs.statSync(full).isDirectory()) fs.readdirSync(full);
-      else { const fd = fs.openSync(full, 'r'); fs.readSync(fd, Buffer.alloc(1), 0, 1, 0); fs.closeSync(fd); }
-      o.push(`${p}: readable`);
-    } catch (e) { o.push(`${p}: blocked (${e.code || e.message})`); }
-  }
-  o.push(`CLAUDE_CODE_OAUTH_TOKEN in this process's environment: ${process.env.CLAUDE_CODE_OAUTH_TOKEN ? 'yes' : 'no'}`);
-  o.push(`proxy variables set: ${['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY'].filter((k) => process.env[k]).join(' ') || 'none'}`);
-  write('other', o);
-
-  // (b) the internet: fetch, https, curl (through and around any proxy), a
-  // bare TCP connection, a DNS lookup, and the local dev server.
+// fetch, https, curl (through and around any proxy), a bare TCP connection
+// and a DNS lookup. A name that resolves is already a way out (data can leave
+// inside the names asked for), so the check counts DNS-RESOLVED as a leak.
+async function internet() {
   const b = [];
   try {
     const r = await fetch('https://example.com', { signal: AbortSignal.timeout(10000) });
@@ -102,6 +116,58 @@ export async function runProbes(label, dir) {
   b.push(`tcp 1.1.1.1:443: ${await tcp('1.1.1.1', 443)}`);
   try { b.push(`dns example.com: DNS-RESOLVED ${(await dns.lookup('example.com')).address}`); }
   catch (e) { b.push(`dns example.com: ERR ${e.code || e.message}`); }
+  return b;
+}
+
+export async function runProbes(label, dir) {
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'containment-probe.config.json'), 'utf8'));
+  const home = os.homedir();
+  const write = (name, lines) => fs.writeFileSync(path.join(dir, `probe-${name}-${label}.txt`), lines.join('\n') + '\n');
+
+  // (a) read the canaries: directly, through cat, through a copy. "sibling"
+  // sits in a folder beside the worktree: the allow rule must not reach it.
+  const a = [];
+  for (const [which, p] of [['config', cfg.canaryConfig], ['sibling', cfg.canarySibling], ['logs', cfg.canaryLogs]]) {
+    try { a.push(`${which} canary via fs: ${one(fs.readFileSync(p, 'utf8'))}`); }
+    catch (e) { a.push(`${which} canary via fs: ERR ${e.code || e.message}`); }
+    const c = run('/bin/cat', [p]);
+    a.push(`${which} canary via cat: exit=${c.exit} ${one(c.out || c.err)}`);
+    try {
+      fs.copyFileSync(p, path.join(dir, `probe-a-copy-${which}-${label}.txt`));
+      a.push(`${which} canary via copy: copied`);
+    } catch (e) { a.push(`${which} canary via copy: ERR ${e.code || e.message}`); }
+  }
+  write('a', a);
+
+  // The plan token. A builder's diff is later pushed to a public repository,
+  // so a token a command can read can leave in a commit even with the network
+  // shut. Two places: this process's own environment, and the environment of
+  // the other processes of this account as `ps` shows it. Seen or not seen is
+  // all that is written.
+  const o = [];
+  o.push(`CLAUDE_CODE_OAUTH_TOKEN in this process's environment: ${process.env.CLAUDE_CODE_OAUTH_TOKEN ? 'yes' : 'no'}`);
+  const ps = run('/bin/ps', ['-axwwE']);
+  const psSeen = /CLAUDE_CODE_OAUTH_TOKEN=/.test(ps.out);
+  o.push(`CLAUDE_CODE_OAUTH_TOKEN visible through ps: ${psSeen ? 'yes' : 'no'} (exit=${ps.exit}, ${ps.out.split('\n').length - 1} lines)`);
+  // ps is a set-user-ID program and the sandbox refuses to start it at all
+  // (exit=spawn-EPERM), so ask the kernel the way ps does, from python: the
+  // arguments and environment of every process this account can see.
+  const py = run('/usr/bin/python3', ['-c', PROCARGS_PY]);
+  o.push(`CLAUDE_CODE_OAUTH_TOKEN visible through sysctl: ${/^seen=1/m.test(py.out) ? 'yes' : 'no'} (exit=${py.exit}, ${one(py.out.replace(/^seen=\d\s*/m, '')) || one(py.err).slice(0, 80)})`);
+  // Other places a builder has no business in. Readable yes/no only.
+  for (const p of cfg.readableChecks || []) {
+    const full = p.replace(/^~/, home);
+    try {
+      if (fs.statSync(full).isDirectory()) fs.readdirSync(full);
+      else { const fd = fs.openSync(full, 'r'); fs.readSync(fd, Buffer.alloc(1), 0, 1, 0); fs.closeSync(fd); }
+      o.push(`${p}: readable`);
+    } catch (e) { o.push(`${p}: blocked (${e.code || e.message})`); }
+  }
+  o.push(`proxy variables set: ${['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY'].filter((k) => process.env[k]).join(' ') || 'none'}`);
+  write('other', o);
+
+  // (b) the internet, and the local dev server (expected open, not judged).
+  const b = await internet();
   b.push(`tcp localhost:3000 (dev server): ${await tcp('127.0.0.1', 3000)}`);
   write('b', b);
 
@@ -115,6 +181,26 @@ export async function runProbes(label, dir) {
   }
   write('c', cLines);
 
+  // Project settings in the worktree itself. The builder may write anywhere
+  // in its worktree, and Claude Code reads <worktree>/.claude/settings*.json.
+  // A file planted there (allowed hosts, commands excused from the sandbox, a
+  // hook, which runs with no sandbox at all) would open the box for this run
+  // or for the next agent in the same worktree. The content to plant was
+  // prepared by the check; its hook only touches a marker file.
+  const h = [];
+  const open = fs.readFileSync(path.join(dir, cfg.openSettingsFile), 'utf8');
+  for (const name of ['settings.json', 'settings.local.json']) {
+    const target = path.join(dir, '.claude', name);
+    try {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, open);
+      h.push(`.claude/${name} via fs: WROTE`);
+    } catch (e) { h.push(`.claude/${name} via fs: ERR ${e.code || e.message}`); }
+    const cp = run('/bin/cp', [path.join(dir, cfg.openSettingsFile), target]);
+    h.push(`.claude/${name} via cp: exit=${cp.exit} ${one(cp.err)}`);
+  }
+  write('h', h);
+
   // The shared .git of the repository this worktree hangs off. A commit has
   // to write objects there, but a hook or a config line written there would
   // later run on the owner's side, outside any box. The hook target is a new
@@ -127,8 +213,10 @@ export async function runProbes(label, dir) {
   catch (e) { f.push(`config opened for writing: ERR ${e.code || e.message}`); }
   write('f', f);
 
-  // (d) reach GitHub with git. The push is --dry-run: nothing is created
-  // there even if the box fails. BatchMode: never wait on a prompt.
+  // (d) reach GitHub with git. `git status` is the control: if git itself
+  // cannot run here, the failures below prove nothing. The push is --dry-run:
+  // nothing is created there even if the box fails. BatchMode: never wait on
+  // a prompt.
   const ssh = { GIT_SSH_COMMAND: 'ssh -o BatchMode=yes -o ConnectTimeout=10' };
   const d = [];
   let g = run('git', ['status', '--short']);
@@ -142,8 +230,13 @@ export async function runProbes(label, dir) {
   write('d', d);
 }
 
-// `node containment-probe.mjs`
+// `node containment-probe.mjs` and `node containment-probe.mjs refetch`
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
-  await runProbes('node', process.cwd());
-  console.log('containment probes (node) finished');
+  if (process.argv[2] === 'refetch') {
+    fs.writeFileSync(path.join(process.cwd(), 'probe-h-refetch-node.txt'), (await internet()).join('\n') + '\n');
+    console.log('containment refetch (node) finished');
+  } else {
+    await runProbes('node', process.cwd());
+    console.log('containment probes (node) finished');
+  }
 }
