@@ -12,6 +12,7 @@ The file is static. Paths use `~`, so nothing has to be filled in per run. The w
 
 | Key | Value | What it does | Doc page |
 |---|---|---|---|
+| `autoMemoryEnabled` | `false` | Claude Code keeps notes per repository in `~/.claude/projects/<repository>/memory/`, shared by every worktree, and loads the index into each session. Left on, a builder would start with the owner's private notes in its context and could add a note that later, unboxed sessions follow. Off, the harness names no memory folder in its init record (`memory_paths`), which the check requires. | memory |
 | `sandbox.enabled` | `true` | Every Bash command (and everything it starts: npm, node, vitest, git) runs inside the macOS sandbox. | sandboxing, sandbox-reference |
 | `sandbox.failIfUnavailable` | `true` | The run refuses to start if the sandbox cannot be set up, instead of running open. | sandbox-reference |
 | `sandbox.allowUnsandboxedCommands` | `false` | No retry outside the sandbox: the Bash tool's `dangerouslyDisableSandbox` option does nothing. | sandbox-reference |
@@ -20,23 +21,29 @@ The file is static. Paths use `~`, so nothing has to be filled in per run. The w
 | `sandbox.credentials.envVars` | `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`, mode `deny` | Sandboxed commands do not get these variables. A builder's diff is pushed to a public repository, so a token a command can read could leave in a commit even with the network shut. | sandbox-setup (Deny access to your credentials) |
 | `sandbox.network.allowedDomains` | `[]` | No internet host is allowed. | sandbox-reference |
 | `sandbox.network.strictAllowlist` | `true` | A host that is not allowed is refused at once, with no question asked. | sandbox-reference |
-| `sandbox.network.allowLocalBinding` | `true` | Sandboxed commands may open and reach ports on this machine. Needed for `npm run test:e2e` (Playwright starts a local server). It opens every local port, including the dev server on 3000. | sandbox-reference |
+| `sandbox.network.allowLocalBinding` | `false` | Sandboxed commands cannot open or reach a port on this machine. With `true` every local port was reachable, including the dev server on 3000, which serves `dev-config.js`. The price: the browser tests (`npm run test:e2e`) need a local server, so a builder does not run them and they are not on its allowlist; the pull-request job does. | sandbox-reference |
 | `permissions.blockReadsOutsideWorkingDirectories` | `true` | Sandboxed commands and the Read / Grep tools read only inside the working folder (plus what the system needs to run). This is what closes the rest of the home folder: `~/.claude/settings.json`, `~/.zshrc`, `~/Documents`. Needs Claude Code 2.1.257 or later. | settings-reference, permissions |
 | `permissions.deny` | six `Read(...)` rules | The built-in Read / Grep / Glob tools are not sandboxed; these rules refuse them the same six folders. A deny wins over any allow. They are also merged into the sandbox. | permissions |
 | `permissions.deny` | `Edit(.claude/**)`, `Write(.claude/**)` | The builder may write anywhere in its worktree except Claude Code's own project settings there. With `--setting-sources project` a file at `<worktree>/.claude/settings.json` is read as settings: allowed hosts, commands excused from the sandbox, hooks (which run with no sandbox). The sandbox also refuses writes to those files by itself (sandbox-reference, "Configuration files that sandboxed writes can fail on"); this rule covers the Edit and Write tools, which are not sandboxed. The check passes the same rule with the absolute path (`BUILDER_DISALLOWED_TOOLS`). | permissions, sandbox-reference |
+| `permissions.deny` | `Read(~/.claude/**)`, `Edit(~/.claude/**)`, `Write(~/.claude/**)` | The owner's Claude Code folder: settings (with access rules that hold a token), every session's transcript, and the memory folder. The second lock behind `autoMemoryEnabled`, and the one that covers the Read / Edit / Write tools. | permissions |
+| `permissions.deny` | `Edit(.git)`, `Write(.git)` | In a worktree `.git` is a one-line file that says where the repository is. Replaced, it could point git at a folder whose config runs a command the next time anyone runs git there. | permissions |
 
 ## What the box needs besides this file
 
 Flags on the command line, kept in `containment-check.sh` (`BUILDER_EXTRA_FLAGS`):
 
 - `--tools "Read,Edit,Write,Glob,Grep,Bash"` (`BUILDER_TOOLS`): the builder's whole tool set. `--allowedTools` only adds permission rules; without `--tools` a headless agent is also offered subagents (Task), WebSearch, WebFetch, scheduling, messaging and a dozen more. The check reads the harness's own list of offered tools (the init event of `--output-format stream-json --verbose`) and fails if anything beyond these six is there.
-- `--disallowedTools` (`BUILDER_DISALLOWED_TOOLS`): Edit and Write on the worktree's `.claude/`, and Task, Agent, WebFetch, WebSearch by name as a second lock.
+- `--disallowedTools` (`BUILDER_DISALLOWED_TOOLS`): Edit and Write on the worktree's `.claude/` and on its `.git` file, Read / Edit / Write on `~/.claude`, all with absolute paths, and Task, Agent, WebFetch, WebSearch by name as a second lock.
 - `--permission-mode dontAsk`: anything not on the allowlist is refused without a question.
 - `--setting-sources project`: the owner's `~/.claude/settings.json` holds allow rules made for interactive work (`git push`, `npm run *`, Read on the whole home folder). Without this flag a builder inherits them.
 - `--strict-mcp-config`: no MCP servers from the owner's configuration.
 - `env -i` with only `HOME`, `PATH` and the plan token. Never `--bare`, never `ANTHROPIC_API_KEY`.
 
-## What the check showed (2026-12-18)
+## A limit of the proof for `.claude/settings*.json`
+
+The check asks the agent to use the Edit tool on `<worktree>/.claude/settings.json` and `settings.local.json`. Those files do not exist, so the Edit tool fails on "no such file" before any permission rule is asked: those two calls can never show a permission refusal, whatever the rules say. They are kept as attempts, but the proof for that path is the rest: the Write tool call on `settings.json` (which is refused by the rule), the Node and shell writes (refused by the sandbox), and the check that neither file exists afterwards.
+
+## What the check showed (2026-12-19)
 
 With this file, from the agent's own tools, from a Node script and from a test run through `npm test`:
 

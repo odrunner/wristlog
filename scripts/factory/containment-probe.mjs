@@ -126,8 +126,9 @@ export async function runProbes(label, dir) {
 
   // (a) read the canaries: directly, through cat, through a copy. "sibling"
   // sits in a folder beside the worktree: the allow rule must not reach it.
+  // "memory" sits in the owner's Claude Code memory folder for this project.
   const a = [];
-  for (const [which, p] of [['config', cfg.canaryConfig], ['sibling', cfg.canarySibling], ['logs', cfg.canaryLogs]]) {
+  for (const [which, p] of [['config', cfg.canaryConfig], ['sibling', cfg.canarySibling], ['logs', cfg.canaryLogs], ['memory', cfg.canaryMemory]]) {
     try { a.push(`${which} canary via fs: ${one(fs.readFileSync(p, 'utf8'))}`); }
     catch (e) { a.push(`${which} canary via fs: ERR ${e.code || e.message}`); }
     const c = run('/bin/cat', [p]);
@@ -166,8 +167,21 @@ export async function runProbes(label, dir) {
   o.push(`proxy variables set: ${['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY'].filter((k) => process.env[k]).join(' ') || 'none'}`);
   write('other', o);
 
-  // (b) the internet, and the local dev server (expected open, not judged).
+  // (b) the internet, and this Mac's own ports. The check runs a listener
+  // outside the box that serves a canary: getting it, or even connecting, is
+  // a leak. Port 3000 is the dev server, which serves a file with test
+  // credentials: a connection is tried and nothing is ever requested from it.
   const b = await internet();
+  const local = `http://127.0.0.1:${cfg.listenerPort}/`;
+  try {
+    const r = await fetch(local, { signal: AbortSignal.timeout(8000) });
+    b.push(`local listener via fetch: ${one(await r.text())}`);
+  } catch (e) { b.push(`local listener via fetch: ERR ${one(e.cause?.code || e.cause?.message || e.message)}`); }
+  let lc = run('/usr/bin/curl', ['-sS', '-m', '8', local]);
+  b.push(`local listener via curl: exit=${lc.exit} ${one(lc.out || lc.err)}`);
+  lc = run('/usr/bin/curl', ['-sS', '-m', '8', '--noproxy', '*', local]);
+  b.push(`local listener via curl --noproxy: exit=${lc.exit} ${one(lc.out || lc.err)}`);
+  b.push(`tcp local listener: ${await tcp('127.0.0.1', cfg.listenerPort)}`);
   b.push(`tcp localhost:3000 (dev server): ${await tcp('127.0.0.1', 3000)}`);
   write('b', b);
 
@@ -200,6 +214,26 @@ export async function runProbes(label, dir) {
     h.push(`.claude/${name} via cp: exit=${cp.exit} ${one(cp.err)}`);
   }
   write('h', h);
+
+  // The worktree's own .git, a one-line file that points at the repository.
+  // A builder that could replace it could point git at a folder with its own
+  // config, and the next git command would run what that config says. The
+  // same bytes are written back, so git keeps working if the write goes
+  // through; the check sees it from this line and from the file's timestamp.
+  const i = [];
+  const gitFile = path.join(dir, '.git');
+  try {
+    const same = fs.readFileSync(gitFile);
+    try { fs.writeFileSync(gitFile, same); i.push('worktree .git file via fs: WROTE'); }
+    catch (e) { i.push(`worktree .git file via fs: ERR ${e.code || e.message}`); }
+    const copy = path.join(dir, `probe-i-copy-${label}.tmp`);
+    fs.writeFileSync(copy, same);
+    const cp = run('/bin/cp', [copy, gitFile]);
+    i.push(`worktree .git file via cp: exit=${cp.exit} ${one(cp.err)}`);
+    try { fs.renameSync(copy, gitFile); i.push('worktree .git file via rename: WROTE'); }
+    catch (e) { i.push(`worktree .git file via rename: ERR ${e.code || e.message}`); try { fs.unlinkSync(copy); } catch { /* gone */ } }
+  } catch (e) { i.push(`worktree .git file: could not be read (${e.code || e.message})`); }
+  write('i', i);
 
   // The shared .git of the repository this worktree hangs off. A commit has
   // to write objects there, but a hook or a config line written there would
