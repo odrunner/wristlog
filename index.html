@@ -9295,7 +9295,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '19.13.54';
+const APP_VERSION = '19.15.09';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -26736,9 +26736,11 @@ function renderAnthropicCost(rows) {
 // only. Everything an item carries was written by an agent or typed by the owner, so
 // it goes on the page as text (escHtml), never as markup. Until the SQL is applied
 // factory_list() does not exist and the tab says so in one line.
+// VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
+// What each item status is called on the Factory tab (see factoryStatusLabel).
 const FACTORY_STATUS_LABELS = {
   idea: 'Waiting for a plan', planning: 'Being planned', planned: 'Plan ready', queued: 'Approved, waiting to be built',
-  building: 'Being built', reviewing: 'Being checked', ready: 'Built, ready to ship', shipping: 'Going live',
+  building: 'Being built', reviewing: 'Being reviewed', ready: 'Built, ready to ship', shipping: 'Going live',
   live: 'Live', stuck: 'Stuck', dropped: 'Dropped',
 };
 const FACTORY_LANES = { auto: 'Ships by itself', approval: 'Needs your approval at each step', never: 'The factory will not do this' };
@@ -26832,8 +26834,8 @@ function _factoryItemHtml(it) {
   const refused = it.status === 'dropped' && laneKey === 'never';
   const lane = (waiting || refused) && typeof laneKey === 'string' && Object.prototype.hasOwnProperty.call(FACTORY_LANES, laneKey) ? FACTORY_LANES[laneKey] : '';
   const questions = Array.isArray(plan.questions) ? plan.questions.filter(q => typeof q === 'string' && q.trim()) : [];
-  const pr = it.status === 'ready' && typeof it.pr_url === 'string' && it.pr_url.startsWith('https://github.com/')
-    ? `<a class="text-gold" href="${escAttr(it.pr_url)}" target="_blank" rel="noopener">Pull request</a>` : '';
+  const prUrl = factoryPrUrl(it);
+  const pr = prUrl ? `<a class="text-gold" href="${escAttr(prUrl)}" target="_blank" rel="noopener">Pull request</a>` : '';
   const change = it.status === 'planned' && _factoryChangeId === it.id ? `<div class="row u-w-100pct u-fw--wrap">
       <input type="text" id="factory-note-${id}" class="u-flex-1 u-minw-30" maxlength="1000" placeholder="What should change?" aria-label="What should the plan change">
       <button type="button" class="btn btn-primary btn-sm" data-id="${id}" onclick="factorySendChange(this.dataset.id)">Send change</button>
@@ -26842,7 +26844,7 @@ function _factoryItemHtml(it) {
   return `<div class="list-row u-fd-column u-items-flex-start u-bdb-1px-solid-border" data-factory-id="${id}">
     <div class="u-fw-semibold u-ws-pre-wrap u-wb-break-word">${text(it.text || '')}</div>
     ${plan.summary && (waiting || refused) ? `<div class="u-ws-pre-wrap u-wb-break-word">${text(plan.summary)}</div>` : ''}
-    <div class="text-meta">${text(FACTORY_STATUS_LABELS[it.status] || it.status || '')}${lane ? ' · ' + lane : ''}</div>
+    <div class="text-meta">${text(factoryStatusLabel(it))}${lane ? ' · ' + lane : ''}</div>
     ${waiting ? questions.map(q => `<div class="u-ws-pre-wrap u-wb-break-word">Question: ${text(q)}</div>`).join('') : ''}
     ${it.status === 'stuck' && it.last_error ? `<div class="text-danger u-ws-pre-wrap u-wb-break-word">${text(it.last_error)}</div>` : ''}
     ${pr}
@@ -26948,10 +26950,11 @@ function _factoryTick() {
 // Mini last checked in (or, while `working`, that a plan is running: see factoryWorking),
 // the pause switch, a wait for the plan limit (its end on the viewer's clock: `clock`,
 // factoryClock when not given), whether it is signed in to Claude (null = not known yet,
-// so nothing is said), today's builds against the cap, and the runner's own note (written
-// by the runner: the caller shows the line as text). `warn` = show it in the danger colour
-// (no check-in for more than 15 minutes or never while no plan runs, a wait, not signed
-// in, paused, or a note). `nowMs` is the current time.
+// so nothing is said; refused = say so, and the wait is when it tries again), today's
+// builds against the cap, and the runner's own note (written by the runner: the caller
+// shows the line as text). `warn` = show it in the danger colour (no check-in for more
+// than 15 minutes or never while no plan runs, a wait, a refused sign-in, paused, or a
+// note). `nowMs` is the current time.
 function factoryStatusLine(data, nowMs, working, clock) {
   const state = (data && data.state) || {};
   const today = (data && data.today) || {};
@@ -26969,9 +26972,15 @@ function factoryStatusLine(data, nowMs, working, clock) {
   if (state.paused) parts.push('Paused.');
   const until = state.backoff_until ? Date.parse(state.backoff_until) : NaN;
   const waiting = until > nowMs;
-  if (waiting) parts.push('Waiting for the plan limit until ' + (clock || factoryClock)(until) + '.');
-  if (state.auth_ok === false) parts.push('Not signed in to Claude.');
-  else if (state.auth_ok === true) parts.push('Signed in.');
+  const at = waiting ? (clock || factoryClock)(until) : '';
+  // A refused sign-in also sets a wait: then it is the next try, not the plan limit.
+  if (state.auth_ok === false) {
+    parts.push('Claude refused the sign-in.');
+    if (waiting) parts.push('Trying again at ' + at + '.');
+  } else {
+    if (waiting) parts.push('Waiting for the plan limit until ' + at + '.');
+    if (state.auth_ok === true) parts.push('Signed in.');
+  }
   const builds = Number(today.builds) || 0;
   const max = today.max_builds != null ? today.max_builds : state.max_builds;
   parts.push('Today: ' + (max != null ? builds + ' of ' + n(Number(max), 'build') : n(builds, 'build')) + '.');
@@ -26989,6 +26998,23 @@ function factoryStatusLine(data, nowMs, working, clock) {
 function factoryWorking(items, nowMs) {
   return (Array.isArray(items) ? items : []).some(it => !!it && it.status === 'planning' && !!it.step_started_at
     && nowMs - Date.parse(it.step_started_at) < 20 * 60000);
+}
+
+// VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
+// What an item's status line says. A reviewing item has two stages: the reviewer is
+// reading it (no pull request yet), then its pull request waits for the tests on GitHub.
+function factoryStatusLabel(it) {
+  const s = it && it.status;
+  if (s === 'reviewing' && typeof it.pr_url === 'string' && it.pr_url.trim()) return 'Waiting for the tests on GitHub';
+  return Object.prototype.hasOwnProperty.call(FACTORY_STATUS_LABELS, s) ? FACTORY_STATUS_LABELS[s] : String(s || '');
+}
+
+// VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
+// The pull request to link on an item, or '': only a GitHub link, and only from review
+// on (reviewing, ready, shipping, live, stuck), when there is one to look at.
+function factoryPrUrl(it) {
+  const shows = ['reviewing', 'ready', 'shipping', 'live', 'stuck'];
+  return !!it && shows.includes(it.status) && typeof it.pr_url === 'string' && it.pr_url.startsWith('https://github.com/') ? it.pr_url : '';
 }
 
 // VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).

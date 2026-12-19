@@ -175,10 +175,10 @@ test.describe('Admin Factory tab (mocked)', () => {
     await expect(page.locator('#factory-status')).toHaveClass(/u-c-danger-text/);
   });
 
-  test('a stale heartbeat and a missing sign-in show the warning', async ({ page }) => {
+  test('a stale heartbeat and a refused sign-in show the warning', async ({ page }) => {
     await openFactory(page, { list: listBody({ heartbeat: minsAgo(40), auth_ok: false, builds: 1, max: 3 }) });
     const status = page.locator('#factory-status');
-    await expect(status).toHaveText('Factory checked in 40 minutes ago. Not signed in to Claude. Today: 1 of 3 builds.');
+    await expect(status).toHaveText('Factory checked in 40 minutes ago. Claude refused the sign-in. Today: 1 of 3 builds.');
     await expect(status).toHaveClass(/u-c-danger-text/);
     // The warning changes the colour only, not the size.
     const size = await status.evaluate(el => getComputedStyle(el).fontSize);
@@ -334,6 +334,41 @@ test.describe('Admin Factory tab (mocked)', () => {
     await expect(status).toHaveText(`Factory checked in 3 minutes ago. Waiting for the plan limit until ${hhmm(until)}. Signed in. Today: 2 builds. Disk <b>full</b> on the Mac Mini.`);
     await expect(status.locator('b')).toHaveCount(0);
     await expect(status).toHaveClass(/u-c-danger-text/);
+  });
+
+  test('Phase 2: a refused sign-in with a wait says when it tries again, not the plan limit', async ({ page }) => {
+    const until = minsAhead(25);
+    await openFactory(page, { list: listBody({ auth_ok: false, backoff_until: until }) });
+    const status = page.locator('#factory-status');
+    await expect(status).toHaveText(`Factory checked in 3 minutes ago. Claude refused the sign-in. Trying again at ${hhmm(until)}. Today: 2 builds.`);
+    await expect(status).not.toContainText('plan limit');
+    await expect(status).toHaveClass(/u-c-danger-text/);
+  });
+
+  test('Phase 2: a reviewing item says which stage it is in, and the pull request shows from review on', async ({ page }) => {
+    const PR = n => 'https://github.com/odrunner/wristlog/pull/' + n;
+    const REVIEW_READ = { id: 'c1111111-1111-4111-8111-111111111111', created_at: minsAgo(5), text: 'Being read', status: 'reviewing', step_started_at: null, pr_url: null };
+    const REVIEW_TESTS = { id: 'c2222222-2222-4222-8222-222222222222', created_at: minsAgo(6), text: 'Tests running', status: 'reviewing', step_started_at: minsAgo(3), pr_url: PR(11) };
+    const SHIPPING = { id: 'c3333333-3333-4333-8333-333333333333', created_at: minsAgo(7), text: 'Going out', status: 'shipping', pr_url: PR(12) };
+    const LIVE_PR = { ...LIVE, pr_url: PR(13) };
+    const STUCK_PR = { ...STUCK, pr_url: PR(14) };
+    const BUILDING_PR = { ...BUILDING, pr_url: PR(15) };
+    const NOT_GITHUB = { id: 'c4444444-4444-4444-8444-444444444444', created_at: minsAgo(8), text: 'Odd link', status: 'shipping', pr_url: 'https://example.com/pull/1' };
+    await openFactory(page, { list: listBody({ items: [REVIEW_READ, REVIEW_TESTS, SHIPPING, LIVE_PR, STUCK_PR, BUILDING_PR, NOT_GITHUB] }) });
+    const row = it => page.locator(`[data-factory-id="${it.id}"]`);
+    await expect(row(REVIEW_READ).locator('.text-meta')).toHaveText('Being reviewed');
+    await expect(row(REVIEW_READ).locator('a')).toHaveCount(0);
+    await expect(row(REVIEW_READ)).not.toContainText(/NaN|Invalid/);
+    await expect(row(REVIEW_TESTS).locator('.text-meta')).toHaveText('Waiting for the tests on GitHub');
+    for (const [it, n] of [[REVIEW_TESTS, 11], [SHIPPING, 12], [LIVE_PR, 13], [STUCK_PR, 14]]) {
+      const a = row(it).locator('a');
+      await expect(a).toHaveText('Pull request');
+      await expect(a).toHaveAttribute('href', PR(n));
+      await expect(a).toHaveAttribute('rel', /noopener/);
+      await expect(a).toHaveClass('text-gold');
+    }
+    await expect(row(BUILDING_PR).locator('a')).toHaveCount(0);
+    await expect(row(NOT_GITHUB).locator('a')).toHaveCount(0);
   });
 
   test('final wave B1: an unknown sign-in says nothing about it and is no warning', async ({ page }) => {
