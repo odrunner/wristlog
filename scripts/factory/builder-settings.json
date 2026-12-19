@@ -1,0 +1,34 @@
+{
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "excludedCommands": [],
+    "filesystem": {
+      "denyRead": [
+        "~/.config",
+        "~/.ssh",
+        "~/.aws",
+        "~/Library/Keychains",
+        "~/.local/share/wrotate-logs",
+        "~/.local/share/wrotate-agents"
+      ]
+    },
+    "network": {
+      "allowedDomains": [],
+      "strictAllowlist": true,
+      "allowLocalBinding": true
+    }
+  },
+  "permissions": {
+    "blockReadsOutsideWorkingDirectories": true,
+    "deny": [
+      "Read(~/.config/**)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/Library/Keychains/**)",
+      "Read(~/.local/share/wrotate-logs/**)",
+      "Read(~/.local/share/wrotate-agents/**)"
+    ]
+  }
+}
