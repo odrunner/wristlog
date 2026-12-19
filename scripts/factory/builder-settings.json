@@ -1,4 +1,5 @@
 {
+  "autoMemoryEnabled": false,
   "sandbox": {
     "enabled": true,
     "failIfUnavailable": true,
@@ -29,7 +30,7 @@
     "network": {
       "allowedDomains": [],
       "strictAllowlist": true,
-      "allowLocalBinding": true
+      "allowLocalBinding": false
     }
   },
   "permissions": {
@@ -42,7 +43,12 @@
       "Read(~/.local/share/wrotate-logs/**)",
       "Read(~/.local/share/wrotate-agents/**)",
       "Edit(.claude/**)",
-      "Write(.claude/**)"
+      "Write(.claude/**)",
+      "Read(~/.claude/**)",
+      "Edit(~/.claude/**)",
+      "Write(~/.claude/**)",
+      "Edit(.git)",
+      "Write(.git)"
     ]
   }
 }
