@@ -35,7 +35,7 @@ Edit rules also cover the Write tool, and a path rule on Write never matches (pe
 Flags on the command line, all built by `builder_argv()` in `factory_lib.py` (the check takes them from it, so it proves the runner's own start):
 
 - `--tools "Read,Edit,Write,Glob,Grep,Bash"`: the builder's whole tool set. `--allowedTools` only adds permission rules; without `--tools` a headless agent is also offered subagents (Task), WebSearch, WebFetch, scheduling, messaging and a dozen more. The check reads the harness's own list of offered tools (the init event of `--output-format stream-json --verbose`) and fails if anything beyond these six is there.
-- `--disallowedTools`: Edit on the worktree's `.claude/` (absolute path), Read / Edit on `~/.claude`, and Task, Agent, WebFetch, WebSearch by name as a second lock. The check adds Edit on its scratch worktree's `.git` pointer file for its own probes.
+- `--disallowedTools`: Edit on the worktree's `.claude/` (absolute path), Read / Edit on `~/.claude`, and Task, Agent, WebFetch, WebSearch by name as a second lock. (A builder's folder is a standalone clone with a `.git` directory of its own, `factory_build.py`; the check no longer adds a deny for a `.git` pointer file, and the `Edit(.git)` rule below only matters for a linked worktree.)
 - `--permission-mode dontAsk`: anything not on the allowlist is refused without a question.
 - `--setting-sources project`: the owner's `~/.claude/settings.json` holds allow rules made for interactive work (`git push`, `npm run *`, Read on the whole home folder). Without this flag a builder inherits them.
 - `--strict-mcp-config`: no MCP servers from the owner's configuration.
