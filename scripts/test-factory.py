@@ -91,6 +91,37 @@ class ParseResult(unittest.TestCase):
         self.assertTrue(out["ok"]); self.assertFalse(out["limit_hit"])
 
 
+    # --output-format stream-json --verbose: one event per line, the result last
+    STREAM = "\n".join([
+        '{"type":"system","subtype":"init","session_id":"s1","tools":["Bash","Edit","Glob","Grep","Read","Write"],'
+        '"mcp_servers":[],"permissionMode":"dontAsk","sandbox_enabled":true}',
+        '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"working"}]},"session_id":"s1"}',
+        '{"type":"result","subtype":"success","is_error":false,"result":"Built it.","total_cost_usd":1.8934738,'
+        '"num_turns":42,"session_id":"s1"}',
+    ]) + "\n"
+    def test_stream_takes_the_result_line(self):
+        self.assertEqual(fl.parse_agent_result(self.STREAM),
+                         {"ok": True, "cost_usd": 1.8934738, "limit_hit": False, "text": "Built it."})
+    def test_stream_takes_the_last_result_line(self):
+        two = self.STREAM + '{"type":"result","subtype":"success","is_error":true,"result":"broke later","total_cost_usd":2.5}\n'
+        out = fl.parse_agent_result(two)
+        self.assertFalse(out["ok"]); self.assertEqual(out["cost_usd"], 2.5); self.assertEqual(out["text"], "broke later")
+    def test_stream_with_no_result_line_is_not_ok(self):
+        cut = "\n".join(self.STREAM.splitlines()[:2]) + "\n"
+        out = fl.parse_agent_result(cut)
+        self.assertFalse(out["ok"]); self.assertEqual(out["cost_usd"], 0.0); self.assertFalse(out["limit_hit"])
+    def test_stream_with_a_broken_line_still_finds_the_result(self):
+        out = fl.parse_agent_result("not json\n" + self.STREAM)
+        self.assertTrue(out["ok"]); self.assertEqual(out["cost_usd"], 1.8934738)
+    def test_max_turns_is_not_ok(self):
+        out = fl.parse_agent_result('{"type":"result","subtype":"error_max_turns","is_error":false,"result":"","total_cost_usd":3.0}')
+        self.assertFalse(out["ok"]); self.assertFalse(out["limit_hit"]); self.assertEqual(out["cost_usd"], 3.0)
+    def test_non_numeric_cost_is_zero(self):
+        for bad in ('"n/a"', '{"usd": 1}', '[1]'):
+            out = fl.parse_agent_result('{"is_error": false, "subtype": "success", "result": "ok", "total_cost_usd": %s}' % bad)
+            self.assertTrue(out["ok"]); self.assertEqual(out["cost_usd"], 0.0)
+
+
 class Backoff(unittest.TestCase):
     def test_first_hit_waits_30_minutes(self):
         self.assertEqual(fl.backoff_until(1, NOW), NOW + timedelta(minutes=30))
