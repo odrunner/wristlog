@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openSignedOut } from './helpers.js';
 
 // promoCtx() (index.html) read localStorage.getItem('wristlog_msr_count')
 // unguarded. With storage disabled (Safari private browsing throws on every
@@ -21,7 +22,7 @@ const CFG = {
 };
 
 test('injectPromoCards() does not throw when localStorage throws on every access, and the feed still renders', async ({ page }) => {
-  await page.goto('/');
+  await openSignedOut(page);
   const result = await page.evaluate(({ SLOT, CFG }) => {
     const posts = () => Array.from({ length: 6 },
       (_, i) => `<div class="feed-card" id="feedcard-${i}">post ${i}</div>`).join('');

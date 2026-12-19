@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
+import { openSignedOut } from './helpers.js';
 
 // Drives injection directly against a stubbed feed. Top-level let/const in
 // index.html are NOT window properties, so these are set as bare identifiers.
 async function setup(page, { postCount = 6, config = {}, slots = null } = {}) {
-  await page.goto('/');
+  await openSignedOut(page);
   await page.evaluate(({ postCount, config, slots }) => {
     currentUser = { id: 'u1' };
     document.getElementById('auth-screen').style.display = 'none';
@@ -307,7 +308,7 @@ test.describe('promo feed injection (mocked)', () => {
     // `pos >= posts.length` branch. Without inserting before the sentinel, the
     // card lands below it (via `beforeend`) and stays pinned to the very
     // bottom of the feed forever, below the infinite-scroll spinner.
-    await page.goto('/');
+    await openSignedOut(page);
     await page.evaluate(() => {
       currentUser = { id: 'u1' };
       document.getElementById('auth-screen').style.display = 'none';
@@ -362,7 +363,7 @@ test.describe('promo feed injection (mocked)', () => {
 // returned from the empty-state branch before ever calling injectPromoCards(),
 // so the branch was unreachable in the app.
 test('an empty feed gets a card appended below the empty state', async ({ page }) => {
-  await page.goto('/');
+  await openSignedOut(page);
   const res = await page.evaluate(() => {
     currentUser = { id: 'u1' };
     document.getElementById('auth-screen').style.display = 'none';

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openSignedOut } from './helpers.js';
 
 // internal_only audience: lets the owner activate a slot that renders ONLY
 // for their own internal_accounts rows, so they can test end-to-end without
@@ -51,7 +52,7 @@ async function stubDb(page, { isInternal }) {
 }
 
 async function run(page, { isInternal }) {
-  await page.goto('/');
+  await openSignedOut(page);
   await stubDb(page, { isInternal });
   return page.evaluate(async () => {
     currentUser = { id: 'u1' };

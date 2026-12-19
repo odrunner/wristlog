@@ -370,6 +370,18 @@ export async function waitForAppBoot(page) {
 }
 
 /**
+ * Load the page signed out and wait until the boot has shown #auth-screen.
+ * For specs that stub app state over the signed-out page and hide the screen
+ * themselves: getSession() can settle after page.goto() returns on a slower
+ * machine (the CI runner), and would then put the screen back over the app
+ * and swallow clicks (promo-recap, 2026-12-19).
+ */
+export async function openSignedOut(page) {
+  await page.goto('/');
+  await page.waitForFunction(() => document.getElementById('auth-screen').style.display === 'flex');
+}
+
+/**
  * Navigate to an in-app page by clicking its nav button. The wishlist left the
  * main nav 2026-11-06: it's reached through the Collection tab's segmented toggle.
  */

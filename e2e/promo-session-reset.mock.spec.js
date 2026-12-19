@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openSignedOut } from './helpers.js';
 
 // Signing out and back in as a different account calls clearUserState() and
 // never reloads the page. Every other per-session cache is wiped there —
@@ -62,7 +63,7 @@ test('an in-page account switch does not let account B inherit account A\'s stal
   // it); B must place the SAME slot id fresh, at the formula's own answer.
   const SLOT2 = { ...SLOT, id: 'p1' };
   const CFG2 = { ...CFG, first_position: 2, repeat_every: 3, max_per_session: 1 };
-  await page.goto('/');
+  await openSignedOut(page);
   const positions = await page.evaluate(({ SLOT2, CFG2 }) => {
     const posts = () => Array.from({ length: 10 },
       (_, i) => `<div class="feed-card" id="feedcard-${i}">post ${i}</div>`).join('');
@@ -103,7 +104,7 @@ test('the second account still gets a card after an in-page account switch', asy
   // The reviewer's scenario end to end: testuser sees a card (impression
   // logged, so the prune loop deliberately will NOT refund the budget), then
   // signs out and testuser2 signs in without a reload.
-  await page.goto('/');
+  await openSignedOut(page);
   const counts = await page.evaluate(({ SLOT, CFG }) => {
     const posts = () => Array.from({ length: 6 },
       (_, i) => `<div class="feed-card" id="feedcard-${i}">post ${i}</div>`).join('');

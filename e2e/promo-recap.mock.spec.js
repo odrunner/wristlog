@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openSignedOut } from './helpers.js';
 
 // "Your month in review" — the automated promo card.
 // Spec: docs/superpowers/specs/2026-08-07-month-in-review-promo-design.md
@@ -42,15 +43,6 @@ const LOGS = [
 test.beforeEach(async ({ page }) => {
   await page.route(/posthog\.com/, (route) => route.abort());
 });
-
-// Signed out, the boot shows #auth-screen once getSession() settles. On a slower
-// machine (the CI runner) that lands after page.goto() returns, so a test that
-// hid the screen first had it put back over the card and every click swallowed.
-// Wait for the boot to show it; the tests then hide it themselves.
-async function openSignedOut(page) {
-  await page.goto('/');
-  await page.waitForFunction(() => document.getElementById('auth-screen').style.display === 'flex');
-}
 
 // Renders into a fixed-width host attached to the document, so the scroll-snap
 // track has a real clientWidth to page against.

@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
+import { openSignedOut } from './helpers.js';
 
 // Drives maybeShowFactModal directly with stubbed globals. The point is the
 // gating and the CTA, not the sign-in path — which other specs already cover.
 async function setup(page, { logs = [], alreadyShown = false, needsGeneration = false, overlayOpen = false } = {}) {
-  await page.goto('/');
+  await openSignedOut(page);
   // NOTE: currentUser/watches/logs/db/_isDemoMode are `let`/`const` bindings
   // declared at the top level of index.html's single classic <script> tag.
   // Top-level let/const in a classic script never become properties of
