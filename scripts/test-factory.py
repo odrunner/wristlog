@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for scripts/factory/: the pure helpers (factory_lib.py) and the tick (factory_tick.py).
 Run: npm run test:scripts   (or: python3 scripts/test-factory.py)"""
-import os, sys, unittest
+import os, re, sys, unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 from zoneinfo import ZoneInfo
@@ -119,6 +119,24 @@ class ParseResult(unittest.TestCase):
     def test_stream_with_a_broken_line_still_finds_the_result(self):
         out = fl.parse_agent_result("not json\n" + self.STREAM)
         self.assertTrue(out["ok"]); self.assertEqual(out["cost_usd"], 1.8934738)
+    def test_a_builder_stream(self):
+        # What a builder prints: init, many events (some carry their own "result"
+        # keys), the result record last. Only the type "result" line counts.
+        lines = [self.STREAM.splitlines()[0]]
+        lines += ['{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t%d","name":"Bash",'
+                  '"input":{"command":"npm test"}}]},"session_id":"s1"}' % i for i in range(30)]
+        lines += ['{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]},'
+                  '"tool_use_result":{"stdout":"passed"},"result":"not the result","session_id":"s1"}']
+        done = '{"type":"result","subtype":"success","is_error":false,"result":"Done: 3 files.","total_cost_usd":4.25,"num_turns":31}'
+        self.assertEqual(fl.parse_agent_result("\n".join(lines + [done]) + "\n"),
+                         {"ok": True, "cost_usd": 4.25, "limit_hit": False, "text": "Done: 3 files."})
+        refused = '{"type":"result","subtype":"success","is_error":true,"result":"Claude AI usage limit reached|1766102400","total_cost_usd":0}'
+        self.assertEqual(fl.parse_agent_result("\n".join(lines[:1] + [refused])),
+                         {"ok": False, "cost_usd": 0.0, "limit_hit": True,
+                          "text": "Claude AI usage limit reached|1766102400"})
+        failed = '{"type":"result","subtype":"error_during_execution","is_error":false,"result":"","total_cost_usd":1.5}'
+        self.assertEqual(fl.parse_agent_result("\n".join(lines + [failed])),
+                         {"ok": False, "cost_usd": 1.5, "limit_hit": False, "text": ""})
     def test_max_turns_is_not_ok(self):
         out = fl.parse_agent_result('{"type":"result","subtype":"error_max_turns","is_error":false,"result":"","total_cost_usd":3.0}')
         self.assertFalse(out["ok"]); self.assertFalse(out["limit_hit"]); self.assertEqual(out["cost_usd"], 3.0)
@@ -428,6 +446,138 @@ class AgentArgv(unittest.TestCase):
         for role in ("builder", "reviewer", "", "Planner"):
             with self.subTest(role=role), self.assertRaises(ValueError):
                 fl.agent_argv(role, "c", "s")
+
+
+BWT = "/Users/x/.local/share/wrotate-factory/build/11111111-1111-4111-8111-111111111111"
+BUILDER_BASE_ALLOWED = (
+    f"Read(/{BWT}/**) Edit(/{BWT}/**) Glob Grep "
+    "Bash(npm test:*) Bash(npm run test:coverage:*) Bash(npm run test:functions:*) "
+    "Bash(node scripts/ds-count.mjs:*) Bash(node scripts/ds-buttons.mjs:*) Bash(node scripts/ds-shapes.mjs:*) "
+    "Bash(node scripts/ds-stamp.mjs:*) "
+    "Bash(git add:*) Bash(git commit:*) Bash(git status:*) Bash(git diff:*)")
+BUILDER_BASE_DISALLOWED = (f"Edit(/{BWT}/.claude/**) Read(~/.claude/**) Edit(~/.claude/**) "
+                           "Task Agent WebFetch WebSearch")
+
+
+def _after(argv, flag):
+    return argv[argv.index(flag) + 1]
+
+
+def _rules(argv, flag):
+    """The permission rules of one flag, split the way the check's rules are
+    written: a space outside parentheses ends a rule."""
+    return re.findall(r"[^\s(]+(?:\([^)]*\))?", _after(argv, flag))
+
+
+class BuilderArgv(unittest.TestCase):
+    """One start recipe for a builder: the runner and containment-check.sh both
+    use builder_argv, so what the check proves is what the runner starts."""
+    def test_exact_list(self):
+        self.assertEqual(fl.builder_argv(BWT, "/x/builder-settings.json"),
+                         ["/opt/homebrew/bin/claude", "-p", "--model", "claude-fable-5-2",
+                          "--output-format", "stream-json", "--verbose",
+                          "--settings", "/x/builder-settings.json", "--permission-mode", "dontAsk",
+                          "--setting-sources", "project", "--strict-mcp-config",
+                          "--tools", "Read,Edit,Write,Glob,Grep,Bash",
+                          "--allowedTools", BUILDER_BASE_ALLOWED,
+                          "--disallowedTools", BUILDER_BASE_DISALLOWED])
+    def test_exactly_the_six_tools(self):
+        tools = _after(fl.builder_argv(BWT, "s"), "--tools").split(",")
+        self.assertEqual(sorted(tools), ["Bash", "Edit", "Glob", "Grep", "Read", "Write"])
+    def test_the_flags_the_box_depends_on(self):
+        argv = fl.builder_argv(BWT, "s")
+        self.assertEqual(_after(argv, "--setting-sources"), "project")
+        self.assertIn("--strict-mcp-config", argv)
+        self.assertEqual(_after(argv, "--permission-mode"), "dontAsk")
+        self.assertEqual(_after(argv, "--output-format"), "stream-json")
+        self.assertIn("--verbose", argv)
+    def test_no_prompt_on_the_command_line(self):
+        # The runner writes the prompt on stdin; -p is followed by a flag, never text.
+        argv = fl.builder_argv(BWT, "s")
+        self.assertEqual(argv[1], "-p"); self.assertTrue(argv[2].startswith("--"))
+    def test_no_browser_tests(self):
+        for arg in fl.builder_argv(BWT, "s"):
+            self.assertNotIn("test:e2e", arg)
+    def test_worktree_has_exactly_two_leading_slashes(self):
+        for given in (BWT, BWT + "/", "/" + BWT, BWT + "/./"):
+            with self.subTest(given=given):
+                argv = fl.builder_argv(given, "s")
+                pinned = [r for f in ("--allowedTools", "--disallowedTools") for r in _rules(argv, f)
+                          if "/Users/x/" in r]
+                self.assertEqual(len(pinned), 3)
+                for r in pinned:
+                    self.assertIn("(/" + BWT + "/", r)
+                    self.assertNotIn("(///", r)
+                    self.assertNotIn("//**", r.replace("(//", "("))
+    def test_read_and_edit_are_pinned_to_the_worktree(self):
+        allowed = _rules(fl.builder_argv(BWT, "s"), "--allowedTools")
+        self.assertEqual([r for r in allowed if r.startswith(("Read", "Edit"))],
+                         [f"Read(/{BWT}/**)", f"Edit(/{BWT}/**)"])
+    def test_no_write_path_rules(self):
+        # A path rule on Write never matches (Edit rules cover the Write tool).
+        argv = fl.builder_argv(BWT, "s", extra_allowed=("Bash(cat:*)",))
+        for flag in ("--allowedTools", "--disallowedTools"):
+            self.assertEqual([r for r in _rules(argv, flag) if r.startswith("Write(")], [])
+    def test_the_worktree_settings_folder_is_denied(self):
+        self.assertIn(f"Edit(/{BWT}/.claude/**)", _rules(fl.builder_argv(BWT, "s"), "--disallowedTools"))
+    def test_extra_allowed_is_appended_and_nothing_else_changes(self):
+        base = fl.builder_argv(BWT, "s")
+        extra = ("Bash(cat:*)", "Bash(git push:*)")
+        argv = fl.builder_argv(BWT, "s", extra_allowed=extra)
+        i = base.index("--allowedTools") + 1
+        self.assertEqual(argv[i], base[i] + " Bash(cat:*) Bash(git push:*)")
+        self.assertEqual(argv[:i] + argv[i + 1:], base[:i] + base[i + 1:])
+    def test_binary_and_model_can_be_named(self):
+        argv = fl.builder_argv(BWT, "s", claude_bin="/elsewhere/claude", model="other-model")
+        self.assertEqual(argv[0], "/elsewhere/claude"); self.assertEqual(_after(argv, "--model"), "other-model")
+    def test_takes_a_macos_temp_folder(self):
+        wt = "/var/folders/7x/k2_l9m_0000gn/T/containment-check.Ab12Cd/memctl-containment-20261219-1"
+        self.assertIn(f"Read(/{wt}/**)", _rules(fl.builder_argv(wt, "s"), "--allowedTools"))
+    def test_refuses_a_folder_that_is_not_a_plain_absolute_path(self):
+        for bad in ("", "/", "//", "relative/wt", "./wt", "~/wt", "/a b/wt", "/a,b", "/a(b)", "/a/*", "/a/\n", "/a/../b", "/.."):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                fl.builder_argv(bad, "s")
+
+
+class ContainmentCheckUsesTheRecipe(unittest.TestCase):
+    """containment-check.sh must start its agent from builder_argv, never from
+    lists of its own, or the check and the runner could drift apart."""
+    HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "factory")
+    def script(self):
+        with open(os.path.join(self.HERE, "containment-check.sh")) as fh:
+            return fh.read()
+    def test_no_lists_of_its_own(self):
+        src = self.script()
+        self.assertIn("builder_argv", src)
+        for gone in ("BUILDER_ALLOWED_TOOLS", "BUILDER_DISALLOWED_TOOLS", "BUILDER_TOOLS",
+                     "BUILDER_EXTRA_FLAGS", "Bash(npm test:*)", "Bash(git commit:*)",
+                     "--strict-mcp-config", "Read,Edit,Write,Glob,Grep,Bash"):
+            self.assertNotIn(gone, src)
+    def test_repo_can_be_overridden(self):
+        self.assertIn("FACTORY_REPO", self.script())
+    def test_parses(self):
+        out = subprocess.run(["/bin/bash", "-n", os.path.join(self.HERE, "containment-check.sh")],
+                             capture_output=True, text=True)
+        self.assertEqual((out.returncode, out.stderr), (0, ""))
+    def test_a_typo_never_starts_a_run(self):
+        out = subprocess.run(["/bin/bash", os.path.join(self.HERE, "containment-check.sh"), "--selftest"],
+                             capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "HOME": "/nonexistent"})
+        self.assertEqual(out.returncode, 2); self.assertIn("usage", out.stderr)
+    def test_a_factory_repo_that_is_not_a_work_tree_is_refused(self):
+        # A copy outside any repository: if FACTORY_REPO were ignored, the copy
+        # would still stop at once (no repository around it), never run the self-test.
+        tmp = tempfile.mkdtemp(prefix="factory-cc-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        bin_dir, home, repo = (os.path.join(tmp, d) for d in ("bin", "home", "repo"))
+        for d in (bin_dir, home, repo):
+            os.mkdir(d)
+        shutil.copy(os.path.join(self.HERE, "containment-check.sh"), bin_dir)
+        out = subprocess.run(["/bin/bash", os.path.join(bin_dir, "containment-check.sh"), "--unboxed-selftest"],
+                             capture_output=True, text=True,
+                             env={"PATH": "/usr/bin:/bin", "HOME": home, "FACTORY_REPO": repo})
+        self.assertEqual(out.returncode, 2)
+        self.assertIn("FACTORY_REPO", out.stderr); self.assertIn("not a git work tree", out.stderr)
+        self.assertEqual((os.listdir(home), os.listdir(repo)), ([], []))   # stopped before making anything
 
 
 # ---------------------------------------------------------------- the tick (IO)
@@ -1651,6 +1801,19 @@ class PlannerSettings(unittest.TestCase):
             perms = json.load(fh)["permissions"]
         self.assertIn("Edit(~/.local/share/wrotate-factory/repo/**)", perms["deny"])
         self.assertEqual(perms["allow"], ["Edit(~/.local/share/wrotate-factory/work/**)"])
+
+
+class BuilderSettings(unittest.TestCase):
+    def deny(self):
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "factory", "builder-settings.json")
+        with open(here) as fh:
+            return json.load(fh)["permissions"]["deny"]
+    def test_no_inert_write_path_rules(self):
+        # A path rule on Write never matches; the Edit twin covers the Write tool.
+        self.assertEqual([r for r in self.deny() if r.startswith("Write(")], [])
+    def test_the_edit_twins_stay(self):
+        for rule in ("Edit(.claude/**)", "Edit(~/.claude/**)", "Edit(.git)", "Read(~/.claude/**)"):
+            self.assertIn(rule, self.deny())
 
 
 if __name__ == "__main__":

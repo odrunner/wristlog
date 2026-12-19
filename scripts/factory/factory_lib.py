@@ -33,6 +33,61 @@ def agent_argv(role: str, claude_bin: str, settings_path: str, model: str = AGEN
             "--setting-sources", "project", "--strict-mcp-config", "--settings", settings_path]
 
 
+# THE BUILDER'S START. The runner and containment-check.sh both build it here,
+# so what the check proves is exactly what a builder runs with.
+# --tools is the builder's whole tool set: without it a headless agent is also
+# offered subagents, web tools, scheduling and more (--allowedTools only adds
+# permission rules; it takes no tool away).
+BUILDER_TOOLS = "Read,Edit,Write,Glob,Grep,Bash"
+# The shell commands on the builder's allowlist: the test suites, the design-
+# system counters, ds-stamp (run after an edit of design-system.css or
+# model-page.js, or a unit test fails on a stale stamp) and the four git
+# commands it needs.
+# No browser tests: they need a local server and the box has no local ports
+# (the pull-request job runs them).
+BUILDER_COMMANDS = (
+    "Bash(npm test:*)", "Bash(npm run test:coverage:*)", "Bash(npm run test:functions:*)",
+    "Bash(node scripts/ds-count.mjs:*)", "Bash(node scripts/ds-buttons.mjs:*)",
+    "Bash(node scripts/ds-shapes.mjs:*)", "Bash(node scripts/ds-stamp.mjs:*)",
+    "Bash(git add:*)", "Bash(git commit:*)", "Bash(git status:*)", "Bash(git diff:*)")
+# Denied by name as a second lock behind --tools (a subagent would run where no
+# check looks; the web tools run outside the sandbox), and the owner's
+# ~/.claude (settings, transcripts, memory). `~` is the agent's HOME, which
+# agent_env() sets to the real home, as builder-settings.json assumes.
+BUILDER_DENY_TOOLS = ("Read(~/.claude/**)", "Edit(~/.claude/**)", "Task", "Agent", "WebFetch", "WebSearch")
+# A folder the rules can name safely: absolute, and no character that ends or
+# widens a rule (space, comma, parentheses, glob signs, a home sign).
+_PLAIN_PATH = re.compile(r"/[A-Za-z0-9._@+/-]+")
+
+
+def builder_argv(worktree: str, settings_path: str, extra_allowed: tuple = (),
+                 claude_bin: str = "/opt/homebrew/bin/claude", model: str = AGENT_MODEL) -> list:
+    """The full `claude` command line for a builder in `worktree`, without the
+    prompt (the runner writes it on stdin). Read and Edit are pinned to the
+    worktree (Edit rules cover the Write tool; a path rule on Write never
+    matches, so there is none). `extra_allowed` is only for the containment
+    check's probes: appended to the allowlist, nothing else changes."""
+    if not isinstance(worktree, str) or not _PLAIN_PATH.fullmatch(worktree):
+        raise ValueError(f"not a plain absolute folder: {worktree!r}")
+    parts = [p for p in worktree.split("/") if p not in ("", ".")]
+    if not parts or ".." in parts:
+        raise ValueError(f"not a plain absolute folder: {worktree!r}")
+    # Two slashes = an absolute path in a permission rule.
+    pin = "//" + "/".join(parts)
+    allowed = (f"Read({pin}/**)", f"Edit({pin}/**)", "Glob", "Grep") + BUILDER_COMMANDS + tuple(extra_allowed)
+    # The one hole in "edit anywhere in the worktree": with --setting-sources
+    # project, <worktree>/.claude/settings*.json are read as settings (allowed
+    # hosts, commands excused from the sandbox, hooks, which run unsandboxed).
+    # A deny wins over the allow. --setting-sources project also keeps out the
+    # allow rules of the owner's ~/.claude/settings.json; --strict-mcp-config
+    # keeps out the owner's MCP servers.
+    denied = (f"Edit({pin}/.claude/**)",) + BUILDER_DENY_TOOLS
+    return [claude_bin, "-p", "--model", model, "--output-format", "stream-json", "--verbose",
+            "--settings", settings_path, "--permission-mode", "dontAsk",
+            "--setting-sources", "project", "--strict-mcp-config", "--tools", BUILDER_TOOLS,
+            "--allowedTools", " ".join(allowed), "--disallowedTools", " ".join(denied)]
+
+
 def _parse_iso(iso: str) -> datetime:
     """A database timestamp as an aware datetime (no zone = UTC)."""
     if iso.endswith("Z"):
