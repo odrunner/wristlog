@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/factory/factory_lib.py: the factory's pure helpers.
+"""Tests for scripts/factory/: the pure helpers (factory_lib.py) and the tick (factory_tick.py).
 Run: npm run test:scripts   (or: python3 scripts/test-factory.py)"""
 import os, sys, unittest
 from datetime import datetime, timedelta, timezone
@@ -373,6 +373,546 @@ class ValidatePlan(unittest.TestCase):
     def test_several_problems_are_all_listed(self):
         p = good_plan(steps=[], lane="x"); del p["tests"]
         self.assertEqual(len(fl.validate_plan(p)), 3)
+
+
+class AgentArgv(unittest.TestCase):
+    def test_planner_exact_list(self):
+        self.assertEqual(fl.agent_argv("planner", "/opt/homebrew/bin/claude", "/x/planner-settings.json"),
+                         ["/opt/homebrew/bin/claude", "-p", "--model", "claude-fable-5-2",
+                          "--output-format", "json", "--tools", "Read,Glob,Grep,Write",
+                          "--permission-mode", "dontAsk", "--setting-sources", "project",
+                          "--strict-mcp-config", "--settings", "/x/planner-settings.json"])
+    def test_model_can_be_named(self):
+        argv = fl.agent_argv("planner", "c", "s", model="other-model")
+        self.assertEqual(argv[argv.index("--model") + 1], "other-model")
+    def test_unknown_role(self):
+        for role in ("builder", "reviewer", "", "Planner"):
+            with self.subTest(role=role), self.assertRaises(ValueError):
+                fl.agent_argv(role, "c", "s")
+
+
+# ---------------------------------------------------------------- the tick (IO)
+import json, shutil, signal, subprocess, tempfile, time, urllib.error
+import factory_tick as ft
+REAL_REST = ft.rest
+
+UID = "11111111-1111-4111-8111-111111111111"
+UID2 = "22222222-2222-4222-8222-222222222222"
+TOKEN = "sk-ant-oat01-SEKRIT-token-123"
+LIMIT_OUT = '{"is_error": true, "result": "Claude AI usage limit reached|1766102400", "total_cost_usd": 0}'
+OK_OUT = '{"is_error": false, "subtype": "success", "result": "planned", "total_cost_usd": 0.5}'
+
+
+def _match(val, spec):
+    neg = spec.startswith("not.")
+    if neg:
+        spec = spec[4:]
+    op, _, arg = spec.partition(".")
+    if op == "eq":
+        ok = str(val) == arg
+    elif op == "in":
+        ok = str(val) in arg.strip("()").split(",")
+    elif op == "gte":
+        ok = val is not None and fl._parse_iso(val) >= fl._parse_iso(arg)
+    elif op == "is":
+        ok = {"true": val is True, "false": val is False, "null": val is None}[arg]
+    else:
+        raise AssertionError("unknown filter " + spec)
+    return ok != neg
+
+
+class FakeDB:
+    """PostgREST in memory: eq / in / gte / is filters (and not.), return=representation."""
+    def __init__(self, items=(), state=None, runs=()):
+        base = {"id": 1, "paused": False, "max_builds": None, "heartbeat_at": None,
+                "auth_ok": None, "backoff_until": None, "note": None}
+        self.tables = {"factory_items": [dict(i) for i in items],
+                       "factory_state": [dict(base, **(state or {}))],
+                       "factory_runs": [dict(r) for r in runs]}
+        self.calls = []
+        self.fail = None
+
+    def __call__(self, method, path, params=None, body=None, prefer=None):
+        self.calls.append((method, path, dict(params or {}), body, prefer))
+        if self.fail:
+            raise self.fail
+        rows = self.tables[path]
+        rep = bool(prefer and "representation" in prefer)
+        if method == "POST":
+            new = dict(body)
+            new.setdefault("id", len(rows) + 1)
+            rows.append(new)
+            return [dict(new)] if rep else None
+        hit = [r for r in rows if all(_match(r.get(k), v) for k, v in (params or {}).items()
+                                      if k not in ("select", "order", "limit"))]
+        if method == "GET":
+            return [dict(r) for r in hit]
+        if method == "PATCH":
+            for r in hit:
+                r.update(body)
+            return [dict(r) for r in hit] if rep else None
+        raise AssertionError("unexpected method " + method)
+
+    def item(self, id):
+        return next(i for i in self.tables["factory_items"] if i["id"] == id)
+
+    @property
+    def state(self):
+        return self.tables["factory_state"][0]
+
+    def patches(self, path):
+        return [c for c in self.calls if c[0] == "PATCH" and c[1] == path]
+
+
+class FakeProc:
+    def __init__(self, out="", err="", rc=0, hang=False):
+        self.pid, self.out, self.err, self.rc, self.hang = 4242, out, err, rc, hang
+        self.returncode, self.inputs = None, []
+
+    def communicate(self, input=None, timeout=None):
+        self.inputs.append(input)
+        if self.hang:
+            self.hang = False
+            raise subprocess.TimeoutExpired("claude", timeout)
+        self.returncode = self.rc
+        return self.out, self.err
+
+
+class FakePopen:
+    """Records every process start; hands out the next FakeProc (default: a plain success)."""
+    def __init__(self, *procs):
+        self.procs, self.calls = list(procs), []
+
+    def __call__(self, argv, env, cwd):
+        self.calls.append({"argv": list(argv), "env": dict(env), "cwd": cwd})
+        return self.procs.pop(0) if self.procs else FakeProc(out="{}")
+
+    def claude_calls(self):
+        return [c for c in self.calls if c["argv"][0] == ft.CLAUDE_BIN]
+
+    def email_calls(self):
+        return [c for c in self.calls if any("send-agent-email.py" in a for a in c["argv"])]
+
+
+def plan_item(id=UID, status="idea", **over):
+    p = dict(item(id, status), text="Show the wear count on the card")
+    p.update(over)
+    return p
+
+
+class TickBase(unittest.TestCase):
+    """A temp HOME with a token, a prompt and a settings file; REST and processes faked."""
+    def setUp(self):
+        self.home = tempfile.mkdtemp(prefix="factory-home-")
+        self.addCleanup(shutil.rmtree, self.home, True)
+        p = mock.patch.dict(os.environ, {"HOME": self.home})
+        p.start(); self.addCleanup(p.stop)
+        self.settings_dir = os.path.join(self.home, "settings")
+        os.makedirs(self.settings_dir)
+        p = mock.patch.object(ft, "SETTINGS_DIR", self.settings_dir)
+        p.start(); self.addCleanup(p.stop)
+        self.write("settings/planner-settings.json", "{}")
+        self.write(".config/wrotate/claude-agent.env", "CLAUDE_CODE_OAUTH_TOKEN=%s\n" % TOKEN)
+        self.write(".local/share/wrotate-factory/prompts/planner.md",
+                   "Idea: __ITEM_TEXT__\nPlan: __PLAN__\nIn: __WORKDIR__\nOut: __OUT__\n")
+        self.use(FakeDB(), FakePopen())
+        p = mock.patch.object(ft, "_now", lambda: NOW.astimezone(timezone.utc))
+        p.start(); self.addCleanup(p.stop)
+        self.killed = []
+        p = mock.patch.object(ft.os, "killpg", lambda pid, sig: self.killed.append((pid, sig)))
+        p.start(); self.addCleanup(p.stop)
+
+    def use(self, db, procs):
+        self.db, self.procs = db, procs
+        for name, fake in (("rest", db), ("popen", procs)):
+            p = mock.patch.object(ft, name, fake)
+            p.start(); self.addCleanup(p.stop)
+
+    def write(self, rel, text):
+        path = os.path.join(self.home, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(text)
+        return path
+
+    def path(self, rel):
+        return os.path.join(self.home, rel)
+
+    def log_text(self):
+        try:
+            with open(self.path(".local/share/wrotate-logs/factory.log")) as fh:
+                return fh.read()
+        except OSError:
+            return ""
+
+    def workdir(self, id=UID):
+        return self.path(".local/share/wrotate-factory/work/" + id)
+
+
+class Capabilities(unittest.TestCase):
+    def test_phase_one_can_only_recover(self):
+        self.assertEqual(ft.CAN, frozenset({"recover"}))
+
+
+class IdleTick(TickBase):
+    def test_idle_tick_starts_no_process(self):
+        self.use(FakeDB(items=[plan_item()]), FakePopen())    # an idea: Phase 1 cannot plan yet
+        line = ft.tick()
+        self.assertTrue(line.startswith("idle"), line)
+        self.assertEqual(self.procs.calls, [])
+    def test_idle_tick_writes_the_heartbeat_and_no_log_line(self):
+        self.assertEqual(ft.main(), 0)
+        self.assertTrue(os.path.exists(self.path(".local/share/wrotate-logs/factory.heartbeat")))
+        beats = [c for c in self.db.patches("factory_state") if "heartbeat_at" in (c[3] or {})]
+        self.assertEqual(len(beats), 1); self.assertEqual(beats[0][2], {"id": "eq.1"})
+        self.assertIsNotNone(self.db.state["heartbeat_at"])
+        self.assertEqual(self.log_text(), "")
+        self.assertFalse(os.path.exists(self.path(".local/share/wrotate-factory/tick.lock")))
+    def test_three_reads(self):
+        ft.tick()
+        gets = [(c[1], c[2]) for c in self.db.calls if c[0] == "GET"]
+        self.assertEqual(len(gets), 3)
+        self.assertIn(("factory_state", {"id": "eq.1"}), gets)
+        items = [p for t, p in gets if t == "factory_items"][0]
+        self.assertEqual(items["status"], "not.in.(live,dropped,stuck)")
+        runs = [p for t, p in gets if t == "factory_runs"][0]
+        # 10:00 Pacific on Dec 18: today started at 08:00 UTC.
+        self.assertEqual(fl._parse_iso(runs["started_at"][len("gte."):]),
+                         datetime(2026, 12, 18, 8, 0, tzinfo=timezone.utc))
+
+
+class Lock(TickBase):
+    def lock(self):
+        return self.path(".local/share/wrotate-factory/tick.lock")
+    def test_live_lock_exits_at_once(self):
+        self.write(".local/share/wrotate-factory/tick.lock", str(os.getpid()))   # this process: alive
+        self.assertEqual(ft.main(), 0)
+        self.assertEqual(self.db.calls, []); self.assertEqual(self.procs.calls, [])
+        self.assertEqual(self.log_text(), "")
+        with open(self.lock()) as fh:
+            self.assertEqual(fh.read(), str(os.getpid()))          # not taken, not removed
+    def test_dead_lock_is_taken_over(self):
+        dead = subprocess.Popen(["/usr/bin/true"]); dead.wait()  # a pid that has exited
+        self.write(".local/share/wrotate-factory/tick.lock", str(dead.pid))
+        line = ft.tick()
+        self.assertTrue(line.startswith("idle"), line)
+        self.assertTrue(any(c[1] == "factory_state" for c in self.db.calls))
+        self.assertFalse(os.path.exists(self.lock()))
+    def test_garbage_lock_is_taken_over(self):
+        self.write(".local/share/wrotate-factory/tick.lock", "not a pid")
+        self.assertTrue(ft.tick().startswith("idle"))
+    def test_lock_holds_our_pid_while_running(self):
+        seen = []
+        def peek(*a, **k):
+            with open(self.lock()) as fh:
+                seen.append(fh.read())
+            return self.db(*a, **k)
+        with mock.patch.object(ft, "rest", peek):
+            ft.tick()
+        self.assertEqual(seen[0], str(os.getpid()))
+
+
+class Recover(TickBase):
+    def stale(self, id=UID, status="building", attempts=0):
+        return dict(item(id, status, started_min=200, attempts=attempts))
+    def test_recover_building_deletes_the_work_dir(self):
+        self.use(FakeDB(items=[self.stale()]), FakePopen())
+        os.makedirs(os.path.join(self.workdir(), "repo", "src"))
+        self.write(".local/share/wrotate-factory/work/%s/repo/src/a.js" % UID, "x")
+        line = ft.tick()
+        self.assertIn("recover", line)
+        it = self.db.item(UID)
+        self.assertEqual((it["status"], it["attempts"], it["step_started_at"]), ("queued", 1, None))
+        self.assertEqual(it["last_error"], "Stopped part-way; put back once")
+        self.assertFalse(os.path.exists(self.workdir()))
+        self.assertTrue(os.path.isdir(self.path(".local/share/wrotate-factory/work")))
+        self.assertEqual(self.procs.calls, [])
+    def test_second_recovery_is_stuck(self):
+        self.use(FakeDB(items=[self.stale(attempts=1)]), FakePopen())
+        ft.tick()
+        it = self.db.item(UID)
+        self.assertEqual((it["status"], it["attempts"]), ("stuck", 1))
+        self.assertEqual(it["last_error"], "Stopped part-way twice; needs a look")
+    def test_recover_is_logged(self):
+        self.use(FakeDB(items=[self.stale()]), FakePopen())
+        ft.main()
+        self.assertIn("recover", self.log_text()); self.assertIn(UID, self.log_text())
+    def test_recover_patch_is_conditional(self):
+        self.use(FakeDB(items=[self.stale()]), FakePopen())
+        ft.tick()
+        (call,) = self.db.patches("factory_items")
+        self.assertEqual(call[2], {"id": "eq." + UID, "status": "eq.building"})
+    def test_owner_change_meanwhile_is_left_alone(self):
+        db = FakeDB(items=[self.stale()])
+        self.use(db, FakePopen())
+        os.makedirs(self.workdir())
+        db.item(UID)["status"] = "dropped"           # the owner dropped it after the read
+        line = ft.do_recover(self.stale(), NOW)
+        self.assertEqual(db.item(UID)["status"], "dropped")
+        self.assertIn("changed", line)
+        self.assertTrue(os.path.isdir(self.workdir()))   # nothing removed for an item we did not move
+
+
+class WorkDirRemoval(TickBase):
+    def test_removes_a_uuid_dir_under_work(self):
+        os.makedirs(os.path.join(self.workdir(), "a"))
+        self.assertEqual(ft.remove_workdir(UID), "removed")
+        self.assertFalse(os.path.exists(self.workdir()))
+    def test_absent_dir_is_fine(self):
+        self.assertEqual(ft.remove_workdir(UID), "none")
+    def test_refuses_a_non_uuid_id(self):
+        victim = self.path("victim"); os.makedirs(victim)
+        for bad in ("../../victim", "victim", "", "/", "..", UID + "/..", None):
+            with self.subTest(bad=bad):
+                self.assertTrue(ft.remove_workdir(bad).startswith("refused"))
+        self.assertTrue(os.path.isdir(victim))
+    def test_refuses_a_link_that_leaves_work(self):
+        victim = self.path("victim"); os.makedirs(victim)
+        os.makedirs(self.path(".local/share/wrotate-factory/work"))
+        os.symlink(victim, self.workdir())
+        self.assertTrue(ft.remove_workdir(UID).startswith("refused"))
+        self.assertTrue(os.path.isdir(victim))
+    def test_refuses_a_link_to_another_item(self):
+        os.makedirs(self.workdir(UID2))
+        os.symlink(self.workdir(UID2), self.workdir(UID))
+        self.assertTrue(ft.remove_workdir(UID).startswith("refused"))
+        self.assertTrue(os.path.isdir(self.workdir(UID2)))
+
+
+class RunStep(TickBase):
+    def step(self, db_items, *procs):
+        self.use(FakeDB(items=db_items), FakePopen(*procs))
+        return ft.run_step(plan_item(), "planner", "idea", "planning", self.workdir())
+
+    def test_limit_hit_requeues_without_counting_and_backs_off(self):
+        out = self.step([plan_item(attempts=0)], FakeProc(out=LIMIT_OUT))
+        self.assertTrue(out["claimed"]); self.assertTrue(out["limit_hit"])
+        it = self.db.item(UID)
+        self.assertEqual((it["status"], it["attempts"], it["step_started_at"]), ("idea", 0, None))
+        self.assertEqual(fl._parse_iso(self.db.state["backoff_until"]), NOW + timedelta(minutes=30))
+        (run_row,) = self.db.tables["factory_runs"]
+        self.assertEqual((run_row["role"], run_row["item_id"], run_row["ok"], run_row["limit_hit"]),
+                         ("planner", UID, False, True))
+    def test_second_limit_hit_today_waits_an_hour(self):
+        earlier = {"item_id": UID2, "role": "planner", "started_at": iso(NOW - timedelta(hours=2)),
+                   "limit_hit": True, "ok": False}
+        yesterday = dict(earlier, started_at=iso(NOW - timedelta(hours=20)))
+        db = FakeDB(items=[plan_item()], runs=[earlier, yesterday])
+        self.use(db, FakePopen(FakeProc(out=LIMIT_OUT)))
+        ft.run_step(plan_item(), "planner", "idea", "planning", self.workdir())
+        self.assertEqual(fl._parse_iso(db.state["backoff_until"]), NOW + timedelta(minutes=60))
+    def test_success_leaves_the_item_in_step(self):
+        out = self.step([plan_item()], FakeProc(out=OK_OUT))
+        self.assertEqual((out["claimed"], out["ok"], out["text"]), (True, True, "planned"))
+        it = self.db.item(UID)
+        self.assertEqual(it["status"], "planning"); self.assertIsNotNone(it["step_started_at"])
+        self.assertIsNone(self.db.state["backoff_until"])
+        self.assertIs(self.db.state["auth_ok"], True)
+    def test_claim_with_no_row_back_starts_nothing(self):
+        out = self.step([plan_item(status="dropped")])
+        self.assertEqual(out, {"claimed": False})
+        self.assertEqual(self.procs.calls, [])
+        self.assertEqual(self.db.item(UID)["status"], "dropped")
+        self.assertEqual(self.db.tables["factory_runs"], [])
+    def test_every_status_patch_is_conditional(self):
+        self.step([plan_item()], FakeProc(out=LIMIT_OUT))
+        calls = self.db.patches("factory_items")
+        self.assertEqual(len(calls), 2)               # the claim and the put-back
+        self.assertEqual(calls[0][2], {"id": "eq." + UID, "status": "eq.idea"})
+        self.assertEqual(calls[1][2], {"id": "eq." + UID, "status": "eq.planning"})
+        self.assertTrue(all("representation" in (c[4] or "") for c in calls))
+    def test_put_back_never_overwrites_a_drop(self):
+        db = FakeDB(items=[plan_item()])
+        class DropDuringRun(FakeProc):
+            def communicate(s, input=None, timeout=None):
+                db.item(UID)["status"] = "dropped"
+                return FakeProc.communicate(s, input, timeout)
+        self.use(db, FakePopen(DropDuringRun(out=LIMIT_OUT)))
+        ft.run_step(plan_item(), "planner", "idea", "planning", self.workdir())
+        self.assertEqual(db.item(UID)["status"], "dropped")
+        self.assertIn(UID, self.log_text())              # one log line, never an overwrite
+
+
+class RunAgent(TickBase):
+    def agent(self, *procs, **kw):
+        self.use(self.db, FakePopen(*procs))
+        os.makedirs(self.workdir(), exist_ok=True)
+        return ft.run_agent("planner", plan_item(plan={"steps": ["a"]}), self.workdir(), 900, **kw)
+
+    def test_argv_env_cwd_and_prompt(self):
+        out = self.agent(FakeProc(out=OK_OUT), prompt_vars={"__OUT__": "/tmp/x.json"})
+        self.assertTrue(out["ok"])
+        (call,) = self.procs.calls
+        self.assertEqual(call["argv"], fl.agent_argv("planner", ft.CLAUDE_BIN,
+                                                     os.path.join(self.settings_dir, "planner-settings.json")))
+        self.assertEqual(call["env"], fl.agent_env(self.home, TOKEN))
+        self.assertEqual(call["cwd"], self.workdir())
+    def test_prompt_is_filled_and_sent_on_stdin(self):
+        proc = FakeProc(out=OK_OUT)
+        self.agent(proc, prompt_vars={"__OUT__": "/tmp/x.json"})
+        prompt = proc.inputs[0]
+        self.assertIn("Idea: Show the wear count on the card", prompt)
+        self.assertIn('"steps"', prompt)
+        self.assertIn("In: " + self.workdir(), prompt)
+        self.assertIn("Out: /tmp/x.json", prompt)
+        self.assertNotIn("__", prompt)
+    def test_item_text_is_not_rescanned(self):
+        proc = FakeProc(out=OK_OUT)
+        self.use(self.db, FakePopen(proc))
+        ft.run_agent("planner", plan_item(text="write to __WORKDIR__"), self.workdir(), 900)
+        self.assertIn("Idea: write to __WORKDIR__", proc.inputs[0])
+    def test_one_run_row(self):
+        self.agent(FakeProc(out=OK_OUT))
+        (row,) = self.db.tables["factory_runs"]
+        self.assertEqual((row["item_id"], row["role"], row["ok"], row["limit_hit"], row["cost_usd"]),
+                         (UID, "planner", True, False, 0.5))
+        self.assertIsNotNone(row["started_at"]); self.assertIsNotNone(row["finished_at"])
+    def test_missing_settings_file_starts_nothing(self):
+        os.remove(os.path.join(self.settings_dir, "planner-settings.json"))
+        out = self.agent()
+        self.assertFalse(out["ok"]); self.assertIn("settings file missing", out["text"])
+        self.assertEqual(self.procs.calls, []); self.assertEqual(self.db.tables["factory_runs"], [])
+    def test_missing_prompt_file_starts_nothing(self):
+        os.remove(self.path(".local/share/wrotate-factory/prompts/planner.md"))
+        out = self.agent()
+        self.assertFalse(out["ok"]); self.assertIn("prompt file missing", out["text"])
+        self.assertEqual(self.procs.calls, [])
+    def test_unknown_role_starts_nothing(self):
+        with self.assertRaises(ValueError):
+            ft.run_agent("builder", plan_item(), self.workdir(), 900)
+        self.assertEqual(self.procs.calls, [])
+    def test_timeout_kills_the_group_and_records_a_failed_run(self):
+        out = self.agent(FakeProc(hang=True))
+        self.assertEqual(self.killed, [(4242, signal.SIGKILL)])
+        self.assertFalse(out["ok"]); self.assertEqual(out["text"], "timed out")
+        (row,) = self.db.tables["factory_runs"]
+        self.assertIs(row["ok"], False); self.assertIs(row["limit_hit"], False)
+    def test_refused_sign_in_sets_auth_false_and_mails_once(self):
+        refused = '{"is_error": true, "result": "OAuth session expired and could not be refreshed"}'
+        self.agent(FakeProc(out=refused))
+        self.assertIs(self.db.state["auth_ok"], False)
+        self.assertEqual(len(self.procs.email_calls()), 1)
+        self.agent(FakeProc(out=refused))
+        self.assertEqual(len(self.procs.email_calls()), 0)   # the fresh FakePopen: no second mail
+    def test_refused_when_already_false_sends_no_mail(self):
+        self.db.state["auth_ok"] = False                  # false since yesterday: not a change
+        self.agent(FakeProc(out='{"is_error": true, "result": "authentication failed"}'))
+        self.assertIs(self.db.state["auth_ok"], False)
+        self.assertEqual(self.procs.email_calls(), [])
+    def test_401_text_counts_as_refused(self):
+        self.agent(FakeProc(out='{"is_error": true, "result": "API Error: 401 {\\"type\\":\\"error\\"}"}'))
+        self.assertIs(self.db.state["auth_ok"], False)
+    def test_plain_failure_leaves_auth_alone(self):
+        self.agent(FakeProc(out='{"is_error": true, "result": "something broke"}'))
+        self.assertIsNone(self.db.state["auth_ok"])
+
+
+class RealProcessGroup(unittest.TestCase):
+    def test_timeout_kills_children_too(self):
+        tmp = tempfile.mkdtemp(prefix="factory-pg-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        t0 = time.time()
+        out = ft.run_process(["/bin/sh", "-c", "sleep 30 & sleep 30"], {"PATH": "/bin:/usr/bin"},
+                             tmp, "", 0.5)
+        self.assertTrue(out["timed_out"]); self.assertLess(time.time() - t0, 10)
+        gone = False
+        for _ in range(40):
+            try:
+                os.killpg(out["pid"], 0)
+            except ProcessLookupError:
+                gone = True
+                break
+            time.sleep(0.05)
+        self.assertTrue(gone, "the process group outlived the timeout")
+    def test_normal_exit(self):
+        out = ft.run_process(["/bin/cat"], {"PATH": "/bin:/usr/bin"}, "/", "hello", 10)
+        self.assertEqual((out["rc"], out["out"], out["timed_out"]), (0, "hello", False))
+
+
+class Auth(TickBase):
+    def test_token_file_forms(self):
+        for text in ("CLAUDE_CODE_OAUTH_TOKEN=abc\n", "export CLAUDE_CODE_OAUTH_TOKEN=abc\n",
+                     'CLAUDE_CODE_OAUTH_TOKEN="abc"\n', "# note\nexport CLAUDE_CODE_OAUTH_TOKEN='abc'\n"):
+            with self.subTest(text=text):
+                self.write(".config/wrotate/claude-agent.env", text)
+                self.assertEqual(ft.read_token(), "abc")
+    def test_missing_token_file_sets_auth_false_and_starts_no_agent(self):
+        os.remove(self.path(".config/wrotate/claude-agent.env"))
+        self.use(FakeDB(items=[dict(item(UID, "building", started_min=200))]), FakePopen())
+        line = ft.tick()
+        self.assertIs(self.db.state["auth_ok"], False)
+        self.assertEqual(self.procs.claude_calls(), [])
+        self.assertEqual(self.db.item(UID)["status"], "building")     # nothing done this tick
+        self.assertIn("token", line)
+    def test_empty_token_value_counts_as_missing(self):
+        self.write(".config/wrotate/claude-agent.env", "CLAUDE_CODE_OAUTH_TOKEN=\n")
+        ft.tick()
+        self.assertIs(self.db.state["auth_ok"], False)
+    def test_mail_once_a_day_the_way_the_weekly_script_sends(self):
+        os.remove(self.path(".config/wrotate/claude-agent.env"))
+        ft.tick()
+        (mail,) = self.procs.email_calls()
+        helper = self.path(".local/share/wrotate-agents/send-agent-email.py")
+        self.assertEqual(mail["argv"][0], "python3")
+        self.assertEqual(mail["argv"][1], helper)
+        self.assertEqual(mail["argv"][3], "-")
+        self.assertIn("2026-12-18", mail["argv"][2])
+        self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", mail["env"])
+        self.assertTrue(os.path.exists(self.path(".local/share/wrotate-factory/auth-mail-2026-12-18")))
+        self.db.state["auth_ok"] = None                 # even if it flips back and forth today
+        ft.tick()
+        self.assertEqual(len(self.procs.email_calls()), 1)
+    def test_already_false_sends_no_mail(self):
+        os.remove(self.path(".config/wrotate/claude-agent.env"))
+        self.use(FakeDB(state={"auth_ok": False}), FakePopen())
+        self.assertTrue(ft.tick().startswith("idle"))
+        self.assertEqual(self.procs.email_calls(), [])
+    def test_token_never_leaves(self):
+        # A run that succeeds, one that is refused, and a tick that fails on a bad row:
+        # the token may be in the agent's environment and nowhere else.
+        self.use(self.db, FakePopen(FakeProc(out=OK_OUT),
+                                    FakeProc(out='{"is_error": true, "result": "401 ' + TOKEN + '"}')))
+        os.makedirs(self.workdir(), exist_ok=True)
+        ft.run_agent("planner", plan_item(), self.workdir(), 900)
+        ft.run_agent("planner", plan_item(), self.workdir(), 900)
+        self.db.tables["factory_items"].append(dict(item(UID2, "building", started_min=200), attempts="x " + TOKEN))
+        ft.main()
+        self.assertNotIn(TOKEN, json.dumps([c[2:] for c in self.db.calls], default=str))
+        self.assertNotIn(TOKEN, json.dumps([c["argv"] for c in self.procs.calls]))
+        self.assertNotIn(TOKEN, self.log_text())
+        self.assertTrue(self.log_text())                  # the bad row did write a line
+        self.assertEqual([c["env"]["CLAUDE_CODE_OAUTH_TOKEN"] for c in self.procs.claude_calls()], [TOKEN, TOKEN])
+
+
+class Failures(TickBase):
+    def test_exception_in_the_action_is_caught_noted_and_exits_zero(self):
+        bad = dict(item(UID, "building", started_min=200), attempts="lots")   # recover_status compares it
+        self.use(FakeDB(items=[bad]), FakePopen())
+        self.assertEqual(ft.main(), 0)
+        self.assertIn("TypeError", self.log_text())
+        self.assertEqual(len(self.log_text().strip().splitlines()), 1)
+        self.assertTrue(self.db.state["note"])
+        self.assertFalse(os.path.exists(self.path(".local/share/wrotate-factory/tick.lock")))
+    def test_a_clean_tick_clears_the_error_note(self):
+        self.use(FakeDB(state={"note": ft.ERROR_NOTE}), FakePopen())
+        ft.tick()
+        self.assertIsNone(self.db.state["note"])
+    def test_database_down_logs_once_an_hour(self):
+        db = FakeDB(); db.fail = urllib.error.URLError("network is down")
+        self.use(db, FakePopen())
+        self.assertEqual(ft.main(), 0)
+        self.assertEqual(ft.main(), 0)
+        lines = self.log_text().strip().splitlines()
+        self.assertEqual(len(lines), 1); self.assertIn("URLError", lines[0])
+        marker = self.path(".local/share/wrotate-factory/db-error.marker")
+        os.utime(marker, (time.time() - 3700, time.time() - 3700))
+        ft.main()
+        self.assertEqual(len(self.log_text().strip().splitlines()), 2)
+        self.assertEqual(self.procs.calls, [])
+    def test_missing_service_key_is_a_database_failure(self):
+        with mock.patch.object(ft, "rest", REAL_REST):
+            self.assertEqual(ft.main(), 0)
+        self.assertIn("supabase.env", self.log_text())
 
 
 if __name__ == "__main__":

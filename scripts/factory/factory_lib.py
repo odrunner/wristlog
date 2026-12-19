@@ -17,6 +17,22 @@ def agent_env(home: str, token: str) -> dict[str, str]:
     return {"HOME": home, "PATH": AGENT_PATH, "CLAUDE_CODE_OAUTH_TOKEN": token}
 
 
+# The tools each role is offered (--tools is the whole set, not a permission
+# rule). Only the planner exists in Phase 1; an unknown role is an error.
+ROLE_TOOLS = {"planner": "Read,Glob,Grep,Write"}
+AGENT_MODEL = "claude-fable-5-2"
+
+
+def agent_argv(role: str, claude_bin: str, settings_path: str, model: str = AGENT_MODEL) -> list:
+    """The command line for one headless agent run. The prompt goes on stdin,
+    never on the command line (where `ps` would show it)."""
+    if role not in ROLE_TOOLS:
+        raise ValueError(f"no agent role {role!r}")
+    return [claude_bin, "-p", "--model", model, "--output-format", "json",
+            "--tools", ROLE_TOOLS[role], "--permission-mode", "dontAsk",
+            "--setting-sources", "project", "--strict-mcp-config", "--settings", settings_path]
+
+
 def _parse_iso(iso: str) -> datetime:
     """A database timestamp as an aware datetime (no zone = UTC)."""
     if iso.endswith("Z"):
