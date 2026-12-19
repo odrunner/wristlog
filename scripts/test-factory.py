@@ -55,6 +55,13 @@ class Budget(unittest.TestCase):
                 {"role": "builder", "started_at": "2026-12-18T08:01:00+00:00"}]
         self.assertEqual(fl.budget_ok(runs, NOW, max_builds=2), (True, ""))
         self.assertFalse(fl.budget_ok(runs, NOW, max_builds=1)[0])
+    def test_postgres_short_fractions_parse(self):
+        # Postgres drops trailing zeros: 4 or 5 fraction digits must still parse on Python 3.9.
+        runs = [{"role": "builder", "started_at": "2026-12-18T08:01:00.1234+00:00"},
+                {"role": "builder", "started_at": "2026-12-18T09:15:30.12345Z"},
+                {"role": "builder", "started_at": "2026-12-18T07:59:00.1234+00:00"}]    # yesterday Pacific
+        self.assertEqual(fl.budget_ok(runs, NOW, max_builds=3), (True, ""))
+        self.assertFalse(fl.budget_ok(runs, NOW, max_builds=2)[0])
 
 
 class ParseResult(unittest.TestCase):
