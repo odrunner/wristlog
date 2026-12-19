@@ -42,7 +42,9 @@ jobs:
   # server comes from playwright.config.js (webServer: node scripts/dev-site.mjs).
   e2e:
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.58 has no browser build for the 26.04 image that
+    # ubuntu-latest now means (first run of this job, 2026-12-19).
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
