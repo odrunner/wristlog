@@ -13,7 +13,7 @@
 
 CREATE TABLE IF NOT EXISTS public.factory_items (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  created_at      timestamptz DEFAULT now(),
+  created_at      timestamptz NOT NULL DEFAULT now(),
   source          text CHECK (source IN ('owner', 'scout', 'chore')),
   "text"          text NOT NULL CHECK (char_length("text") <= 2000),
   status          text NOT NULL DEFAULT 'idea' CHECK (status IN (
@@ -29,14 +29,14 @@ CREATE TABLE IF NOT EXISTS public.factory_items (
   attempts        int DEFAULT 0,
   step_started_at timestamptz,
   last_error      text,
-  updated_at      timestamptz DEFAULT now()
+  updated_at      timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS public.factory_runs (
   id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   item_id     uuid REFERENCES public.factory_items (id),
   role        text CHECK (role IN ('planner', 'builder', 'reviewer')),
-  started_at  timestamptz DEFAULT now(),
+  started_at  timestamptz NOT NULL DEFAULT now(),
   finished_at timestamptz,
   cost_usd    numeric,
   ok          boolean,
@@ -82,7 +82,11 @@ DECLARE
   v_id   uuid;
 BEGIN
   IF NOT public.is_admin() THEN RAISE EXCEPTION 'admin only' USING ERRCODE = '42501'; END IF;
-  v_text := btrim(coalesce(p_text, ''), E' \t\r\n');
+  -- Trim every kind of space at both ends, the non-ASCII ones (no-break space,
+  -- ideographic space, zero-width space, byte-order mark) included.
+  v_text := regexp_replace(coalesce(p_text, ''),
+    '^[[:space:]\u0085\u00a0\u1680\u180e\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+|[[:space:]\u0085\u00a0\u1680\u180e\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+$',
+    '', 'g');
   IF v_text = '' THEN RAISE EXCEPTION 'the idea is empty'; END IF;
   IF char_length(v_text) > 2000 THEN RAISE EXCEPTION 'the idea is longer than 2000 characters'; END IF;
   INSERT INTO factory_items (source, "text", status)
@@ -177,7 +181,9 @@ BEGIN
   ELSIF p_decision = 'undo' AND v_status = 'live' THEN
     UPDATE factory_items
        SET status = 'shipping',
-           plan = jsonb_set(coalesce(plan, '{}'::jsonb), '{undo}', 'true'::jsonb),
+           -- A plan that is missing or not a JSON object starts over as {}.
+           plan = jsonb_set(CASE WHEN jsonb_typeof(plan) = 'object' THEN plan ELSE '{}'::jsonb END,
+                            '{undo}', 'true'::jsonb),
            updated_at = now()
      WHERE id = p_id;
   ELSE
@@ -199,6 +205,7 @@ BEGIN
   IF NOT public.is_admin() THEN RAISE EXCEPTION 'admin only' USING ERRCODE = '42501'; END IF;
   IF p_paused IS NULL THEN RAISE EXCEPTION 'paused must be true or false'; END IF;
   UPDATE factory_state SET paused = p_paused WHERE id = 1;
+  IF NOT FOUND THEN RAISE EXCEPTION 'factory_state row 1 is missing'; END IF;
 END;
 $$;
 REVOKE ALL ON FUNCTION public.factory_set_paused(boolean) FROM PUBLIC, anon;
