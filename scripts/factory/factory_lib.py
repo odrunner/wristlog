@@ -3,6 +3,7 @@ Tests: scripts/test-factory.py"""
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -19,6 +20,8 @@ def agent_env(home: str, token: str) -> dict[str, str]:
 def _pacific_day(iso: str):
     if iso.endswith("Z"):
         iso = iso[:-1] + "+00:00"
+    # Postgres drops trailing zeros; Python 3.9 parses only 3 or 6 fraction digits.
+    iso = re.sub(r"\.(\d{1,6})", lambda m: "." + m.group(1).ljust(6, "0"), iso)
     t = datetime.fromisoformat(iso)
     if t.tzinfo is None:
         t = t.replace(tzinfo=timezone.utc)
