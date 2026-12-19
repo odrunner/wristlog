@@ -24,3 +24,22 @@ jobs:
         with:
           deno-version: v2.x
       - run: npm run test:functions
+
+  # Mocked browser tests (every Supabase call is routed in the spec), for pull
+  # requests only: inside a called workflow event_name is the caller's, so a
+  # push to main skips this and deploys as fast as before. No dev-config.js is
+  # needed: the page loads it with onerror and no mocked spec reads it. The
+  # server comes from playwright.config.js (webServer: node scripts/dev-site.mjs).
+  e2e:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
