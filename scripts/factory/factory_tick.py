@@ -1,0 +1,436 @@
+#!/usr/bin/env python3
+"""AI factory: one tick. launchd (com.wrotate.factory) starts this every 5 minutes.
+
+A tick takes the lock, writes the heartbeat, reads the queue with three
+PostgREST calls, asks factory_lib.next_action for the ONE next step, does it,
+and exits. Most ticks are idle and start no agent at all.
+
+Deployed copy: ~/.local/bin/wrotate-factory-tick.py with factory_lib.py beside
+it (launchd/TCC cannot read ~/Documents). After editing, copy BOTH.
+Agents run on the Claude plan token (~/.config/wrotate/claude-agent.env) only;
+their environment is built from nothing, so no API key can reach them.
+Tests: scripts/test-factory.py"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, time, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import factory_lib as fl  # noqa: E402
+
+# What this phase may start. The planner task widens it.
+CAN = frozenset({"recover"})
+CLAUDE_BIN = "/opt/homebrew/bin/claude"
+# <role>-settings.json is deployed beside this file.
+SETTINGS_DIR = os.path.dirname(os.path.abspath(__file__))
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+ERROR_NOTE = "The last tick stopped on an error; factory.log on the Mac Mini has the details."
+_SECRETS = set()   # values never to be written anywhere (token, service key)
+
+
+# ── paths: from HOME at call time ─────────────────────────────────────────────
+def _home() -> str:
+    return os.path.expanduser("~")
+
+
+def factory_dir() -> str:
+    return os.path.join(_home(), ".local/share/wrotate-factory")
+
+
+def work_root() -> str:
+    return os.path.join(factory_dir(), "work")
+
+
+def logs_dir() -> str:
+    return os.path.join(_home(), ".local/share/wrotate-logs")
+
+
+def _p(name: str) -> str:
+    return {"lock": os.path.join(factory_dir(), "tick.lock"),
+            "prompts": os.path.join(factory_dir(), "prompts"),
+            "db_marker": os.path.join(factory_dir(), "db-error.marker"),
+            "log": os.path.join(logs_dir(), "factory.log"),
+            "heartbeat": os.path.join(logs_dir(), "factory.heartbeat"),
+            "token": os.path.join(_home(), ".config/wrotate/claude-agent.env"),
+            "supabase": os.path.join(_home(), ".config/wrotate/supabase.env"),
+            "mailer": os.path.join(_home(), ".local/share/wrotate-agents/send-agent-email.py")}[name]
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _iso(t: datetime) -> str:
+    return t.astimezone(timezone.utc).isoformat()
+
+
+def _scrub(text: str) -> str:
+    for s in _SECRETS:
+        if s:
+            text = text.replace(s, "[hidden]")
+    return text
+
+
+def log_line(text: str) -> None:
+    os.makedirs(logs_dir(), exist_ok=True)
+    with open(_p("log"), "a") as fh:
+        fh.write(f"[{datetime.now().astimezone().isoformat(timespec='seconds')}] {_scrub(text)}\n")
+
+
+# ── the database (PostgREST, service-role key) ───────────────────────────────
+def supabase_creds():
+    """URL + service key from ~/.config/wrotate/supabase.env (as cost-report.py reads it)."""
+    vals = {}
+    try:
+        with open(_p("supabase")) as fh:
+            for line in fh:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    vals[k.strip()] = v.strip()
+    except OSError:
+        pass
+    key = vals.get("SUPABASE_SERVICE_ROLE_KEY")
+    if key:
+        _SECRETS.add(key)
+    return vals.get("SUPABASE_URL"), key
+
+
+def rest(method, path, params=None, body=None, prefer=None):
+    """One PostgREST call. Returns the decoded JSON (None for an empty reply)."""
+    url, key = supabase_creds()
+    if not url or not key:
+        raise RuntimeError("no SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY in ~/.config/wrotate/supabase.env")
+    full = f"{url}/rest/v1/{path}" + ("?" + urllib.parse.urlencode(params) if params else "")
+    req = urllib.request.Request(full, method=method,
+                                 data=None if body is None else json.dumps(body).encode())
+    for k, v in (("apikey", key), ("Authorization", "Bearer " + key),
+                 ("Content-Type", "application/json"), ("User-Agent", "curl/8.4.0")):
+        req.add_header(k, v)
+    if prefer:
+        req.add_header("Prefer", prefer)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            raw = resp.read().decode()
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode(errors="replace")[:200]
+        raise RuntimeError(f"{method} {path}: HTTP {e.code} {detail}") from None
+    return json.loads(raw) if raw.strip() else None
+
+
+def _set_state(fields: dict) -> None:
+    rest("PATCH", "factory_state", {"id": "eq.1"}, fields)
+
+
+# ── processes ─────────────────────────────────────────────────────────────────
+def popen(argv, env, cwd):
+    """Every process the tick starts goes through here (tests replace it).
+    A new session = a new process group, so a timeout can kill all of it."""
+    return subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, env=env, cwd=cwd, text=True,
+                            start_new_session=True)
+
+
+def run_process(argv, env, cwd, input_text, timeout_s) -> dict:
+    proc = popen(argv, env, cwd)
+    try:
+        out, err = proc.communicate(input_text, timeout=timeout_s)
+        return {"rc": proc.returncode, "out": out or "", "err": err or "",
+                "timed_out": False, "pid": proc.pid}
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        try:
+            proc.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
+        return {"rc": None, "out": "", "err": "", "timed_out": True, "pid": proc.pid}
+
+
+# ── sign-in ───────────────────────────────────────────────────────────────────
+_REFUSED = re.compile(r"401|authentication|oauth", re.IGNORECASE)
+
+
+def read_token() -> str:
+    """CLAUDE_CODE_OAUTH_TOKEN=… (optional `export`, optional quotes); "" when absent."""
+    try:
+        with open(_p("token")) as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return ""
+    for line in lines:
+        line = line.strip()
+        if line.startswith("export "):
+            line = line[len("export "):].strip()
+        if line.startswith("CLAUDE_CODE_OAUTH_TOKEN="):
+            v = line.split("=", 1)[1].strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+                v = v[1:-1].strip()
+            if v:
+                _SECRETS.add(v)
+            return v
+    return ""
+
+
+def _mail_auth(now: datetime) -> None:
+    """One email a Pacific day, through send-agent-email.py as the weekly agents send it."""
+    day = now.astimezone(fl.PACIFIC).date().isoformat()
+    marker = os.path.join(factory_dir(), f"auth-mail-{day}")
+    if os.path.exists(marker):
+        return
+    open(marker, "w").close()          # before sending: a failing send is not retried every 5 minutes
+    body = ("The AI factory could not start an agent: headless claude has no working sign-in token.\n"
+            "Run `claude setup-token` and save it as CLAUDE_CODE_OAUTH_TOKEN=... in "
+            "~/.config/wrotate/claude-agent.env\nThe factory stays idle until then.\n")
+    try:
+        run_process(["python3", _p("mailer"), f"WRotate factory FAILED — sign-in needed {day}", "-"],
+                    {"HOME": _home(), "PATH": fl.AGENT_PATH}, factory_dir(), body, 60)
+    except OSError as e:
+        log_line(f"auth email not sent: {type(e).__name__}: {e}")
+
+
+def set_auth(ok: bool, now: datetime) -> bool:
+    """Record whether sign-in works. True when this call turned it false (and mailed)."""
+    if ok:
+        rest("PATCH", "factory_state", {"id": "eq.1", "auth_ok": "not.is.true"}, {"auth_ok": True})
+        return False
+    changed = rest("PATCH", "factory_state", {"id": "eq.1", "auth_ok": "not.is.false"},
+                   {"auth_ok": False}, prefer="return=representation")
+    if changed:
+        _mail_auth(now)
+    return bool(changed)
+
+
+# ── one agent run ─────────────────────────────────────────────────────────────
+def _fail(text: str) -> dict:
+    return {"ok": False, "cost_usd": 0.0, "limit_hit": False, "text": text, "started": False}
+
+
+def run_agent(role, item, workdir, timeout_s, prompt_vars=None) -> dict:
+    """Run one headless agent on an item and record it in factory_runs."""
+    settings = os.path.join(SETTINGS_DIR, f"{role}-settings.json")
+    argv = fl.agent_argv(role, CLAUDE_BIN, settings)          # ValueError for an unknown role
+    if not os.path.isfile(settings):
+        return _fail(f"settings file missing: {settings}")
+    prompt_file = os.path.join(_p("prompts"), f"{role}.md")
+    try:
+        with open(prompt_file) as fh:
+            template = fh.read()
+    except OSError:
+        return _fail(f"prompt file missing: {prompt_file}")
+    token = read_token()
+    if not token:
+        set_auth(False, _now())
+        return _fail("no sign-in token in ~/.config/wrotate/claude-agent.env")
+    plan = item.get("plan")
+    values = {"__ITEM_TEXT__": str(item.get("text") or ""),
+              "__PLAN__": "" if plan is None else json.dumps(plan, indent=2),
+              "__WORKDIR__": workdir, "__OUT__": os.path.join(workdir, "out.json")}
+    values.update(prompt_vars or {})
+    # One pass: text from the item is never scanned again for placeholders.
+    prompt = re.sub(r"__[A-Z_]+__", lambda m: str(values.get(m.group(0), m.group(0))), template)
+
+    started = _now()
+    proc = run_process(argv, fl.agent_env(_home(), token), workdir, prompt, timeout_s)
+    if proc["timed_out"]:
+        result = {"ok": False, "cost_usd": 0.0, "limit_hit": False, "text": "timed out"}
+    else:
+        result = fl.parse_agent_result(proc["out"])
+    result["started"] = True
+    rest("POST", "factory_runs", body={
+        "item_id": item["id"], "role": role, "started_at": _iso(started), "finished_at": _iso(_now()),
+        "cost_usd": result["cost_usd"], "ok": result["ok"], "limit_hit": result["limit_hit"]})
+    if result["ok"]:
+        set_auth(True, _now())
+    elif not proc["timed_out"] and not result["limit_hit"] and \
+            _REFUSED.search(result["text"] + "\n" + proc["err"][:2000]):
+        set_auth(False, _now())
+    return result
+
+
+def _pacific_midnight_utc(now: datetime) -> str:
+    day = now.astimezone(fl.PACIFIC).date()
+    return _iso(datetime.combine(day, time(0, 0), tzinfo=fl.PACIFIC))
+
+
+def run_step(item, role, pre_status, in_status, workdir, prompt_vars=None) -> dict:
+    """Claim an item (pre_status -> in_status), run the role's agent on it.
+    A usage-limit refusal puts the item back uncounted and sets the backoff;
+    anything else leaves it in in_status for the caller to finish."""
+    now = _now()
+    claimed = rest("PATCH", "factory_items", {"id": f"eq.{item['id']}", "status": f"eq.{pre_status}"},
+                   {"status": in_status, "step_started_at": _iso(now), "updated_at": _iso(now)},
+                   prefer="return=representation")
+    if not claimed:
+        log_line(f"{role} {item['id']}: not started, its status is no longer {pre_status}")
+        return {"claimed": False}
+    os.makedirs(workdir, exist_ok=True)
+    result = run_agent(role, claimed[0], workdir, fl.ROLE_TIMEOUT_MIN[in_status] * 60, prompt_vars)
+    if result.get("limit_hit"):
+        back = rest("PATCH", "factory_items", {"id": f"eq.{item['id']}", "status": f"eq.{in_status}"},
+                    {"status": pre_status, "step_started_at": None, "updated_at": _iso(_now())},
+                    prefer="return=representation")
+        if not back:
+            log_line(f"{role} {item['id']}: hit the plan limit; not put back, its status changed meanwhile")
+        hits = rest("GET", "factory_runs", {"started_at": "gte." + _pacific_midnight_utc(now),
+                                            "limit_hit": "is.true", "select": "id"}) or []
+        _set_state({"backoff_until": _iso(fl.backoff_until(max(len(hits), 1), now))})
+    return dict(result, claimed=True)
+
+
+# ── recover a stale item ──────────────────────────────────────────────────────
+def remove_workdir(item_id) -> str:
+    """Delete work/<item-id>/: "removed", "none", or "refused: why"."""
+    if not isinstance(item_id, str) or not UUID_RE.match(item_id):
+        return "refused: the item id is not a UUID"
+    root = os.path.realpath(work_root())
+    path = os.path.realpath(os.path.join(root, item_id))
+    if os.path.dirname(path) != root or os.path.basename(path) != item_id:
+        return "refused: the work folder resolves outside work/"
+    if not os.path.isdir(path):
+        return "none"
+    shutil.rmtree(path)
+    return "removed"
+
+
+def do_recover(item, now) -> str:
+    status, attempts = fl.recover_status(item)
+    note = "Stopped part-way twice; needs a look" if status == "stuck" else "Stopped part-way; put back once"
+    moved = rest("PATCH", "factory_items", {"id": f"eq.{item['id']}", "status": f"eq.{item['status']}"},
+                 {"status": status, "attempts": attempts, "step_started_at": None,
+                  "last_error": note, "updated_at": _iso(now)}, prefer="return=representation")
+    if not moved:
+        return f"recover {item['id']}: skipped, its status changed meanwhile"
+    return f"recover {item['id']}: {item['status']} -> {status}; work folder {remove_workdir(item['id'])}"
+
+
+# ── the tick ──────────────────────────────────────────────────────────────────
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def take_lock() -> bool:
+    path = _p("lock")
+    for _ in range(2):
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            try:
+                with open(path) as fh:
+                    pid = int(fh.read().strip() or 0)
+            except (OSError, ValueError):
+                pid = 0
+            if pid > 0 and _pid_alive(pid):
+                return False
+            try:
+                os.unlink(path)                  # the holder is gone: take it over
+            except FileNotFoundError:
+                pass
+            continue
+        with os.fdopen(fd, "w") as fh:
+            fh.write(str(os.getpid()))
+        return True
+    return False
+
+
+def release_lock() -> None:
+    try:
+        with open(_p("lock")) as fh:
+            if fh.read().strip() == str(os.getpid()):
+                os.unlink(_p("lock"))
+    except OSError:
+        pass
+
+
+def _db_down(e: Exception) -> str:
+    """The database cannot be read: one log line an hour at most."""
+    marker = _p("db_marker")
+    try:
+        # Wall clock, as the file's own time is.
+        if datetime.now(timezone.utc).timestamp() - os.path.getmtime(marker) < 3600:
+            return ""
+    except OSError:
+        pass
+    open(marker, "w").close()
+    return f"database unreachable: {type(e).__name__}: {_scrub(str(e))[:300]}"
+
+
+def _tick_locked(now: datetime) -> str:
+    try:
+        with open(_p("heartbeat"), "w") as fh:
+            fh.write(_iso(now))
+        _set_state({"heartbeat_at": _iso(now)})
+        state = (rest("GET", "factory_state", {"id": "eq.1"}) or [{}])[0]
+        items = rest("GET", "factory_items", {"status": "not.in.(live,dropped,stuck)",
+                                              "order": "created_at"}) or []
+        runs = rest("GET", "factory_runs", {"started_at": "gte." + _pacific_midnight_utc(now),
+                                            "select": "role,started_at,limit_hit"}) or []
+    except Exception as e:
+        return _db_down(e)
+    try:
+        if not read_token():
+            if state.get("auth_ok") is not False and set_auth(False, now):
+                return "auth: no sign-in token in ~/.config/wrotate/claude-agent.env; idle until one is saved"
+            return "idle: no sign-in token"
+        if state.get("note") == ERROR_NOTE:
+            _set_state({"note": None})
+        step = fl.next_action(items, state, runs, now, can=CAN)
+        if step["do"] == "idle":
+            return "idle: " + step["why"]
+        found = next(i for i in items if i["id"] == step["item"])
+        if step["do"] == "recover":
+            return do_recover(found, now)
+        return f"idle: {step['do']} is not built yet"
+    except Exception as e:
+        try:
+            _set_state({"note": ERROR_NOTE})
+        except Exception:
+            pass
+        return f"error: {type(e).__name__}: {_scrub(str(e))[:300]}"
+
+
+def tick(now: datetime = None) -> str:
+    """One tick. Returns its line for the log; "" or "idle: …" is not logged."""
+    now = now or _now()
+    os.makedirs(factory_dir(), exist_ok=True)
+    os.makedirs(logs_dir(), exist_ok=True)
+    if not take_lock():
+        return ""
+    try:
+        return _tick_locked(now)
+    finally:
+        release_lock()
+
+
+def main() -> int:
+    try:
+        line = tick()
+    except Exception as e:                      # e.g. the lock folder cannot be written
+        line = f"error: {type(e).__name__}: {_scrub(str(e))[:300]}"
+    if line and not line.startswith("idle:"):
+        try:
+            log_line(line)
+        except OSError:
+            pass
+    return 0                                    # launchd keeps the timer going whatever happened
+
+
+if __name__ == "__main__":
+    sys.exit(main())

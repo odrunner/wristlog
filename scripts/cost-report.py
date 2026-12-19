@@ -328,6 +328,8 @@ JOB_WATCH = [
      os.path.expanduser("~/.local/share/wrotate-logs/weekly-agents.log"), 192),
     ("tick-log archive (Sat 6:30)",
      os.path.expanduser("~/.local/share/wrotate-logs/tick-archive/retention-state.json"), 192),
+    ("AI factory tick (every 5 min)",
+     os.path.expanduser("~/.local/share/wrotate-logs/factory.heartbeat"), 1),
 ]
 # Loaded-in-launchd is checked separately: it catches a silently-unloaded
 # plist the same morning, before its artifact even has time to go stale.
@@ -335,6 +337,7 @@ JOB_LABELS = [
     "com.wrotate.rollout-check", "com.wrotate.cost-report",
     "com.wrotate.weekly-review", "com.wrotate.weekly-agents",
     "com.wrotate.devserver", "com.wrotate.tick-archive",
+    "com.wrotate.factory",
 ]
 
 
