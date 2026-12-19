@@ -23,25 +23,35 @@ LIST_CAP = 30          # entries kept in each list of a stored plan
 STR_CAP = 2000         # characters kept in each string of a stored plan
 ERROR_CAP = 300        # characters of last_error
 MAX_ATTEMPTS = 2       # the second failed plan makes the item stuck
+# Every git command: no hook and no fsmonitor program from the clone ever runs.
+GIT = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
+# Files in the clone that `--setting-sources project` would load into the planner.
+CLONE_SETTINGS = (".claude/settings.json", ".claude/settings.local.json", ".mcp.json")
 
 
 # ── the clone the planner reads ───────────────────────────────────────────────
 # Phase 1: nothing in the clone is writable by an agent (the planner may write
-# only under work/, see planner-settings.json), and the tick resets it to
-# origin/main before every planner run. Phase 2 builders will write in
+# only under work/, see planner-settings.json), and the tick resets it to main
+# of CLONE_URL before every planner run. Phase 2 builders will write in
 # worktrees; revisit this reset (and `clean -fdx`) then.
 def clone_dir(t) -> str:
     return os.path.join(t.factory_dir(), "repo")
 
 
 def _git_env(t) -> dict:
-    """No token, no service key: git needs nothing to read a public repository."""
-    return {"HOME": t._home(), "PATH": fl.AGENT_PATH, "GIT_TERMINAL_PROMPT": "0"}
+    """The whole environment git gets. No token or service key is in it; no
+    global or system config is read (the owner's global config names a GitHub
+    credential helper), no prompt is shown, and a broken clone never falls
+    through to a repository above the factory folder."""
+    return {"HOME": t._home(), "PATH": fl.AGENT_PATH, "GIT_TERMINAL_PROMPT": "0",
+            "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CEILING_DIRECTORIES": t.factory_dir()}
 
 
-def _git(t, argv, cwd):
-    """One git command: None when it worked, else why not."""
-    sub = argv[3] if argv[1] == "-C" else argv[1]
+def _git(t, args, cwd, repo=None):
+    """One git command (GIT + `-C repo` + args): None when it worked, else why not."""
+    argv = GIT + (["-C", repo] if repo else []) + args
+    sub = args[0]
     try:
         r = t.run_process(argv, _git_env(t), cwd, "", GIT_TIMEOUT_S)
     except OSError as e:
@@ -55,18 +65,20 @@ def _git(t, argv, cwd):
 
 
 def refresh_clone(t):
-    """Make the clone exist and match origin/main. None when ready, else why not.
-    A fresh clone goes into repo.partial and is renamed only when complete, so
-    a clone cut off by the timeout never looks like a usable one."""
+    """Make the clone exist and match main of CLONE_URL (shallow: one commit).
+    None when ready, else why not. The fetch names the URL, so the clone's own
+    remote config is never used. A fresh clone goes into repo.partial and is
+    renamed only when complete, so a clone cut off by the timeout never looks
+    like a usable one."""
     clone = clone_dir(t)
     os.makedirs(t.factory_dir(), exist_ok=True)
     if os.path.islink(clone):
         return f"{clone} is a link, not a folder"
     if os.path.isdir(os.path.join(clone, ".git")):
-        for argv in (["git", "-C", clone, "fetch", "--quiet", "origin", "main"],
-                     ["git", "-C", clone, "checkout", "--quiet", "--detach", "-f", "origin/main"],
-                     ["git", "-C", clone, "clean", "-fdxq"]):
-            why = _git(t, argv, t.factory_dir())
+        for args in (["fetch", "--quiet", "--depth", "1", CLONE_URL, "main"],
+                     ["checkout", "--quiet", "--detach", "-f", "FETCH_HEAD"],
+                     ["clean", "-fdxq"]):
+            why = _git(t, args, t.factory_dir(), repo=clone)
             if why:
                 return why
         return None
@@ -77,7 +89,8 @@ def refresh_clone(t):
         return f"{partial} is a link, not a folder"
     if os.path.exists(partial):
         shutil.rmtree(partial)
-    why = _git(t, ["git", "clone", "--quiet", CLONE_URL, partial], t.factory_dir())
+    why = _git(t, ["clone", "--quiet", "--depth", "1", "--single-branch", "--branch", "main",
+                   CLONE_URL, partial], t.factory_dir())
     if why:
         return why
     os.rename(partial, clone)
@@ -109,7 +122,7 @@ def read_plan(path):
         return None, "plan.json is larger than 64 KB."
     try:
         obj = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except (UnicodeDecodeError, ValueError, RecursionError):     # RecursionError: nested too deep
         return None, "plan.json is not valid JSON."
     problems = fl.validate_plan(obj)
     if problems:
@@ -118,19 +131,19 @@ def read_plan(path):
 
 
 def _text(v) -> str:
-    return (v if isinstance(v, str) else json.dumps(v))[:STR_CAP]
+    return fl.clean_text(v if isinstance(v, str) else json.dumps(v))[:STR_CAP]
 
 
 def trim_plan(plan: dict) -> dict:
     """The validated plan as stored: known keys only, lists and strings capped,
-    so an agent cannot stuff the row."""
+    no control characters, so an agent cannot stuff or break the row."""
     out = {}
     for k in fl.PLAN_KEYS:
         if k not in plan:
             continue
         v = plan[k]
         if isinstance(v, str):
-            v = v[:STR_CAP]
+            v = fl.clean_text(v)[:STR_CAP]
         elif isinstance(v, list):
             v = [_text(x) for x in v[:LIST_CAP]]
         out[k] = v
@@ -146,13 +159,24 @@ def _run_problem(result: dict) -> str:
 
 # ── the step ──────────────────────────────────────────────────────────────────
 def do_plan(item: dict, now, t) -> str:
-    """Plan one idea. Returns the tick's log line ("" when run_step logged it)."""
+    """Plan one idea. Returns the tick's log line ("" when run_step logged it,
+    or when the same "not started" reason was logged less than an hour ago)."""
     item_id = item.get("id")
     if not isinstance(item_id, str) or not t.UUID_RE.fullmatch(item_id):
         return f"plan {item_id!r}: not started, the item id is not a UUID"
+    why, reason = t._preflight("planner")[3:]          # before the clone is touched
+    if why:
+        return t.once_an_hour(reason, f"plan {item_id}: not started, {why}")
     why = refresh_clone(t)
     if why:
-        return f"plan {item_id}: not started, could not refresh the clone: {t._scrub(why)}"
+        return t.once_an_hour("clone", f"plan {item_id}: not started, could not refresh the clone: {t._scrub(why)}")
+    found = [rel for rel in CLONE_SETTINGS if os.path.lexists(os.path.join(clone_dir(t), rel))]
+    if found:
+        return t.once_an_hour("clone-settings", f"plan {item_id}: not started, the clone holds {', '.join(found)}, "
+                                                "which the planner would load")
+    why = t.tidy_work()
+    if why:
+        return t.once_an_hour("work", f"plan {item_id}: not started, {why}")
     gone = t.remove_workdir(item_id)
     if gone.startswith("refused"):
         return f"plan {item_id}: not started, work folder {gone}"
@@ -186,7 +210,7 @@ def _plan(item: dict, t, out_dir: str) -> str:
     else:
         attempts = (item.get("attempts") or 0) + 1
         status = "idea" if attempts < MAX_ATTEMPTS else "stuck"
-        note = t._scrub(" ".join(problem.split()))[:ERROR_CAP]
+        note = fl.clean_text(t._scrub(" ".join(problem.split())))[:ERROR_CAP]
         fields = {"status": status, "attempts": attempts, "step_started_at": None, "last_error": note}
         verdict = f"planning -> {status}, attempt {attempts}: {note[:120]}"
     fields["updated_at"] = t._iso(t._now())

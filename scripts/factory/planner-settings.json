@@ -42,6 +42,7 @@
       "Edit(~/.local/share/wrotate-logs/**)",
       "Edit(~/.local/share/wrotate-agents/**)",
       "Edit(~/.local/share/wrotate-factory/prompts/**)",
+      "Edit(~/.local/share/wrotate-factory/repo/**)",
       "Edit(//**/.claude/**)",
       "Edit(//**/.mcp.json)"
     ]

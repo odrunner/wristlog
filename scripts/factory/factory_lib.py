@@ -90,9 +90,40 @@ def parse_agent_result(stdout: str) -> dict:
     # error_during_execution) is not ok even when is_error is false.
     return {"ok": not is_error and data.get("subtype") in (None, "success"),
             "cost_usd": cost,
-            # Until a real refusal's text is captured: an error that mentions a limit.
-            "limit_hit": is_error and "limit" in text.lower(),
+            # Until a real refusal's text is captured: an error that mentions a
+            # limit and cost nothing (a refusal for the plan limit is not billed;
+            # a run that was billed did work and failed for its own reasons).
+            "limit_hit": is_error and cost == 0 and "limit" in text.lower(),
             "text": text}
+
+
+# A refused sign-in puts the item back uncounted and is retried an hour later,
+# so only these phrases count, only in the result text (never stderr), and only
+# for a run that cost nothing. "Failed to authenticate. API Error: 401 Invalid
+# bearer token" is a real refusal (a bad token, captured 2026-12-19); the other
+# phrases are a best guess until an expired or revoked token's refusal is captured.
+SIGN_IN_REFUSED = re.compile(
+    r"\b401\b"
+    r"|failed to authenticate"
+    r"|invalid api key"
+    r"|oauth token\b[^.\n]{0,40}?\b(?:expired|invalid|revoked)\b"
+    r"|\b(?:expired|invalid|revoked) oauth token\b"
+    r"|please run /login",
+    re.IGNORECASE)
+
+
+def sign_in_refused(result: dict) -> bool:
+    """Was this parsed run (parse_agent_result) a refused sign-in?"""
+    return result.get("cost_usd") == 0 and bool(SIGN_IN_REFUSED.search(str(result.get("text") or "")))
+
+
+# Control characters except newline and tab (Postgres refuses \u0000 in text).
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+def clean_text(text: str) -> str:
+    """Agent-written text as it may be stored: no NUL or other control characters."""
+    return _CONTROL.sub("", text)
 
 
 def backoff_until(limit_hits_today: int, now: datetime) -> datetime:

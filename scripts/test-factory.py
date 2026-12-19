@@ -89,6 +89,12 @@ class ParseResult(unittest.TestCase):
     def test_limit_word_without_error_is_not_a_limit_hit(self):
         out = fl.parse_agent_result('{"is_error": false, "result": "Raised the rate limit to 200."}')
         self.assertTrue(out["ok"]); self.assertFalse(out["limit_hit"])
+    def test_a_limit_error_that_cost_something_is_not_a_limit_hit(self):
+        # A refusal for the plan limit costs nothing; a run that was billed did work and failed.
+        out = fl.parse_agent_result('{"is_error": true, "result": "Hit the rate limit test; 3 failed", "total_cost_usd": 0.4}')
+        self.assertFalse(out["ok"]); self.assertFalse(out["limit_hit"]); self.assertEqual(out["cost_usd"], 0.4)
+        out = fl.parse_agent_result('{"is_error": true, "result": "Claude AI usage limit reached|1766102400", "total_cost_usd": 0}')
+        self.assertTrue(out["limit_hit"])
 
 
     # --output-format stream-json --verbose: one event per line, the result last
@@ -120,6 +126,39 @@ class ParseResult(unittest.TestCase):
         for bad in ('"n/a"', '{"usd": 1}', '[1]'):
             out = fl.parse_agent_result('{"is_error": false, "subtype": "success", "result": "ok", "total_cost_usd": %s}' % bad)
             self.assertTrue(out["ok"]); self.assertEqual(out["cost_usd"], 0.0)
+
+
+class SignInRefused(unittest.TestCase):
+    """A refused sign-in puts the item back uncounted and retries hourly, so the
+    match must be tight: result text only, and only a run that cost nothing."""
+    def r(self, text, cost=0.0):
+        return {"ok": False, "cost_usd": cost, "limit_hit": False, "text": text}
+    def test_the_captured_refusal_and_the_listed_phrases_count(self):
+        for text in ("Failed to authenticate. API Error: 401 Invalid bearer token",   # captured 2026-12-19
+                     "API Error: 401", "Invalid API key · Please run /login", "Please run /login",
+                     "OAuth token has expired. Please run /login.", "OAuth token revoked",
+                     "The OAuth token is invalid", "Invalid OAuth token", "Expired OAuth token"):
+            with self.subTest(text=text):
+                self.assertTrue(fl.sign_in_refused(self.r(text)))
+    def test_loose_words_do_not_count(self):
+        for text in ("The authentication module test failed", "Read the OAuth docs, then something broke",
+                     "4010 tokens used", "error 14012", "The plan needs authentication changes",
+                     "oauth", "token expired", "OAuth session expired and could not be refreshed",
+                     "Failed to read file", "", "the oauth token page. It was invalid elsewhere"):
+            with self.subTest(text=text):
+                self.assertFalse(fl.sign_in_refused(self.r(text)))
+    def test_a_run_that_cost_something_is_never_a_refusal(self):
+        self.assertFalse(fl.sign_in_refused(self.r("Failed to authenticate. API Error: 401", cost=0.12)))
+        self.assertFalse(fl.sign_in_refused({"text": "API Error: 401"}))      # no cost known: not a refusal
+    def test_the_phrases_live_in_one_constant(self):
+        self.assertTrue(fl.SIGN_IN_REFUSED.search("please run /login"))
+
+
+class CleanText(unittest.TestCase):
+    def test_strips_control_characters_but_keeps_newline_and_tab(self):
+        self.assertEqual(fl.clean_text("a\x00b\x07c\nd\te\r\x1b[1m\x7f\x85"), "abc\nd\te[1m")
+    def test_plain_text_is_unchanged(self):
+        self.assertEqual(fl.clean_text("Show the wear count · 50 % — ok"), "Show the wear count · 50 % — ok")
 
 
 class Backoff(unittest.TestCase):
@@ -642,7 +681,7 @@ class Recover(TickBase):
         self.assertIn("recover", line)
         it = self.db.item(UID)
         self.assertEqual((it["status"], it["attempts"], it["step_started_at"]), ("queued", 1, None))
-        self.assertEqual(it["last_error"], "Stopped part-way; put back once")
+        self.assertEqual(it["last_error"], "Stopped part-way; put back once.")
         self.assertFalse(os.path.exists(self.workdir()))
         self.assertTrue(os.path.isdir(self.path(".local/share/wrotate-factory/work")))
         self.assertEqual(self.procs.calls, [])
@@ -651,7 +690,7 @@ class Recover(TickBase):
         ft.tick()
         it = self.db.item(UID)
         self.assertEqual((it["status"], it["attempts"]), ("stuck", 1))
-        self.assertEqual(it["last_error"], "Stopped part-way twice; needs a look")
+        self.assertEqual(it["last_error"], "Did not finish twice; needs a look.")
     def test_recover_is_logged(self):
         self.use(FakeDB(items=[self.stale()]), FakePopen())
         ft.main()
@@ -754,6 +793,66 @@ class RunStep(TickBase):
         ft.run_step(plan_item(), "planner", "idea", "planning", self.workdir())
         self.assertEqual(db.item(UID)["status"], "dropped")
         self.assertIn(UID, self.log_text())              # one log line, never an overwrite
+
+
+class RunStepGuards(TickBase):
+    """Checked just before the claim: a pause made after the tick read the state,
+    and the daily bound that caps every uncounted retry."""
+    def runs(self, n, hours_ago=1, item_id=UID):
+        return [{"item_id": item_id, "role": "planner", "started_at": iso(NOW - timedelta(hours=hours_ago, minutes=i)),
+                 "ok": False, "limit_hit": False, "cost_usd": 0} for i in range(n)]
+
+    def test_a_pause_after_the_tick_read_claims_nothing(self):
+        db = FakeDB(items=[plan_item()], state={"paused": True})
+        self.use(db, FakePopen())
+        out = ft.run_step(plan_item(), "planner", "idea", "planning", self.workdir())
+        self.assertEqual((out["claimed"], out["started"]), (False, False))
+        self.assertIn("paused", out["why"])
+        self.assertEqual(db.patches("factory_items"), []); self.assertEqual(self.procs.calls, [])
+        self.assertEqual(db.item(UID)["status"], "idea")
+
+    def test_six_runs_in_a_day_make_the_item_stuck_and_start_nothing(self):
+        db = FakeDB(items=[plan_item()], runs=self.runs(6))
+        self.use(db, FakePopen(FakeProc(out=OK_OUT)))
+        out = ft.run_step(plan_item(), "planner", "idea", "planning", self.workdir())
+        self.assertEqual((out["claimed"], out["started"]), (False, False))
+        it = db.item(UID)
+        self.assertEqual(it["status"], "stuck")
+        self.assertEqual(it["last_error"], "Tried 6 times in a day without a result; needs a look.")
+        self.assertIsNone(it["step_started_at"])
+        (call,) = db.patches("factory_items")
+        self.assertEqual(call[2], {"id": "eq." + UID, "status": "eq.idea"})
+        self.assertEqual(self.procs.calls, [])
+        self.assertEqual(len(db.tables["factory_runs"]), 6)
+        gets = [c[2] for c in db.calls if c[0] == "GET" and c[1] == "factory_runs"]
+        self.assertEqual(gets[0]["item_id"], "eq." + UID)
+        self.assertEqual(fl._parse_iso(gets[0]["started_at"][len("gte."):]), NOW - timedelta(hours=24))
+
+    def test_five_runs_old_runs_and_other_items_do_not_count(self):
+        runs = self.runs(5) + self.runs(4, hours_ago=25) + self.runs(4, item_id=UID2)
+        db = FakeDB(items=[plan_item()], runs=runs)
+        self.use(db, FakePopen(FakeProc(out=OK_OUT)))
+        out = ft.run_step(plan_item(), "planner", "idea", "planning", self.workdir())
+        self.assertTrue(out["claimed"]); self.assertTrue(out["ok"])
+        self.assertEqual(db.item(UID)["status"], "planning")
+
+    def test_the_bound_never_writes_over_an_owner_change(self):
+        db = FakeDB(items=[plan_item(status="dropped")], runs=self.runs(7))
+        self.use(db, FakePopen())
+        out = ft.run_step(plan_item(), "planner", "idea", "planning", self.workdir())
+        self.assertFalse(out["claimed"])
+        self.assertEqual(db.item(UID)["status"], "dropped"); self.assertIsNone(db.item(UID)["last_error"])
+
+    def test_an_hourly_refused_sign_in_stops_at_six(self):
+        # The uncounted path the bound exists for: refused, retried an hour later, refused again...
+        refused = '{"is_error": true, "result": "Failed to authenticate. API Error: 401 Invalid bearer token"}'
+        db = FakeDB(items=[plan_item()])
+        self.use(db, FakePopen(*[FakeProc(out=refused) for _ in range(8)]))
+        for _ in range(8):
+            ft.run_step(db.item(UID), "planner", db.item(UID)["status"], "planning", self.workdir())
+        self.assertEqual(len(db.tables["factory_runs"]), 6)
+        self.assertEqual(db.item(UID)["status"], "stuck")
+        self.assertEqual(len(self.procs.claude_calls()), 6)
 
 
 class RunStepPreflight(TickBase):
@@ -890,7 +989,7 @@ class RunAgent(TickBase):
         out = self.agent(FakeProc(out='{"is_error": true, "result": "something broke"}'))
         self.assertFalse(out.get("auth_refused"))
     def test_refused_sign_in_sets_auth_false_and_mails_once(self):
-        refused = '{"is_error": true, "result": "OAuth session expired and could not be refreshed"}'
+        refused = '{"is_error": true, "result": "OAuth token has expired. Please run /login."}'
         self.agent(FakeProc(out=refused))
         self.assertIs(self.db.state["auth_ok"], False)
         self.assertEqual(len(self.procs.email_calls()), 1)
@@ -898,7 +997,7 @@ class RunAgent(TickBase):
         self.assertEqual(len(self.procs.email_calls()), 0)   # the fresh FakePopen: no second mail
     def test_refused_when_already_false_sends_no_mail(self):
         self.db.state["auth_ok"] = False                  # false since yesterday: not a change
-        self.agent(FakeProc(out='{"is_error": true, "result": "authentication failed"}'))
+        self.agent(FakeProc(out='{"is_error": true, "result": "Failed to authenticate."}'))
         self.assertIs(self.db.state["auth_ok"], False)
         self.assertEqual(self.procs.email_calls(), [])
     def test_401_text_counts_as_refused(self):
@@ -907,6 +1006,17 @@ class RunAgent(TickBase):
     def test_plain_failure_leaves_auth_alone(self):
         self.agent(FakeProc(out='{"is_error": true, "result": "something broke"}'))
         self.assertIsNone(self.db.state["auth_ok"])
+    def test_stderr_never_counts_as_a_refused_sign_in(self):
+        out = self.agent(FakeProc(out='{"is_error": true, "result": "something broke"}',
+                                  err="API Error: 401 authentication oauth token expired\nPlease run /login"))
+        self.assertFalse(out.get("auth_refused")); self.assertIsNone(self.db.state["auth_ok"])
+        self.assertEqual(self.procs.email_calls(), [])
+    def test_refusal_words_in_a_run_that_cost_something_are_a_plain_failure(self):
+        out = self.agent(FakeProc(out='{"is_error": true, "result": "Failed to authenticate. API Error: 401", "total_cost_usd": 0.3}'))
+        self.assertFalse(out.get("auth_refused")); self.assertIsNone(self.db.state["auth_ok"])
+    def test_loose_auth_words_are_a_plain_failure(self):
+        out = self.agent(FakeProc(out='{"is_error": true, "result": "The authentication module test failed (oauth)"}'))
+        self.assertFalse(out.get("auth_refused")); self.assertIsNone(self.db.state["auth_ok"])
 
 
 class RealProcessGroup(unittest.TestCase):
@@ -986,6 +1096,38 @@ class Auth(TickBase):
         self.assertEqual([c["env"]["CLAUDE_CODE_OAUTH_TOKEN"] for c in self.procs.claude_calls()], [TOKEN, TOKEN])
 
 
+class AuthUnknown(TickBase):
+    """A false sign-in flag clears to unknown once a token is there and no back-off waits,
+    so an idle queue does not show "Not signed in" for ever."""
+    def test_false_with_a_token_and_no_backoff_becomes_unknown(self):
+        self.use(FakeDB(state={"auth_ok": False}), FakePopen())
+        self.assertTrue(ft.tick().startswith("idle"))
+        self.assertIsNone(self.db.state["auth_ok"])
+        (call,) = [c for c in self.db.patches("factory_state") if "auth_ok" in (c[3] or {})]
+        self.assertEqual(call[2], {"id": "eq.1", "auth_ok": "is.false"})
+        self.assertEqual(self.procs.calls, [])
+    def test_false_after_the_backoff_ended_becomes_unknown(self):
+        self.use(FakeDB(state={"auth_ok": False, "backoff_until": iso(NOW - timedelta(minutes=1))}), FakePopen())
+        ft.tick()
+        self.assertIsNone(self.db.state["auth_ok"])
+    def test_false_during_a_backoff_stays_false(self):
+        self.use(FakeDB(state={"auth_ok": False, "backoff_until": iso(NOW + timedelta(minutes=20))}), FakePopen())
+        ft.tick()
+        self.assertIs(self.db.state["auth_ok"], False)
+    def test_true_and_unknown_are_left_alone(self):
+        for value in (True, None):
+            with self.subTest(value=value):
+                self.use(FakeDB(state={"auth_ok": value}), FakePopen())
+                ft.tick()
+                self.assertIs(self.db.state["auth_ok"], value)
+                self.assertEqual([c for c in self.db.patches("factory_state") if "auth_ok" in (c[3] or {})], [])
+    def test_no_token_keeps_it_false(self):
+        os.remove(self.path(".config/wrotate/claude-agent.env"))
+        self.use(FakeDB(state={"auth_ok": False}), FakePopen())
+        ft.tick()
+        self.assertIs(self.db.state["auth_ok"], False)
+
+
 class Failures(TickBase):
     def test_exception_in_the_action_is_caught_noted_and_exits_zero(self):
         bad = dict(item(UID, "building", started_min=200), attempts="lots")   # recover_status compares it
@@ -1021,6 +1163,9 @@ class Failures(TickBase):
 import factory_plan as fp
 
 CLONE_REL = ".local/share/wrotate-factory/repo"
+REPO_URL = "https://github.com/odrunner/wristlog.git"
+GIT_SAFE = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
+UID3 = "33333333-3333-4333-8333-333333333333"
 SERVICE_KEY = "fake-service-key-for-tests-only-3Zp"
 
 
@@ -1180,20 +1325,21 @@ class PlanStep(TickBase):
         self.assertFalse(os.path.exists(self.workdir()))
 
     # the clone
-    def test_existing_clone_is_reset_to_origin_main(self):
+    def test_existing_clone_is_reset_to_main_of_the_fixed_url(self):
         self.go()
         clone = self.path(CLONE_REL)
+        # The clone's own remote config is not trusted: the fetch names the URL.
         self.assertEqual([c["argv"] for c in self.procs.git_calls()],
-                         [["git", "-C", clone, "fetch", "--quiet", "origin", "main"],
-                          ["git", "-C", clone, "checkout", "--quiet", "--detach", "-f", "origin/main"],
-                          ["git", "-C", clone, "clean", "-fdxq"]])
+                         [GIT_SAFE + ["-C", clone, "fetch", "--quiet", "--depth", "1", REPO_URL, "main"],
+                          GIT_SAFE + ["-C", clone, "checkout", "--quiet", "--detach", "-f", "FETCH_HEAD"],
+                          GIT_SAFE + ["-C", clone, "clean", "-fdxq"]])
         self.assertEqual(self.procs.git_timeouts, [180, 180, 180])
     def test_missing_clone_is_cloned(self):
         shutil.rmtree(self.path(CLONE_REL))
         self.go()
         (call,) = self.procs.git_calls()
-        self.assertEqual(call["argv"], ["git", "clone", "--quiet", "https://github.com/odrunner/wristlog.git",
-                                        self.path(CLONE_REL + ".partial")])
+        self.assertEqual(call["argv"], GIT_SAFE + ["clone", "--quiet", "--depth", "1", "--single-branch",
+                                                   "--branch", "main", REPO_URL, self.path(CLONE_REL + ".partial")])
         self.assertTrue(os.path.isdir(self.path(CLONE_REL + "/.git")))      # renamed once complete
         self.assertFalse(os.path.exists(self.path(CLONE_REL + ".partial")))
         self.assertEqual(self.it()["status"], "planned")
@@ -1203,7 +1349,7 @@ class PlanStep(TickBase):
         self.go()
         self.assertFalse(os.path.exists(self.path(CLONE_REL + "/half.pack")))
         self.assertEqual(self.it()["status"], "planned")
-    def test_git_gets_no_token_and_no_service_key(self):
+    def test_git_env_is_exact_reads_no_owner_config_and_holds_no_secret(self):
         self.write(".config/wrotate/supabase.env",
                    "SUPABASE_URL=https://x.example\nSUPABASE_SERVICE_ROLE_KEY=%s\n" % SERVICE_KEY)
         ft.supabase_creds()
@@ -1215,16 +1361,19 @@ class PlanStep(TickBase):
         calls = self.procs.git_calls()
         self.assertEqual(len(calls), 3)
         for c in calls:
-            self.assertEqual(c["env"], {"HOME": self.home, "PATH": fl.AGENT_PATH, "GIT_TERMINAL_PROMPT": "0"})
+            self.assertEqual(c["env"], {"HOME": self.home, "PATH": fl.AGENT_PATH, "GIT_TERMINAL_PROMPT": "0",
+                                        # no global or system config (a credential helper lives there),
+                                        # and no walking up into a parent repository
+                                        "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
+                                        "GIT_CEILING_DIRECTORIES": self.path(".local/share/wrotate-factory")})
+            self.assertEqual(c["argv"][:5], GIT_SAFE)              # no hooks, no fsmonitor
             self.assertNotIn(TOKEN, json.dumps(c)); self.assertNotIn(SERVICE_KEY, json.dumps(c))
     def test_clone_fetch_failure_claims_nothing(self):
         line = self.go(git_fail="fetch")
         self.assertEqual(self.procs.claude_calls(), [])
         self.assertEqual(self.db.patches("factory_items"), [])
         self.assertEqual(self.it()["status"], "idea")
-        self.assertIn("clone", line); self.assertFalse(line.startswith("idle"))
-        ft.main()                                         # and the line reaches the log
-        self.assertIn(UID, self.log_text())
+        self.assertIn("clone", line); self.assertIn(UID, line); self.assertFalse(line.startswith("idle"))
     def test_clone_failure_on_a_fresh_clone_claims_nothing(self):
         shutil.rmtree(self.path(CLONE_REL))
         self.go(git_fail="clone")
@@ -1236,6 +1385,117 @@ class PlanStep(TickBase):
         self.assertEqual(self.procs.calls, [])
         self.assertEqual(self.it()["status"], "idea")
         self.assertIn("clone", line)
+
+    # what must hold before the clone is touched or anything claimed
+    def test_preflight_runs_before_the_clone_refresh(self):
+        for name, undo, word in (
+                ("prompt", lambda: os.remove(self.path(".local/share/wrotate-factory/prompts/planner.md")), "prompt file missing"),
+                ("settings", lambda: os.remove(os.path.join(self.settings_dir, "planner-settings.json")), "settings file missing"),
+                ("binary", lambda: os.chmod(self.claude_bin, 0o644), "claude is not installed")):
+            with self.subTest(name=name):
+                undo()
+                line = self.go()
+                self.assertEqual(self.procs.calls, [])                 # no git, no agent
+                self.assertEqual(self.db.patches("factory_items"), [])
+                self.assertEqual(self.it()["status"], "idea")
+                self.assertIn(word, line); self.assertIn("not started", line)
+                self.setUp_files()
+
+    def setUp_files(self):
+        self.write("settings/planner-settings.json", "{}")
+        self.write(".local/share/wrotate-factory/prompts/planner.md", "Idea: __ITEM_TEXT__\nOut: __OUT__\n")
+        os.chmod(self.claude_bin, 0o755)
+
+    def lines(self):
+        return self.log_text().strip().splitlines()
+
+    def age_markers(self, seconds=3700):
+        fdir = self.path(".local/share/wrotate-factory")
+        for name in os.listdir(fdir):
+            if name.endswith(".marker"):
+                os.utime(os.path.join(fdir, name), (time.time() - seconds, time.time() - seconds))
+
+    def test_a_not_started_line_is_logged_once_an_hour_per_reason(self):
+        os.remove(self.path(".local/share/wrotate-factory/prompts/planner.md"))
+        self.use(FakeDB(items=[plan_item()]), Router())
+        self.assertEqual(ft.main(), 0); ft.main(); ft.main()
+        self.assertEqual(len(self.lines()), 1); self.assertIn("prompt file missing", self.lines()[0])
+        # another reason is logged at once, then also held for the hour
+        self.setUp_files()
+        self.use(FakeDB(items=[plan_item()]), Router(git_fail="fetch"))
+        ft.main(); ft.main()
+        self.assertEqual(len(self.lines()), 2); self.assertIn("clone", self.lines()[1])
+        self.assertEqual(self.db.patches("factory_items"), []); self.assertEqual(self.procs.claude_calls(), [])
+        # an hour later each is logged again
+        self.age_markers()
+        ft.main()
+        self.assertEqual(len(self.lines()), 3); self.assertIn("clone", self.lines()[2])
+
+    def test_a_fresh_clone_that_fails_is_logged_once_an_hour(self):
+        shutil.rmtree(self.path(CLONE_REL))
+        self.use(FakeDB(items=[plan_item()]), Router(git_fail="clone"))
+        ft.main(); ft.main()
+        self.assertEqual(len(self.lines()), 1); self.assertIn("clone", self.lines()[0])
+        self.assertEqual(len(self.procs.git_calls()), 2)                # still tried each tick, shallow
+
+    def test_claude_settings_in_the_clone_stop_the_planner(self):
+        for rel in (".claude/settings.json", ".claude/settings.local.json", ".mcp.json"):
+            with self.subTest(rel=rel):
+                path = self.write(CLONE_REL + "/" + rel, "{}")
+                line = self.go()
+                self.assertEqual(self.procs.claude_calls(), [])
+                self.assertEqual(self.db.patches("factory_items"), [])
+                self.assertEqual(self.it()["status"], "idea")
+                self.assertIn("not started", line); self.assertIn(rel, line)
+                self.assertEqual(self.go(), "")                       # held for the hour
+                os.remove(path); self.age_markers()
+        os.makedirs(self.path(CLONE_REL + "/.claude"), exist_ok=True)
+        self.write(CLONE_REL + "/.claude/launch.json", "{}")           # the repository's own: harmless
+        self.go()
+        self.assertEqual(self.it()["status"], "planned")
+
+    def test_a_linked_settings_file_in_the_clone_also_stops_it(self):
+        os.makedirs(self.path(CLONE_REL + "/.claude"))
+        os.symlink(self.path("nowhere.json"), self.path(CLONE_REL + "/.claude/settings.json"))   # dangling
+        self.go()
+        self.assertEqual(self.procs.claude_calls(), [])
+
+    # leftovers in work/
+    def test_leftovers_in_work_are_removed_and_links_never_followed(self):
+        work = self.path(".local/share/wrotate-factory/work")
+        victim = self.path("victim"); os.makedirs(victim)
+        self.write("victim/keep.txt", "x")
+        self.write(".local/share/wrotate-factory/work/notes.txt", "x")
+        self.write(".local/share/wrotate-factory/work/scratch/deep/x.json", "{}")
+        os.symlink(victim, os.path.join(work, "link"))
+        os.symlink(victim, os.path.join(work, UID3))                    # a UUID name, but a link
+        os.symlink(os.path.join(victim, "keep.txt"), os.path.join(work, "file-link"))
+        self.write(".local/share/wrotate-factory/work/%s/keep" % UID2, "another item's folder")
+        self.go()
+        self.assertEqual(sorted(os.listdir(work)), [UID2])
+        self.assertTrue(os.path.isfile(os.path.join(victim, "keep.txt")))
+        self.assertEqual(sorted(os.listdir(victim)), ["keep.txt"])
+        self.assertTrue(os.path.isfile(os.path.join(work, UID2, "keep")))
+        self.assertEqual(self.it()["status"], "planned")
+
+    def test_a_work_folder_that_is_a_link_starts_nothing(self):
+        victim = self.path("victim"); os.makedirs(victim)
+        self.write("victim/keep.txt", "x")
+        os.symlink(victim, self.path(".local/share/wrotate-factory/work"))
+        line = self.go()
+        self.assertEqual(sorted(os.listdir(victim)), ["keep.txt"])
+        self.assertEqual(self.procs.claude_calls(), []); self.assertEqual(self.db.patches("factory_items"), [])
+        self.assertIn("not started", line); self.assertIn("work", line)
+
+    def test_last_error_has_no_control_characters(self):
+        self.go(proc=PlannerProc(self.plan_path(), None,
+                                 out='{"is_error": true, "result": "broke\\u0000 here\\u0007 now"}'))
+        self.assertEqual(self.it()["last_error"], "The planner run failed: broke here now")
+
+    def test_a_stored_plan_has_no_control_characters(self):
+        self.go(plan=good_plan(summary="Count\u0000 the wears\u001b.", steps=["one\ttwo\nthree\u0007"]))
+        self.assertEqual(self.it()["plan"]["summary"], "Count the wears.")
+        self.assertEqual(self.it()["plan"]["steps"], ["one\ttwo\nthree"])
 
     # the owner's changes
     def test_owner_dropped_the_item_during_planning(self):
@@ -1305,6 +1565,92 @@ class ReadPlan(unittest.TestCase):
     def test_trim_turns_non_strings_in_lists_into_text(self):
         trimmed = fp.trim_plan(good_plan(questions=[{"a": 1}, 3]))
         self.assertEqual(trimmed["questions"], ['{"a": 1}', "3"])
+    def test_deep_nesting_is_a_failed_plan_not_a_crash(self):
+        with open(self.file, "w") as fh:
+            fh.write("[" * 60000)                      # under 64 KB; the parser would recurse past the limit
+        plan, problem = fp.read_plan(self.file)
+        self.assertIsNone(plan); self.assertIn("plan.json", problem)
+    def test_trim_strips_control_characters_but_keeps_newline_and_tab(self):
+        trimmed = fp.trim_plan(good_plan(summary="a\x00b\x07c\nd\te\r", steps=["s\x00tep", "ok\x1b[1m"],
+                                         files_expected=["index\x00.html"]))
+        self.assertEqual(trimmed["summary"], "abc\nd\te")
+        self.assertEqual(trimmed["steps"], ["step", "ok[1m"])
+        self.assertEqual(trimmed["files_expected"], ["index.html"])
+
+
+class RealGit(unittest.TestCase):
+    """The clone and refresh commands against real git and a local repository
+    standing in for GitHub (file://, so --depth means what it does on GitHub)."""
+    def setUp(self):
+        self.home = tempfile.mkdtemp(prefix="factory-git-")
+        self.addCleanup(shutil.rmtree, self.home, True)
+        p = mock.patch.dict(os.environ, {"HOME": self.home})
+        p.start(); self.addCleanup(p.stop)
+        env = {"PATH": fl.AGENT_PATH, "HOME": self.home, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
+               "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+        self.git_env = env
+        self.origin = os.path.join(self.home, "origin")
+        self.git("init", "-q", "-b", "main", self.origin)
+        self.commit("README.md", "one")
+        p = mock.patch.object(fp, "CLONE_URL", "file://" + self.origin)
+        p.start(); self.addCleanup(p.stop)
+        self.clone = os.path.join(self.home, ".local/share/wrotate-factory/repo")
+
+    def git(self, *args, cwd=None):
+        return subprocess.run(["git"] + list(args), cwd=cwd, env=self.git_env, check=True,
+                              capture_output=True, text=True).stdout
+
+    def commit(self, name, text):
+        with open(os.path.join(self.origin, name), "w") as fh:
+            fh.write(text)
+        self.git("add", name, cwd=self.origin)
+        self.git("commit", "-q", "-m", name + " " + text, cwd=self.origin)
+
+    def test_shallow_clone_then_refresh_to_the_newest_main(self):
+        self.assertIsNone(fp.refresh_clone(ft))
+        self.assertEqual(self.git("rev-list", "--count", "HEAD", cwd=self.clone).strip(), "1")
+        self.commit("README.md", "two")
+        self.commit("b.txt", "three")
+        with open(os.path.join(self.clone, "stray.txt"), "w") as fh:
+            fh.write("left by someone")
+        with open(os.path.join(self.clone, "README.md"), "w") as fh:
+            fh.write("edited")
+        self.assertIsNone(fp.refresh_clone(ft))
+        with open(os.path.join(self.clone, "README.md")) as fh:
+            self.assertEqual(fh.read(), "two")
+        self.assertTrue(os.path.isfile(os.path.join(self.clone, "b.txt")))
+        self.assertFalse(os.path.exists(os.path.join(self.clone, "stray.txt")))
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.clone), self.git("rev-parse", "main", cwd=self.origin))
+
+    def test_a_hook_in_the_clone_never_runs(self):
+        self.assertIsNone(fp.refresh_clone(ft))
+        ran = os.path.join(self.home, "hook-ran")
+        hook = os.path.join(self.clone, ".git", "hooks", "post-checkout")
+        with open(hook, "w") as fh:
+            fh.write("#!/bin/sh\ntouch %s\n" % ran)
+        os.chmod(hook, 0o755)
+        self.commit("c.txt", "four")
+        self.assertIsNone(fp.refresh_clone(ft))
+        self.assertFalse(os.path.exists(ran))
+
+    def test_a_broken_clone_never_falls_through_to_a_parent_repository(self):
+        # The home folder is itself a repository; the clone's .git is an empty folder.
+        self.git("init", "-q", self.home)
+        os.makedirs(os.path.join(self.clone, ".git"))
+        why = fp.refresh_clone(ft)
+        self.assertIsNotNone(why); self.assertIn("fetch", why)
+        self.assertEqual(self.git("status", "--porcelain", "--untracked-files=no", cwd=self.home), "")
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".git", "FETCH_HEAD")))
+
+
+class PlannerSettings(unittest.TestCase):
+    def test_the_clone_has_a_second_lock_against_planner_writes(self):
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "factory", "planner-settings.json")
+        with open(here) as fh:
+            perms = json.load(fh)["permissions"]
+        self.assertIn("Edit(~/.local/share/wrotate-factory/repo/**)", perms["deny"])
+        self.assertEqual(perms["allow"], ["Edit(~/.local/share/wrotate-factory/work/**)"])
 
 
 if __name__ == "__main__":

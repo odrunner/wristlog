@@ -34,12 +34,16 @@ CAN = frozenset({"recover", "plan"})
 CLAUDE_BIN = "/opt/homebrew/bin/claude"
 # <role>-settings.json is deployed beside this file.
 SETTINGS_DIR = os.path.dirname(os.path.abspath(__file__))
-UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")   # use fullmatch
+UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 # A lock older than this is stale whatever its pid (a pid can be reused after
 # a restart); the longest step runs 90 minutes.
 LOCK_STALE_MIN = 120
 # After a refused sign-in the queue waits this long before an agent is tried again.
 AUTH_RETRY_MIN = 60
+# Runs an item may have in 24 hours before it is set stuck instead of tried again:
+# caps every path that puts an item back uncounted (a limit hit, a refused sign-in).
+MAX_RUNS_A_DAY = 6
+STUCK_TOO_MANY = "Tried 6 times in a day without a result; needs a look."
 ERROR_NOTE = "The last tick stopped on an error; factory.log on the Mac Mini has the details."
 _SECRETS = set()   # values never to be written anywhere (token, service key)
 
@@ -171,9 +175,6 @@ def wait_process(proc, input_text, timeout_s) -> dict:
 
 
 # ── sign-in ───────────────────────────────────────────────────────────────────
-_REFUSED = re.compile(r"401|authentication|oauth", re.IGNORECASE)
-
-
 def read_token() -> str:
     """CLAUDE_CODE_OAUTH_TOKEN=… (optional `export`, optional quotes); "" when absent."""
     try:
@@ -231,30 +232,31 @@ def _fail(text: str) -> dict:
 
 def _preflight(role):
     """Everything an agent needs before it can start: (argv, prompt template,
-    token, None), or (None, None, None, why) when something is missing.
+    token, None, None), or (None, None, None, why, reason) when something is
+    missing; `reason` is a short key for the once-an-hour log line.
     An unknown role raises ValueError."""
     settings = os.path.join(SETTINGS_DIR, f"{role}-settings.json")
     argv = fl.agent_argv(role, CLAUDE_BIN, settings)
     if not os.path.isfile(settings):
-        return None, None, None, f"settings file missing: {settings}"
+        return None, None, None, f"settings file missing: {settings}", "settings"
     prompt_file = os.path.join(_p("prompts"), f"{role}.md")
     try:
         with open(prompt_file) as fh:
             template = fh.read()
     except OSError:
-        return None, None, None, f"prompt file missing: {prompt_file}"
+        return None, None, None, f"prompt file missing: {prompt_file}", "prompt"
     if not (os.path.isfile(CLAUDE_BIN) and os.access(CLAUDE_BIN, os.X_OK)):
-        return None, None, None, f"claude is not installed at {CLAUDE_BIN}"
+        return None, None, None, f"claude is not installed at {CLAUDE_BIN}", "binary"
     token = read_token()
     if not token:
         set_auth(False, _now())
-        return None, None, None, "no sign-in token in ~/.config/wrotate/claude-agent.env"
-    return argv, template, token, None
+        return None, None, None, "no sign-in token in ~/.config/wrotate/claude-agent.env", "token"
+    return argv, template, token, None, None
 
 
 def run_agent(role, item, workdir, timeout_s, prompt_vars=None) -> dict:
     """Run one headless agent on an item and record it in factory_runs."""
-    argv, template, token, why = _preflight(role)              # ValueError for an unknown role
+    argv, template, token, why, _ = _preflight(role)           # ValueError for an unknown role
     if why:
         return _fail(why)
     plan = item.get("plan")
@@ -281,8 +283,7 @@ def run_agent(role, item, workdir, timeout_s, prompt_vars=None) -> dict:
         "cost_usd": result["cost_usd"], "ok": result["ok"], "limit_hit": result["limit_hit"]})
     if result["ok"]:
         set_auth(True, _now())
-    elif not proc["timed_out"] and not result["limit_hit"] and \
-            _REFUSED.search(result["text"] + "\n" + proc["err"][:2000]):
+    elif not proc["timed_out"] and not result["limit_hit"] and fl.sign_in_refused(result):
         result["auth_refused"] = True
         set_auth(False, _now())
     return result
@@ -304,12 +305,13 @@ def _put_back(item_id, role, pre_status, in_status, why) -> None:
 
 def run_step(item, role, pre_status, in_status, workdir, prompt_vars=None) -> dict:
     """Claim an item (pre_status -> in_status), run the role's agent on it.
-    Nothing is claimed unless the agent can start ({"claimed": False,
-    "started": False, "why": …}; the caller logs it). An agent that still
-    fails to start, or a usage-limit refusal, puts the item back uncounted
-    (the refusal also sets the backoff), and so does a refused sign-in
-    (auth_ok false, retried in an hour); anything else leaves it in
-    in_status for the caller to finish."""
+    Nothing is claimed unless the agent can start, the factory is not paused
+    (read again here) and the item has had fewer than MAX_RUNS_A_DAY runs in
+    24 hours (else it is set stuck): {"claimed": False, "started": False,
+    "why": …}, the caller logs it. An agent that still fails to start, or a
+    usage-limit refusal, puts the item back uncounted (the refusal also sets
+    the backoff), and so does a refused sign-in (auth_ok false, retried in an
+    hour); anything else leaves it in in_status for the caller to finish."""
     if in_status not in fl.ROLE_TIMEOUT_MIN:
         return {"claimed": False, "started": False, "why": f"{in_status!r} is not a step status"}
     try:
@@ -319,6 +321,19 @@ def run_step(item, role, pre_status, in_status, workdir, prompt_vars=None) -> di
     if why:
         return {"claimed": False, "started": False, "why": why}
     now = _now()
+    state = (rest("GET", "factory_state", {"id": "eq.1", "select": "paused"}) or [{}])[0]
+    if state.get("paused"):
+        return {"claimed": False, "started": False, "why": "the factory was paused"}
+    recent = rest("GET", "factory_runs", {"item_id": f"eq.{item['id']}",
+                                          "started_at": "gte." + _iso(now - timedelta(hours=24)),
+                                          "select": "id"}) or []
+    if len(recent) >= MAX_RUNS_A_DAY:
+        stuck = rest("PATCH", "factory_items", {"id": f"eq.{item['id']}", "status": f"eq.{pre_status}"},
+                     {"status": "stuck", "step_started_at": None, "last_error": STUCK_TOO_MANY,
+                      "updated_at": _iso(now)}, prefer="return=representation")
+        return {"claimed": False, "started": False,
+                "why": (f"{len(recent)} runs in 24 hours; set stuck" if stuck
+                        else f"its status is no longer {pre_status}")}
     claimed = rest("PATCH", "factory_items", {"id": f"eq.{item['id']}", "status": f"eq.{pre_status}"},
                    {"status": in_status, "step_started_at": _iso(now), "updated_at": _iso(now)},
                    prefer="return=representation")
@@ -346,6 +361,24 @@ def run_step(item, role, pre_status, in_status, workdir, prompt_vars=None) -> di
 
 
 # ── recover a stale item ──────────────────────────────────────────────────────
+def tidy_work() -> str:
+    """Remove what does not belong in work/: every direct child that is not a
+    UUID-named real folder (a file, a link, any other folder a planner left).
+    A link is unlinked, never followed. "" when done, else why not."""
+    root = work_root()
+    if os.path.islink(root):
+        return "the work folder is a link"
+    if not os.path.isdir(root):
+        return ""
+    for name in os.listdir(root):
+        path = os.path.join(root, name)
+        if os.path.islink(path) or not os.path.isdir(path):
+            os.unlink(path)
+        elif not UUID_RE.fullmatch(name):
+            shutil.rmtree(path)                  # never follows a link inside
+    return ""
+
+
 def remove_workdir(item_id) -> str:
     """Delete work/<item-id>/: "removed", "none", or "refused: why"."""
     if not isinstance(item_id, str) or not UUID_RE.fullmatch(item_id):
@@ -362,7 +395,8 @@ def remove_workdir(item_id) -> str:
 
 def do_recover(item, now) -> str:
     status, attempts = fl.recover_status(item)
-    note = "Stopped part-way twice; needs a look" if status == "stuck" else "Stopped part-way; put back once"
+    # A stall and a plan that failed both count as an attempt, so the stuck note names neither.
+    note = "Did not finish twice; needs a look." if status == "stuck" else "Stopped part-way; put back once."
     moved = rest("PATCH", "factory_items", {"id": f"eq.{item['id']}", "status": f"eq.{item['status']}"},
                  {"status": status, "attempts": attempts, "step_started_at": None,
                   "last_error": note, "updated_at": _iso(now)}, prefer="return=representation")
@@ -421,16 +455,27 @@ def release_lock() -> None:
         pass
 
 
-def _db_down(e: Exception) -> str:
-    """The database cannot be read: one log line an hour at most."""
-    marker = _p("db_marker")
+def _hourly(marker: str) -> bool:
+    """True at most once an hour per marker file (and touches it then)."""
     try:
         # Wall clock, as the file's own time is.
         if datetime.now(timezone.utc).timestamp() - os.path.getmtime(marker) < 3600:
-            return ""
+            return False
     except OSError:
         pass
     open(marker, "w").close()
+    return True
+
+
+def once_an_hour(reason: str, line: str) -> str:
+    """A "not started" line that would repeat every tick: logged once an hour per reason."""
+    return line if _hourly(os.path.join(factory_dir(), f"not-started-{reason}.marker")) else ""
+
+
+def _db_down(e: Exception) -> str:
+    """The database cannot be read: one log line an hour at most."""
+    if not _hourly(_p("db_marker")):
+        return ""
     return f"database unreachable: {type(e).__name__}: {_scrub(str(e))[:300]}"
 
 
@@ -453,6 +498,10 @@ def _tick_locked(now: datetime) -> str:
             return "idle: no sign-in token"
         if state.get("note") == ERROR_NOTE:
             _set_state({"note": None})
+        until = state.get("backoff_until")
+        if state.get("auth_ok") is False and not (until and now < fl._parse_iso(until)):
+            # A token is there and no refusal is being waited out: unknown until the next run says.
+            rest("PATCH", "factory_state", {"id": "eq.1", "auth_ok": "is.false"}, {"auth_ok": None})
         step = fl.next_action(items, state, runs, now, can=CAN)
         if step["do"] == "idle":
             return "idle: " + step["why"]

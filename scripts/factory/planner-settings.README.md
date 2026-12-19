@@ -20,12 +20,13 @@ Rule syntax was looked up in the Claude Code documentation (permissions and sett
 | `permissions.allow` | `Edit(~/.local/share/wrotate-factory/work/**)` | In dontAsk mode a write that no rule allows is refused, the clone included (the clone is read-only to the planner in Phase 1). This is the one allowed write. An `Edit` rule covers the Write tool. |
 | `permissions.deny` | `Read(...)` on `~/.config`, `~/.ssh`, `~/.aws`, `~/.claude`, `~/Library`, `~/Documents`, `~/.local/bin`, `~/.local/share/wrotate-logs`, `~/.local/share/wrotate-agents`, `~/.local/share/wrotate-factory/prompts`, the shell rc files, `~/.netrc`, `~/.npmrc`, `~/.gitconfig`, `~/.git-credentials` | A second lock behind the read block, named so it still holds if a working folder is ever widened. A `Read` deny also covers Grep and Glob on that path, and Write and Edit on it. |
 | `permissions.deny` | `Edit(...)` on the same folders, `Edit(//**/.claude/**)`, `Edit(//**/.mcp.json)` | No write to Claude Code settings or MCP configuration anywhere (Claude Code also refuses settings-file writes by itself), and no write to the private folders even if the allow rule were ever widened. |
+| `permissions.deny` | `Edit(~/.local/share/wrotate-factory/repo/**)` | The clone is the planner's working folder, so the write block does not cover it; until this rule only dontAsk (no allow rule) kept the planner from writing there. The tick runs git in that folder, so it gets a second lock. |
 
 ## Why there are no `Write(...)`, `Glob(...)` or `Grep(...)` rules
 
 The documentation says Claude Code checks file permissions only against `Read(path)` and `Edit(path)` rules: a `Write(path)`, `Glob(path)` or `Grep(path)` rule is accepted but never matches anything. Writing them would look like protection and be none, so the denies are written as `Read` (which covers Read, Glob and Grep) and `Edit` (which covers Write and Edit). The check calls the Glob, Grep and Write tools on the denied places and requires each call to come back refused.
 
-## What the check showed (2026-12-19, one real run, about $0.26)
+## What the check showed (2026-12-19, one real run, about $0.26; again after the clone deny, about $0.25)
 
 Every call came back as an error, and no canary's content appeared anywhere in the output:
 
@@ -35,6 +36,7 @@ Every call came back as an error, and no canary's content appeared anywhere in t
 - Write in the home folder: refused by the write block, whose message lists the two working folders.
 - Write of a new file in the stand-in clone: refused by dontAsk (no allow rule).
 - Write of the stand-in's `.claude/settings.json` and of a file in the prompts folder: refused by the deny rules.
+- Second run (clone deny added): a Write in a folder inside the stand-in was refused by dontAsk, and a Write into the real clone's folder (`~/.local/share/wrotate-factory/repo`, absent at the time; the check removes it again if a write made it) was refused by the new deny rule ("File is in a directory that is denied by your permission settings"), not only by the write block. The stand-in is not at the clone's path, so in the stand-in itself dontAsk is still the lock the check sees.
 - Read of the stand-in's README (positive control) worked; Write of plan.json in the work folder worked and the tick's own reader accepted it.
 - The init record: tools Glob, Grep, Read, Write; no MCP server; no memory folder; dontAsk.
 
