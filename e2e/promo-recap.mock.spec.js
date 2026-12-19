@@ -43,11 +43,20 @@ test.beforeEach(async ({ page }) => {
   await page.route(/posthog\.com/, (route) => route.abort());
 });
 
+// Signed out, the boot shows #auth-screen once getSession() settles. On a slower
+// machine (the CI runner) that lands after page.goto() returns, so a test that
+// hid the screen first had it put back over the card and every click swallowed.
+// Wait for the boot to show it; the tests then hide it themselves.
+async function openSignedOut(page) {
+  await page.goto('/');
+  await page.waitForFunction(() => document.getElementById('auth-screen').style.display === 'flex');
+}
+
 // Renders into a fixed-width host attached to the document, so the scroll-snap
 // track has a real clientWidth to page against.
 async function mount(page, opts = {}) {
   const arg = { watches: WATCHES, logs: LOGS, day: 3, slot: SLOT, likes: null, readings: null, ...opts };
-  await page.goto('/');
+  await openSignedOut(page);
   await page.evaluate((a) => {
     // Local-time construction: "the opening days of the month" is a wall-clock
     // idea, so a UTC literal would move the gate with the runner's timezone.
@@ -330,7 +339,7 @@ test.describe('month-in-review card — nothing to show', () => {
 // renders beautifully and is never injected is still a card nobody sees.
 test.describe('month-in-review card — injection into the feed', () => {
   async function feed(page, { day = 3, logs = LOGS } = {}) {
-    await page.goto('/');
+    await openSignedOut(page);
     await page.evaluate((a) => {
       const fixed = new Date(2026, 7, a.day, 12).getTime();
       Date.now = () => fixed;

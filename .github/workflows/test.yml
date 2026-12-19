@@ -45,7 +45,10 @@ jobs:
     # Pinned: Playwright 1.58 has no browser build for the 26.04 image that
     # ubuntu-latest now means (first run of this job, 2026-12-19).
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # The suite took 11.3 min on the runner's default 2 workers (2026-12-19).
+    # More workers would be faster but slow each test, and slowness is what
+    # broke a test here once; the cap leaves room instead.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
         with:
