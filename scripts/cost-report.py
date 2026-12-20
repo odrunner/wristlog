@@ -100,25 +100,97 @@ AUTOFIX_BRANCH_PREFIX = "auto-fix/"
 AUTOFIX_STALE_DAYS = 7       # amber once a PR has waited this long
 
 
+# ── curl without secrets on the command line ────────────────────────────────
+# Headers (service key, admin key, bearer tokens) and request bodies (the test
+# account password) go to curl as a config file on stdin (`-K -`), never as
+# arguments: an argument list is visible in the process list, and a
+# subprocess.TimeoutExpired / CalledProcessError carries the whole command in
+# its text, which this script prints to cost.log and emails as a traceback.
+# A failure surfaces as a RuntimeError naming only the host and path, raised
+# outside the except block so no chained exception carries the command.
+def _curl_quote(s):
+    """A curl config quoted string (curl unescapes \\\\ \\" \\n \\r \\t)."""
+    return '"' + (s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+                  .replace("\r", "\\r").replace("\t", "\\t")) + '"'
+
+
+def _curl_config(headers=None, body=None):
+    lines = [f"header = {_curl_quote(h)}" for h in headers or []]
+    if body:
+        lines.append(f"data-raw = {_curl_quote(body)}")
+    return "".join(l + "\n" for l in lines)
+
+
+def _where(url):
+    """Host and path of a URL: what a failure message may name."""
+    p = urllib.parse.urlsplit(url)
+    return f"{p.hostname or ''}{p.path}"
+
+
+def _curl(args, url, headers=None, body=None, timeout=60):
+    """Run curl with `args` on `url`; headers and body never on the command line.
+
+    Returns the CompletedProcess (the caller reads returncode). A timeout or a
+    curl that cannot start raises RuntimeError("... <host><path>") only."""
+    failed = None
+    try:
+        return subprocess.run(["curl", "-K", "-"] + list(args) + [url],
+                              input=_curl_config(headers, body),
+                              capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        failed = "timed out"
+    except (OSError, subprocess.SubprocessError):
+        failed = "could not start"
+    raise RuntimeError(f"request {failed}: {_where(url)}")
+
+
+def _known_secrets():
+    """The secrets this script holds, for _scrub. Each read may fail alone."""
+    found = [AUTH_PASS]
+    for get in (admin_key, lambda: supabase_creds()[1], supabase_access_token):
+        try:
+            found.append(get())
+        except Exception:
+            pass
+    return [s for s in found if isinstance(s, str) and len(s) >= 6]
+
+
+def _scrub(text):
+    """Text with every known secret replaced: a second guard on what reaches
+    cost.log or the failure email."""
+    try:
+        secrets = _known_secrets()
+    except Exception:
+        secrets = []
+    for s in secrets:
+        text = text.replace(s, "[hidden]")
+    return text
+
+
+def _err(e):
+    """An exception for a log line: a subprocess error by its type only (its
+    text holds the command), anything else as type and message."""
+    if isinstance(e, subprocess.SubprocessError):
+        return type(e).__name__
+    return f"{type(e).__name__}: {_scrub(str(e))}"
+
+
 def curl_json(url, headers=None, method="GET", body=None, retries=4):
     out = f"{TMP}/cost_resp_{abs(hash(url)) % 99999}.json"
     for attempt in range(retries):
-        cmd = ["curl", "-s", "-o", out, "-w", "%{http_code}"]
+        args = ["-s", "-o", out, "-w", "%{http_code}"]
         if method == "POST":
-            cmd += ["-X", "POST"]
-        if body:
-            cmd += ["-d", body]
-        for h in headers or []:
-            cmd += ["-H", h]
-        cmd.append(url)
-        r = subprocess.run(cmd, check=True, timeout=60, capture_output=True, text=True)
+            args += ["-X", "POST"]
+        r = _curl(args, url, headers=headers, body=body, timeout=60)
+        if r.returncode != 0:
+            raise RuntimeError(f"request failed (curl exit {r.returncode}): {_where(url)}")
         code = (r.stdout or "").strip()
         if code.startswith("5") and attempt < retries - 1:
             time.sleep(2 * (attempt + 1))   # transient server error — back off
             continue
         with open(out, "rb") as f:
             return json.loads(f.read().decode("utf-8", "replace"))
-    raise RuntimeError(f"request failed after {retries} attempts: {url}")
+    raise RuntimeError(f"request failed after {retries} attempts: {_where(url)}")
 
 
 def admin_key():
@@ -164,15 +236,11 @@ def _event_count(url, key, event_type, since_iso):
         f"?select=id&event_type=eq.{event_type}&created_at=gte.{since_iso}"
     )
     try:
-        r = subprocess.run(
-            ["curl", "-s", "-I", "--fail", endpoint,
-             "-H", f"apikey: {key}",
-             "-H", f"Authorization: Bearer {key}",
-             "-H", "Range: 0-0",
-             "-H", "Prefer: count=exact"],
-            capture_output=True, text=True, timeout=30,
-        )
-    except (subprocess.TimeoutExpired, OSError):
+        r = _curl(["-s", "-I", "--fail"], endpoint,
+                  headers=[f"apikey: {key}", f"Authorization: Bearer {key}",
+                           "Range: 0-0", "Prefer: count=exact"],
+                  timeout=30)
+    except RuntimeError:
         return None
     if r.returncode != 0:
         # --fail makes curl exit non-zero on non-2xx status, plus network/
@@ -237,7 +305,7 @@ def email_health():
             f"</p>"
         )
     except Exception as e:
-        print(f"[email_health] skipped section — {type(e).__name__}: {e}")
+        print(f"[email_health] skipped section — {_err(e)}")
         return fail_html
 
 
@@ -263,14 +331,10 @@ def cron_health():
         url, key = supabase_creds()
         if not url or not key:
             return ""
-        r = subprocess.run(
-            ["curl", "-s", "--fail", f"{url}/rest/v1/rpc/cron_http_failures",
-             "-H", f"apikey: {key}",
-             "-H", f"Authorization: Bearer {key}",
-             "-H", "Content-Type: application/json",
-             "-d", '{"p_hours": 24}'],
-            capture_output=True, text=True, timeout=30,
-        )
+        r = _curl(["-s", "--fail"], f"{url}/rest/v1/rpc/cron_http_failures",
+                  headers=[f"apikey: {key}", f"Authorization: Bearer {key}",
+                           "Content-Type: application/json"],
+                  body='{"p_hours": 24}', timeout=30)
         if r.returncode != 0 or not r.stdout.strip():
             return fail_html
         data = json.loads(r.stdout)
@@ -304,7 +368,7 @@ def cron_health():
             )
         return out
     except Exception as e:
-        print(f"[cron_health] skipped section — {type(e).__name__}: {e}")
+        print(f"[cron_health] skipped section — {_err(e)}")
         return fail_html
 
 
@@ -424,7 +488,7 @@ def jobs_health():
             print(f"[jobs_health] not loaded: {', '.join(missing)}")
         return out
     except Exception as e:
-        print(f"[jobs_health] skipped section — {type(e).__name__}: {e}")
+        print(f"[jobs_health] skipped section — {_err(e)}")
         return fail_html
 
 
@@ -461,7 +525,7 @@ def internal_user_ids():
             retries=3,
         )
     except Exception as e:
-        print(f"[internal_user_ids] lookup failed — {type(e).__name__}: {e}")
+        print(f"[internal_user_ids] lookup failed — {_err(e)}")
         return None
     if not isinstance(d, list):
         print(f"[internal_user_ids] unexpected response: {str(d)[:200]}")
@@ -533,7 +597,7 @@ def engine_stats(day, tag):
     try:
         d = curl_json(url, headers=[f"Authorization: Bearer {token}"], retries=3)
     except Exception as e:
-        print(f"[engine_stats:{tag}] log read failed — {type(e).__name__}: {e}")
+        print(f"[engine_stats:{tag}] log read failed — {_err(e)}")
         return None
     rows = d.get("result")
     if rows is None:
@@ -683,7 +747,7 @@ def open_autofix_prs():
     try:
         d = curl_json(url, headers=["Accept: application/vnd.github+json"], retries=3)
     except Exception as e:
-        print(f"[open_autofix_prs] lookup failed — {type(e).__name__}: {e}")
+        print(f"[open_autofix_prs] lookup failed — {_err(e)}")
         return None
     if not isinstance(d, list):
         print(f"[open_autofix_prs] unexpected response: {str(d)[:200]}")
@@ -1025,7 +1089,7 @@ def ratings_section(today_iso):
         push_ratings_snapshot(row)
         return f"<p style='color:#666;font-size:13px;'>{line}{avg}</p>"
     except Exception as e:
-        print(f"[ratings] failed: {e}")
+        print(f"[ratings] failed: {_err(e)}")
         return ""
 
 
@@ -1211,7 +1275,7 @@ def google_cost_section(yday):
         push_google_cost(days)
         return f"<p style='color:#666;font-size:13px;'>{line}</p>"
     except Exception as e:
-        print(f"[google] failed: {e}")
+        print(f"[google] failed: {_err(e)}")
         return ""
 
 
@@ -1314,10 +1378,9 @@ def factory_rows():
     days = (now - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     def get(path):
-        r = subprocess.run(
-            ["curl", "-s", "-g", "--fail", "--max-time", "15", f"{url}/rest/v1/{path}",
-             "-H", f"apikey: {key}", "-H", f"Authorization: Bearer {key}"],
-            capture_output=True, text=True, timeout=20)
+        r = _curl(["-s", "-g", "--fail", "--max-time", "15"], f"{url}/rest/v1/{path}",
+                  headers=[f"apikey: {key}", f"Authorization: Bearer {key}"],
+                  timeout=20)
         if r.returncode != 0:
             raise RuntimeError(f"{path.split('?')[0]}: curl exit {r.returncode}")
         data = json.loads(r.stdout)
@@ -1340,12 +1403,12 @@ def factory_section():
     try:
         items, builds = factory_rows()
     except Exception as e:
-        print(f"[factory] not readable: {type(e).__name__}: {e}")
+        print(f"[factory] not readable: {_err(e)}")
         items = builds = None
     try:
         lines = factory_lines(items, builds, datetime.now(timezone.utc))
     except Exception as e:
-        print(f"[factory] failed: {type(e).__name__}: {e}")
+        print(f"[factory] failed: {_err(e)}")
         lines = [FACTORY_READ_FAIL]
     for line in lines:
         print(line)
@@ -1392,7 +1455,7 @@ def main():
     try:   # admin Cost tab; must never cost the report itself
         push_anthropic_cost(daily)
     except Exception as e:
-        print(f"[anthropic] cost table not updated: {e}")
+        print(f"[anthropic] cost table not updated: {_err(e)}")
     attr, searches = wrotate_attribution(key, since)
 
     y_total = daily.get(yday, 0.0)
@@ -1525,14 +1588,14 @@ def notify_failure(tb):
             f"<pre style='font-size:12px;background:#f5f5f5;padding:12px;overflow:auto;'>{tb}</pre>",
         )
     except Exception as e:
-        print(f"[notify_failure] alert itself failed: {e}")
+        print(f"[notify_failure] alert itself failed: {_err(e)}")
 
 
 if __name__ == "__main__":
     try:
         main()
     except Exception:
-        tb = traceback.format_exc()
+        tb = _scrub(traceback.format_exc())
         print(tb, file=sys.stderr)
         notify_failure(tb)
         sys.exit(1)

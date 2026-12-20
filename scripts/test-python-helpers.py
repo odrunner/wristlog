@@ -549,6 +549,134 @@ class JobsFreshness(unittest.TestCase):
         self.assertEqual(rows[0]["age_h"], 0.0)
 
 
+class CostReportSecrets(unittest.TestCase):
+    """No secret of cost-report.py reaches a command line, an exception's text,
+    its repr or a formatted traceback (cost.log and the failure email print
+    them). Fake values only; curl is never run."""
+
+    KEY = "fake-service-key-" + "a1b2c3d4"
+    PASS = "fake-test-pass-" + "e5f6g7"
+    TOKEN = "fake-access-token-" + "h8i9"
+
+    def _ns(self, mode):
+        import subprocess as real
+        import time as _time
+        import types
+        import urllib.parse
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append((list(cmd), kw.get("input") or ""))
+            if mode == "timeout":
+                # Worst case: an exception whose text holds the command AND the input.
+                raise real.TimeoutExpired(list(cmd) + [kw.get("input") or ""], kw.get("timeout"))
+            return real.CompletedProcess(cmd, 7, "", "curl: (7) failed")
+
+        fake = types.SimpleNamespace(
+            run=run, TimeoutExpired=real.TimeoutExpired, SubprocessError=real.SubprocessError,
+            CalledProcessError=real.CalledProcessError, CompletedProcess=real.CompletedProcess)
+        ns = {
+            "subprocess": fake, "json": json, "time": _time, "urllib": urllib,
+            "os": os, "datetime": datetime, "timedelta": timedelta, "timezone": timezone,
+            "TMP": tempfile.gettempdir(), "AUTH_PASS": self.PASS,
+            "AUTH_EMAIL": "test@example.com", "ANON_KEY": "anon", "BASE_URL": "https://api.example.com",
+            "REPORT_TO": "owner@example.com",
+        }
+        for a, b in (("def _curl_quote", "def admin_key"),
+                     ("def _event_count", "# ── Mac Mini scheduled jobs"),
+                     ("def factory_rows", "def factory_section("),
+                     ("def send_email", "def main(")):
+            exec(_extract("cost-report.py", a, b), ns)
+        ns["admin_key"] = lambda: "fake-admin-key-" + "zz99"
+        ns["supabase_creds"] = lambda: ("https://db.example.com", self.KEY)
+        ns["supabase_access_token"] = lambda: self.TOKEN
+        return ns, calls
+
+    def assertClean(self, text):
+        for bad in (self.KEY, self.PASS, self.TOKEN, "Authorization: Bearer", "fake-admin-key"):
+            self.assertNotIn(bad, text)
+
+    def _raises(self, fn):
+        import traceback
+        try:
+            fn()
+        except Exception as e:
+            self.assertClean(str(e))
+            self.assertClean(repr(e))
+            self.assertClean(traceback.format_exc())
+            self.assertIsNone(e.__cause__)
+            self.assertIsNone(e.__context__)
+            return e
+        self.fail("no exception")
+
+    def _quiet(self, fn):
+        import contextlib
+        import io
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            out = fn()
+        return out, buf.getvalue()
+
+    def test_curl_json_timeout_and_failure(self):
+        for mode in ("timeout", "exit"):
+            ns, calls = self._ns(mode)
+            e = self._raises(lambda: ns["curl_json"](
+                "https://db.example.com/rest/v1/x?select=id",
+                headers=[f"apikey: {self.KEY}", f"Authorization: Bearer {self.KEY}"],
+                method="POST", body=json.dumps({"password": self.PASS})))
+            self.assertIn("db.example.com/rest/v1/x", str(e))
+            self.assertNotIn("select=id", str(e))
+            argv, stdin = calls[0]
+            self.assertClean(" ".join(argv))            # nothing in the process list
+            self.assertIn(self.KEY, stdin)              # it went to curl on stdin
+            self.assertIn("-K", argv)
+
+    def test_send_email_password_never_on_a_command_line(self):
+        for mode in ("timeout", "exit"):
+            ns, calls = self._ns(mode)
+            self._raises(lambda: ns["send_email"]("subject", "<p>x</p>"))
+            self.assertClean(" ".join(calls[0][0]))
+            self.assertIn(self.PASS, calls[0][1])
+
+    def test_factory_rows(self):
+        for mode in ("timeout", "exit"):
+            ns, calls = self._ns(mode)
+            self._raises(ns["factory_rows"])
+            self.assertClean(" ".join(calls[0][0]))
+
+    def test_cron_and_email_health_print_nothing_secret(self):
+        for mode in ("timeout", "exit"):
+            ns, calls = self._ns(mode)
+            out, log = self._quiet(ns["cron_health"])
+            self.assertIn("check failed", out)
+            self.assertClean(out + log)
+            out, log = self._quiet(ns["email_health"])
+            self.assertIn("check failed", out)
+            self.assertClean(out + log)
+            for argv, _ in calls:
+                self.assertClean(" ".join(argv))
+
+    def test_err_and_scrub(self):
+        import subprocess
+        ns, _ = self._ns("exit")
+        e = subprocess.CalledProcessError(1, ["curl", "-H", f"apikey: {self.KEY}"])
+        self.assertEqual(ns["_err"](e), "CalledProcessError")
+        self.assertEqual(ns["_err"](subprocess.TimeoutExpired(["curl", self.KEY], 5)), "TimeoutExpired")
+        self.assertEqual(ns["_err"](RuntimeError(f"bad {self.KEY} and {self.PASS}")),
+                         "RuntimeError: bad [hidden] and [hidden]")
+        self.assertClean(ns["_scrub"](f"{self.TOKEN} fake-admin-key-zz99 {self.KEY}"))
+        # One unreadable secret source does not stop the others.
+        ns["admin_key"] = lambda: (_ for _ in ()).throw(OSError("no file"))
+        self.assertEqual(ns["_scrub"](self.KEY), "[hidden]")
+
+    def test_curl_config_quoting(self):
+        ns, _ = self._ns("exit")
+        cfg = ns["_curl_config"](['a: "q" \\ b'], 'x"\n\\\t\ry')
+        self.assertEqual(cfg, 'header = "a: \\"q\\" \\\\ b"\n'
+                              'data-raw = "x\\"\\n\\\\\\t\\ry"\n')
+        self.assertEqual(ns["_curl_config"](None, ""), "")
+
+
 class FactorySection(unittest.TestCase):
     """The Factory lines in the daily cost email: what shipped, was undone and
     built yesterday (Pacific), what waits for the owner, what is stuck."""
@@ -650,7 +778,7 @@ class FactorySection(unittest.TestCase):
         import contextlib
         import io
         ns = self._ns()
-        ns.update(datetime=datetime, timezone=timezone)
+        ns.update(datetime=datetime, timezone=timezone, _err=lambda e: type(e).__name__)
 
         def broken():
             raise RuntimeError("column factory_items.ship does not exist")
