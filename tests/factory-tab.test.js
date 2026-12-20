@@ -4,7 +4,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import { factoryStatusLine, factoryGroups, factoryWorking, factoryClock, factoryStatusLabel, factoryPrUrl, factoryItemNote, factoryPlanSteps, FACTORY_STATUS_LABELS, _adminTimeAgo } from '../wrotate_test.js';
+import { factoryStatusLine, factoryGroups, factoryWorking, factoryClock, factoryStatusLabel, factoryPrUrl, factoryItemNote, factoryPlanSteps, FACTORY_STATUS_LABELS, _adminTimeAgo,
+  factoryShipLine, factoryShippedBy, factoryAutoShip } from '../wrotate_test.js';
 
 const NOW = Date.parse('2026-12-19T12:00:00Z');
 const ago = mins => new Date(NOW - mins * 60000).toISOString();
@@ -438,10 +439,25 @@ describe('Factory tab wiring in index.html', () => {
     expect(html).toContain('Object.prototype.hasOwnProperty.call(FACTORY_LANES, laneKey)');
   });
 
-  it('offers no Undo: taking a change back out is not built yet', () => {
+  it('Phase 3: offers Undo on a live item with a commit, and asks first in the page', () => {
     const body = name => { const i = html.indexOf('function ' + name); return html.slice(i, html.indexOf('\n}\n', i)); };
-    expect(body('_factoryItemHtml')).not.toContain("'undo'");
-    expect(body('factoryDecide')).not.toContain("'undo'");
+    const row = body('_factoryItemHtml');
+    expect(row).toContain("else if (it.status === 'live' && typeof it.commit_sha === 'string' && it.commit_sha.trim()) buttons = `<button type=\"button\" class=\"btn btn-ghost btn-sm\" data-id=\"${id}\" onclick=\"factoryDecide(this.dataset.id, 'undo')\">Undo</button>`;");
+    expect(body('factoryDecide')).toContain("if (decision === 'undo' && !await showConfirm('Take this change back off the live site?', { title: 'Undo this change?', confirmLabel: 'Undo' })) return;");
+  });
+
+  it('Phase 3: the switch asks before turning on, never before turning off, and is held during its call', () => {
+    const body = name => { const i = html.indexOf('function ' + name); return html.slice(i, html.indexOf('\n}\n', i)); };
+    const t = body('factoryToggleAutoShip');
+    expect(t).toContain("if (on && !await showConfirm('Safe changes will go live with no tap, be checked on the live site, and be undone if the check fails.',");
+    expect(t).toContain("{ title: 'Ship safe changes by itself?', confirmLabel: 'Turn on', danger: false })) return;");
+    expect(t).toContain("await _factoryCall('factory_set_auto_ship', { p_on: on }");
+    expect(t).toContain('_factoryAutoBusy = true;');
+    expect(t).not.toMatch(/\bconfirm\(|alert\(/);
+    expect(html).toContain('<div>Ship safe changes by itself</div>');
+    // No inline style on the new row.
+    const i = html.indexOf('id="factory-auto-row"');
+    expect(html.slice(i, html.indexOf('id="factory-idea"', i))).not.toContain('style=');
   });
 
   it('shows the lane only on a planned or refused item, and the steps only on a planned one', () => {
@@ -460,7 +476,7 @@ describe('Factory tab wiring in index.html', () => {
     expect(row).toContain("const updated = typeof it.updated_at === 'string' && !isNaN(Date.parse(it.updated_at)) ? _adminTimeAgo(it.updated_at) : '';");
     expect(row).toContain('${updated ? `<div class="text-meta" data-factory-updated>Updated ${text(updated)}</div>` : \'\'}');
     // Directly under the status line, whose own text is unchanged.
-    const status = "<div class=\"text-meta\">${text(factoryStatusLabel(it))}${lane ? ' · ' + lane : ''}</div>";
+    const status = "<div class=\"text-meta\">${text(factoryShipLine(it) || factoryStatusLabel(it))}${shipped.label ? ' · ' + shipped.label : ''}${lane ? ' · ' + lane : ''}</div>";
     expect(row).toContain(status);
     expect(row.slice(row.indexOf(status) + status.length).trimStart().startsWith('${updated ?')).toBe(true);
   });
@@ -472,5 +488,118 @@ describe('Factory tab wiring in index.html', () => {
   it('a poll tick tells the render it is a poll, so an open note is not rebuilt', () => {
     const body = name => { const i = html.indexOf('function ' + name); return html.slice(i, html.indexOf('\n}\n', i)); };
     expect(body('_factoryTick')).toContain('loadAdminFactory(true)');
+  });
+});
+
+describe('factoryShipLine (Phase 3)', () => {
+  const shipping = (ship, plan) => ({ status: 'shipping', ship, plan });
+
+  it('says nothing for an item that is not shipping', () => {
+    for (const status of ['live', 'ready', 'stuck', 'dropped', 'reviewing', undefined]) {
+      expect(factoryShipLine({ status, ship: { stage: 'watching' } })).toBe('');
+    }
+    expect(factoryShipLine(null)).toBe('');
+    expect(factoryShipLine(undefined)).toBe('');
+  });
+
+  it('a ship that is just starting: no record, no stage, or anything unexpected', () => {
+    for (const ship of [undefined, null, {}, { stage: null }, { stage: 'start' }, { stage: 'nonsense' }, { stage: 7 }, 'deploying', ['deploying'], 3]) {
+      expect(factoryShipLine(shipping(ship))).toBe('Getting ready to go live');
+    }
+  });
+
+  it('names each stage in plain words', () => {
+    expect(factoryShipLine(shipping({ stage: 'checks' }))).toBe('Waiting for the tests');
+    expect(factoryShipLine(shipping({ stage: 'deploying' }))).toBe('Going live');
+    expect(factoryShipLine(shipping({ stage: 'watching', auto: true }))).toBe('Checking the live site');
+  });
+
+  it('a push in flight is going live, whatever the stage says', () => {
+    expect(factoryShipLine(shipping({ pushing: true }))).toBe('Going live');
+    expect(factoryShipLine(shipping({ stage: 'checks', pushing: true }))).toBe('Going live');
+    // only a real true counts
+    expect(factoryShipLine(shipping({ stage: 'checks', pushing: 'yes' }))).toBe('Waiting for the tests');
+  });
+
+  it('an undo in progress, from the owner tap or the runner, beats every stage', () => {
+    expect(factoryShipLine(shipping(null, { undo: true }))).toBe('Undoing');
+    expect(factoryShipLine(shipping({ stage: 'watching' }, { undo: true, summary: 'x' }))).toBe('Undoing');
+    expect(factoryShipLine(shipping({ stage: 'watching', undo: { stage: 'deploying' } }))).toBe('Undoing');
+    expect(factoryShipLine(shipping({ stage: 'deploying', pushing: true, undo: {} }))).toBe('Undoing');
+    // not an undo: a plan flag that is not true, a plan that is not an object, an undo that is not an object
+    expect(factoryShipLine(shipping({ stage: 'checks' }, { undo: 'true' }))).toBe('Waiting for the tests');
+    expect(factoryShipLine(shipping({ stage: 'checks' }, [true]))).toBe('Waiting for the tests');
+    expect(factoryShipLine(shipping({ stage: 'checks', undo: true }))).toBe('Waiting for the tests');
+    expect(factoryShipLine(shipping({ stage: 'checks', undo: null }))).toBe('Waiting for the tests');
+    expect(factoryShipLine(shipping({ stage: 'checks', undo: ['deploying'] }))).toBe('Waiting for the tests');
+  });
+});
+
+describe('factoryShippedBy (Phase 3)', () => {
+  const live = ship => ({ status: 'live', ship });
+  const none = { label: '', failure: '' };
+
+  it('says nothing for an item that is not live', () => {
+    for (const status of ['shipping', 'ready', 'stuck', 'dropped', undefined]) {
+      expect(factoryShippedBy({ status, ship: { auto: true } })).toEqual(none);
+    }
+    expect(factoryShippedBy(null)).toEqual(none);
+  });
+
+  it('shipped by itself only when the record says auto: true', () => {
+    expect(factoryShippedBy(live({ auto: true }))).toEqual({ label: 'Shipped by itself', failure: '' });
+    for (const ship of [undefined, null, {}, { auto: false }, { auto: 'true' }, [{ auto: true }], 'auto']) {
+      expect(factoryShippedBy(live(ship))).toEqual({ label: 'Shipped by you', failure: '' });
+    }
+  });
+
+  it('a failed check on the live site gives its first sentence', () => {
+    const check = c => factoryShippedBy(live({ auto: true, check: c }));
+    expect(check({ ok: false, at: 'x', failures: ['  The feed did not load.  ', 'Stats did not load.'] }).failure).toBe('The feed did not load.');
+    // blank and non-text entries are skipped
+    expect(check({ ok: false, failures: ['', '   ', 4, null, 'Stats did not load.'] }).failure).toBe('Stats did not load.');
+  });
+
+  it('nothing for a passed check, a missing one, or one it cannot read', () => {
+    for (const c of [undefined, null, { ok: true, failures: ['Old sentence.'] }, { ok: 'false', failures: ['x'] },
+      { ok: false }, { ok: false, failures: 'The feed did not load.' }, { ok: false, failures: [] }, { ok: false, failures: [3, ''] }, ['x']]) {
+      expect(factoryShippedBy(live({ auto: false, check: c }))).toEqual({ label: 'Shipped by you', failure: '' });
+    }
+  });
+});
+
+describe('factoryAutoShip (Phase 3)', () => {
+  const data = (auto_ship, today) => ({ state: { paused: false, auto_ship }, today });
+
+  it('null when the database has no switch yet, or there is no state', () => {
+    expect(factoryAutoShip(null)).toBe(null);
+    expect(factoryAutoShip(undefined)).toBe(null);
+    expect(factoryAutoShip({})).toBe(null);
+    expect(factoryAutoShip({ state: null })).toBe(null);
+    expect(factoryAutoShip({ state: { paused: false } })).toBe(null);
+    for (const v of [null, 'true', 1, 0]) expect(factoryAutoShip(data(v, {}))).toBe(null);
+  });
+
+  it('off: says Off, offers Turn on, and no weekly count', () => {
+    expect(factoryAutoShip(data(false, { auto_week: 3, auto_week_max: 10 }))).toEqual({ on: false, state: 'Off', button: 'Turn on', week: '' });
+  });
+
+  it('on: says On, offers Turn off, and counts this week', () => {
+    expect(factoryAutoShip(data(true, { builds: 1, auto_week: 3, auto_week_max: 10 }))).toEqual({ on: true, state: 'On', button: 'Turn off', week: '3 of 10 shipped by itself this week' });
+    expect(factoryAutoShip(data(true, { auto_week: 0, auto_week_max: 10 })).week).toBe('0 of 10 shipped by itself this week');
+  });
+
+  it('on, but no count when either number is missing or not a number', () => {
+    for (const today of [undefined, null, {}, { auto_week: 3 }, { auto_week_max: 10 }, { auto_week: '3', auto_week_max: 10 },
+      { auto_week: 3, auto_week_max: '10' }, { auto_week: NaN, auto_week_max: 10 }, { auto_week: 3, auto_week_max: Infinity }]) {
+      expect(factoryAutoShip(data(true, today))).toEqual({ on: true, state: 'On', button: 'Turn off', week: '' });
+    }
+  });
+});
+
+describe('factoryItemNote: an undone item shows the runner sentence (Phase 3)', () => {
+  it('a dropped row that was undone by the owner, and a stuck one undone by itself', () => {
+    expect(factoryItemNote({ status: 'dropped', last_error: 'Undone on 2026-12-21.' })).toBe('Undone on 2026-12-21.');
+    expect(factoryItemNote({ status: 'stuck', last_error: 'Put live and undone by itself: the feed did not load.' })).toBe('Put live and undone by itself: the feed did not load.');
   });
 });

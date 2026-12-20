@@ -62,7 +62,7 @@ const VERBATIM = [
   'collShareItems', 'collSharePrivateCount', 'groupCommentsByToken',
   'resolveExperiment', 'experimentVerdict', 'experimentSortRank', 'fmtExperimentMetric',
   'parseTgTrialKey', 'tgTrialKnobs', 'resolveTgKnob', 'ratingsDelta', 'googleCostSummary', 'costOverview',
-  'factoryStatusLine', 'factoryGroups', 'factoryWorking', 'factoryClock', 'factoryStatusLabel', 'factoryPrUrl', 'factoryItemNote', 'factoryPlanSteps', 'FACTORY_STATUS_LABELS', '_adminTimeAgo',
+  'factoryStatusLine', 'factoryGroups', 'factoryWorking', 'factoryClock', 'factoryStatusLabel', 'factoryPrUrl', 'factoryItemNote', 'factoryShipLine', 'factoryShippedBy', 'factoryAutoShip', 'factoryPlanSteps', 'FACTORY_STATUS_LABELS', '_adminTimeAgo',
   'shouldNudgeEnhance', 'orderCommentsForDisplay',
   'dmValidateBody', 'dmInboxToState', 'dmGroupMessages', 'dmErrorText', 'dmCanMessage',
   'userFeedStrip', 'feedFilterLabel', 'modelFeedLabel', 'scopeChipLabel', 'fullAuditEarned',

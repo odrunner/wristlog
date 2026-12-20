@@ -4,7 +4,8 @@ import { mockSupabase, injectSession, waitForAppBoot } from './helpers.js';
 // Admin → Factory tab (AI factory, Phase 1). The owner writes an idea down, agents on
 // the Mac Mini turn it into a plan, and the owner approves it here. The tab only talks
 // to four RPCs (sql/2026-12-19-factory.sql): factory_list, factory_submit,
-// factory_decide and factory_set_paused. All of them are mocked here.
+// factory_decide and factory_set_paused, and since Phase 3 a fifth,
+// factory_set_auto_ship (sql/2026-12-20-factory-phase3.sql). All of them are mocked here.
 
 const ADMIN_ID = 'd70b1a85-4f31-4431-b3b7-db76543daaf5';
 const json = body => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
@@ -29,11 +30,12 @@ const minsAhead = m => new Date(Date.now() + m * 60000).toISOString();
 // The viewer's local 24-hour clock (Node and the browser share the machine's time zone).
 const hhmm = iso => { const d = new Date(iso); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 
-function listBody({ heartbeat = minsAgo(3), paused = false, auth_ok = true, items = [PLANNED, READY, BUILDING, LIVE, STUCK], builds = 2, max = null, backoff_until = null, note = null } = {}) {
+// auto_ship left out = a database from before Phase 3 (no switch in the state).
+function listBody({ heartbeat = minsAgo(3), paused = false, auth_ok = true, items = [PLANNED, READY, BUILDING, LIVE, STUCK], builds = 2, max = null, backoff_until = null, note = null, auto_ship, auto_week, auto_week_max } = {}) {
   return {
-    state: { paused, max_builds: max, heartbeat_at: heartbeat, auth_ok, backoff_until, note },
+    state: { paused, max_builds: max, heartbeat_at: heartbeat, auth_ok, backoff_until, note, auto_ship },
     items,
-    today: { builds, max_builds: max },
+    today: { builds, max_builds: max, auto_week, auto_week_max },
   };
 }
 
@@ -43,7 +45,7 @@ async function openFactory(page, { list = listBody(), listError = false, clock =
   await page.setViewportSize({ width: 402, height: 860 });
   if (clock) await page.clock.install();
   await mockSupabase(page);
-  const calls = { factory_list: 0, factory_submit: [], factory_decide: [], factory_set_paused: [] };
+  const calls = { factory_list: 0, factory_submit: [], factory_decide: [], factory_set_paused: [], factory_set_auto_ship: [] };
   // state.listError fails factory_list from then on; state.hold keeps decide/pause calls
   // open until state.release() is called; state.decideError fails factory_decide.
   const state = { list, listError, hold: false, release: () => {}, decideError: false };
@@ -52,7 +54,7 @@ async function openFactory(page, { list = listBody(), listError = false, clock =
     if (state.listError) return r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST202', message: 'Could not find the function public.factory_list' }) });
     return r.fulfill(json(state.list));
   });
-  for (const name of ['factory_submit', 'factory_decide', 'factory_set_paused']) {
+  for (const name of ['factory_submit', 'factory_decide', 'factory_set_paused', 'factory_set_auto_ship']) {
     await page.route(`**/rest/v1/rpc/${name}*`, async r => {
       calls[name].push(r.request().postDataJSON());
       if (state.hold && name !== 'factory_submit') await new Promise(res => { state.release = res; });
@@ -106,7 +108,7 @@ test.describe('Admin Factory tab (mocked)', () => {
     await expect(waiting.locator('[data-factory-id]')).toHaveCount(2);
     await expect(page.locator('#factory-progress')).toContainText('Being built');
     await expect(page.locator('#factory-done')).toContainText('tests failed three times');
-    // Undo is not built yet, so a live item offers no button.
+    // A live item with no commit on record has nothing to take back: no button.
     await expect(page.locator('#factory-done [data-factory-id="' + LIVE.id + '"]').getByRole('button')).toHaveCount(0);
 
     // The ready item: Ship / Drop and the pull-request link.
@@ -497,5 +499,170 @@ test.describe('Admin Factory tab (mocked)', () => {
       return document.getElementById('factory-status').textContent;
     });
     expect(painted).toContain('Today: 8 builds.');
+  });
+
+  // ── Phase 3: changes that ship themselves ──────────────────────────────────
+
+  test('Phase 3: the switch row is hidden on a database from before the switch', async ({ page }) => {
+    await openFactory(page);
+    await expect(page.locator('#factory-pause-btn')).toBeVisible();
+    await expect(page.locator('#factory-auto-row')).toBeHidden();
+    await expect(page.getByText('Ship safe changes by itself')).toBeHidden();
+  });
+
+  test('Phase 3: the switch off says Off, asks before turning on, then turns it on', async ({ page }) => {
+    const { calls, state } = await openFactory(page, { list: listBody({ auto_ship: false, auto_week: 2, auto_week_max: 10 }) });
+    const row = page.locator('#factory-auto-row');
+    await expect(row).toBeVisible();
+    await expect(row).toContainText('Ship safe changes by itself');
+    await expect(page.locator('#factory-auto-state')).toHaveText('Off');
+    await expect(page.locator('#factory-auto-btn')).toHaveText('Turn on');
+    await expect(page.locator('#factory-auto-btn')).toHaveClass('btn btn-ghost btn-sm');
+    // Off: no weekly count.
+    await expect(page.locator('#factory-auto-week')).toBeHidden();
+    await expect(row).not.toContainText('shipped by itself this week');
+
+    // Cancel sends nothing.
+    await page.locator('#factory-auto-btn').click();
+    await page.waitForSelector('#confirm-modal:not(.hidden)');
+    await expect(page.locator('#confirm-msg')).toHaveText('Safe changes will go live with no tap, be checked on the live site, and be undone if the check fails.');
+    await expect(page.locator('#confirm-ok-btn')).toHaveText('Turn on');
+    await page.locator('#confirm-modal').getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.locator('#confirm-modal')).toBeHidden();
+    await page.waitForTimeout(200);
+    expect(calls.factory_set_auto_ship.length).toBe(0);
+
+    // Turn on, confirmed: the call goes out, the list is fetched again and shows the switch on.
+    state.list = listBody({ auto_ship: true, auto_week: 2, auto_week_max: 10 });
+    const before = calls.factory_list;
+    await page.locator('#factory-auto-btn').click();
+    await page.waitForSelector('#confirm-modal:not(.hidden)');
+    expect(calls.factory_set_auto_ship.length).toBe(0);
+    await page.click('#confirm-ok-btn');
+    await expect.poll(() => calls.factory_set_auto_ship.length).toBe(1);
+    expect(calls.factory_set_auto_ship[0]).toEqual({ p_on: true });
+    await expect.poll(() => calls.factory_list).toBeGreaterThan(before);
+    await expect(page.locator('#factory-auto-state')).toHaveText('On');
+    await expect(page.locator('#factory-auto-btn')).toHaveText('Turn off');
+    await expect(page.locator('#factory-auto-week')).toHaveText('2 of 10 shipped by itself this week');
+    await expect(page.locator('#factory-auto-week')).toHaveClass('text-meta');
+  });
+
+  test('Phase 3: the switch on turns off with no question, held while its call runs', async ({ page }) => {
+    const { calls, state } = await openFactory(page, { list: listBody({ auto_ship: true, auto_week: 4, auto_week_max: 10 }) });
+    await expect(page.locator('#factory-auto-state')).toHaveText('On');
+    await expect(page.locator('#factory-auto-week')).toHaveText('4 of 10 shipped by itself this week');
+    state.hold = true;
+    state.list = listBody({ auto_ship: false, auto_week: 4, auto_week_max: 10 });
+    await page.locator('#factory-auto-btn').click();
+    await expect.poll(() => calls.factory_set_auto_ship.length).toBe(1);
+    await expect(page.locator('#confirm-modal')).toBeHidden();
+    expect(calls.factory_set_auto_ship[0]).toEqual({ p_on: false });
+    await expect(page.locator('#factory-auto-btn')).toBeDisabled();
+    await page.locator('#factory-auto-btn').click({ force: true });
+    await page.waitForTimeout(300);
+    expect(calls.factory_set_auto_ship.length).toBe(1);
+    state.release();
+    await expect(page.locator('#factory-auto-btn')).toBeEnabled();
+    await expect(page.locator('#factory-auto-state')).toHaveText('Off');
+    await expect(page.locator('#factory-auto-btn')).toHaveText('Turn on');
+    await expect(page.locator('#factory-auto-week')).toBeHidden();
+  });
+
+  test('Phase 3: a refused switch call says so and the switch stays as it was', async ({ page }) => {
+    const { calls } = await openFactory(page, { list: listBody({ auto_ship: true, auto_week: 1, auto_week_max: 10 }) });
+    await page.route('**/rest/v1/rpc/factory_set_auto_ship*', r => {
+      calls.factory_set_auto_ship.push(r.request().postDataJSON());
+      return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'admin only' }) });
+    });
+    await page.locator('#factory-auto-btn').click();
+    await expect.poll(() => calls.factory_set_auto_ship.length).toBe(1);
+    await expect(page.locator('#toast')).toContainText('Could not turn off shipping by itself');
+    await expect(page.locator('#factory-auto-state')).toHaveText('On');
+    await expect(page.locator('#factory-auto-btn')).toBeEnabled();
+  });
+
+  test('Phase 3: on with no weekly numbers shows no count', async ({ page }) => {
+    await openFactory(page, { list: listBody({ auto_ship: true }) });
+    await expect(page.locator('#factory-auto-state')).toHaveText('On');
+    await expect(page.locator('#factory-auto-week')).toBeHidden();
+  });
+
+  test('Phase 3: a shipping item says where it stands', async ({ page }) => {
+    const ship = (n, extra) => ({ id: `d${n}${n}${n}${n}${n}${n}${n}-1111-4111-8111-111111111111`, created_at: minsAgo(n), text: 'Ship ' + n, status: 'shipping', ...extra });
+    const START = ship(1, { ship: null });
+    const CHECKS = ship(2, { ship: { stage: 'checks', auto: true } });
+    const DEPLOYING = ship(3, { ship: { stage: 'deploying', at: minsAgo(2) } });
+    const PUSHING = ship(4, { ship: { pushing: true } });
+    const WATCHING = ship(5, { ship: { stage: 'watching', stamped: 'wristlog-v1700' } });
+    const UNDO_TAP = ship(6, { ship: { stage: 'watching' }, plan: { undo: true } });
+    const UNDO_RUN = ship(7, { ship: { stage: 'watching', undo: { stage: 'deploying' } } });
+    const ODD = ship(8, { ship: { stage: 'somewhere' } });
+    await openFactory(page, { list: listBody({ items: [START, CHECKS, DEPLOYING, PUSHING, WATCHING, UNDO_TAP, UNDO_RUN, ODD] }) });
+    const meta = it => page.locator(`[data-factory-id="${it.id}"] .text-meta`);
+    await expect(meta(START)).toHaveText('Getting ready to go live');
+    await expect(meta(CHECKS)).toHaveText('Waiting for the tests');
+    await expect(meta(DEPLOYING)).toHaveText('Going live');
+    await expect(meta(PUSHING)).toHaveText('Going live');
+    await expect(meta(WATCHING)).toHaveText('Checking the live site');
+    await expect(meta(UNDO_TAP)).toHaveText('Undoing');
+    await expect(meta(UNDO_RUN)).toHaveText('Undoing');
+    await expect(meta(ODD)).toHaveText('Getting ready to go live');
+    // A shipping item offers no button.
+    await expect(page.locator('#factory-progress').getByRole('button')).toHaveCount(0);
+  });
+
+  test('Phase 3: a live item says who shipped it, shows a failed check, and offers Undo with a commit', async ({ page }) => {
+    const live = (n, extra) => ({ id: `e${n}${n}${n}${n}${n}${n}${n}-1111-4111-8111-111111111111`, created_at: minsAgo(n), text: 'Live ' + n, status: 'live', ...extra });
+    const BY_ITSELF = live(1, { ship: { auto: true, at: minsAgo(30), check: { ok: true, failures: [] } }, commit_sha: 'abc123' });
+    const BY_YOU = live(2, { ship: { auto: false, at: minsAgo(40) }, commit_sha: 'def456' });
+    const FAILED = live(3, { ship: { auto: true, check: { ok: false, at: minsAgo(5), failures: ['The <b>feed</b> did not load.', 'Stats did not load.'] } } });
+    const OLD = live(4, {});
+    await openFactory(page, { list: listBody({ items: [BY_ITSELF, BY_YOU, FAILED, OLD] }) });
+    const row = it => page.locator(`[data-factory-id="${it.id}"]`);
+    await expect(row(BY_ITSELF).locator('.text-meta')).toHaveText('Live · Shipped by itself');
+    await expect(row(BY_YOU).locator('.text-meta')).toHaveText('Live · Shipped by you');
+    await expect(row(OLD).locator('.text-meta')).toHaveText('Live · Shipped by you');
+    // The failed check: its first sentence, as text, in the danger colour.
+    await expect(row(FAILED).locator('.text-meta')).toHaveText('Live · Shipped by itself');
+    const note = row(FAILED).locator('.text-danger');
+    await expect(note).toHaveText('The <b>feed</b> did not load.');
+    await expect(note.locator('b')).toHaveCount(0);
+    await expect(row(FAILED)).not.toContainText('Stats did not load.');
+    await expect(row(BY_ITSELF).locator('.text-danger')).toHaveCount(0);
+    // Undo only where there is a commit to take back.
+    await expect(row(BY_ITSELF).getByRole('button')).toHaveText(['Undo']);
+    await expect(row(BY_ITSELF).getByRole('button')).toHaveClass('btn btn-ghost btn-sm');
+    await expect(row(BY_YOU).getByRole('button')).toHaveText(['Undo']);
+    await expect(row(FAILED).getByRole('button')).toHaveCount(0);
+    await expect(row(OLD).getByRole('button')).toHaveCount(0);
+  });
+
+  test('Phase 3: Undo asks first in the page, then sends the decision', async ({ page }) => {
+    const LIVE_SHA = { ...LIVE, commit_sha: 'abc123', ship: { auto: false } };
+    const { calls } = await openFactory(page, { list: listBody({ items: [LIVE_SHA] }) });
+    const row = page.locator(`[data-factory-id="${LIVE.id}"]`);
+    // Cancel sends nothing.
+    await row.getByRole('button', { name: 'Undo' }).click();
+    await page.waitForSelector('#confirm-modal:not(.hidden)');
+    await expect(page.locator('#confirm-msg')).toHaveText('Take this change back off the live site?');
+    await expect(page.locator('#confirm-ok-btn')).toHaveText('Undo');
+    await page.locator('#confirm-modal').getByRole('button', { name: 'Cancel' }).click();
+    await page.waitForTimeout(200);
+    expect(calls.factory_decide.length).toBe(0);
+    // Confirmed: the undo decision goes out.
+    await row.getByRole('button', { name: 'Undo' }).click();
+    await page.waitForSelector('#confirm-modal:not(.hidden)');
+    await page.click('#confirm-ok-btn');
+    await expect.poll(() => calls.factory_decide.length).toBe(1);
+    expect(calls.factory_decide[0]).toEqual({ p_id: LIVE.id, p_decision: 'undo' });
+  });
+
+  test('Phase 3: an undone item shows the runner sentence', async ({ page }) => {
+    const UNDONE = { id: 'f1111111-1111-4111-8111-111111111111', created_at: minsAgo(3), text: 'Undone by the owner', status: 'dropped', last_error: 'Undone on Dec 21.' };
+    const AUTO_UNDONE = { id: 'f2222222-2222-4222-8222-222222222222', created_at: minsAgo(4), text: 'Undone by itself', status: 'stuck', last_error: 'Put live and undone by itself: the feed did not load.' };
+    await openFactory(page, { list: listBody({ items: [UNDONE, AUTO_UNDONE] }) });
+    await expect(page.locator(`[data-factory-id="${UNDONE.id}"]`)).toContainText('Undone on Dec 21.');
+    await expect(page.locator(`[data-factory-id="${AUTO_UNDONE.id}"] .text-danger`)).toHaveText('Put live and undone by itself: the feed did not load.');
   });
 });

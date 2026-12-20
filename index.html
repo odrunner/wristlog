@@ -3725,6 +3725,16 @@
           <div id="factory-status" class="text-meta" aria-live="polite"></div>
           <button type="button" id="factory-pause-btn" class="btn btn-ghost btn-sm" onclick="factoryTogglePause()">Pause</button>
         </div>
+        <div id="factory-auto-row" class="row-between stack-2 hidden">
+          <div>
+            <div>Ship safe changes by itself</div>
+            <div id="factory-auto-week" class="text-meta hidden"></div>
+          </div>
+          <div class="row-tight">
+            <span id="factory-auto-state" class="text-meta">Off</span>
+            <button type="button" id="factory-auto-btn" class="btn btn-ghost btn-sm" onclick="factoryToggleAutoShip()">Turn on</button>
+          </div>
+        </div>
         <textarea id="factory-idea" rows="2" maxlength="2000" placeholder="An idea, in a line or two" aria-label="New idea for the factory"></textarea>
         <div class="row u-mt-2">
           <button type="button" id="factory-send-btn" class="btn btn-primary btn-sm" onclick="factorySubmit()">Send</button>
@@ -9295,7 +9305,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '19.19.58';
+const APP_VERSION = '20.03.50';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -26747,8 +26757,9 @@ const FACTORY_STATUS_LABELS = {
 const FACTORY_LANES = { auto: 'Ships by itself', approval: 'Needs your approval at each step', never: 'The factory will not do this' };
 // _factoryData: the last list that came back (null until one has); _factoryReq numbers the
 // fetches so only the newest may paint; _factoryFails counts failed fetches in a row;
-// _factoryPausing is true while a Pause/Resume call runs.
-let _factoryData = null, _factoryTimer = null, _factoryChangeId = null, _factoryReq = 0, _factoryFails = 0, _factoryPausing = false;
+// _factoryPausing is true while a Pause/Resume call runs; _factoryAutoBusy while the
+// "Ship safe changes by itself" switch's call runs.
+let _factoryData = null, _factoryTimer = null, _factoryChangeId = null, _factoryReq = 0, _factoryFails = 0, _factoryPausing = false, _factoryAutoBusy = false;
 
 // `fromPoll`: the 30-second refresh, which leaves the list alone while a note is being typed.
 async function loadAdminFactory(fromPoll) {
@@ -26790,6 +26801,19 @@ function renderAdminFactory(fromPoll) {
   pause.textContent = data.state && data.state.paused ? 'Resume' : 'Pause';
   // Pause/Resume is decided from the state on screen: not while that may be out of date.
   pause.disabled = _factoryPausing || _factoryFails > 0;
+  // The switch that lets safe changes ship with no tap: hidden while the database does not
+  // know it yet, held like Pause while its call runs or the state on screen may be old.
+  const auto = factoryAutoShip(data);
+  document.getElementById('factory-auto-row').classList.toggle('hidden', !auto);
+  if (auto) {
+    document.getElementById('factory-auto-state').textContent = auto.state;
+    const autoBtn = document.getElementById('factory-auto-btn');
+    autoBtn.textContent = auto.button;
+    autoBtn.disabled = _factoryAutoBusy || _factoryFails > 0;
+    const week = document.getElementById('factory-auto-week');
+    week.textContent = auto.week;
+    week.classList.toggle('hidden', !auto.week);
+  }
   const noteEl = _factoryChangeId ? document.getElementById('factory-note-' + _factoryChangeId) : null;
   // The owner is typing a note: a poll leaves the list (and the field) alone, so a phone
   // keyboard stays up. The list catches up on the next poll after the note closes or loses
@@ -26828,7 +26852,8 @@ function _factoryItemHtml(it) {
   else if (it.status === 'planned') buttons = `<button type="button" class="btn btn-primary btn-sm" data-id="${id}" onclick="factoryDecide(this.dataset.id, 'approve')">Approve</button>`
     + `<button type="button" class="btn btn-ghost btn-sm" data-id="${id}" onclick="factoryOpenChange(this.dataset.id)">Change</button>` + drop;
   else if (it.status === 'ready') buttons = `<button type="button" class="btn btn-primary btn-sm" data-id="${id}" onclick="factoryDecide(this.dataset.id, 'ship')">Ship</button>` + drop;
-  // A live item has no button: taking a change back out is not built yet.
+  // A live item can be taken back out, once there is a commit on main to take back.
+  else if (it.status === 'live' && typeof it.commit_sha === 'string' && it.commit_sha.trim()) buttons = `<button type="button" class="btn btn-ghost btn-sm" data-id="${id}" onclick="factoryDecide(this.dataset.id, 'undo')">Undo</button>`;
   const waiting = it.status === 'planned' || it.status === 'ready';
   const laneKey = it.lane || plan.lane;
   // An idea the planner would not take on: its summary says why.
@@ -26838,6 +26863,8 @@ function _factoryItemHtml(it) {
   const questions = Array.isArray(plan.questions) ? plan.questions.filter(q => typeof q === 'string' && q.trim()) : [];
   const steps = it.status === 'planned' ? factoryPlanSteps(plan) : [];
   const note = factoryItemNote(it);
+  // A live item: whether it went out with no tap, and what its check on the live site found.
+  const shipped = factoryShippedBy(it);
   // How long ago the item last changed; a missing or unreadable time shows nothing.
   const updated = typeof it.updated_at === 'string' && !isNaN(Date.parse(it.updated_at)) ? _adminTimeAgo(it.updated_at) : '';
   const prUrl = factoryPrUrl(it);
@@ -26851,10 +26878,11 @@ function _factoryItemHtml(it) {
     <div class="u-fw-semibold u-ws-pre-wrap u-wb-break-word">${text(it.text || '')}</div>
     ${plan.summary && (waiting || refused) ? `<div class="u-ws-pre-wrap u-wb-break-word">${text(plan.summary)}</div>` : ''}
     ${steps.map(s => `<div class="u-ws-pre-wrap u-wb-break-word">${text(s)}</div>`).join('')}
-    <div class="text-meta">${text(factoryStatusLabel(it))}${lane ? ' · ' + lane : ''}</div>
+    <div class="text-meta">${text(factoryShipLine(it) || factoryStatusLabel(it))}${shipped.label ? ' · ' + shipped.label : ''}${lane ? ' · ' + lane : ''}</div>
     ${updated ? `<div class="text-meta" data-factory-updated>Updated ${text(updated)}</div>` : ''}
     ${waiting ? questions.map(q => `<div class="u-ws-pre-wrap u-wb-break-word">Question: ${text(q)}</div>`).join('') : ''}
     ${note ? `<div class="${it.status === 'stuck' ? 'text-danger' : 'text-meta'} u-ws-pre-wrap u-wb-break-word">${text(note)}</div>` : ''}
+    ${shipped.failure ? `<div class="text-danger u-ws-pre-wrap u-wb-break-word">${text(shipped.failure)}</div>` : ''}
     ${pr}
     ${buttons ? `<div class="row-tight u-fw--wrap">${buttons}</div>` : ''}
     ${change}
@@ -26891,6 +26919,7 @@ async function factorySubmit() {
 
 async function factoryDecide(id, decision) {
   if (decision === 'drop' && !await showConfirm('Nothing more is done with this idea.', { title: 'Drop this idea?', confirmLabel: 'Drop' })) return;
+  if (decision === 'undo' && !await showConfirm('Take this change back off the live site?', { title: 'Undo this change?', confirmLabel: 'Undo' })) return;
   const buttons = _factoryRowButtons(id);
   _factoryHold(buttons, true);
   const ok = await _factoryCall('factory_decide', { p_id: id, p_decision: decision }, decision);
@@ -26927,6 +26956,22 @@ async function factoryTogglePause() {
   await _factoryCall('factory_set_paused', { p_paused: !paused }, paused ? 'resume the factory' : 'pause the factory');
   await loadAdminFactory();
   _factoryPausing = false;
+  btn.disabled = _factoryFails > 0;
+}
+
+// The "Ship safe changes by itself" switch. Turning it on asks first; turning it off does not.
+async function factoryToggleAutoShip() {
+  const btn = document.getElementById('factory-auto-btn');
+  const auto = factoryAutoShip(_factoryData);
+  if (!auto) return;
+  const on = !auto.on;
+  if (on && !await showConfirm('Safe changes will go live with no tap, be checked on the live site, and be undone if the check fails.',
+    { title: 'Ship safe changes by itself?', confirmLabel: 'Turn on', danger: false })) return;
+  _factoryAutoBusy = true;
+  btn.disabled = true;
+  await _factoryCall('factory_set_auto_ship', { p_on: on }, on ? 'turn on shipping by itself' : 'turn off shipping by itself');
+  await loadAdminFactory();
+  _factoryAutoBusy = false;
   btn.disabled = _factoryFails > 0;
 }
 
@@ -27041,6 +27086,53 @@ function factoryPrUrl(it) {
 function factoryItemNote(it) {
   const shows = ['stuck', 'ready', 'reviewing', 'dropped', 'live'];
   return !!it && shows.includes(it.status) && typeof it.last_error === 'string' ? it.last_error.trim() : '';
+}
+
+// VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
+// Where a shipping item stands, in plain words, from the runner's ship record (its stage,
+// a push in flight) and an undo in progress (plan.undo from the owner's tap, or ship.undo
+// once the runner started one); '' for an item that is not shipping. Anything missing or
+// unexpected reads as a ship that is just starting.
+function factoryShipLine(it) {
+  if (!it || it.status !== 'shipping') return '';
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+  const ship = obj(it.ship) || {};
+  const plan = obj(it.plan) || {};
+  if (plan.undo === true || obj(ship.undo)) return 'Undoing';
+  if (ship.pushing === true || ship.stage === 'deploying') return 'Going live';
+  if (ship.stage === 'checks') return 'Waiting for the tests';
+  if (ship.stage === 'watching') return 'Checking the live site';
+  return 'Getting ready to go live';
+}
+
+// VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
+// How a live item got there: `label` "Shipped by itself" when it went out with no tap,
+// else "Shipped by you" (also every item shipped before the switch existed); `failure` the
+// first sentence of a check on the live site that failed, or ''. Both '' on any other status.
+function factoryShippedBy(it) {
+  if (!it || it.status !== 'live') return { label: '', failure: '' };
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+  const ship = obj(it.ship) || {};
+  const check = obj(ship.check);
+  const first = check && check.ok === false && Array.isArray(check.failures)
+    ? check.failures.find(f => typeof f === 'string' && f.trim()) : undefined;
+  return { label: ship.auto === true ? 'Shipped by itself' : 'Shipped by you', failure: first ? first.trim() : '' };
+}
+
+// VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
+// The "Ship safe changes by itself" switch, from factory_list(): null when the state has
+// no such switch (a database from before it), else whether it is on, the words for its
+// state and its button, and while on this week's count ("3 of 10 shipped by itself this
+// week"; '' when either number is missing).
+function factoryAutoShip(data) {
+  const state = data && data.state;
+  if (!state || typeof state.auto_ship !== 'boolean') return null;
+  const today = data.today || {};
+  const num = v => typeof v === 'number' && Number.isFinite(v);
+  const on = state.auto_ship;
+  const week = on && num(today.auto_week) && num(today.auto_week_max)
+    ? today.auto_week + ' of ' + today.auto_week_max + ' shipped by itself this week' : '';
+  return { on, state: on ? 'On' : 'Off', button: on ? 'Turn off' : 'Turn on', week };
 }
 
 // VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).

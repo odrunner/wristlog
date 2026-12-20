@@ -2397,6 +2397,50 @@ export function factoryItemNote(it) {
   return !!it && shows.includes(it.status) && typeof it.last_error === 'string' ? it.last_error.trim() : '';
 }
 
+// Where a shipping item stands, in plain words, from the runner's ship record (its stage,
+// a push in flight) and an undo in progress (plan.undo from the owner's tap, or ship.undo
+// once the runner started one); '' for an item that is not shipping. Anything missing or
+// unexpected reads as a ship that is just starting.
+export function factoryShipLine(it) {
+  if (!it || it.status !== 'shipping') return '';
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+  const ship = obj(it.ship) || {};
+  const plan = obj(it.plan) || {};
+  if (plan.undo === true || obj(ship.undo)) return 'Undoing';
+  if (ship.pushing === true || ship.stage === 'deploying') return 'Going live';
+  if (ship.stage === 'checks') return 'Waiting for the tests';
+  if (ship.stage === 'watching') return 'Checking the live site';
+  return 'Getting ready to go live';
+}
+
+// How a live item got there: `label` "Shipped by itself" when it went out with no tap,
+// else "Shipped by you" (also every item shipped before the switch existed); `failure` the
+// first sentence of a check on the live site that failed, or ''. Both '' on any other status.
+export function factoryShippedBy(it) {
+  if (!it || it.status !== 'live') return { label: '', failure: '' };
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+  const ship = obj(it.ship) || {};
+  const check = obj(ship.check);
+  const first = check && check.ok === false && Array.isArray(check.failures)
+    ? check.failures.find(f => typeof f === 'string' && f.trim()) : undefined;
+  return { label: ship.auto === true ? 'Shipped by itself' : 'Shipped by you', failure: first ? first.trim() : '' };
+}
+
+// The "Ship safe changes by itself" switch, from factory_list(): null when the state has
+// no such switch (a database from before it), else whether it is on, the words for its
+// state and its button, and while on this week's count ("3 of 10 shipped by itself this
+// week"; '' when either number is missing).
+export function factoryAutoShip(data) {
+  const state = data && data.state;
+  if (!state || typeof state.auto_ship !== 'boolean') return null;
+  const today = data.today || {};
+  const num = v => typeof v === 'number' && Number.isFinite(v);
+  const on = state.auto_ship;
+  const week = on && num(today.auto_week) && num(today.auto_week_max)
+    ? today.auto_week + ' of ' + today.auto_week_max + ' shipped by itself this week' : '';
+  return { on, state: on ? 'On' : 'Off', button: on ? 'Turn off' : 'Turn on', week };
+}
+
 // A plan's steps as its pull request will number them ("1. ..."), so the owner approves
 // exactly what is published: text steps only, each on one line, blank ones left out.
 export function factoryPlanSteps(plan) {
