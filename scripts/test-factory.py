@@ -480,6 +480,36 @@ class LaneForDiff(unittest.TestCase):
                     lane, reasons = fl.lane_for_diff(["index.html", path], plan_lane)
                     self.assertEqual(lane, "never")
                     self.assertEqual(len(reasons), 1); self.assertIn(path, reasons[0])
+    def test_the_mirror_list_may_only_gain_names(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, fl.MIRROR_LIST), encoding="utf-8") as f:
+            real = f.read()
+        grown = real.replace("\n];", "\n  'brandNewHelper', '_another$1',\n];", 1)
+        self.assertTrue(fl.mirror_list_only_adds(real, grown))
+        self.assertTrue(fl.mirror_list_only_adds(real, real.replace("'moonPhaseTime',", "'moonPhaseTime', 'x',", 1)))
+        first = "const VERBATIM = [\n"
+        for why, new in (("the same", real), ("a name gone", real.replace("'isoWeek',", "'x',", 1)),
+                         ("a name swapped for a second copy of another", real.replace("'isoWeek',", "'escHtml',", 1)),
+                         ("one gone, two added", grown.replace("'isoWeek',", "", 1)),
+                         ("a name twice", grown.replace("'brandNewHelper',", "'brandNewHelper', 'isoWeek',")),
+                         ("an empty slot", grown.replace("'brandNewHelper',", "'brandNewHelper',,")),
+                         ("a missing comma", grown.replace("'brandNewHelper',", "'brandNewHelper'")),
+                         ("an odd space", grown.replace("'brandNewHelper',", "'brandNewHelper',\x1c")),
+                         ("windows line ends", grown.replace("\n", "\r\n")),
+                         ("an unreadable character", grown + "// \ufffd\n"),
+                         ("a comment in the list", grown.replace("'brandNewHelper',", "'brandNewHelper', // 'y'")),
+                         ("code in the list", grown.replace("'brandNewHelper',", "...[].concat('q'),")),
+                         ("a block comment", grown.replace("'brandNewHelper',", "/* 'isoWeek', */ 'q',")),
+                         ("a line after the list", grown + "VERBATIM.length = 0;\n"),
+                         ("a line before the list", "// x\n" + grown),
+                         ("ADAPTED grown too", grown.replace("const ADAPTED = [", "const ADAPTED = [ 'zz',")),
+                         ("a second list", grown + first + "];\n"), ("no list", grown.replace(first, "const V = [\n")),
+                         ("no end", grown.replace("\n];", "\n]")), ("not text", None)):
+            with self.subTest(why=why):
+                self.assertNotEqual(new, grown)
+                self.assertFalse(fl.mirror_list_only_adds(real, new))
+        self.assertFalse(fl.mirror_list_only_adds(None, grown))
+        self.assertFalse(fl.mirror_list_only_adds(grown.replace("'brandNewHelper',", "// c"), grown))
     def test_a_budget_json_edit_is_never_even_for_an_auto_plan(self):
         lane, reasons = fl.lane_for_diff(["tests/design-system-budget.json"], "auto", ["index.html"])
         self.assertEqual(lane, "never"); self.assertIn("tests/design-system-budget.json", reasons[0])
@@ -3704,7 +3734,8 @@ class BuildStep(TickBase):
                         "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
         self.origin = self.path("origin")
         self.git("init", "-q", "-b", "main", self.origin)
-        for rel, text in (("README.md", "one\n"), ("index.html", "<p>wear count</p>\n"), (".gitignore", "node_modules/\n")):
+        for rel, text in (("README.md", "one\n"), ("index.html", "<p>wear count</p>\n"), (".gitignore", "node_modules/\n"),
+                          (fl.MIRROR_LIST, MIRROR_FILE)):
             self.commit_origin(rel, text)
         p = mock.patch.object(fp, "CLONE_URL", "file://" + self.origin)
         p.start(); self.addCleanup(p.stop)
@@ -3927,6 +3958,12 @@ class BuildStep(TickBase):
         self.assert_round("stuck", 0, [".github/workflows/x.yml"])
         self.assertTrue(self.it()["last_error"].startswith(
             "This change touches something the factory never changes: "), self.it()["last_error"])
+    def test_the_mirror_list_at_build_time(self):
+        self.go(work=writes({"index.html": "x\n", fl.MIRROR_LIST: MIRROR_GROWN}))
+        self.assertNotEqual(self.it()["status"], "stuck"); self.assertIsNotNone(self.ref())
+        self.go(it=build_item(attempts=0), work=writes({fl.MIRROR_LIST: MIRROR_GROWN.replace(" 'fmtDate',", "")}))
+        self.assert_round("stuck", 0)
+        self.assertEqual(self.it()["last_error"], fb.NEVER_TEXT + fb.MIRROR_TEXT)
     def test_a_secret_in_the_change_is_stuck_and_written_nowhere(self):
         secret = FAKE_SECRETS["a GitHub token"]
         self.go(work=writes({"index.html": "const k = '%s';\n" % secret}))
@@ -4835,6 +4872,11 @@ def ours(sha, **over):
     return dict(dict(url=PR_URL, state="OPEN", headRefOid=sha, isCrossRepository=False, baseRefName="main"), **over)
 
 
+MIRROR_FILE = ("// guard\nconst VERBATIM = [\n  'escHtml', 'fmtDate',\n  'isoWeek',\n];\n\n"
+               "const ADAPTED = [\n  // why\n  'fmtMoney',\n];\nit('x', () => {});\n")
+MIRROR_GROWN = MIRROR_FILE.replace("  'isoWeek',\n", "  'isoWeek', 'factoryItemUpdated',\n  '_adminTimeAgo',\n")
+
+
 def review_item(sha, **over):
     r = dict(item(UID, "reviewing"), text=ITEM_TEXT, owner_note=OWNER_NOTE, plan=good_plan(), lane="auto",
              commit_sha=sha, branch="factory/11111111", pr_url=None, review=None)
@@ -4856,7 +4898,8 @@ class ReviewBase(TickBase):
                         "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
         self.origin = self.path("origin")
         self.git("init", "-q", "-b", "main", self.origin)
-        for rel, text in (("README.md", "one\n"), ("index.html", "<p>wear count</p>\n"), (".gitignore", "node_modules/\n")):
+        for rel, text in (("README.md", "one\n"), ("index.html", "<p>wear count</p>\n"), (".gitignore", "node_modules/\n"),
+                          (fl.MIRROR_LIST, MIRROR_FILE)):
             writes({rel: text})(self.origin)
             self.git("add", rel, cwd=self.origin)
             self.git("commit", "-q", "-m", "add " + rel, cwd=self.origin)
@@ -5183,6 +5226,27 @@ class ReviewStep(ReviewBase):
                 self.assert_nothing_pushed(); self.assertEqual(self.procs.claude_calls(), [])
                 self.assertFalse(any("worktree" in c["argv"] and "add" in c["argv"] for c in self.procs.calls))
                 self.assertIsNone(self.ref()); self.assertNotIn(secret, self.log_text() + json.dumps(it))
+    def test_names_added_to_the_mirror_list_pass_the_gates(self):
+        sha = self.change({"index.html": "x\n", fl.MIRROR_LIST: MIRROR_GROWN})
+        self.go(review_item(sha, lane="auto", plan=good_plan(files_expected=["index.html"])), ReviewerProc(good_review()),
+                gh={"create": FakeProc(out=PR_URL)})
+        it = self.it()
+        self.assertEqual((it["lane"], it["pr_url"]), ("auto", PR_URL)); self.assertNotEqual(it["status"], "stuck")
+    def test_any_other_change_to_the_mirror_check_is_stuck_and_never_pushed(self):
+        for why, new in (("a name removed", MIRROR_FILE.replace("'fmtDate',", "'newOne',")),
+                         ("a name moved to ADAPTED", MIRROR_FILE.replace(" 'fmtDate',", "").replace(
+                             "'fmtMoney',", "'fmtMoney', 'fmtDate',")),
+                         ("a name added to ADAPTED", MIRROR_FILE.replace("'fmtMoney',", "'fmtMoney', 'newOne',")),
+                         ("a test edited", MIRROR_GROWN.replace("it('x'", "it.skip('x'")),
+                         ("a name behind a comment", MIRROR_FILE.replace("'isoWeek',", "'n', // 'isoWeek',")),
+                         ("the file deleted", None)):
+            with self.subTest(why=why):
+                sha = (self.change({}, deletes=(fl.MIRROR_LIST,)) if new is None
+                       else self.change({"index.html": "x\n", fl.MIRROR_LIST: new}))
+                self.go(review_item(sha, review=fl.trim_review(good_review())), ReviewerProc(good_review()))
+                it = self.it()
+                self.assertEqual((it["status"], it["last_error"]), ("stuck", fb.NEVER_TEXT + fb.MIRROR_TEXT))
+                self.assert_nothing_pushed(); self.assertEqual(self.procs.claude_calls(), [])
     def test_the_gates_see_deleted_files_too(self):
         sha = self.change({}, deletes=(".gitignore",))
         self.go(review_item(sha, lane="auto", plan=good_plan(files_expected=["index.html"])), ReviewerProc(good_review()),

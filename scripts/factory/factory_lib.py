@@ -364,7 +364,8 @@ MAX_REASONS = 10
 # glob's "*" stays inside one file name.
 # They are the factory itself, the agents' settings, the test gates (CI, the
 # hooks, the design ratchets and the landing fence, the secret scan, the mirror
-# check) and the files that replace them (a vitest.config.ts is read before a
+# check, which alone may gain names in its list: MIRROR_LIST below) and the
+# files that replace them (a vitest.config.ts is read before a
 # .js one), and files that change what git or npm do.
 NEVER_PATHS = (".claude/", ".mcp.json", "scripts/factory/", "scripts/git-hooks/", ".github/",
                "claude.md", ".well-known/", ".npmrc", "build.json",
@@ -386,6 +387,42 @@ APPROVAL_PATHS = ("sql/", "supabase/", "android/", "ios/", "infra/", "scripts/",
 # Tests and docs never count as outside the plan.
 TESTS_AND_DOCS = ("tests/", "e2e/", "docs/", "wrotate_test.js")
 _PATH_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+# The one never-path with an exception: the mirror check's VERBATIM list. A
+# page change that adds a helper has to add its name there, so the runner lets
+# a change to this file through when mirror_list_only_adds() says it did only
+# that (same spelling only; any other letter case stays never).
+MIRROR_LIST = "tests/mirror-drift.test.js"
+_MIRROR_OPEN = "const VERBATIM = [\n"
+_MIRROR_NAME = re.compile(r"'[A-Za-z_$][A-Za-z0-9_$]*'")
+
+
+def _mirror_parts(text):
+    """(the text before the VERBATIM list, its names, the text after), or None
+    when there is not exactly one list or it holds anything but quoted names,
+    commas and blank space (a comment could hide a name)."""
+    if not isinstance(text, str) or text.count(_MIRROR_OPEN) != 1 or "\ufffd" in text:
+        return None
+    head, rest = text.split(_MIRROR_OPEN)
+    end = rest.find("\n];")
+    if end < 0:
+        return None
+    block = rest[:end]
+    # Plain spaces, tabs and line ends only, and one comma after each name.
+    if not re.fullmatch(r"[ \t\n]*(?:N[ \t]*,[ \t\n]*)*(?:N[ \t\n]*)?", _MIRROR_NAME.sub("N", block)):
+        return None
+    return head, [n[1:-1] for n in _MIRROR_NAME.findall(block)], rest[end:]
+
+
+def mirror_list_only_adds(old, new) -> bool:
+    """True when `new` (the mirror check after a change) differs from `old`
+    only by names added to its VERBATIM list: every old name is still there,
+    at least one is new, none is there twice, and every character outside the list
+    is the same (so nothing moves to ADAPTED, which is not compared)."""
+    a, b = _mirror_parts(old), _mirror_parts(new)
+    if not a or not b or a[0] != b[0] or a[2] != b[2] or len(b[1]) <= len(a[1]):
+        return False
+    # No name twice (the check itself fails on one), and no old name gone.
+    return len(set(b[1])) == len(b[1]) and set(a[1]) <= set(b[1])
 
 
 def _matches(path: str, rule: str) -> bool:
