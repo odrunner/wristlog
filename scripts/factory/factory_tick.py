@@ -17,10 +17,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import shutil
 import signal
 import subprocess
 import sys
+import time as _time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -38,8 +40,19 @@ CLAUDE_BIN = "/opt/homebrew/bin/claude"
 SETTINGS_DIR = os.path.dirname(os.path.abspath(__file__))
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 # A lock older than this is stale whatever its pid (a pid can be reused after
-# a restart); the longest step runs 90 minutes.
-LOCK_STALE_MIN = 120
+# a restart). The longest step, a build, holds the lock for up to about 170
+# minutes when every one of its timeouts runs out (R23; the test
+# test_the_longest_step_fits_under_the_stale_lock_age adds them up).
+LOCK_STALE_MIN = 180
+# How long the tick waits for a killed process to go (wait_process), and the
+# timeout of one database call.
+KILL_WAIT_S = 10
+REST_TIMEOUT_S = 20
+# R24: every agent run carries WROTATE_FACTORY_RUN=<24 random hex> in its
+# environment; the sweep after the run stops what still carries it.
+RUN_MARKER = "WROTATE_FACTORY_RUN"
+PS, LSOF = "/bin/ps", "/usr/sbin/lsof"
+SWEEP_TRIES, SWEEP_PAUSE_S, LIST_TIMEOUT_S = 3, 1.0, 10
 # After a refused sign-in the queue waits this long before an agent is tried again.
 AUTH_RETRY_MIN = 60
 # Runs an item may have in 24 hours before it is set stuck instead of tried again:
@@ -132,7 +145,7 @@ def rest(method, path, params=None, body=None, prefer=None):
     if prefer:
         req.add_header("Prefer", prefer)
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
+        with urllib.request.urlopen(req, timeout=REST_TIMEOUT_S) as resp:
             raw = resp.read().decode()
     except urllib.error.HTTPError as e:
         detail = e.read().decode(errors="replace")[:200]
@@ -169,8 +182,8 @@ def _kill_group(pid) -> None:
 
 def wait_process(proc, input_text, timeout_s) -> dict:
     """Feed a started process its input and wait; then kill its whole group,
-    whether it ended or timed out (R19 lock 1: nothing an agent started in its
-    group outlives its run; a child that left the group is stopped by the seal)."""
+    whether it ended or timed out. For an agent, sweep_processes then looks
+    for what left the group (R24)."""
     try:
         out, err = proc.communicate(input_text, timeout=timeout_s)
         _kill_group(proc.pid)
@@ -179,10 +192,80 @@ def wait_process(proc, input_text, timeout_s) -> dict:
     except subprocess.TimeoutExpired:
         _kill_group(proc.pid)
         try:
-            proc.communicate(timeout=10)
+            proc.communicate(timeout=KILL_WAIT_S)
         except subprocess.TimeoutExpired:
             pass
         return {"rc": None, "out": "", "err": "", "timed_out": True, "pid": proc.pid}
+
+
+# ── the sweep after an agent's run (R24) ──────────────────────────────────────
+def _listing(argv) -> str:
+    """The output of a listing tool, "" when it is missing or fails."""
+    try:
+        r = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
+                           timeout=LIST_TIMEOUT_S, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"})
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout or ""
+
+
+def _marked_pids(marker: str) -> set:
+    """This account's processes whose environment holds RUN_MARKER=<marker>.
+    ps -E shows the environment of a process only where macOS hands it over:
+    measured on this Mac, python and node yes, /bin/sh, /bin/zsh and
+    /bin/sleep no. The marker is random per run and never on a command line
+    the runner writes, so a word in the arguments that matches is the run's
+    own doing too."""
+    word = f"{RUN_MARKER}={marker}"
+    pids = set()
+    for line in _listing([PS, "-Eww", "-x", "-o", "pid=,command="]).splitlines():
+        parts = line.split()
+        if len(parts) > 1 and parts[0].isdigit() and word in parts[1:]:
+            pids.add(int(parts[0]))
+    return pids
+
+
+def _pids_in(folder: str) -> set:
+    """This account's processes whose current folder is `folder` or below it
+    (lsof; nothing when lsof is missing)."""
+    if not folder:
+        return set()
+    root = os.path.realpath(folder)
+    pids, pid = set(), None
+    for line in _listing([LSOF, "-a", "-u", str(os.getuid()), "-d", "cwd", "-Fpn"]).splitlines():
+        if line[:1] == "p" and line[1:].isdigit():
+            pid = int(line[1:])
+        elif line[:1] == "n" and pid is not None and (line[1:] == root or line[1:].startswith(root + "/")):
+            pids.add(pid)
+    return pids
+
+
+def sweep_processes(marker: str, folder: str, pgid=None, tries=SWEEP_TRIES, pause_s=SWEEP_PAUSE_S) -> int:
+    """R24, best effort: stop what an agent's run left running. SIGKILL the
+    run's process group (`pgid`), then, up to `tries` times `pause_s` apart
+    until nothing is found, every process of this account whose environment
+    holds this run's marker or whose current folder is under `folder`.
+    Returns how many such processes are still there at the end (0 normally).
+    Never this process or its parent. A process that scrubbed its
+    environment (or runs a binary whose environment macOS does not show),
+    left the folder and left the group is not seen and stays: it keeps its
+    box, and the folder path it may write is never used again (R20)."""
+    if not isinstance(marker, str) or not re.fullmatch(r"[0-9a-f]{24}", marker):
+        raise ValueError("the run marker is not 24 hex characters")
+    if pgid:
+        _kill_group(pgid)
+    spare = {0, 1, os.getpid(), os.getppid()}
+    for _ in range(tries):
+        found = (_marked_pids(marker) | _pids_in(folder)) - spare
+        if not found:
+            return 0
+        for pid in found:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+        _time.sleep(pause_s)
+    return len((_marked_pids(marker) | _pids_in(folder)) - spare)
 
 
 # ── sign-in ───────────────────────────────────────────────────────────────────
@@ -285,11 +368,15 @@ def run_agent(role, item, workdir, timeout_s, prompt_vars=None) -> dict:
     prompt = re.sub(r"__[A-Z_]+__", lambda m: str(values.get(m.group(0), m.group(0))), template)
 
     started = _now()
+    marker = secrets.token_hex(12)
     try:
-        child = popen(argv, fl.agent_env(_home(), token), workdir)
+        child = popen(argv, dict(fl.agent_env(_home(), token), **{RUN_MARKER: marker}), workdir)
     except OSError as e:                     # the process never started: no run to record
         return _fail(f"could not start the agent: {type(e).__name__}: {_scrub(str(e))[:200]}")
     proc = wait_process(child, prompt, timeout_s)
+    left = sweep_processes(marker, workdir, pgid=child.pid)
+    if left:
+        log_line(f"{role} {item['id']}: {left} processes it started could not be stopped")
     if proc["timed_out"]:
         result = {"ok": False, "cost_usd": 0.0, "limit_hit": False, "text": "timed out"}
     else:
@@ -368,8 +455,9 @@ def run_step(item, role, pre_status, in_status, workdir, prompt_vars=None) -> di
         result = run_agent(role, claimed[0], workdir, fl.ROLE_TIMEOUT_MIN[in_status] * 60, prompt_vars)
     if result.get("started") is False:
         # Claimed and put back again on every tick until it can start: one line an hour.
-        line = once_an_hour("did-not-start", _put_back(item["id"], role, pre_status, in_status,
-                                                       "did not start (" + result["text"] + ")"))
+        key = "did-not-start-%s-%s" % (role, item["id"] if UUID_RE.fullmatch(str(item["id"])) else "other")
+        line = once_an_hour(key, _put_back(item["id"], role, pre_status, in_status,
+                                           "did not start (" + result["text"] + ")"))
         if line:
             log_line(line)
         return dict(result, claimed=True, why=result["text"])
@@ -427,8 +515,8 @@ def do_recover(item, now) -> str:
     if not moved:
         return f"recover {item['id']}: skipped, its status changed meanwhile"
     line = f"recover {item['id']}: {item['status']} -> {status}; work folder {remove_workdir(item['id'])}"
-    if item["status"] == "building":            # its folder and any commit of the stopped round
-        line += "; build folder " + fb.forget_build(item["id"], sys.modules[__name__])
+    if item["status"] == "building":            # every build folder (R20) and the stopped round's commit
+        line += "; build folders " + fb.forget_build(item["id"], sys.modules[__name__])
     return line
 
 
@@ -528,10 +616,12 @@ def _tick_locked(now: datetime) -> str:
             if state.get("auth_ok") is not False and set_auth(False, now):
                 return "auth: no sign-in token in ~/.config/wrotate/claude-agent.env; idle until one is saved"
             return "idle: no sign-in token"
-        if state.get("note") == ERROR_NOTE:
-            _set_state({"note": None})
         until = state.get("backoff_until")
-        if state.get("auth_ok") is False and not (until and now < fl._parse_iso(until)):
+        waiting = bool(until and now < fl._parse_iso(until))
+        note = state.get("note") or ""
+        if note == ERROR_NOTE or (note.startswith(fb.MACHINE_NOTE) and not waiting):
+            _set_state({"note": None})
+        if state.get("auth_ok") is False and not waiting:
             # A token is there and no refusal is being waited out: unknown until the next run says.
             rest("PATCH", "factory_state", {"id": "eq.1", "auth_ok": "is.false"}, {"auth_ok": None})
         step = fl.next_action(items, state, runs, now, can=CAN)

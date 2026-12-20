@@ -1,9 +1,13 @@
 """AI factory: the builder's folder and the build step.
 
-A builder works in ~/.local/share/wrotate-factory/build/<item-id>/, a
-STANDALONE repository (its own .git directory) cloned from the trusted clone,
-never a linked worktree of it: a linked worktree would make the trusted
-clone's .git writable from inside the builder's box.
+A builder works in ~/.local/share/wrotate-factory/build/<item-id>.<12 random
+hex>/, a STANDALONE repository (its own .git directory) cloned from the
+trusted clone, never a linked worktree of it: a linked worktree would make
+the trusted clone's .git writable from inside the builder's box. Every round
+gets a folder path never used before (R20): a process an earlier round left
+running keeps a box that may write its own round's path, and nothing the
+runner does without a box ever happens at that path again. One build runs at
+a time, so every child of build/ and sealed/ is removed when a build starts.
 
 The runner makes the folder and installs the test dependencies BEFORE any
 agent touches it. Once a builder has run, everything in the folder, .git
@@ -14,9 +18,15 @@ way); its work leaves the folder only as a snapshot the runner takes with the
 TRUSTED clone as the repository and the folder as a plain tree of files
 (snapshot_tree, design R17), behind four locks (R19): the agent's process
 group is killed when its run ends (the tick's wait_process), the folder is
-sealed (renamed to sealed/<item-id>, where no box may write), inspected
-without following a link, and read by git under sandbox-exec. Removing the
-folder is a plain rmtree.
+sealed (renamed to sealed/<same name>, where no box may write), inspected
+without following a link, and read by git under sandbox-exec. Lock 1 became
+the tick's sweep (R24), best effort. Removing a folder moves it under sealed/
+first, so nothing still running can write into it while it is removed.
+
+A failure of the Mac Mini rather than of the builder (the folder cannot be
+made, npm ci fails or hangs, git times out or the disk is full while the
+work is read, sandbox-exec is missing) puts the item back uncounted and makes
+the factory wait 15 minutes, with a note in the Admin tab (R23).
 
 The tick passes itself in as `t`, as it does for factory_plan.py. make_tree
 also works without it: containment-check.sh makes its scratch folder with it.
@@ -26,11 +36,13 @@ from __future__ import annotations
 
 import json
 import os
-import pwd
+import re
+import secrets
 import shutil
 import stat
 import subprocess
 import tempfile
+from datetime import timedelta
 
 import factory_lib as fl
 import factory_plan as fp
@@ -49,9 +61,27 @@ ERROR_CAP = 600
 FACTORY_NAME, FACTORY_EMAIL = "WRotate factory", "admin@bereket.work"
 NEVER_TEXT = "This change touches something the factory never changes: "
 TOO_LARGE = "The change is too large to check."
-COULD_NOT_READ = "The builder's work could not be read"
 WITHHELD = ("The change was stopped, and the reason is not shown here "
             "because it quotes text that looks like a secret.")
+NOT_READ = "The builder's work could not be read."
+REPLACED = "The builder's folder was replaced when its run ended; nothing in it was read."
+MISSING = "The builder's folder was missing when its run ended."
+# R23: a failure of the machine makes the factory wait this long; the note
+# shown in the Admin tab starts with MACHINE_NOTE.
+MACHINE_WAIT_MIN = 15
+MACHINE_NOTE = "Waiting 15 minutes: "
+SET_UP = "the Mac Mini could not set up a builder's folder"
+READ_WORK = "the Mac Mini could not read the builder's work"
+# A round's folder name: <item-id>.<12 hex>.
+SUFFIX_RE = re.compile(r"[0-9a-f]{12}")
+
+
+class MachineError(RuntimeError):
+    """A failure of the Mac Mini, not of the builder: never counted as a round."""
+
+
+class TamperError(RuntimeError):
+    """The builder's folder was swapped for something else while it was sealed."""
 
 
 def build_root(t) -> str:
@@ -73,21 +103,29 @@ def _run(argv, env, cwd, input_text, timeout_s) -> dict:
     return {"rc": r.returncode, "out": r.stdout or "", "err": r.stderr or "", "timed_out": False, "pid": None}
 
 
-def _git_out(run, args, env, cwd, sub=None, box=()) -> str:
+def _git_out(run, args, env, cwd, sub=None, box=(), git=None, ok=(0,)) -> str:
     """One git command (factory_plan's hardened GIT prefix, after `box`, the
-    sandbox-exec words when it runs boxed); its output, or RuntimeError.
-    `sub` names the command in the reason (default: the first argument after
-    any -C)."""
+    sandbox-exec words when it runs boxed, with `git` as the binary when
+    given); its output, or RuntimeError. MachineError when the machine is to
+    blame: git did not start or ran out of time, the disk is full, or
+    sandbox-exec itself refused. `sub` names the command in the reason
+    (default: the first argument after any -C); `ok` lists the exit codes
+    that are not a failure."""
     sub = sub or (args[0] if args[0] != "-C" else args[2])
+    argv = list(box) + [git or fp.GIT[0]] + fp.GIT[1:] + args
     try:
-        r = run(list(box) + fp.GIT + args, env, cwd, "", fp.GIT_TIMEOUT_S)
+        r = run(argv, env, cwd, "", fp.GIT_TIMEOUT_S)
     except OSError as e:
-        raise RuntimeError(f"could not start git: {type(e).__name__}: {e}") from None
+        raise MachineError(f"could not start git: {type(e).__name__}: {e}") from None
     if r["timed_out"]:
-        raise RuntimeError(f"git {sub} took longer than {fp.GIT_TIMEOUT_S} s")
-    if r["rc"] != 0:
-        first = (r["err"].strip().splitlines() or [""])[0][:200]
-        raise RuntimeError(f"git {sub} failed (exit {r['rc']}): {first}")
+        raise MachineError(f"git {sub} took longer than {fp.GIT_TIMEOUT_S} s")
+    if r["rc"] not in ok:
+        err = r["err"].strip()
+        first = (err.splitlines() or [""])[0][:200]
+        why = f"git {sub} failed (exit {r['rc']}): {first}"
+        if "No space left on device" in err or (box and err.startswith("sandbox-exec:")):
+            raise MachineError(why)
+        raise RuntimeError(why)
     return r["out"].strip()
 
 
@@ -131,36 +169,42 @@ def _sbpl(path: str) -> str:
     return '"' + path.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def _homes(env: dict) -> list:
-    """The home folders whose files a boxed snapshot may not read: the one the
-    caller's environment names and this account's own."""
-    homes = {os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)}
-    if env.get("HOME"):
-        homes.add(os.path.realpath(env["HOME"]))
-    return sorted(homes)
+def git_binary(env: dict, run=None) -> tuple:
+    """(git's exec path, the real git binary), asked of git itself outside any
+    box: /usr/bin/git on this Mac is xcrun's stand-in, which a box that lets
+    in nothing but git cannot run. MachineError when it cannot be found."""
+    exec_path = os.path.realpath(_git_out(run or _run, ["--exec-path"], env, "/", sub="--exec-path"))
+    binary = os.path.realpath(os.path.join(exec_path, "git"))
+    if not (os.path.isabs(exec_path) and os.path.isfile(binary) and os.access(binary, os.X_OK)):
+        raise MachineError(f"git's own binary was not found under {exec_path}")
+    return exec_path, binary
 
 
-def snapshot_profile(folder: str, trusted: str, tmp: str, homes) -> str:
-    """The sandbox-exec profile of a snapshot's git calls (R19 lock 4): no
-    network; nothing under a home folder is read except the folder, the
-    trusted clone and the temporary folder; nothing is written except the
-    trusted clone's .git and the temporary folder. The folders above those
-    three stay readable as folders only (their own entry, not what is below
-    them): git finds its current folder through them, and is refused without.
-    Real paths only: the sandbox judges the path a call really reaches, a
-    link's target included."""
+def snapshot_profile(folder: str, trusted: str, tmp: str, git: str, exec_path: str) -> str:
+    """The sandbox-exec profile of a snapshot's git calls (R19 lock 4, R21):
+    everything is refused unless named. Allowed: what every process needs
+    (Apple's system.sb), running and reading git's own binary and files,
+    reading the folder, the trusted clone and the temporary folder, seeing
+    (not reading) the folders above those three (git finds its current
+    folder through them and is refused without), and writing only the
+    trusted clone's object store and the temporary folder. No network. Real
+    paths only: the sandbox judges the path a call really reaches, a link's
+    target included."""
     above = set()
     for p in (folder, trusted, tmp):
         while os.path.dirname(p) != p:
             p = os.path.dirname(p)
             above.add(p)
-    allow_read = " ".join([f"(literal {_sbpl(p)})" for p in sorted(above)] +
-                          [f"(subpath {_sbpl(p)})" for p in (folder, trusted, tmp)])
-    deny_read = " ".join(f"(subpath {_sbpl(h)})" for h in homes)
-    allow_write = f'(subpath {_sbpl(os.path.join(trusted, ".git"))}) (subpath {_sbpl(tmp)}) (literal "/dev/null")'
-    return ("(version 1)\n(allow default)\n(deny network*)\n"
-            f"(deny file-read* {deny_read})\n(allow file-read* {allow_read})\n"
-            f"(deny file-write*)\n(allow file-write* {allow_write})\n")
+    share = os.path.join(os.path.dirname(os.path.dirname(git)), "share", "git-core")
+    git_files = f"(literal {_sbpl(git)}) (subpath {_sbpl(exec_path)}) (subpath {_sbpl(share)})"
+    places = " ".join(f"(subpath {_sbpl(p)})" for p in (folder, trusted, tmp))
+    seen = " ".join(f"(literal {_sbpl(p)})" for p in sorted(above))
+    writes = (f'(subpath {_sbpl(os.path.join(trusted, ".git", "objects"))}) (subpath {_sbpl(tmp)}) '
+              '(literal "/dev/null")')
+    return ('(version 1)\n(deny default)\n(import "system.sb")\n'
+            f"(allow process-exec (literal {_sbpl(git)}))\n(allow file-read* {git_files})\n"
+            f"(allow file-read* {places})\n(allow file-read-metadata {seen})\n"
+            f"(allow file-write* {writes})\n(deny network*)\n")
 
 
 def snapshot_tree(trusted_repo: str, folder: str, base: str, env: dict, run=None) -> str:
@@ -179,26 +223,38 @@ def snapshot_tree(trusted_repo: str, folder: str, base: str, env: dict, run=None
     (tree_problems refuses it), never read through. Every git call runs under
     sandbox-exec (snapshot_profile), so a link that appears while git walks
     the folder still reads nothing outside it; no sandbox, no snapshot.
-    build.json at the folder's root is left out by a pathspec, which no
-    .gitignore in the folder can undo. A `folder` that is a link, reached
-    through one, or not a folder is refused. RuntimeError on any failure; the
-    temporary folder is always removed."""
+    build.json and node_modules at the folder's root are left out by a
+    pathspec, which no .gitignore in the folder can undo (node_modules is
+    what the inspection does not walk). A `folder` that is a link, reached
+    through one, or not a folder is refused. RuntimeError on any failure
+    (MachineError when the machine is to blame); the temporary folder is
+    always removed."""
     run = run or _run
     if os.path.islink(folder) or not os.path.isdir(folder) or os.path.realpath(folder) != os.path.abspath(folder):
         raise RuntimeError(f"{folder} is not a plain folder")
-    tmp = os.path.realpath(tempfile.mkdtemp(prefix="factory-snapshot-"))
+    if not os.access(SANDBOX_EXEC, os.X_OK):
+        raise MachineError(f"{SANDBOX_EXEC} is missing")
     try:
+        tmp = os.path.realpath(tempfile.mkdtemp(prefix="factory-snapshot-"))
+    except OSError as e:
+        raise MachineError(f"no temporary folder: {type(e).__name__}: {e}") from None
+    try:
+        exec_path, git = git_binary(env, run)
         senv = dict(env, GIT_INDEX_FILE=os.path.join(tmp, "index"),
                     GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
-        box = [SANDBOX_EXEC, "-p", snapshot_profile(folder, os.path.realpath(trusted_repo), tmp, _homes(env))]
+        box = [SANDBOX_EXEC, "-p", snapshot_profile(folder, os.path.realpath(trusted_repo), tmp, git, exec_path)]
         pre = ["--git-dir", os.path.join(trusted_repo, ".git"), "--work-tree", folder,
                "-c", "core.symlinks=true", "-c", "core.excludesFile=/dev/null",
                "-c", "core.attributesFile=/dev/null"]
-        _git_out(run, pre + ["read-tree", base], senv, tmp, sub="read-tree", box=box)
+        _git_out(run, pre + ["read-tree", base], senv, tmp, sub="read-tree", box=box, git=git)
         # cwd = the folder, so "." is its root; --git-dir stops any search.
-        _git_out(run, pre + ["add", "-A", "--", ".", ":(top,exclude)" + BUILD_FILE], senv, folder,
-                 sub="add", box=box)
-        return _git_out(run, pre + ["write-tree"], senv, tmp, sub="write-tree", box=box)
+        # git refuses an exclude pathspec that names an ignored path, and does
+        # not read an ignored one anyway: only what is not ignored is excluded.
+        ignored = _git_out(run, pre + ["check-ignore", "--no-index", "--", BUILD_FILE, "node_modules"], senv,
+                           folder, sub="check-ignore", box=box, git=git, ok=(0, 1)).splitlines()
+        keep_out = [":(top,exclude)" + p for p in (BUILD_FILE, "node_modules") if p not in ignored]
+        _git_out(run, pre + ["add", "-A", "--", "."] + keep_out, senv, folder, sub="add", box=box, git=git)
+        return _git_out(run, pre + ["write-tree"], senv, tmp, sub="write-tree", box=box, git=git)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -209,6 +265,8 @@ def inspect_folder(folder: str):
     what is wrong: a FIFO, socket or device; a .git below the root; more than
     20,000 entries; more than 200 MB of plain files. Links are left for git to
     record and tree_problems to refuse."""
+    if os.path.islink(folder) or not os.path.isdir(folder):
+        return "a folder that is not a plain folder"
     entries, size, todo = 0, 0, [""]
     while todo:
         rel = todo.pop()
@@ -242,33 +300,55 @@ def inspect_folder(folder: str):
     return None
 
 
-def _folder(item_id, t, root=None):
-    """(<root>/<item-id> by realpath, None), or (None, why not): a full UUID,
-    and a direct child of the root (build/ unless named), as remove_workdir
-    checks."""
-    if not isinstance(item_id, str) or not t.UUID_RE.fullmatch(item_id):
-        return None, "the item id is not a UUID"
-    named = root or build_root(t)
-    root = os.path.realpath(named)
-    path = os.path.join(root, item_id)
+def _suffix() -> str:
+    return secrets.token_hex(6)
+
+
+def _round_id(name, t):
+    """The item id of a round's folder name <item-id>.<12 hex>, else None."""
+    if not isinstance(name, str):
+        return None
+    item_id, dot, suffix = name.partition(".")
+    if dot and t.UUID_RE.fullmatch(item_id) and SUFFIX_RE.fullmatch(suffix):
+        return item_id
+    return None
+
+
+def _folder(name, t, root):
+    """(<root>/<name>, None), or (None, why not): `name` must be a round's
+    folder name, or a bare item id (the containment check's own folder), and
+    the path a direct child of the root by realpath unless it is a link."""
+    if _round_id(name, t) is None and not (isinstance(name, str) and t.UUID_RE.fullmatch(name)):
+        return None, "the folder name is not <item-id>.<12 hex>"
+    real_root = os.path.realpath(root)
+    path = os.path.join(real_root, name)
     if not os.path.islink(path):
         real = os.path.realpath(path)
-        if os.path.dirname(real) != root or os.path.basename(real) != item_id:
-            return None, f"the folder resolves outside {os.path.basename(named)}/"
+        if os.path.dirname(real) != real_root or os.path.basename(real) != name:
+            return None, f"the folder resolves outside {os.path.basename(root)}/"
     return path, None
 
 
-def open_worktree(item_id: str, t) -> tuple:
-    """Make build/<item-id>/ from the trusted clone at its current HEAD, on the
-    branch factory/<first 8 of the id>, and install the test dependencies.
-    Returns (folder, base SHA). The caller refreshes the trusted clone first.
-    Any failure leaves no folder behind and raises RuntimeError."""
-    folder, why = _folder(item_id, t)
+def open_worktree(item_id: str, t, name=None) -> tuple:
+    """Make build/<name>/ (a new <item-id>.<12 random hex> unless named) from
+    the trusted clone at its current HEAD, on the branch factory/<first 8 of
+    the id>, and install the test dependencies. Returns (folder, base SHA).
+    The caller refreshes the trusted clone first. Any failure leaves no
+    folder behind and raises RuntimeError."""
+    if not isinstance(item_id, str) or not t.UUID_RE.fullmatch(item_id):
+        raise RuntimeError("the item id is not a UUID")
+    name = f"{item_id}.{_suffix()}" if name is None else name
+    if _round_id(name, t) != item_id:
+        raise RuntimeError("the folder name is not <item-id>.<12 hex> for this item")
+    root = build_root(t)
+    if os.path.islink(root):
+        raise RuntimeError("the build folder is a link")
+    os.makedirs(root, exist_ok=True)
+    folder, why = _folder(name, t, root)
     if why:
         raise RuntimeError(why)
     if os.path.lexists(folder):
-        raise RuntimeError("a build folder for this item already exists")
-    os.makedirs(os.path.dirname(folder), exist_ok=True)
+        raise RuntimeError("a build folder of that name already exists")
     base = make_tree(fp.clone_dir(t), folder, fl.branch_name(item_id), fp._git_env(t), run=t.run_process)
     # The lock file decides what is installed; --ignore-scripts: no package's
     # install script runs, here outside any box.
@@ -284,46 +364,79 @@ def open_worktree(item_id: str, t) -> tuple:
     except OSError as e:
         why = f"could not start npm ci: {type(e).__name__}: {e}"
     if why:
-        close_worktree(item_id, t)
+        _discard(folder, t)
         raise RuntimeError(why)
     return folder, base
 
 
-def close_worktree(item_id: str, t) -> str:
-    """Delete build/<item-id>/ and sealed/<item-id>/: "removed" (either was
-    there), "none" or "refused: why" (then neither is touched). Safe to call
-    twice. No git command runs (the folder is untrusted by now); a link at a
-    folder's place is unlinked, never followed."""
-    folders = []
+def _children(t, keep):
+    """(path, None) for every child of build/ and sealed/ for which keep(name)
+    is true, or (None, why) once when a root is a link (then nothing)."""
+    found = []
     for root in (build_root(t), sealed_root(t)):
-        folder, why = _folder(item_id, t, root)
-        if why:
-            return "refused: " + why
-        folders.append(folder)
-    gone = "none"
-    for folder in folders:
-        if _remove(folder):
-            gone = "removed"
-    return gone
+        if os.path.islink(root):
+            return None, f"the {os.path.basename(root)} folder is a link"
+        if os.path.isdir(root):
+            found += [os.path.join(root, n) for n in sorted(os.listdir(root)) if keep(n)]
+    return found, None
 
 
-def _remove(path: str) -> bool:
+def close_worktree(item_id: str, t) -> str:
+    """Delete every folder of the item's rounds, build/<item-id>.* and
+    sealed/<item-id>.* (and a bare <item-id>): "removed" (one was there),
+    "none" or "refused: why" (then nothing is touched). Safe to call twice.
+    No git command runs (the folders are untrusted); a link is unlinked,
+    never followed."""
+    if not isinstance(item_id, str) or not t.UUID_RE.fullmatch(item_id):
+        return "refused: the item id is not a UUID"
+    found, why = _children(t, lambda n: n == item_id or n.startswith(item_id + "."))
+    if why:
+        return "refused: " + why
+    for path in found:
+        _discard(path, t)
+    return "removed" if found else "none"
+
+
+def clear_build(t) -> str:
+    """R20: remove EVERY child of build/ and sealed/ (one build runs at a
+    time, so nothing there is in use). A link is unlinked, never followed.
+    "" when done, else why not."""
+    found, why = _children(t, lambda n: True)
+    if why:
+        return why
+    for path in found:
+        _discard(path, t)
+    return ""
+
+
+def _discard(path: str, t) -> None:
+    """Remove one child of build/ or sealed/. A folder in build/ is first
+    moved under sealed/, where no box may write, so a process still writing
+    into it cannot keep the removal from finishing."""
     if os.path.islink(path) or (os.path.lexists(path) and not os.path.isdir(path)):
         os.unlink(path)
-        return True
+        return
     if not os.path.isdir(path):
-        return False
+        return
+    if os.path.realpath(os.path.dirname(path)) != os.path.realpath(sealed_root(t)):
+        os.makedirs(sealed_root(t), exist_ok=True)
+        gone = os.path.join(os.path.realpath(sealed_root(t)), ".gone-" + _suffix())
+        os.rename(path, gone)
+        path = gone
     _rmtree(path)
-    return True
 
 
-def seal_folder(item_id: str, t) -> str:
-    """R19 lock 2: move build/<item-id> to sealed/<item-id> and return the new
+def seal_folder(name: str, t) -> str:
+    """R19 lock 2: move build/<name> to sealed/<name> and return the new
     path. A box's write allowance names the old path, and the sandbox judges a
     write by the path a file has now, so nothing the builder left running can
-    change the folder any more. A leftover sealed/<item-id> is removed first.
+    change the folder any more. `name` is a round's folder name; a bare item
+    id is accepted for containment-check.sh. A leftover sealed/<name> is
+    removed first. After the rename the sealed path must be a real folder
+    (the check before the rename can be raced; nothing can write sealed/):
+    anything else is unlinked, never followed, and TamperError is raised.
     RuntimeError or OSError when it cannot be done."""
-    src, why = _folder(item_id, t, build_root(t))
+    src, why = _folder(name, t, build_root(t))
     if why:
         raise RuntimeError(why)
     if os.path.islink(src) or not os.path.isdir(src):
@@ -332,30 +445,15 @@ def seal_folder(item_id: str, t) -> str:
     if os.path.islink(root):
         raise RuntimeError("the sealed folder is a link")
     os.makedirs(root, exist_ok=True)
-    dst, why = _folder(item_id, t, root)
+    dst, why = _folder(name, t, root)
     if why:
         raise RuntimeError(why)
-    _remove(dst)
+    _discard(dst, t)
     os.rename(src, dst)
+    if not stat.S_ISDIR(os.lstat(dst).st_mode):
+        _discard(dst, t)
+        raise TamperError("the build folder was replaced while it was sealed")
     return dst
-
-
-def tidy_build(t) -> str:
-    """Remove what does not belong in build/ and sealed/: every direct child
-    that is not a UUID-named real folder. A link is unlinked, never followed.
-    "" when done, else why not."""
-    for root in (build_root(t), sealed_root(t)):
-        if os.path.islink(root):
-            return f"the {os.path.basename(root)} folder is a link"
-        if not os.path.isdir(root):
-            continue
-        for name in os.listdir(root):
-            path = os.path.join(root, name)
-            if os.path.islink(path) or not os.path.isdir(path):
-                os.unlink(path)
-            elif not t.UUID_RE.fullmatch(name):
-                _rmtree(path)
-    return ""
 
 
 def _rmtree(path: str) -> None:
@@ -443,10 +541,40 @@ def _drop_ref(item_id: str, t) -> None:
 
 
 def forget_build(item_id: str, t) -> str:
-    """What a stopped build leaves: its folders and its commit ref. For do_recover."""
-    gone = close_worktree(item_id, t)
+    """What a stopped build leaves: every child of build/ and sealed/ (R20)
+    and the round's commit ref. For do_recover: "removed" or why not."""
+    why = clear_build(t)
     _drop_ref(item_id, t)
-    return gone
+    return why or "removed"
+
+
+def added_text(diff: str) -> str:
+    """R22: the lines a `git diff -U0` adds, without their leading "+"; the
+    file headers (between "diff --git" and the first "@@") are skipped, so a
+    "+++ b/path" header is never read as a line while an added line that
+    starts with "++" is."""
+    out, in_hunk = [], False
+    for line in diff.split("\n"):
+        if line.startswith("diff --git "):
+            in_hunk = False
+        elif line.startswith("@@"):
+            in_hunk = True
+        elif in_hunk and line.startswith("+"):
+            out.append(line[1:])
+    return "\n".join(out)
+
+
+def _machine(t, item_id: str, claimed: bool, plain: str, detail: str) -> str:
+    """R23: a failure of the machine. The item goes back uncounted (it was
+    never claimed, or is put back), building waits MACHINE_WAIT_MIN minutes
+    with a plain note in the Admin tab, and the detail goes to the log once
+    an hour."""
+    until = t._now() + timedelta(minutes=MACHINE_WAIT_MIN)
+    t._set_state({"backoff_until": t._iso(until), "note": MACHINE_NOTE + plain + " (factory.log has the details)."})
+    why = f"{plain}: {_note(detail, t)}; waiting until {t._iso(until)}"
+    line = (t._put_back(item_id, "builder", "queued", "building", why) if claimed
+            else f"build {item_id}: not started, {why}")
+    return t.once_an_hour("build-machine-" + item_id, line)
 
 
 def do_build(item: dict, now, t) -> str:
@@ -456,7 +584,11 @@ def do_build(item: dict, now, t) -> str:
     item_id = item.get("id")
     if not isinstance(item_id, str) or not t.UUID_RE.fullmatch(item_id):
         return f"build {item_id!r}: not started, the item id is not a UUID"
-    why, reason = t._preflight("builder")[3:]         # before the clone is touched
+    name = f"{item_id}.{_suffix()}"
+    try:                                              # before the clone is touched
+        why, reason = t._preflight("builder", os.path.join(build_root(t), name))[3:]
+    except ValueError as e:
+        why, reason = str(e), "folder"
     if why:
         return t.once_an_hour("build-" + reason, f"build {item_id}: not started, {why}")
     why = fp.refresh_clone(t)
@@ -466,17 +598,13 @@ def do_build(item: dict, now, t) -> str:
     if found:
         return t.once_an_hour("build-clone-settings", f"build {item_id}: not started, the clone holds "
                                                       f"{', '.join(found)}, which the builder would load")
-    why = tidy_build(t)
+    why = clear_build(t)                              # R20: nothing of an earlier round stays
     if why:
         return t.once_an_hour("build-folder", f"build {item_id}: not started, {why}")
-    gone = close_worktree(item_id, t)                 # a crashed round's folder
-    if gone.startswith("refused"):
-        return f"build {item_id}: not started, build folder {gone}"
     try:
-        folder, base = open_worktree(item_id, t)
+        folder, base = open_worktree(item_id, t, name)
     except (RuntimeError, OSError) as e:
-        return t.once_an_hour("build-open", f"build {item_id}: not started, could not make the build folder: "
-                                            f"{t._scrub(str(e))}")
+        return _machine(t, item_id, False, SET_UP, str(e))
     try:
         return _build(item, now, t, folder, base)
     finally:
@@ -492,14 +620,20 @@ def _build(item: dict, now, t, folder: str, base: str) -> str:
         return f"build {item_id}: not started, {res['why']}" if res.get("why") else ""
     if res.get("started") is False or res.get("limit_hit") or res.get("auth_refused"):
         return ""                                     # put back and logged by run_step
-    verdict = _judge(item, now, t, base, res)
+    try:
+        verdict = _judge(item, now, t, folder, base, res)
+    except (RuntimeError, OSError) as e:              # the trusted clone or the disk, not the builder
+        _drop_ref(item_id, t)
+        return _machine(t, item_id, True, READ_WORK, f"{type(e).__name__}: {e}")
+    detail = ""
     if verdict[0] == "ok":
         _, sha, lane = verdict
         fields = {"status": "reviewing", "step_started_at": None, "pr_url": None, "commit_sha": sha,
                   "branch": fl.branch_name(item_id), "lane": lane, "last_error": None, "review": None}
         said = f"building -> reviewing ({lane}), commit {sha[:12]}"
     else:
-        kind, problem = verdict
+        kind, problem = verdict[:2]
+        detail = verdict[2] if len(verdict) > 2 else ""
         note = _note(problem, t)
         if kind == "stuck":                           # nothing a second round could fix
             status, attempts = "stuck", item.get("attempts") or 0
@@ -507,6 +641,8 @@ def _build(item: dict, now, t, folder: str, base: str) -> str:
             status, attempts = fl.after_failed_round(item.get("attempts"))
         fields = {"status": status, "attempts": attempts, "step_started_at": None, "last_error": note}
         said = f"building -> {status}, attempt {attempts}: {note[:120]}"
+        if detail:                                    # git's or npm's own words: the log only
+            said += f" ({_note(detail, t)[:300]})"
     fields["updated_at"] = t._iso(t._now())
     saved = t.rest("PATCH", "factory_items", {"id": f"eq.{item_id}", "status": "eq.building"},
                    fields, prefer="return=representation")
@@ -517,17 +653,23 @@ def _build(item: dict, now, t, folder: str, base: str) -> str:
     return f"build {item_id}: {said}"
 
 
-def _judge(item: dict, now, t, base: str, res: dict) -> tuple:
-    """("ok", commit sha, lane), ("failed", why) for a round that counts, or
-    ("stuck", why) for a change no second round may fix. Runs nothing from
-    the folder and no git command with the folder as its repository."""
+def _judge(item: dict, now, t, folder: str, base: str, res: dict) -> tuple:
+    """("ok", commit sha, lane), ("failed", why[, detail]) for a round that
+    counts, or ("stuck", why) for a change no second round may fix: `why` is
+    a plain sentence for the owner, `detail` (git's own words) goes to the
+    log only. Raises RuntimeError or OSError for a failure of the machine
+    (MachineError: the snapshot ran out of time or disk, or had no sandbox;
+    anything failing on the trusted clone after the snapshot). Runs nothing
+    from the folder and no git command with the folder as its repository."""
     item_id = item["id"]
     if not res.get("ok"):
         return "failed", _run_problem(res)
     try:
-        folder = seal_folder(item_id, t)              # R19 lock 2; lock 1 was the run's end
-    except (RuntimeError, OSError) as e:
-        return "failed", f"{COULD_NOT_READ} ({e})."
+        folder = seal_folder(os.path.basename(folder), t)  # R19 lock 2; lock 1 was the sweep
+    except TamperError as e:
+        return "failed", REPLACED, str(e)
+    except RuntimeError as e:
+        return "failed", MISSING, str(e)
     what = inspect_folder(folder)                     # lock 3
     if what:
         return "failed", f"The builder left something the factory will not read: {what}."
@@ -540,8 +682,10 @@ def _judge(item: dict, now, t, base: str, res: dict) -> tuple:
     clone, env, run = fp.clone_dir(t), fp._git_env(t), t.run_process
     try:
         tree = snapshot_tree(clone, folder, base, env, run=run)       # lock 4
-    except RuntimeError as e:
-        return "failed", f"{COULD_NOT_READ} ({e})."
+    except MachineError:
+        raise
+    except RuntimeError as e:                         # git refused something the builder left
+        return "failed", NOT_READ, str(e)
     if tree == _git_out(run, ["-C", clone, "rev-parse", base + "^{tree}"], env, clone):
         return "failed", "The builder changed nothing."
     plan = item.get("plan") if isinstance(item.get("plan"), dict) else {}
@@ -562,11 +706,13 @@ def _judge(item: dict, now, t, base: str, res: dict) -> tuple:
         return "stuck", NEVER_TEXT + " ".join(reasons)
     if _new_bytes(run, clone, env, sha, entries) > DIFF_MAX_BYTES:
         return "stuck", TOO_LARGE                     # before reading a diff that large
-    text = _git_out(run, ["-C", clone, "diff", "--text", "--no-ext-diff", "--no-textconv", "--no-renames",
-                          base, sha], env, clone)
+    # R22: only what the change adds (new and binary files whole, as text),
+    # and the names of the files it touches.
+    text = _git_out(run, ["-C", clone, "diff", "-U0", "--text", "--no-ext-diff", "--no-textconv",
+                          "--no-renames", "--no-color", base, sha], env, clone)
     if len(text.encode("utf-8")) > DIFF_MAX_BYTES:
         return "stuck", TOO_LARGE
-    hits = fl.secret_hits(text, known_values=t._SECRETS)
+    hits = fl.secret_hits("\n".join(paths) + "\n" + added_text(text), known_values=t._SECRETS)
     if hits:                                          # the names only, never the text
         return "stuck", f"The change contains what looks like a secret ({', '.join(hits)}); nothing was pushed."
     problems = fl.tests_proven(fl.bash_calls(res.get("out") or ""), build["tests_run"], paths)

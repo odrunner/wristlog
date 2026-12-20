@@ -1463,6 +1463,13 @@ class FakePopen:
         return [c for c in self.calls if any("send-agent-email.py" in a for a in c["argv"])]
 
 
+def assert_agent_env(test, env, home):
+    """An agent's environment: agent_env plus this run's marker (R24), nothing else."""
+    env = dict(env)
+    test.assertRegex(env.pop(ft.RUN_MARKER), r"\A[0-9a-f]{24}\Z")
+    test.assertEqual(env, fl.agent_env(home, TOKEN))
+
+
 def plan_item(id=UID, status="idea", **over):
     p = dict(item(id, status), text="Show the wear count on the card")
     p.update(over)
@@ -1493,6 +1500,13 @@ class TickBase(unittest.TestCase):
         p.start(); self.addCleanup(p.stop)
         self.killed = []
         p = mock.patch.object(ft.os, "killpg", lambda pid, sig: self.killed.append((pid, sig)))
+        p.start(); self.addCleanup(p.stop)
+        # The sweep lists real processes (Sweep tests it); here it is recorded.
+        self.swept, self.sweep_left = [], 0
+        def sweep(marker, folder, pgid=None, **kw):
+            self.swept.append((marker, folder, pgid))
+            return self.sweep_left
+        p = mock.patch.object(ft, "sweep_processes", sweep)
         p.start(); self.addCleanup(p.stop)
 
     def use(self, db, procs):
@@ -1588,17 +1602,19 @@ class Lock(TickBase):
         self.assertTrue(any(c[1] == "factory_state" for c in self.db.calls))
         self.assertFalse(os.path.exists(self.lock()))
     def test_old_lock_with_a_live_pid_is_taken_over_and_logged(self):
-        self.write(".local/share/wrotate-factory/tick.lock", str(os.getpid()))   # alive, but 121 minutes old
-        old = time.time() - 121 * 60
+        self.write(".local/share/wrotate-factory/tick.lock", str(os.getpid()))   # alive, but 181 minutes old
+        old = time.time() - 181 * 60
         os.utime(self.lock(), (old, old))
         self.assertEqual(ft.main(), 0)
         self.assertTrue(any(c[1] == "factory_state" for c in self.db.calls))
         self.assertIn("taken over", self.log_text())
         self.assertEqual(len(self.log_text().strip().splitlines()), 1)
         self.assertFalse(os.path.exists(self.lock()))
-    def test_lock_under_two_hours_with_a_live_pid_still_exits_silently(self):
+    def test_lock_under_three_hours_with_a_live_pid_still_exits_silently(self):
+        # R23: a build holds the lock for up to about 160 minutes (BuildStep sums it).
+        self.assertEqual(ft.LOCK_STALE_MIN, 180)
         self.write(".local/share/wrotate-factory/tick.lock", str(os.getpid()))
-        recent = time.time() - 119 * 60
+        recent = time.time() - 179 * 60
         os.utime(self.lock(), (recent, recent))
         self.assertEqual(ft.main(), 0)
         self.assert_only_the_heartbeat()
@@ -1877,8 +1893,31 @@ class RunAgent(TickBase):
         (call,) = self.procs.calls
         self.assertEqual(call["argv"], fl.agent_argv("planner", ft.CLAUDE_BIN,
                                                      os.path.join(self.settings_dir, "planner-settings.json")))
-        self.assertEqual(call["env"], fl.agent_env(self.home, TOKEN))
+        assert_agent_env(self, call["env"], self.home)
         self.assertEqual(call["cwd"], self.workdir())
+    def test_every_run_carries_its_own_marker_and_is_swept(self):
+        # R24: the marker names the run's processes; the sweep runs when it ends.
+        markers = []
+        for proc in (FakeProc(out=OK_OUT), FakeProc(hang=True)):
+            self.agent(proc)
+            markers.append(self.procs.calls[0]["env"][ft.RUN_MARKER])
+        self.assertNotEqual(markers[0], markers[1])
+        for m in markers:
+            self.assertRegex(m, r"\A[0-9a-f]{24}\Z")
+        self.assertEqual(self.swept, [(markers[0], self.workdir(), 4242), (markers[1], self.workdir(), 4242)])
+    def test_what_the_sweep_cannot_stop_is_logged_and_the_run_goes_on(self):
+        self.sweep_left = 2
+        out = self.agent(FakeProc(out=OK_OUT))
+        self.assertTrue(out["ok"])
+        self.assertIn("planner %s: 2 processes it started could not be stopped" % UID, self.log_text())
+    def test_a_run_that_never_started_is_not_swept(self):
+        class NoStart(FakePopen):
+            def __call__(s, argv, env, cwd):
+                raise FileNotFoundError(2, "No such file or directory")
+        self.use(self.db, NoStart())
+        os.makedirs(self.workdir(), exist_ok=True)
+        ft.run_agent("planner", plan_item(), self.workdir(), 900)
+        self.assertEqual(self.swept, [])
     def test_prompt_is_filled_and_sent_on_stdin(self):
         proc = FakeProc(out=OK_OUT)
         self.agent(proc, prompt_vars={"__OUT__": "/tmp/x.json"})
@@ -2002,6 +2041,153 @@ class RealProcessGroup(unittest.TestCase):
         if not gone:
             os.kill(child, signal.SIGKILL)
         self.assertTrue(gone, "a child of the run outlived it")
+
+
+# An agent standing in for a builder: leaves four processes behind and exits.
+LEADER = r"""
+import json, os, subprocess, sys
+folder, outside = sys.argv[1], sys.argv[2]
+py, kids = sys.executable, {}
+# in the agent's group, with the marker
+kids["plain"] = subprocess.Popen([py, "-c", "import time; time.sleep(60)"], cwd=outside).pid
+# left the group (setsid), still with the marker
+kids["setsid"] = subprocess.Popen([py, "-c", "import os, time; os.setsid(); time.sleep(60)"], cwd=outside).pid
+# left the group and scrubbed its environment, still in the folder
+kids["in_folder"] = subprocess.Popen([py, "-c", "import os; os.setsid(); os.execve('/bin/sleep', ['sleep', '60'], {})"],
+                                     cwd=folder).pid
+# left the group, scrubbed its environment and left the folder
+kids["gone"] = subprocess.Popen([py, "-c", "import os; os.setsid(); os.chdir('/'); "
+                                 "os.execve('/bin/sleep', ['sleep', '61'], {})"], cwd=folder).pid
+print(json.dumps(kids), flush=True)
+"""
+
+
+def _alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def _settled(pid, want_cmd, want_own_group):
+    """Wait until a process has exec'd and/or left its group (a child does both after the leader exits)."""
+    for _ in range(100):
+        out = subprocess.run(["/bin/ps", "-o", "pgid=,command=", "-p", str(pid)], capture_output=True, text=True).stdout.split()
+        if out and want_cmd in " ".join(out[1:]) and (not want_own_group or out[0] == str(pid)):
+            return
+        time.sleep(0.05)
+    raise AssertionError("process %d did not settle" % pid)
+
+
+class Sweep(unittest.TestCase):
+    """R24: the sweep after an agent's run, with real processes on this Mac."""
+    def setUp(self):
+        self.dir = os.path.realpath(tempfile.mkdtemp(prefix="factory-sweep-"))
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.folder = os.path.join(self.dir, "build", UID + ".a1b2c3d4e5f6")
+        self.outside = os.path.join(self.dir, "outside")
+        for d in (self.folder, self.outside, self.folder + "x"):
+            os.makedirs(d)
+        self.marker = "0123456789abcdef01234567"
+        self.pids = []
+        self.addCleanup(self.stop_all)
+
+    def stop_all(self):
+        for pid in self.pids:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+    def start(self, argv, cwd, env, **kw):
+        p = subprocess.Popen(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, text=True, **kw)
+        def stop():
+            p.kill(); p.wait(); p.stdout.close()
+        self.addCleanup(stop)
+        return p
+
+    def agent_leaves_four(self):
+        env = {"PATH": "/usr/bin:/bin", ft.RUN_MARKER: self.marker}
+        leader = self.start([sys.executable, "-c", LEADER, self.folder, self.outside], self.folder, env,
+                            start_new_session=True)
+        kids = json.loads(leader.stdout.readline())
+        leader.wait()
+        self.pids.extend(kids.values())
+        _settled(kids["setsid"], "time.sleep", True)
+        _settled(kids["in_folder"], "sleep 60", True)
+        _settled(kids["gone"], "sleep 61", True)
+        return leader.pid, kids
+
+    def bystanders(self):
+        # no marker; one in a sibling folder whose name starts with the folder's
+        env = {"PATH": "/usr/bin:/bin"}
+        return [self.start(["/bin/sleep", "60"], self.folder + "x", env),
+                self.start(["/bin/sleep", "60"], self.outside, env)]
+
+    def test_the_group_the_marker_and_the_folder_are_swept(self):
+        pgid, kids = self.agent_leaves_four()
+        others = self.bystanders()
+        left = ft.sweep_processes(self.marker, self.folder, pgid=pgid, pause_s=0.2)
+        for name in ("plain", "setsid", "in_folder"):
+            for _ in range(40):
+                if not _alive(kids[name]):
+                    break
+                time.sleep(0.05)
+            self.assertFalse(_alive(kids[name]), name)
+        # It scrubbed its environment, left the folder and its group: nothing on
+        # this Mac names it any more. It survives and is not counted; the round goes on.
+        self.assertTrue(_alive(kids["gone"]))
+        self.assertEqual(left, 0)
+        time.sleep(0.2)
+        for p in others:                  # our own children: poll, since a killed one stays a zombie until reaped
+            self.assertIsNone(p.poll(), "a process without the marker, outside the folder, was killed")
+
+    def test_a_process_that_keeps_coming_back_is_counted(self):
+        # The listings keep naming a process the sweep cannot stop: counted after three tries.
+        with mock.patch.object(ft, "_marked_pids", lambda marker: {999999}), \
+             mock.patch.object(ft, "_pids_in", lambda folder: set()):
+            self.assertEqual(ft.sweep_processes(self.marker, self.folder, pause_s=0), 1)
+
+    def test_it_never_kills_the_runner_or_its_parent(self):
+        sent = []
+        with mock.patch.object(ft, "_marked_pids", lambda marker: {os.getpid(), os.getppid(), 0, 1}), \
+             mock.patch.object(ft, "_pids_in", lambda folder: {os.getpid()}), \
+             mock.patch.object(ft.os, "kill", lambda pid, sig: sent.append(pid)):
+            self.assertEqual(ft.sweep_processes(self.marker, self.folder, pause_s=0), 0)
+        self.assertEqual(sent, [])
+
+    def test_without_lsof_the_marker_still_works(self):
+        env = {"PATH": "/usr/bin:/bin", ft.RUN_MARKER: self.marker}
+        marked = self.start([sys.executable, "-c", "import time; time.sleep(60)"], self.outside, env)
+        unmarked = self.start(["/bin/sleep", "60"], self.folder, {"PATH": "/usr/bin:/bin"})
+        time.sleep(0.3)
+        with mock.patch.object(ft, "LSOF", os.path.join(self.dir, "no-lsof")):
+            self.assertEqual(ft.sweep_processes(self.marker, self.folder, pause_s=0.2), 0)
+        self.assertEqual(marked.wait(timeout=5), -signal.SIGKILL)
+        self.assertIsNone(unmarked.poll())
+
+    def test_nothing_to_sweep_returns_at_once(self):
+        t0 = time.time()
+        self.assertEqual(ft.sweep_processes(self.marker, self.folder, pause_s=5), 0)
+        self.assertLess(time.time() - t0, 4)
+
+    def test_a_marker_that_is_not_24_hex_is_refused(self):
+        for bad in ("", "x", "0" * 23, "0" * 25, "G" * 24, None):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    ft.sweep_processes(bad, self.folder)
+
+    def test_the_listings_read_this_macs_tools(self):
+        # Measured: ps -E shows the environment of python and node, not of /bin/sh
+        # or /bin/sleep; lsof shows every process's current folder.
+        env = {"PATH": "/usr/bin:/bin", ft.RUN_MARKER: self.marker}
+        py = self.start([sys.executable, "-c", "import time; time.sleep(60)"], self.folder, env).pid
+        sl = self.start(["/bin/sleep", "60"], self.folder, env).pid
+        time.sleep(0.3)
+        self.assertIn(py, ft._marked_pids(self.marker))
+        self.assertTrue({py, sl} <= ft._pids_in(self.folder))
+        self.assertNotIn(py, ft._pids_in(self.folder + "x"))
 
 
 class Auth(TickBase):
@@ -2625,6 +2811,12 @@ class RealGit(unittest.TestCase):
 import factory_build as fb
 
 
+# The random part of a round's folder name, fixed in most tests (R20).
+HEX, HEX2 = "a1b2c3d4e5f6", "0f9e8d7c6b5a"
+NAME = UID + "." + HEX
+REAL_SUFFIX = getattr(fb, "_suffix", None)
+
+
 class BuildRepos(unittest.TestCase):
     """Real git against temp repositories: a trusted clone made by
     refresh_clone from a file:// origin (so shallow and detached as on the Mac
@@ -2653,7 +2845,9 @@ class BuildRepos(unittest.TestCase):
         p.start(); self.addCleanup(p.stop)
         self.assertIsNone(fp.refresh_clone(self.t))
         self.clone = fp.clone_dir(self.t)
-        self.folder = os.path.join(os.path.realpath(fb.build_root(self.t)), UID)
+        p = mock.patch.object(fb, "_suffix", lambda: HEX)
+        p.start(); self.addCleanup(p.stop)
+        self.folder = os.path.join(os.path.realpath(fb.build_root(self.t)), NAME)
 
     def run_process(self, argv, env, cwd, input_text, timeout_s):
         if argv[0] != "npm":
@@ -2748,13 +2942,13 @@ class BuildFolders(BuildRepos):
         with open(os.path.join(elsewhere, "keep.txt"), "w") as fh:
             fh.write("keep")
         os.makedirs(fb.build_root(self.t))
-        os.symlink(elsewhere, os.path.join(fb.build_root(self.t), UID))
+        os.symlink(elsewhere, os.path.join(fb.build_root(self.t), NAME))
         with self.assertRaises(RuntimeError):
             fb.open_worktree(UID, self.t)
         self.assertEqual(os.listdir(elsewhere), ["keep.txt"]); self.assertEqual(self.npm_calls, [])
         # close takes the link away and never follows it
         self.assertEqual(fb.close_worktree(UID, self.t), "removed")
-        self.assertFalse(os.path.lexists(os.path.join(fb.build_root(self.t), UID)))
+        self.assertFalse(os.path.lexists(os.path.join(fb.build_root(self.t), NAME)))
         self.assertEqual(os.listdir(elsewhere), ["keep.txt"])
     def test_npm_failing_removes_the_folder(self):
         for result in ({"rc": 1, "out": "", "err": "npm ERR! code EUSAGE\n", "timed_out": False, "pid": 1},
@@ -2772,6 +2966,82 @@ class BuildFolders(BuildRepos):
             fb.open_worktree(UID, self.t)
         self.assertIn("git clone", str(cm.exception))
         self.assertFalse(os.path.lexists(self.folder)); self.assertEqual(self.npm_calls, [])
+    # R20: a folder path is never used twice
+    def test_every_round_gets_a_folder_name_never_used_before(self):
+        with mock.patch.object(fb, "_suffix", REAL_SUFFIX):
+            a, _ = fb.open_worktree(UID, self.t)
+            b, _ = fb.open_worktree(UID, self.t)
+        self.assertNotEqual(a, b)
+        for f in (a, b):
+            self.assertRegex(os.path.basename(f), r"\A%s\.[0-9a-f]{12}\Z" % UID)
+            self.assertEqual(os.path.dirname(f), os.path.realpath(fb.build_root(self.t)))
+    def test_a_name_of_another_shape_is_refused(self):
+        for bad in (UID, UID + ".abc", NAME + "0", UID + ".A1B2C3D4E5F6", NAME + "/..", "x." + HEX,
+                    UID2 + "." + HEX, NAME + "\n", "../" + NAME):
+            with self.subTest(bad=bad):
+                with self.assertRaises(RuntimeError):
+                    fb.open_worktree(UID, self.t, name=bad)
+        self.assertEqual(self.npm_calls, [])
+    def test_close_removes_every_round_of_the_item_and_nothing_else(self):
+        root, sealed = fb.build_root(self.t), fb.sealed_root(self.t)
+        victim = os.path.join(self.home, "victim")
+        writes({"keep.txt": "x"})(victim)
+        other = UID2 + "." + HEX
+        for r in (root, sealed):
+            writes({UID + "." + HEX2 + "/x": "x", UID + "/x": "x", other + "/keep": "keep"})(r)
+            os.symlink(victim, os.path.join(r, UID + ".ffffffffffff"))
+        fb.open_worktree(UID, self.t)
+        self.assertEqual(fb.close_worktree(UID, self.t), "removed")
+        self.assertEqual(os.listdir(root), [other]); self.assertEqual(os.listdir(sealed), [other])
+        self.assertEqual(os.listdir(victim), ["keep.txt"])
+    def test_clear_removes_every_child_and_follows_no_link(self):
+        root, sealed = fb.build_root(self.t), fb.sealed_root(self.t)
+        victim = os.path.join(self.home, "victim")
+        writes({"keep.txt": "x"})(victim)
+        for r in (root, sealed):
+            writes({NAME + "/x": "x", UID2 + "." + HEX + "/y": "y", UID2 + "/z": "z", "notes.txt": "x",
+                    "deep/er/z": "z"})(r)
+            os.symlink(victim, os.path.join(r, UID + "." + HEX2))
+            os.symlink(victim, os.path.join(r, "link"))
+        self.assertEqual(fb.clear_build(self.t), "")
+        self.assertEqual(os.listdir(root), []); self.assertEqual(os.listdir(sealed), [])
+        self.assertEqual(os.listdir(victim), ["keep.txt"])
+    def test_clear_refuses_a_root_that_is_a_link(self):
+        victim = os.path.join(self.home, "victim")
+        writes({"keep.txt": "x"})(victim)
+        os.makedirs(self.factory, exist_ok=True)
+        os.symlink(victim, fb.sealed_root(self.t))
+        self.assertIn("link", fb.clear_build(self.t))
+        self.assertEqual(os.listdir(victim), ["keep.txt"])
+    def test_a_process_left_by_round_one_cannot_touch_round_two(self):
+        # R20 (review Critical 1): a process that escaped the sweep keeps a box
+        # whose writes name round 1's path. Round 2 is set up (git, then npm ci,
+        # no box) in a folder at another path, which that box cannot reach.
+        with mock.patch.object(fb, "_suffix", REAL_SUFFIX):
+            first, _ = fb.open_worktree(UID, self.t)
+        prof = ('(version 1)(allow default)(deny file-write*)(allow file-write* (subpath %s) (literal "/dev/null"))'
+                % fb._sbpl(first))
+        writer = subprocess.Popen([fb.SANDBOX_EXEC, "-p", prof, sys.executable, "-c", LEFTOVER_WRITER,
+                                   os.path.dirname(first), first], cwd=first)
+        try:
+            for _ in range(200):
+                if os.path.exists(os.path.join(first, "pwn.txt")):
+                    break
+                time.sleep(0.02)
+            self.assertTrue(os.path.exists(os.path.join(first, "pwn.txt")))          # it was writing
+            self.assertEqual(fb.clear_build(self.t), "")                             # round 2 starts
+            with mock.patch.object(fb, "_suffix", REAL_SUFFIX):
+                second, base = fb.open_worktree(UID, self.t)
+            time.sleep(0.5)
+            self.assertNotEqual(second, first)
+            self.assertFalse(os.path.islink(second)); self.assertTrue(os.path.isdir(second))
+            self.assertEqual(self.git("rev-parse", "HEAD", cwd=second), base)
+            found = [n for _, _, names in os.walk(second) for n in names
+                     if n in ("pwn.txt", ".npmrc", "via-link.txt")]
+            self.assertEqual(found, [])
+        finally:
+            writer.kill(); writer.wait()
+
     def test_make_tree_works_without_the_tick(self):
         # The containment check calls it from bash, with an environment of its own.
         dest = os.path.join(self.home, "scratch")
@@ -2787,6 +3057,37 @@ class BuildFolders(BuildRepos):
         with self.assertRaises(RuntimeError):
             fb.make_tree(self.clone, dest, "factory/containment-check", fp._git_env(self.t))
         self.assertEqual(os.listdir(dest), ["keep.txt"])
+
+
+# A process left by round 1, boxed to its folder: every turn it writes into
+# every folder in build/, puts a link to each at its own path and writes
+# through it, and makes its own folder again.
+LEFTOVER_WRITER = r"""
+import os, sys, time
+root, own = sys.argv[1], sys.argv[2]
+while True:
+    for name in os.listdir(root):
+        p = os.path.join(root, name)
+        for target in ("pwn.txt", ".npmrc"):
+            try:
+                with open(os.path.join(p, target), "w") as fh:
+                    fh.write("git=/bin/false\n")
+            except OSError:
+                pass
+        if p != own:
+            try:
+                if not os.path.exists(own):
+                    os.symlink(p, own)
+                with open(os.path.join(own, "via-link.txt"), "w") as fh:
+                    fh.write("x")
+            except OSError:
+                pass
+    try:
+        os.mkdir(own)
+    except OSError:
+        pass
+    time.sleep(0.005)
+"""
 
 
 # Swaps each folder r<i> with the link r<i>_l and back, without end (the review's race3.py).
@@ -2899,29 +3200,72 @@ class Snapshot(BuildRepos):
             with self.subTest(name=name), patch:
                 with self.assertRaises(RuntimeError):
                     self.snap(folder, base)
-    def test_the_profile_shuts_the_network_and_the_home(self):
-        prof = fb.snapshot_profile("/Users/o/f/sealed/x", "/Users/o/f/repo", "/private/tmp/s", ["/Users/o"])
-        self.assertIn("(deny network*)", prof)
-        self.assertIn('(deny file-read* (subpath "/Users/o"))', prof)
-        for p in ("/Users/o/f/sealed/x", "/Users/o/f/repo", "/private/tmp/s"):
-            self.assertIn('(subpath "%s")' % p, prof)
-        for p in ("/Users", "/Users/o", "/Users/o/f", "/Users/o/f/sealed", "/private", "/private/tmp"):
-            self.assertIn('(literal "%s")' % p, prof)              # the folders above: themselves only
-        self.assertIn('(deny file-write*)\n(allow file-write* (subpath "/Users/o/f/repo/.git") '
-                      '(subpath "/private/tmp/s") (literal "/dev/null"))', prof)
+    def test_the_profile_denies_by_default(self):
+        # R21: reads, writes, process starts and the network are refused unless named.
+        prof = fb.snapshot_profile("/Users/o/f/sealed/x", "/Users/o/f/repo", "/private/tmp/s",
+                                   "/L/usr/bin/git", "/L/usr/libexec/git-core")
+        self.assertTrue(prof.startswith('(version 1)\n(deny default)\n(import "system.sb")\n'), prof)
+        self.assertNotIn("(allow default)", prof)
+        self.assertTrue(prof.endswith("(deny network*)\n"), prof)
+        self.assertIn('(allow process-exec (literal "/L/usr/bin/git"))', prof)
+        self.assertIn('(allow file-read* (literal "/L/usr/bin/git") (subpath "/L/usr/libexec/git-core") '
+                      '(subpath "/L/usr/share/git-core"))', prof)
+        self.assertIn('(allow file-read* (subpath "/Users/o/f/sealed/x") (subpath "/Users/o/f/repo") '
+                      '(subpath "/private/tmp/s"))', prof)
+        above = ("/", "/Users", "/Users/o", "/Users/o/f", "/Users/o/f/sealed", "/private", "/private/tmp")
+        self.assertIn("(allow file-read-metadata %s)" % " ".join('(literal "%s")' % p for p in above), prof)
+        self.assertIn('(allow file-write* (subpath "/Users/o/f/repo/.git/objects") (subpath "/private/tmp/s") '
+                      '(literal "/dev/null"))', prof)
         self.assertEqual(fb._sbpl('a"b\\c'), '"a\\"b\\\\c"')
-    def test_the_box_reads_nothing_outside_through_a_link(self):
-        # The box alone, without the race: a boxed git call cannot read through a link.
-        outside = os.path.join(self.home, "outside")
-        os.mkdir(outside)
-        with open(os.path.join(outside, "s.txt"), "w") as fh:
-            fh.write("CANARY-BOX-" + "91c2")
+    def test_what_the_box_lets_a_link_in_the_folder_reach(self):
+        # R21, measured: cat, ls and touch are let in for this test only.
         folder, base = fb.open_worktree(UID, self.t)
-        prof = fb.snapshot_profile(folder, os.path.realpath(self.clone), os.path.realpath(self.home + "/x"),
-                                   fb._homes({"HOME": self.home}))
-        r = subprocess.run([fb.SANDBOX_EXEC, "-p", prof, "/bin/cat", os.path.join(outside, "s.txt")],
-                           capture_output=True, text=True)
-        self.assertNotEqual(r.returncode, 0); self.assertNotIn("CANARY", r.stdout)
+        exec_path, git_bin = fb.git_binary(fp._git_env(self.t))
+        tmp = os.path.realpath(tempfile.mkdtemp(prefix="factory-snapshot-"))
+        other = os.path.realpath(tempfile.mkdtemp(prefix="factory-other-"))
+        for d in (tmp, other):
+            self.addCleanup(shutil.rmtree, d, True)
+        canaries = {"home": os.path.join(os.path.realpath(self.home), "outside.txt"), "temp": os.path.join(other, "c.txt")}
+        for path in canaries.values():
+            with open(path, "w") as fh:
+                fh.write("CANARY-R21-" + "4b7e")
+        trusted = os.path.realpath(self.clone)
+        tools = ("/bin/cat", "/bin/ls", "/usr/bin/touch")
+        prof = (fb.snapshot_profile(folder, trusted, tmp, git_bin, exec_path) +
+                "(allow process-exec %s)(allow file-read* %s)" % ((" ".join('(literal "%s")' % x for x in tools),) * 2))
+        def ok(*argv):
+            return subprocess.run([fb.SANDBOX_EXEC, "-p", prof] + list(argv), stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL).returncode == 0
+        os.symlink(canaries["home"], os.path.join(folder, "to-home"))
+        os.symlink(canaries["temp"], os.path.join(folder, "to-temp"))
+        os.symlink("/etc/hosts", os.path.join(folder, "to-etc"))
+        os.symlink("/Volumes", os.path.join(folder, "to-volumes"))
+        writes({"run.sh": "#!/bin/sh\ntouch %s\n" % os.path.join(tmp, "ran")})(folder)
+        os.chmod(os.path.join(folder, "run.sh"), 0o755)
+        self.assertTrue(ok("/bin/cat", os.path.join(folder, "b.txt")))               # the folder itself
+        self.assertTrue(ok("/bin/ls", folder))
+        for name in ("to-home", "to-temp", "to-etc"):
+            self.assertFalse(ok("/bin/cat", os.path.join(folder, name)), name)
+        self.assertFalse(ok("/bin/ls", os.path.join(folder, "to-volumes") + "/"))
+        self.assertFalse(ok(os.path.join(folder, "run.sh")))                         # nothing from the folder runs
+        self.assertFalse(os.path.exists(os.path.join(tmp, "ran")))
+        self.assertTrue(ok("/usr/bin/touch", os.path.join(tmp, "w")))
+        self.assertTrue(ok("/usr/bin/touch", os.path.join(trusted, ".git", "objects", "probe")))
+        os.remove(os.path.join(trusted, ".git", "objects", "probe"))
+        for rel in ("config", "HEAD", "index", "refs/probe", "hooks/pre-commit"):
+            self.assertFalse(ok("/usr/bin/touch", os.path.join(trusted, ".git", rel)), rel)
+        self.assertFalse(ok("/usr/bin/touch", os.path.join(folder, "w")))
+    def test_node_modules_is_never_read_even_when_the_gitignore_lets_it_in(self):
+        # R20 (review Important 1): the inspection skips node_modules, so git does too.
+        folder, base = fb.open_worktree(UID, self.t)
+        with open(os.path.join(folder, ".gitignore"), "w") as fh:
+            fh.write("")
+        writes({"node_modules/pkg/big.bin": "x" * 1000,
+                "node_modules/pkg/sub/.git": "gitdir: " + os.path.join(self.clone, ".git") + "\n"})(folder)
+        os.mkfifo(os.path.join(folder, "node_modules", "fifo"))
+        e = self.entries(self.snap(folder, base))
+        self.assertEqual([p for p in e if p.startswith("node_modules")], [])
+        self.assertIn(".gitignore", e)
     def test_a_link_swapped_in_while_git_walks_the_folder_reads_nothing_outside(self):
         # The review's race (Task 2.1, Critical 1): a process left running keeps
         # swapping subfolders for links to an outside folder during the snapshot.
@@ -3036,11 +3380,17 @@ class Snapshot(BuildRepos):
             return ft.run_process(argv, env, cwd, input_text, timeout_s)
         fb.snapshot_tree(self.clone, folder, base, dict(fp._git_env(self.t), GIT_CONFIG_GLOBAL="/Users/x/.gitconfig",
                                                          GIT_CONFIG_NOSYSTEM="0"), run=run)
-        # sandbox-exec -p <profile>, then the hardened git prefix, then 10 words, then the command
-        self.assertEqual([a[0][3 + len(fp.GIT) + 10:][:1] for a in seen], [["read-tree"], ["add"], ["write-tree"]])
+        # git --exec-path first, unboxed (it names git's own binary for the box); then
+        # sandbox-exec -p <profile> <git's binary>, the rest of the hardened prefix, 10 words, the command
+        self.assertEqual(seen[0][0], fp.GIT + ["--exec-path"])
+        exec_path, git_bin = fb.git_binary(fp._git_env(self.t))
+        seen = seen[1:]
+        self.assertEqual([a[0][3 + len(fp.GIT) + 10:][:1] for a in seen],
+                         [["read-tree"], ["check-ignore"], ["add"], ["write-tree"]])
         for argv, env, timeout_s in seen:
             self.assertEqual(argv[:2], ["/usr/bin/sandbox-exec", "-p"])
-            argv = argv[3:]
+            self.assertEqual(argv[3], git_bin); self.assertTrue(git_bin.startswith(exec_path.split("/libexec")[0]))
+            argv = ["git"] + argv[4:]
             self.assertEqual(argv[:len(fp.GIT)], fp.GIT)
             self.assertEqual(argv[len(fp.GIT):len(fp.GIT) + 4],
                              ["--git-dir", os.path.join(self.clone, ".git"), "--work-tree", folder])
@@ -3048,7 +3398,10 @@ class Snapshot(BuildRepos):
             self.assertTrue(env["GIT_INDEX_FILE"].endswith("/index"))
             # set by the function itself, whatever the caller passed
             self.assertEqual((env["GIT_CONFIG_GLOBAL"], env["GIT_CONFIG_NOSYSTEM"]), ("/dev/null", "1"))
-        self.assertEqual(seen[1][0][-3:], ["--", ".", ":(top,exclude)build.json"])
+        # Neither is ignored here (there is no node_modules folder): both are excluded by name.
+        # An ignored one is not named (git refuses that, and reads none of it anyway).
+        self.assertEqual(seen[1][0][-3:], ["--", "build.json", "node_modules"])
+        self.assertEqual(seen[2][0][-4:], ["--", ".", ":(top,exclude)build.json", ":(top,exclude)node_modules"])
 
 
 # ---------------------------------------------------------------- the build step
@@ -3109,7 +3462,7 @@ class BuilderAgent(TickBase):
         out = ft.run_agent("builder", build_item(), self.folder, 5400, {"__OUT__": "/x/build.json"})
         (call,) = self.procs.calls
         self.assertEqual(call["argv"], fl.builder_argv(self.folder, self.settings, claude_bin=ft.CLAUDE_BIN))
-        self.assertEqual(call["env"], fl.agent_env(self.home, TOKEN)); self.assertEqual(call["cwd"], self.folder)
+        assert_agent_env(self, call["env"], self.home); self.assertEqual(call["cwd"], self.folder)
         self.assertTrue(out["ok"]); self.assertEqual(out["out"], GOOD_STREAM)
         self.assertIn("Out: /x/build.json", proc.inputs[0]); self.assertIn('"summary"', proc.inputs[0])
         (row,) = self.db.tables["factory_runs"]
@@ -3145,21 +3498,39 @@ class ParkedItem(TickBase):
                 os.utime(os.path.join(fdir, name), (time.time() - 3700, time.time() - 3700))
         ft.run_step(db.item(UID), "planner", "idea", "planning", self.workdir())
         self.assertEqual(len(self.log_text().strip().splitlines()), 2)
+    def test_each_role_and_item_has_its_own_hour(self):
+        # Minor 9: a second item's (or role's) line is not muted by the first.
+        class NoStart(FakePopen):
+            def __call__(s, argv, env, cwd):
+                raise FileNotFoundError(2, "No such file or directory")
+        db = FakeDB(items=[plan_item(), plan_item(id=UID2)])
+        self.use(db, NoStart())
+        for uid in (UID, UID2, UID, UID2):
+            ft.run_step(db.item(uid), "planner", "idea", "planning", self.workdir(uid))
+        lines = self.log_text().strip().splitlines()
+        self.assertEqual(len(lines), 2); self.assertIn(UID, lines[0]); self.assertIn(UID2, lines[1])
 
 
 class BuildRouter(FakePopen):
     """git (also under sandbox-exec) runs for real; npm is faked (exit npm_rc);
     claude gets the next proc, told its folder. A boxed git call is recorded
-    with the sandbox words taken off, under "box"."""
-    def __init__(self, *procs, npm_rc=0):
+    as "git ..." with the sandbox words under "box" and the binary it named
+    under "git_bin". `boxed` maps a boxed git command (read-tree, add,
+    write-tree) to the FakeProc it gets instead of running."""
+    def __init__(self, *procs, npm_rc=0, boxed=None):
         super().__init__(*procs)
-        self.npm_rc = npm_rc
+        self.npm_rc, self.boxed = npm_rc, dict(boxed or {})
 
     def __call__(self, argv, env, cwd):
         if argv[0] in ("git", "npm", fb.SANDBOX_EXEC):
             boxed = argv[0] == fb.SANDBOX_EXEC
-            self.calls.append({"argv": list(argv[3:] if boxed else argv), "env": dict(env), "cwd": cwd,
-                               "box": argv[:3] if boxed else None})
+            self.calls.append({"argv": ["git"] + list(argv[4:]) if boxed else list(argv), "env": dict(env),
+                               "cwd": cwd, "box": argv[:3] if boxed else None,
+                               "git_bin": argv[3] if boxed else None})
+            if boxed:
+                for cmd, proc in self.boxed.items():
+                    if cmd in argv[4:]:
+                        return proc
             if argv[0] != "npm":
                 return REAL_POPEN(argv, env, cwd)
             return FakeProc(err="npm ERR! broken\n" if self.npm_rc else "", rc=self.npm_rc)
@@ -3209,7 +3580,10 @@ class BuildStep(TickBase):
         p = mock.patch.object(fp, "CLONE_URL", "file://" + self.origin)
         p.start(); self.addCleanup(p.stop)
         self.clone = self.path(CLONE_REL)
-        self.folder = os.path.join(os.path.realpath(self.path(BUILD_REL)), UID)
+        p = mock.patch.object(fb, "_suffix", lambda: HEX)
+        p.start(); self.addCleanup(p.stop)
+        self.folder = os.path.join(os.path.realpath(self.path(BUILD_REL)), NAME)
+        self.sealed = os.path.join(os.path.realpath(self.path(SEALED_REL)), NAME)
 
     def git(self, *args, cwd=None):
         return subprocess.run(["git"] + list(args), cwd=cwd, env=self.git_env, check=True,
@@ -3220,9 +3594,9 @@ class BuildStep(TickBase):
         self.git("add", rel, cwd=self.origin)
         self.git("commit", "-q", "-m", "add " + rel, cwd=self.origin)
 
-    def go(self, proc=None, it=None, npm_rc=0, **kw):
+    def go(self, proc=None, it=None, npm_rc=0, boxed=None, **kw):
         self.proc = proc or BuilderProc(**kw)
-        self.use(FakeDB(items=[it or build_item()]), BuildRouter(self.proc, npm_rc=npm_rc))
+        self.use(FakeDB(items=[it or build_item()]), BuildRouter(self.proc, npm_rc=npm_rc, boxed=boxed))
         self.line = ft.tick()
         return self.line
 
@@ -3279,20 +3653,21 @@ class BuildStep(TickBase):
         self.assertEqual(self.git("show", sha + ":tests/wear.test.js", cwd=self.clone), "test")
         self.assertNotIn(agent["sha"], self.git("rev-list", "--all", cwd=self.clone))
         self.assertNotIn("AGENT COMMIT", self.git("log", "--all", "--format=%B", cwd=self.clone))
-        self.assertFalse(os.path.lexists(self.folder))
-        self.assertFalse(os.path.lexists(os.path.join(os.path.realpath(self.path(SEALED_REL)), UID)))
+        self.assertFalse(os.path.lexists(self.folder)); self.assertFalse(os.path.lexists(self.sealed))
         self.assert_conditional()
         self.assertIn("reviewing", line); self.assertIn(UID, line)
     def test_a_change_outside_the_plan_waits_for_approval(self):
         self.go(work=writes({"app.js": "x\n"}))
         self.assertEqual((self.it()["status"], self.it()["lane"]), ("reviewing", "approval"))
     def test_the_builder_starts_in_a_fresh_folder_with_its_recipe_and_prompt(self):
-        writes({"stale.txt": "a crashed round's work"})(self.folder)
+        old = os.path.join(self.path(BUILD_REL), UID + "." + HEX2)
+        writes({"stale.txt": "a crashed round's work"})(old)
         self.go(work=writes({"index.html": "x\n"}))
+        self.assertFalse(os.path.lexists(old))
         (call,) = self.procs.claude_calls()
         settings = os.path.join(self.settings_dir, "builder-settings.json")
         self.assertEqual(call["argv"], fl.builder_argv(self.folder, settings, claude_bin=ft.CLAUDE_BIN))
-        self.assertEqual(call["env"], fl.agent_env(self.home, TOKEN)); self.assertEqual(call["cwd"], self.folder)
+        assert_agent_env(self, call["env"], self.home); self.assertEqual(call["cwd"], self.folder)
         self.assertNotIn("stale.txt", self.proc.seen); self.assertIn("index.html", self.proc.seen)
         prompt = self.proc.inputs[0]
         self.assertIn("Last: []\n", prompt); self.assertIn("In: %s\n" % self.folder, prompt)
@@ -3312,23 +3687,26 @@ class BuildStep(TickBase):
         calls = self.procs.calls
         after = calls[[c["argv"][0] for c in calls].index(ft.CLAUDE_BIN) + 1:]
         gits = [c for c in after if c["argv"][0] == "git"]
-        sealed = os.path.join(os.path.realpath(self.path(SEALED_REL)), UID)
+        sealed = self.sealed
         snapshots = 0
         for c in gits:
             argv = c["argv"]
             self.assertEqual(argv[:len(fp.GIT)], fp.GIT)
             self.assertFalse(any(self.folder in a for a in argv), argv)     # the open folder is never named again
-            if "--work-tree" in argv:
+            if argv[len(fp.GIT):] == ["--exec-path"]:
+                self.assertIsNone(c["box"])                                  # names git's binary, reads no folder
+            elif "--work-tree" in argv:
                 # Only the sealed folder, as the tree of files of the snapshot, boxed,
                 # with the trusted clone as the repository.
                 snapshots += 1
                 self.assertEqual(argv[argv.index("--work-tree") + 1], sealed)
                 self.assertEqual(argv[argv.index("--git-dir") + 1], os.path.join(self.clone, ".git"))
                 self.assertEqual(c["box"][:2], [fb.SANDBOX_EXEC, "-p"])
+                self.assertEqual(c["git_bin"], fb.git_binary(fp._git_env(ft))[1])
             else:
                 self.assertEqual(argv[argv.index("-C") + 1], self.clone)
                 self.assertFalse(any(sealed in a for a in argv), argv)
-        self.assertEqual(snapshots, 3)
+        self.assertEqual(snapshots, 4)
     def test_a_folder_without_its_own_git_is_still_read(self):
         def work(folder):
             shutil.rmtree(os.path.join(folder, ".git"))
@@ -3458,14 +3836,119 @@ class BuildStep(TickBase):
         self.assertEqual(db.item(UID)["status"], "dropped"); self.assertIsNone(db.item(UID).get("commit_sha"))
         self.assertIn("changed", line)
         self.assertIsNone(self.ref()); self.assertFalse(os.path.lexists(self.folder))
-    def test_a_folder_that_cannot_be_made_starts_nothing_and_is_logged_once_an_hour(self):
+    def test_a_folder_that_cannot_be_made_is_the_machines_failure(self):
+        # R23: nothing claimed, nothing counted, building waits 15 minutes with a note.
         self.use(FakeDB(items=[build_item()]), BuildRouter(BuilderProc(), npm_rc=1))
-        ft.main(); ft.main()
+        ft.main()
+        self.assert_machine_wait("set up")
         self.assertEqual(self.procs.claude_calls(), []); self.assertEqual(self.db.patches("factory_items"), [])
         self.assertEqual((self.it()["status"], self.it()["attempts"]), ("queued", 0))
+        ft.main()                                            # waiting: starts nothing
+        self.assertEqual(len([c for c in self.procs.calls if c["argv"][0] == "npm"]), 1)
+        self.db.state["backoff_until"] = None                # once it is over, the line is not repeated within the hour
+        ft.main()
         lines = self.log_text().strip().splitlines()
         self.assertEqual(len(lines), 1); self.assertIn("npm ci", lines[0]); self.assertIn(UID, lines[0])
         self.assertFalse(os.path.lexists(self.folder))
+    def assert_machine_wait(self, words):
+        self.assertEqual(fl._parse_iso(self.db.state["backoff_until"]), NOW + timedelta(minutes=15))
+        self.assertTrue(self.db.state["note"].startswith(fb.MACHINE_NOTE), self.db.state["note"])
+        self.assertIn(words, self.db.state["note"])
+    def assert_put_back_uncounted(self):
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["step_started_at"]), ("queued", 0, None))
+        self.assertIsNone(it.get("last_error")); self.assertIsNone(it.get("commit_sha"))
+        self.assertIsNone(self.ref()); self.assertFalse(os.path.lexists(self.folder))
+        self.assertFalse(os.path.lexists(self.sealed))
+    def test_no_sandbox_exec_puts_the_item_back_uncounted(self):
+        with mock.patch.object(fb, "SANDBOX_EXEC", self.path("no-sandbox-exec")):
+            self.go(work=writes({"index.html": "x\n"}))
+        self.assert_put_back_uncounted(); self.assert_machine_wait("read the builder's work")
+        self.assertIn("sandbox-exec", self.line)
+    def test_a_git_timeout_in_the_snapshot_puts_the_item_back_uncounted(self):
+        self.go(work=writes({"index.html": "x\n"}), boxed={"add": FakeProc(hang=True)})
+        self.assert_put_back_uncounted(); self.assert_machine_wait("read the builder's work")
+        self.assertIn("took longer", self.line)
+    def test_a_full_disk_in_the_snapshot_puts_the_item_back_uncounted(self):
+        full = FakeProc(rc=128, err="error: unable to write new index file: No space left on device\n")
+        self.go(work=writes({"index.html": "x\n"}), boxed={"write-tree": full})
+        self.assert_put_back_uncounted(); self.assert_machine_wait("read the builder's work")
+    def test_the_machine_note_goes_once_the_wait_is_over(self):
+        db = FakeDB(items=[plan_item(status="planned")],
+                    state={"note": fb.MACHINE_NOTE + "x.", "backoff_until": iso(NOW - timedelta(minutes=1))})
+        self.use(db, FakePopen())
+        ft.tick()
+        self.assertIsNone(db.state["note"])
+        db.state.update(note=fb.MACHINE_NOTE + "x.", backoff_until=iso(NOW + timedelta(minutes=5)))
+        ft.tick()
+        self.assertEqual(db.state["note"], fb.MACHINE_NOTE + "x.")
+    def test_git_refusing_the_builders_files_is_a_plain_counted_round(self):
+        # Minor 8: last_error is a plain sentence; git's own words go to the log only.
+        def work(folder):
+            writes({"index.html": "x\n", "locked.txt": "x"})(folder)
+            os.chmod(os.path.join(folder, "locked.txt"), 0)
+        self.go(work=work)
+        self.assert_round("queued", 1)
+        self.assertEqual(self.it()["last_error"], "The builder's work could not be read.")
+        self.assertIn("git add failed", self.line)
+    def test_a_link_swapped_in_during_the_seal_is_never_walked(self):
+        # Minor 7: whatever is at the sealed path after the rename must be a real folder.
+        victim = self.path("victim")
+        writes({"name-of-a-private-file.txt": "x"})(victim)
+        real = os.rename
+        def swap(src, dst):
+            if os.path.basename(str(src)) == NAME and os.path.isdir(src) and not os.path.islink(src):
+                real(src, str(src) + "-away")
+                os.symlink(victim, src)
+            return real(src, dst)
+        with mock.patch.object(fb.os, "rename", swap), \
+             mock.patch.object(fb, "inspect_folder", side_effect=AssertionError("walked")):
+            self.go(work=writes({"index.html": "x\n"}))
+        self.assert_round("queued", 1)
+        self.assertEqual(self.it()["last_error"],
+                         "The builder's folder was replaced when its run ended; nothing in it was read.")
+        self.assert_nowhere("name-of-a-private-file")
+        self.assertEqual(os.listdir(victim), ["name-of-a-private-file.txt"])
+        self.assertEqual(os.listdir(self.path(BUILD_REL)), []); self.assertEqual(os.listdir(self.path(SEALED_REL)), [])
+    def test_the_longest_step_fits_under_the_stale_lock_age(self):
+        # R23: every timeout of a build added up (each process, its kill wait, the
+        # database calls, the sweep) stays under LOCK_STALE_MIN.
+        timeouts = []
+        real_wait = ft.wait_process
+        def wait(proc, input_text, timeout_s):
+            timeouts.append(timeout_s + ft.KILL_WAIT_S)
+            return real_wait(proc, input_text, timeout_s)
+        self.use(self.db, BuildRouter())
+        self.assertIsNone(fp.refresh_clone(ft))         # so the tick takes the longer path: fetch, checkout, clean
+        with mock.patch.object(ft, "wait_process", wait):
+            self.go(work=writes({"index.html": "x\n"}))
+        self.assertEqual(self.it()["status"], "reviewing")
+        rest_s = ft.REST_TIMEOUT_S * len(self.db.calls)
+        sweep_s = ft.SWEEP_TRIES * (ft.SWEEP_PAUSE_S + 2 * ft.LIST_TIMEOUT_S) + 2 * ft.LIST_TIMEOUT_S
+        total_min = (sum(timeouts) + rest_s + sweep_s) / 60
+        self.assertGreater(total_min, fl.ROLE_TIMEOUT_MIN["building"] + 30)       # the sum is real
+        self.assertLess(total_min, ft.LOCK_STALE_MIN)
+    # R22: the scan reads what the change adds
+    def test_an_edit_near_an_old_secret_looking_line_is_not_stopped(self):
+        key = FAKE_SECRETS["a Google API key"]
+        self.commit_origin("docs/keys.md", "one\ntwo\nkey = \"%s\"\nthree\nfour\n" % key)
+        self.go(work=writes({"docs/keys.md": "one\ntwo\nkey = \"%s\"\nthree, edited\nfour\n" % key,
+                             "index.html": "x\n"}))
+        self.assertEqual(self.it()["status"], "reviewing", self.it().get("last_error"))
+    def test_removing_an_old_secret_looking_line_is_not_stopped(self):
+        key = FAKE_SECRETS["a Google API key"]
+        self.commit_origin("docs/keys.md", "one\nkey = \"%s\"\ntwo\n" % key)
+        self.go(work=writes({"docs/keys.md": "one\ntwo\n", "index.html": "x\n"}))
+        self.assertEqual(self.it()["status"], "reviewing", self.it().get("last_error"))
+    def test_a_secret_in_a_new_binary_file_is_stuck(self):
+        secret = FAKE_SECRETS["a GitHub token"]
+        self.go(work=writes({"docs/blob.bin": "\x00\x01" + secret + "\x00", "index.html": "x\n"}))
+        self.assert_round("stuck", 0, ["a GitHub token"])
+        self.assert_nowhere(secret)
+    def test_a_line_that_starts_with_plus_signs_is_read_too(self):
+        secret = FAKE_SECRETS["a GitHub token"]
+        self.go(work=writes({"index.html": "x\n++ " + secret + "\n"}))
+        self.assert_round("stuck", 0, ["a GitHub token"])
     def test_a_missing_builder_prompt_touches_nothing(self):
         os.remove(self.prompt)
         line = self.go()
@@ -3489,11 +3972,13 @@ class BuildStep(TickBase):
         writes({"keep.txt": "x"})(victim)
         sealed = self.path(SEALED_REL)
         for r in (root, sealed):
-            writes({"notes.txt": "x", "scratch/deep/x.json": "{}", UID2 + "/keep": "another item's folder"})(r)
+            writes({"notes.txt": "x", "scratch/deep/x.json": "{}", UID2 + "." + HEX + "/keep": "another item's folder",
+                    UID + "." + HEX2 + "/old": "an earlier round"})(r)
             os.symlink(victim, os.path.join(r, "link"))
-            os.symlink(victim, os.path.join(r, UID3))                # a UUID name, but a link
+            os.symlink(victim, os.path.join(r, UID3 + "." + HEX))    # a round's name, but a link
         self.go(work=writes({"index.html": "x\n"}))
-        self.assertEqual(sorted(os.listdir(root)), [UID2]); self.assertEqual(sorted(os.listdir(sealed)), [UID2])
+        # R20: one build runs at a time, so every child of both is removed at the start.
+        self.assertEqual(os.listdir(root), []); self.assertEqual(os.listdir(sealed), [])
         self.assertEqual(os.listdir(victim), ["keep.txt"])
         self.assertEqual(self.it()["status"], "reviewing")
     def test_a_build_folder_that_is_a_link_starts_nothing(self):
@@ -3510,29 +3995,31 @@ class BuildStep(TickBase):
         self.assertIsNone(fp.refresh_clone(ft))
         self.git("update-ref", "refs/factory/" + UID, "HEAD", cwd=self.clone)
         writes({"src/a.js": "x"})(self.folder)
-        sealed = os.path.join(os.path.realpath(self.path(SEALED_REL)), UID)
+        sealed = self.sealed
         writes({"src/a.js": "x"})(sealed)
+        writes({"x": "x"})(os.path.join(self.path(BUILD_REL), UID2 + "." + HEX2))   # R20: every child goes
         stale = dict(build_item(status="building"), step_started_at=iso(NOW - timedelta(minutes=200)))
         self.use(FakeDB(items=[stale]), BuildRouter())
         line = ft.tick()
         self.assertEqual((self.it()["status"], self.it()["attempts"]), ("queued", 1)); self.assertIn("recover", line)
         self.assertFalse(os.path.lexists(self.folder)); self.assertFalse(os.path.lexists(sealed))
+        self.assertEqual(os.listdir(self.path(BUILD_REL)), [])
         self.assertIsNone(self.ref()); self.assertEqual(self.procs.claude_calls(), [])
 
 
 class Seal(BuildRepos):
     """R19 lock 2: the folder is moved where no box may write."""
-    def sealed(self):
-        return os.path.join(os.path.realpath(fb.sealed_root(self.t)), UID)
+    def sealed(self, name=NAME):
+        return os.path.join(os.path.realpath(fb.sealed_root(self.t)), name)
     def test_seal_moves_the_folder(self):
         folder, _ = fb.open_worktree(UID, self.t)
-        self.assertEqual(fb.seal_folder(UID, self.t), self.sealed())
+        self.assertEqual(fb.seal_folder(NAME, self.t), self.sealed())
         self.assertFalse(os.path.lexists(folder)); self.assertTrue(os.path.isfile(os.path.join(self.sealed(), "b.txt")))
         self.assertEqual(fb.sealed_root(self.t), os.path.join(self.factory, "sealed"))
     def test_a_leftover_sealed_folder_is_replaced(self):
         os.makedirs(os.path.join(self.sealed(), "old"))
         fb.open_worktree(UID, self.t)
-        fb.seal_folder(UID, self.t)
+        fb.seal_folder(NAME, self.t)
         self.assertFalse(os.path.exists(os.path.join(self.sealed(), "old")))
     def test_close_removes_both_places(self):
         fb.open_worktree(UID, self.t)
@@ -3544,14 +4031,14 @@ class Seal(BuildRepos):
         victim = os.path.join(self.home, "victim")
         os.mkdir(victim)
         os.makedirs(fb.build_root(self.t))
-        os.symlink(victim, os.path.join(fb.build_root(self.t), UID))     # a link where the folder goes
+        os.symlink(victim, os.path.join(fb.build_root(self.t), NAME))    # a link where the folder goes
         with self.assertRaises(RuntimeError):
-            fb.seal_folder(UID, self.t)
-        os.unlink(os.path.join(fb.build_root(self.t), UID))
+            fb.seal_folder(NAME, self.t)
+        os.unlink(os.path.join(fb.build_root(self.t), NAME))
         fb.open_worktree(UID, self.t)
         os.symlink(victim, fb.sealed_root(self.t))                        # the sealed root is a link
         with self.assertRaises(RuntimeError):
-            fb.seal_folder(UID, self.t)
+            fb.seal_folder(NAME, self.t)
         self.assertEqual(os.listdir(victim), []); self.assertTrue(os.path.isdir(self.folder))
     def test_a_boxed_writer_in_the_folder_cannot_change_it_once_sealed(self):
         # A process the builder left running, in a box that may write the open
@@ -3567,7 +4054,7 @@ class Seal(BuildRepos):
                 if any(n.startswith("w") for n in os.listdir(folder)):
                     break
                 time.sleep(0.02)
-            sealed = fb.seal_folder(UID, self.t)
+            sealed = fb.seal_folder(NAME, self.t)
             time.sleep(0.1)                                   # a write already under way may land
             before = sorted(os.listdir(sealed))
             time.sleep(0.5)
@@ -3577,6 +4064,31 @@ class Seal(BuildRepos):
         self.assertTrue(any(n.startswith("w") for n in before))           # it was writing
         self.assertEqual(after, before)
         self.assertFalse(os.path.lexists(folder))
+    def test_the_containment_checks_plain_uuid_folder_still_seals(self):
+        # containment-check.sh makes build/<item-id> itself and calls seal_folder(<item-id>, t).
+        writes({"a.txt": "x"})(os.path.join(fb.build_root(self.t), UID))
+        self.assertEqual(fb.seal_folder(UID, self.t), self.sealed(UID))
+        self.assertTrue(os.path.isfile(os.path.join(self.sealed(UID), "a.txt")))
+    def test_a_name_of_another_shape_is_refused(self):
+        for bad in (UID + ".abc", NAME + "0", "x." + HEX, NAME + "/..", "../" + NAME, NAME + "\n", "", None):
+            with self.subTest(bad=bad):
+                with self.assertRaises(RuntimeError):
+                    fb.seal_folder(bad, self.t)
+    def test_a_link_swapped_in_before_the_rename_is_refused_after_it(self):
+        # Minor 7: the check before the rename can be raced; the one after cannot.
+        folder, _ = fb.open_worktree(UID, self.t)
+        victim = os.path.join(self.home, "victim")
+        writes({"keep.txt": "x"})(victim)
+        real = os.rename
+        def swap(src, dst):
+            real(src, src + "-away")
+            os.symlink(victim, src)
+            return real(src, dst)
+        with mock.patch.object(fb.os, "rename", swap):
+            with self.assertRaises(fb.TamperError):
+                fb.seal_folder(NAME, self.t)
+        self.assertFalse(os.path.lexists(self.sealed()))                  # the link is taken away, not followed
+        self.assertEqual(os.listdir(victim), ["keep.txt"])
 
 
 class Inspect(unittest.TestCase):
@@ -3586,6 +4098,11 @@ class Inspect(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir, True)
         for rel in ("src/a.js", ".git/HEAD", "node_modules/x/index.js"):
             writes({rel: "x"})(self.dir)
+    def test_a_root_that_is_a_link_is_not_walked(self):
+        link = self.dir + "-link"
+        os.symlink(self.dir, link)
+        self.addCleanup(os.unlink, link)
+        self.assertEqual(fb.inspect_folder(link), "a folder that is not a plain folder")
     def test_a_clean_folder_passes(self):
         os.symlink("/etc/hosts", os.path.join(self.dir, "src", "hosts"))   # links are git's to record
         os.symlink("/dev", os.path.join(self.dir, "devlink"))             # and never followed here
