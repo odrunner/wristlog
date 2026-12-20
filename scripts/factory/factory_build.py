@@ -34,6 +34,7 @@ Deployed beside the tick (~/.local/bin/factory_build.py).
 Tests: scripts/test-factory.py"""
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import re
@@ -78,6 +79,9 @@ READ_WORK = "the Mac Mini could not read the builder's work"
 MACHINE_LIMIT = 6
 MACHINE_STUCK = "The Mac could not set up this build six times today; it needs a look."
 MACHINE_COUNTS = "machine-failures.json"
+# Fix round 3 (R25): the count itself could not be written (a full disk).
+MACHINE_UNRECORDED = "The Mac could not record a failed set-up; it needs a look."
+CHMOD = "/bin/chmod"
 # A round's folder name: <item-id>.<12 hex>.
 SUFFIX_RE = re.compile(r"[0-9a-f]{12}")
 
@@ -322,9 +326,9 @@ def _round_id(name, t):
 
 def _folder(name, t, root):
     """(<root>/<name>, None), or (None, why not): `name` must be a round's
-    folder name, or a bare item id (the containment check's own folder), and
-    the path a direct child of the root by realpath unless it is a link."""
-    if _round_id(name, t) is None and not (isinstance(name, str) and t.UUID_RE.fullmatch(name)):
+    folder name, and the path a direct child of the root by realpath unless
+    it is a link."""
+    if _round_id(name, t) is None:
         return None, "the folder name is not <item-id>.<12 hex>"
     real_root = os.path.realpath(root)
     path = os.path.join(real_root, name)
@@ -390,35 +394,44 @@ def _children(t, keep):
 def close_worktree(item_id: str, t) -> str:
     """Delete every folder of the item's rounds, build/<item-id>.* and
     sealed/<item-id>.* (and a bare <item-id>): "removed" (one was there),
-    "none" or "refused: why" (then nothing is touched). Safe to call twice.
-    No git command runs (the folders are untrusted); a link is unlinked,
-    never followed."""
+    "none", "refused: why" (then nothing is touched) or "removed, left under
+    sealed/: ..." (R25: what could not be removed blocks nothing). Safe to
+    call twice. No git command runs (the folders are untrusted); a link is
+    unlinked, never followed."""
     if not isinstance(item_id, str) or not t.UUID_RE.fullmatch(item_id):
         return "refused: the item id is not a UUID"
     found, why = _children(t, lambda n: n == item_id or n.startswith(item_id + "."))
     if why:
         return "refused: " + why
-    for path in found:
-        try:
-            _discard(path, t)
-        except OSError as e:
-            return f"failed: could not remove {os.path.basename(path)}: {type(e).__name__}: {e.strerror or e}"
+    left = _discard_all(found, t)
+    if left:
+        return "removed, left under sealed/: " + "; ".join(left)
     return "removed" if found else "none"
 
 
-def clear_build(t) -> str:
+def clear_build(t) -> tuple:
     """R20: remove EVERY child of build/ and sealed/ (one build runs at a
     time, so nothing there is in use). A link is unlinked, never followed.
-    "" when done, else why not."""
+    (why not, []) when a root is a link (nothing is touched); else ("", what
+    could not be removed). R25: a leftover never blocks a build start, a close
+    or a recovery. It was moved under sealed/ first when it could be (no box
+    may write there), its path is never used again (every round has a new
+    one), and the caller logs it once a day."""
     found, why = _children(t, lambda n: True)
     if why:
-        return why
-    for path in found:
+        return why, []
+    return "", _discard_all(found, t)
+
+
+def _discard_all(paths: list, t) -> list:
+    """_discard each path; "name (error)" for each that could not be removed."""
+    left = []
+    for path in paths:
         try:
             _discard(path, t)
         except OSError as e:
-            return f"could not remove {os.path.basename(path)}: {type(e).__name__}: {e.strerror or e}"
-    return ""
+            left.append(f"{os.path.basename(path)} ({type(e).__name__}: {e.strerror or e})")
+    return left
 
 
 def _discard(path: str, t) -> None:
@@ -427,20 +440,20 @@ def _discard(path: str, t) -> None:
     into it cannot keep the removal from finishing. What was moved is looked
     at again after the move (a process may have swapped the path for a link
     or a pipe meanwhile): only a real folder is walked, anything else is
-    unlinked. OSError when it cannot be done."""
+    unlinked. Something that vanished meanwhile counts as removed. OSError
+    when it cannot be done."""
     try:
         st = os.lstat(path)
+        if not stat.S_ISDIR(st.st_mode):
+            _remove_path(path, os.unlink)
+            return
+        if os.path.realpath(os.path.dirname(path)) != os.path.realpath(sealed_root(t)):
+            os.makedirs(sealed_root(t), exist_ok=True)
+            gone = os.path.join(os.path.realpath(sealed_root(t)), ".gone-" + _suffix())
+            _move(path, gone)
+            path = gone
     except FileNotFoundError:
-        return
-    if not stat.S_ISDIR(st.st_mode):
-        os.unlink(path)
-        return
-    if os.path.realpath(os.path.dirname(path)) != os.path.realpath(sealed_root(t)):
-        os.makedirs(sealed_root(t), exist_ok=True)
-        gone = os.path.join(os.path.realpath(sealed_root(t)), ".gone-" + _suffix())
-        _open_up(path)                     # moving a folder needs write permission on it
-        os.rename(path, gone)
-        path = gone
+        return                             # a leftover process took it away: removed
     _rmtree(path)                          # lstat's again: never opens what is not a folder
 
 
@@ -448,9 +461,8 @@ def seal_folder(name: str, t) -> str:
     """R19 lock 2: move build/<name> to sealed/<name> and return the new
     path. A box's write allowance names the old path, and the sandbox judges a
     write by the path a file has now, so nothing the builder left running can
-    change the folder any more. `name` is a round's folder name; a bare item
-    id is accepted for containment-check.sh. A leftover sealed/<name> is
-    removed first. After the rename the sealed path must be a real folder
+    change the folder any more. `name` is a round's folder name. A leftover
+    sealed/<name> is removed first. After the rename the sealed path must be a real folder
     (the check before the rename can be raced; nothing can write sealed/):
     anything else is unlinked, never followed, and TamperError is raised.
     RuntimeError when the folder is not there to seal; OSError when it cannot
@@ -468,12 +480,101 @@ def seal_folder(name: str, t) -> str:
     if why:
         raise RuntimeError(why)
     _discard(dst, t)
-    _open_up(src)                          # a builder may have made it read-only
-    os.rename(src, dst)
+    _move(src, dst)                        # a builder may have made it read-only
     if not stat.S_ISDIR(os.lstat(dst).st_mode):
         _discard(dst, t)
         raise TamperError("the build folder was replaced while it was sealed")
     return dst
+
+
+_ACL_TYPE_EXTENDED = 0x100                  # <sys/acl.h>
+_libc = None
+
+
+def _acl_libc():
+    global _libc
+    if _libc is None:
+        lib = ctypes.CDLL(None, use_errno=True)
+        lib.acl_init.argtypes, lib.acl_init.restype = [ctypes.c_int], ctypes.c_void_p
+        lib.acl_set_link_np.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_void_p]
+        lib.acl_set_link_np.restype = ctypes.c_int
+        lib.acl_free.argtypes, lib.acl_free.restype = [ctypes.c_void_p], ctypes.c_int
+        _libc = lib
+    return _libc
+
+
+def _clear_acl(full: str) -> None:
+    """Remove every ACL entry of `full` itself (R25): a builder may set
+    `deny delete` or `deny delete_child` (or deny listing) on its own files
+    and folders, which binds the owner too and which neither chmod nor
+    chflags clears. Never follows a link and never opens the entry:
+    - a link: /bin/chmod -h -N, an argv list (no shell); it opens the link
+      itself, never its target, and a full path always starts with "/";
+    - anything else: libc's acl_set_link_np with an empty list, a call that
+      opens nothing. /bin/chmod -h -N is not used there because it opens
+      the entry: measured on this Mac, it never returns on a pipe, and fails
+      on a file or folder whose ACL denies reading or listing it.
+    Errors are left to the retry."""
+    try:
+        if stat.S_ISLNK(os.lstat(full).st_mode):
+            subprocess.run([CHMOD, "-h", "-N", full], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, env={}, timeout=30, check=False)
+            return
+        lib = _acl_libc()
+        empty = lib.acl_init(1)
+        if empty:
+            try:
+                lib.acl_set_link_np(os.fsencode(full), _ACL_TYPE_EXTENDED, empty)
+            finally:
+                lib.acl_free(empty)
+    except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+        pass
+
+
+def _unlock(full: str) -> None:
+    """Clear the lock flags and the ACL of `full` itself, never following a link."""
+    try:
+        os.chflags(full, 0, follow_symlinks=False)
+    except OSError:
+        pass
+    _clear_acl(full)
+
+
+def _retry(do, *full) -> None:
+    """do(); when refused, unlock every path in `full` and try once more.
+    Something already gone counts as done."""
+    try:
+        do()
+    except FileNotFoundError:
+        return
+    except PermissionError:
+        for f in full:
+            _unlock(f)
+        try:
+            do()
+        except FileNotFoundError:
+            return
+
+
+def _move(src: str, dst: str) -> None:
+    """Rename a folder of the builder's, opened up first (moving a folder
+    needs write permission on it, and an ACL may deny its delete).
+    FileNotFoundError when it vanished meanwhile."""
+    try:
+        _open_up(src)
+    except FileNotFoundError:
+        raise
+    except OSError:
+        pass                                # the rename says whether it matters
+    try:
+        os.rename(src, dst)
+    except PermissionError:
+        _unlock(src)
+        os.rename(src, dst)
+
+
+def _remove_path(full: str, remove) -> None:
+    _retry(lambda: remove(full), full, os.path.dirname(full))
 
 
 def _open_up(path: str, dir_fd=None, full=None) -> None:
@@ -496,16 +597,25 @@ _DIR_OPEN = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY | os.O_NONBLOCK
 
 
 def _remove_at(fd: int, name: str, full: str, remove) -> None:
-    """remove(name, dir_fd=fd); once more after clearing a lock flag (by its
-    full path, which may be too long to use: then the first error stands)."""
+    """remove(name, dir_fd=fd); once more after clearing the lock flags and
+    ACLs of the entry and of its folder (by their full paths, which may be too
+    long to use: then the error stands). Already gone counts as removed."""
+    _retry(lambda: remove(name, dir_fd=fd), full, os.path.dirname(full))
+
+
+def _open_dir(name: str, dir_fd, full: str) -> int:
+    """Open a folder with _DIR_OPEN (after opening it up); once more after
+    clearing its ACL, which can deny listing it whatever its mode."""
     try:
-        remove(name, dir_fd=fd)
+        _open_up(name, dir_fd=dir_fd, full=full)
+    except OSError:
+        pass                                # the open says whether it matters
+    try:
+        return os.open(name, _DIR_OPEN, dir_fd=dir_fd)
     except PermissionError:
-        try:
-            os.chflags(full, 0, follow_symlinks=False)
-        except OSError:
-            raise PermissionError(1, "Operation not permitted", full) from None
-        remove(name, dir_fd=fd)
+        _unlock(full)
+        _open_up(name, dir_fd=dir_fd, full=full)
+        return os.open(name, _DIR_OPEN, dir_fd=dir_fd)
 
 
 def _rmtree(path: str) -> None:
@@ -516,12 +626,14 @@ def _rmtree(path: str) -> None:
     files), each listed once, and opened up to the owner first (a builder may
     have made one read-only or shut). Meant for places no box may write
     (sealed/, or a folder no agent has touched): nothing changes under it
-    while it runs. OSError when something cannot be removed."""
+    while it runs. Lock flags and ACLs are cleared on an entry that refuses
+    (R25: per entry, only when refused; a spawn of /bin/chmod for each of the
+    tens of thousands of files of node_modules would take minutes). OSError
+    when something cannot be removed."""
     if not stat.S_ISDIR(os.lstat(path).st_mode):
-        os.unlink(path)
+        _remove_path(path, os.unlink)
         return
-    _open_up(path)
-    fd = os.open(path, _DIR_OPEN)
+    fd = _open_dir(path, None, path)
     names, pending = [], []                 # the folders below path, and what is left in each level
 
     def empty_files() -> list:
@@ -542,8 +654,7 @@ def _rmtree(path: str) -> None:
         while pending:
             if pending[-1]:
                 child = pending[-1].pop()
-                _open_up(child, dir_fd=fd, full=os.path.join(path, *names, child))
-                child_fd = os.open(child, _DIR_OPEN, dir_fd=fd)
+                child_fd = _open_dir(child, fd, os.path.join(path, *names, child))
                 os.close(fd)
                 fd = child_fd
                 names.append(child)
@@ -559,7 +670,7 @@ def _rmtree(path: str) -> None:
             _remove_at(fd, child, os.path.join(path, *names, child), os.rmdir)
     finally:
         os.close(fd)
-    os.rmdir(path)
+    _remove_path(path, os.rmdir)
 
 
 # ── the build step ────────────────────────────────────────────────────────────
@@ -627,10 +738,13 @@ def _drop_ref(item_id: str, t) -> None:
 
 def forget_build(item_id: str, t) -> str:
     """What a stopped build leaves: every child of build/ and sealed/ (R20)
-    and the round's commit ref. For do_recover: "removed" or why not."""
-    why = clear_build(t)
+    and the round's commit ref. For do_recover: "removed", "removed, left
+    under sealed/: ..." (R25: recovery goes on) or why not."""
+    why, left = clear_build(t)
     _drop_ref(item_id, t)
-    return why or "removed"
+    if why:
+        return why
+    return "removed, left under sealed/: " + "; ".join(left) if left else "removed"
 
 
 def added_text(diff: str) -> str:
@@ -653,7 +767,8 @@ def _machine_count(t, item_id: str) -> int:
     """How many machine failures this item has had today (Pacific), this one
     included. Kept in a small file of the runner's (MACHINE_COUNTS, in the
     factory folder, where no box may write); a file that cannot be read
-    starts the count again, one that cannot be written loses this one."""
+    starts the count again. None when it cannot be written (a full disk):
+    the caller then sets the item stuck at once (R25)."""
     path = os.path.join(t.factory_dir(), MACHINE_COUNTS)
     day = t._now().astimezone(fl.PACIFIC).date().isoformat()
     try:
@@ -669,7 +784,7 @@ def _machine_count(t, item_id: str) -> int:
             json.dump({"day": day, "counts": counts}, fh)
         os.replace(path + ".tmp", path)
     except OSError:
-        pass
+        return None
     return counts[item_id]
 
 
@@ -679,16 +794,20 @@ def _machine(t, item_id: str, claimed: bool, plain: str, detail: str) -> str:
     with a plain note in the Admin tab, and the detail goes to the log once
     an hour. The MACHINE_LIMIT-th of one item in a Pacific day sets it stuck
     instead (fix round 2, C: a full disk a leftover process keeps filling
-    would otherwise repeat for ever)."""
+    would otherwise repeat for ever), and so does a count that cannot be
+    written (R25)."""
     until = t._now() + timedelta(minutes=MACHINE_WAIT_MIN)
     t._set_state({"backoff_until": t._iso(until), "note": MACHINE_NOTE + plain + " (factory.log has the details)."})
     why = f"{plain}: {_note(detail, t)}; waiting until {t._iso(until)}"
-    if _machine_count(t, item_id) >= MACHINE_LIMIT:
+    count = _machine_count(t, item_id)
+    if count is None or count >= MACHINE_LIMIT:
         status = "building" if claimed else "queued"
         stuck = t.rest("PATCH", "factory_items", {"id": f"eq.{item_id}", "status": f"eq.{status}"},
-                       {"status": "stuck", "step_started_at": None, "last_error": MACHINE_STUCK,
+                       {"status": "stuck", "step_started_at": None,
+                        "last_error": MACHINE_UNRECORDED if count is None else MACHINE_STUCK,
                         "updated_at": t._iso(t._now())}, prefer="return=representation")
-        return (f"build {item_id}: {why}; the {MACHINE_LIMIT}th machine failure today, "
+        said = "the count could not be written" if count is None else f"the {MACHINE_LIMIT}th machine failure today"
+        return (f"build {item_id}: {why}; {said}, "
                 + (f"{status} -> stuck" if stuck else "not set stuck, its status changed meanwhile"))
     line = (t._put_back(item_id, "builder", "queued", "building", why) if claimed
             else f"build {item_id}: not started, {why}")
@@ -716,9 +835,14 @@ def do_build(item: dict, now, t) -> str:
     if found:
         return t.once_an_hour("build-clone-settings", f"build {item_id}: not started, the clone holds "
                                                       f"{', '.join(found)}, which the builder would load")
-    why = clear_build(t)                              # R20: nothing of an earlier round stays
+    why, left = clear_build(t)                        # R20: nothing of an earlier round stays
     if why:
         return t.once_an_hour("build-folder", f"build {item_id}: not started, {why}")
+    if left:                                          # R25: logged, never a reason to wait
+        said = t.once_a_day("build-leftover", "build folders that could not be removed, left under sealed/ "
+                                              "(never used again): " + "; ".join(left)[:600])
+        if said:
+            t.log_line(said)
     try:
         folder, base = open_worktree(item_id, t, name)
     except (RuntimeError, OSError) as e:

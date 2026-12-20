@@ -585,11 +585,11 @@ def release_lock() -> None:
         pass
 
 
-def _hourly(marker: str) -> bool:
-    """True at most once an hour per marker file (and touches it then)."""
+def _hourly(marker: str, every_s: int = 3600) -> bool:
+    """True at most once an hour (every_s) per marker file (and touches it then)."""
     try:
         # Wall clock, as the file's own time is.
-        if datetime.now(timezone.utc).timestamp() - os.path.getmtime(marker) < 3600:
+        if datetime.now(timezone.utc).timestamp() - os.path.getmtime(marker) < every_s:
             return False
     except OSError:
         pass
@@ -600,6 +600,12 @@ def _hourly(marker: str) -> bool:
 def once_an_hour(reason: str, line: str) -> str:
     """A "not started" line that would repeat every tick: logged once an hour per reason."""
     return line if _hourly(os.path.join(factory_dir(), f"not-started-{reason}.marker")) else ""
+
+
+def once_a_day(reason: str, line: str) -> str:
+    """A line about something that stays as it is for days (R25: a folder
+    that could not be removed): logged once a day per reason."""
+    return line if _hourly(os.path.join(factory_dir(), f"daily-{reason}.marker"), 86400) else ""
 
 
 def _db_down(e: Exception) -> str:

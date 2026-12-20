@@ -3005,7 +3005,7 @@ class BuildFolders(BuildRepos):
                     "deep/er/z": "z"})(r)
             os.symlink(victim, os.path.join(r, UID + "." + HEX2))
             os.symlink(victim, os.path.join(r, "link"))
-        self.assertEqual(fb.clear_build(self.t), "")
+        self.assertEqual(fb.clear_build(self.t), ("", []))
         self.assertEqual(os.listdir(root), []); self.assertEqual(os.listdir(sealed), [])
         self.assertEqual(os.listdir(victim), ["keep.txt"])
     def test_clear_refuses_a_root_that_is_a_link(self):
@@ -3013,7 +3013,7 @@ class BuildFolders(BuildRepos):
         writes({"keep.txt": "x"})(victim)
         os.makedirs(self.factory, exist_ok=True)
         os.symlink(victim, fb.sealed_root(self.t))
-        self.assertIn("link", fb.clear_build(self.t))
+        self.assertIn("link", fb.clear_build(self.t)[0])
         self.assertEqual(os.listdir(victim), ["keep.txt"])
     def test_a_process_left_by_round_one_cannot_touch_round_two(self):
         # R20 (review Critical 1): a process that escaped the sweep keeps a box
@@ -3031,7 +3031,7 @@ class BuildFolders(BuildRepos):
                     break
                 time.sleep(0.02)
             self.assertTrue(os.path.exists(os.path.join(first, "pwn.txt")))          # it was writing
-            self.assertEqual(fb.clear_build(self.t), "")                             # round 2 starts
+            self.assertEqual(fb.clear_build(self.t), ("", []))                       # round 2 starts
             with mock.patch.object(fb, "_suffix", REAL_SUFFIX):
                 second, base = fb.open_worktree(UID, self.t)
             time.sleep(0.5)
@@ -4063,6 +4063,32 @@ class BuildStep(TickBase):
         with open(os.path.join(t.factory_dir(), "machine-failures.json"), "w") as fh:
             fh.write("not json")
         self.assertEqual(fb._machine_count(t, UID), 1)
+    def test_a_machine_failure_that_cannot_be_counted_is_stuck_at_once(self):
+        # Fix round 3, R25: a full disk must not make the count lose every failure.
+        os.makedirs(self.path(".local/share/wrotate-factory/machine-failures.json.tmp"))
+        db = FakeDB(items=[build_item()])
+        self.use(db, BuildRouter(npm_rc=1))
+        ft.main()
+        it = db.item(UID)
+        self.assertEqual((it["status"], it["attempts"], it["last_error"]),
+                         ("stuck", 0, "The Mac could not record a failed set-up; it needs a look."))
+        self.assertIn("could not be written", self.log_text())
+    def test_a_folder_that_cannot_be_removed_never_blocks_a_build_start(self):
+        # Fix round 3, R25: an earlier round's folder that cannot be removed stays under
+        # sealed/ (logged once a day) and the build goes on in a new folder.
+        old = os.path.join(self.path(BUILD_REL), UID2 + "." + HEX2)
+        writes({"x": "x"})(old)
+        real = fb._rmtree
+        def refuse(path):
+            if os.path.basename(path).startswith(".gone-"):
+                raise PermissionError(1, "Operation not permitted")
+            return real(path)
+        with mock.patch.object(fb, "_rmtree", refuse):
+            self.go(work=writes({"index.html": "<p>wear count, now 2</p>\n"}))
+        self.assertEqual(self.it()["status"], "reviewing")
+        self.assertIn(".gone-" + HEX, os.listdir(self.path(SEALED_REL)))
+        self.assertIn("left under sealed/", self.log_text())
+        self.assertEqual(ft.once_a_day("build-leftover", "again"), "")      # once a day
     def test_a_machine_failure_after_the_claim_counts_too(self):
         db = FakeDB(items=[build_item()])
         for n in range(1, 7):
@@ -4131,11 +4157,12 @@ class Seal(BuildRepos):
         self.assertTrue(any(n.startswith("w") for n in before))           # it was writing
         self.assertEqual(after, before)
         self.assertFalse(os.path.lexists(folder))
-    def test_the_containment_checks_plain_uuid_folder_still_seals(self):
-        # containment-check.sh makes build/<item-id> itself and calls seal_folder(<item-id>, t).
+    def test_a_bare_item_id_is_no_longer_a_folder_name(self):
+        # Fix round 3, B3: the containment check uses the round name shape now.
         writes({"a.txt": "x"})(os.path.join(fb.build_root(self.t), UID))
-        self.assertEqual(fb.seal_folder(UID, self.t), self.sealed(UID))
-        self.assertTrue(os.path.isfile(os.path.join(self.sealed(UID), "a.txt")))
+        with self.assertRaises(RuntimeError):
+            fb.seal_folder(UID, self.t)
+        self.assertTrue(os.path.isfile(os.path.join(fb.build_root(self.t), UID, "a.txt")))
     def test_a_name_of_another_shape_is_refused(self):
         for bad in (UID + ".abc", NAME + "0", "x." + HEX, NAME + "/..", "../" + NAME, NAME + "\n", "", None):
             with self.subTest(bad=bad):
@@ -4254,21 +4281,82 @@ class SafeRemoval(BuildRepos):
                     except OSError:
                         pass
         self.addCleanup(unlock)
-        self.assertEqual(fb.clear_build(self.t), "")
+        self.assertEqual(fb.clear_build(self.t), ("", []))
         self.assertEqual(os.listdir(self.root), []); self.assertEqual(os.listdir(self.sealed_root), [])
 
     def test_close_and_clear_get_through_a_read_only_folder(self):
-        for fn in (lambda: fb.close_worktree(UID, self.t), lambda: fb.clear_build(self.t)):
+        for fn in (lambda: fb.close_worktree(UID, self.t), lambda: fb.clear_build(self.t)[0]):
             folder, _ = fb.open_worktree(UID, self.t)
             os.chmod(folder, 0o500)
             self.assertIn(fn(), ("removed", ""))
             self.assertEqual(os.listdir(self.root), []); self.assertEqual(os.listdir(self.sealed_root), [])
 
     def test_a_removal_that_still_fails_is_reported_not_raised(self):
+        # R25: what cannot be removed is left under sealed/ and blocks nothing.
         writes({"x": "x"})(os.path.join(self.root, NAME))
         with mock.patch.object(fb, "_rmtree", side_effect=PermissionError(1, "Operation not permitted")):
-            self.assertTrue(fb.close_worktree(UID, self.t).startswith("failed"))
-            self.assertIn("could not remove", fb.clear_build(self.t))
+            self.assertTrue(fb.close_worktree(UID, self.t).startswith("removed, left under sealed/: " + NAME))
+            why, left = fb.clear_build(self.t)
+        self.assertEqual(why, "")
+        self.assertEqual(left, [".gone-" + HEX + " (PermissionError: Operation not permitted)"])
+        self.assertEqual(os.listdir(self.root), [])
+        self.assertEqual(os.listdir(self.sealed_root), [".gone-" + HEX])
+
+    def acl(self, rule, path):
+        subprocess.run(["/bin/chmod", "+a", rule, path], check=True)
+
+    def drop_acls(self):
+        subprocess.run(["/bin/chmod", "-R", "-N", self.home], capture_output=True)
+
+    def test_acls_the_builder_set_do_not_stop_the_removal(self):
+        # Fix round 3, R25: an ACL deny binds the owner too; chmod and chflags do not clear it.
+        self.addCleanup(self.drop_acls)
+        for root in (self.root, self.sealed_root):
+            with self.subTest(root=os.path.basename(root)):
+                path = os.path.join(root, NAME)
+                writes({"sub/f": "x", "sub/deeper/g": "y", "h": "z"})(path)
+                self.acl("everyone deny delete", os.path.join(path, "sub/f"))
+                self.acl("everyone deny delete_child", os.path.join(path, "sub"))
+                self.acl("everyone deny delete", os.path.join(path, "sub/deeper"))
+                self.acl("everyone deny list,search", os.path.join(path, "sub/deeper"))
+                self.acl("everyone deny read,delete", os.path.join(path, "h"))
+                os.symlink(self.outside, os.path.join(path, "sub/to-outside"))
+                subprocess.run(["/bin/chmod", "-h", "+a", "everyone deny delete", os.path.join(path, "sub/to-outside")],
+                               check=True)
+                pipe = os.path.join(path, "sub/pipe")
+                os.mkfifo(pipe)
+                held = os.open(pipe, os.O_RDWR | os.O_NONBLOCK)     # so chmod's own open returns
+                try:
+                    self.acl("everyone deny delete", pipe)
+                finally:
+                    os.close(held)
+                self.acl("everyone deny delete,delete_child", path)
+                self.assertNotEqual(subprocess.run(["/bin/rm", "-rf", path], capture_output=True).returncode, 0)
+                self.assertEqual(_returns_soon(self, fb.clear_build, self.t), ("", []))
+                self.assert_outside_untouched()
+                self.assertEqual(os.listdir(self.root), []); self.assertEqual(os.listdir(self.sealed_root), [])
+
+    def test_a_folder_with_an_acl_is_still_sealed(self):
+        self.addCleanup(self.drop_acls)
+        folder = os.path.join(self.root, NAME)
+        writes({"b.txt": "x"})(folder)
+        self.acl("everyone deny delete,delete_child", folder)
+        sealed = fb.seal_folder(NAME, self.t)
+        self.assertTrue(os.path.isfile(os.path.join(sealed, "b.txt")))
+        self.assertFalse(os.path.lexists(folder))
+
+    def test_an_entry_that_vanished_meanwhile_counts_as_removed(self):
+        # The re-review's Minor 2: a leftover process takes its old path away mid-removal.
+        path = os.path.join(self.root, NAME)
+        writes({"x": "x"})(path)
+        real = os.rename
+        def vanish(src, dst):
+            if src == path:
+                shutil.rmtree(src)
+            return real(src, dst)
+        with mock.patch.object(fb.os, "rename", vanish):
+            self.assertEqual(fb.clear_build(self.t), ("", []))
+        self.assertEqual(os.listdir(self.root), []); self.assertEqual(os.listdir(self.sealed_root), [])
 
     def test_a_very_deep_folder_is_removed(self):
         path = os.path.join(self.sealed_root, NAME)
@@ -4281,7 +4369,7 @@ class SafeRemoval(BuildRepos):
             child = os.open("d", os.O_RDONLY, dir_fd=fd)
             os.close(fd); fd = child
         os.close(fd)
-        self.assertEqual(fb.clear_build(self.t), "")
+        self.assertEqual(fb.clear_build(self.t), ("", []))
         self.assertEqual(os.listdir(self.sealed_root), [])
 
 
