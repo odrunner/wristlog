@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import { factoryStatusLine, factoryGroups, factoryWorking, factoryClock } from '../wrotate_test.js';
+import { factoryStatusLine, factoryGroups, factoryWorking, factoryClock, factoryStatusLabel, factoryPrUrl, factoryItemNote, factoryPlanSteps, FACTORY_STATUS_LABELS } from '../wrotate_test.js';
 
 const NOW = Date.parse('2026-12-19T12:00:00Z');
 const ago = mins => new Date(NOW - mins * 60000).toISOString();
@@ -54,8 +54,8 @@ describe('factoryStatusLine', () => {
     expect(factoryStatusLine(list({ heartbeat_at: 'not a time' }), NOW).warn).toBe(true);
   });
 
-  it('warns when not signed in to Claude', () => {
-    expect(factoryStatusLine(list({ auth_ok: false }), NOW)).toEqual({ text: 'Factory checked in 3 minutes ago. Not signed in to Claude. Today: 2 builds.', warn: true });
+  it('warns when the factory could not sign in to Claude', () => {
+    expect(factoryStatusLine(list({ auth_ok: false }), NOW)).toEqual({ text: 'Factory checked in 3 minutes ago. The factory could not sign in to Claude. Today: 2 builds.', warn: true });
   });
 
   it('warns when paused', () => {
@@ -104,41 +104,231 @@ describe('factoryStatusLine: plan-limit wait, runner note, unknown sign-in, a pl
   });
 
   it('while a plan runs: "Working on a plan." in place of the check-in, and no warning for its age', () => {
-    expect(factoryStatusLine(list({ heartbeat_at: ago(18) }), NOW, true)).toEqual({ text: 'Working on a plan. Signed in. Today: 2 builds.', warn: false });
-    expect(factoryStatusLine(list({ heartbeat_at: null }), NOW, true).warn).toBe(false);
+    expect(factoryStatusLine(list({ heartbeat_at: ago(18) }), NOW, 'planning')).toEqual({ text: 'Working on a plan. Signed in. Today: 2 builds.', warn: false });
+    expect(factoryStatusLine(list({ heartbeat_at: null }), NOW, 'planning').warn).toBe(false);
     // the other warnings still count
-    expect(factoryStatusLine(list({ heartbeat_at: ago(18), paused: true }), NOW, true).warn).toBe(true);
-    expect(factoryStatusLine(list({ heartbeat_at: ago(18), auth_ok: false }), NOW, true).warn).toBe(true);
+    expect(factoryStatusLine(list({ heartbeat_at: ago(18), paused: true }), NOW, 'planning').warn).toBe(true);
+    expect(factoryStatusLine(list({ heartbeat_at: ago(18), auth_ok: false }), NOW, 'planning').warn).toBe(true);
     // not working: the same heartbeat warns
     expect(factoryStatusLine(list({ heartbeat_at: ago(18) }), NOW, false).warn).toBe(true);
   });
 
-  it('keeps one order: check-in, paused, wait, sign-in, builds, note', () => {
+  it('while a build, a review or a release runs: says which, and no warning for the check-in age', () => {
+    expect(factoryStatusLine(list({ heartbeat_at: ago(80) }), NOW, 'building')).toEqual({ text: 'Building a change. Signed in. Today: 2 builds.', warn: false });
+    expect(factoryStatusLine(list({ heartbeat_at: ago(18) }), NOW, 'reviewing')).toEqual({ text: 'Reviewing a change. Signed in. Today: 2 builds.', warn: false });
+    expect(factoryStatusLine(list({ heartbeat_at: ago(25) }), NOW, 'shipping')).toEqual({ text: 'Putting a change live. Signed in. Today: 2 builds.', warn: false });
+    // any other truthy value still counts as working, in general words
+    expect(factoryStatusLine(list({ heartbeat_at: ago(18) }), NOW, true)).toEqual({ text: 'Working. Signed in. Today: 2 builds.', warn: false });
+    // '' (what factoryWorking gives when nothing runs): the check-in line and its warning
+    expect(factoryStatusLine(list({ heartbeat_at: ago(18) }), NOW, '').warn).toBe(true);
+  });
+
+  it('keeps one order: check-in, paused, wait or sign-in then retry, builds, note', () => {
+    expect(factoryStatusLine(list({ paused: true, backoff_until: ahead(90), note: 'Disk full.' }), NOW, false, clock).text)
+      .toBe('Factory checked in 3 minutes ago. Paused. Waiting for the plan limit until T13:30. Signed in. Today: 2 builds. Disk full.');
     expect(factoryStatusLine(list({ paused: true, backoff_until: ahead(90), auth_ok: false, note: 'Disk full.' }), NOW, false, clock).text)
-      .toBe('Factory checked in 3 minutes ago. Paused. Waiting for the plan limit until T13:30. Not signed in to Claude. Today: 2 builds. Disk full.');
+      .toBe('Factory checked in 3 minutes ago. Paused. The factory could not sign in to Claude. Trying again at T13:30. Today: 2 builds. Disk full.');
+  });
+});
+
+describe('factoryStatusLine: a failed sign-in (Phase 2)', () => {
+  it('says the factory could not sign in and when it tries again, never "plan limit"', () => {
+    const s = factoryStatusLine(list({ auth_ok: false, backoff_until: ahead(40) }), NOW, false, clock);
+    expect(s).toEqual({ text: 'Factory checked in 3 minutes ago. The factory could not sign in to Claude. Trying again at T12:40. Today: 2 builds.', warn: true });
+    expect(s.text).not.toContain('plan limit');
+  });
+
+  it('gives no retry time when the wait is over, missing or unreadable', () => {
+    for (const backoff_until of [ago(1), new Date(NOW).toISOString(), null, 'not a time']) {
+      expect(factoryStatusLine(list({ auth_ok: false, backoff_until }), NOW, false, clock)).toEqual({
+        text: 'Factory checked in 3 minutes ago. The factory could not sign in to Claude. Today: 2 builds.', warn: true });
+    }
+  });
+
+  it("uses the viewer's 24-hour clock for the retry when no formatter is passed", () => {
+    const until = ahead(40);
+    expect(factoryStatusLine(list({ auth_ok: false, backoff_until: until }), NOW).text).toContain('Trying again at ' + factoryClock(Date.parse(until)) + '.');
+  });
+
+  it('keeps the plan-limit wording while the sign-in is fine or not known', () => {
+    for (const auth_ok of [true, null, undefined]) {
+      const s = factoryStatusLine(list({ auth_ok, backoff_until: ahead(40) }), NOW, false, clock);
+      expect(s.text).toContain('Waiting for the plan limit until T12:40.');
+      expect(s.text).not.toContain('Trying again');
+      expect(s.text).not.toContain('could not sign in');
+      expect(s.warn).toBe(true);
+    }
+  });
+
+  it('while a plan runs, a refused sign-in still shows and warns', () => {
+    expect(factoryStatusLine(list({ auth_ok: false, backoff_until: ahead(5) }), NOW, 'planning', clock)).toEqual({
+      text: 'Working on a plan. The factory could not sign in to Claude. Trying again at T12:05. Today: 2 builds.', warn: true });
+  });
+});
+
+describe('factoryStatusLine: a machine wait is not the plan limit', () => {
+  it('says no plan-limit sentence when the note starts with "Waiting 15 minutes", and still warns', () => {
+    const note = 'Waiting 15 minutes: the build folder could not be made.';
+    expect(factoryStatusLine(list({ backoff_until: ahead(15), note }), NOW, false, clock)).toEqual({
+      text: 'Factory checked in 3 minutes ago. Signed in. Today: 2 builds. ' + note, warn: true });
+  });
+
+  it('keeps the plan-limit sentence beside any other note', () => {
+    const s = factoryStatusLine(list({ backoff_until: ahead(15), note: 'Disk full.' }), NOW, false, clock);
+    expect(s.text).toBe('Factory checked in 3 minutes ago. Waiting for the plan limit until T12:15. Signed in. Today: 2 builds. Disk full.');
+  });
+});
+
+describe('factoryItemNote', () => {
+  it("shows the runner's sentence on stuck, ready, reviewing, dropped and live items", () => {
+    for (const status of ['stuck', 'ready', 'reviewing', 'dropped', 'live']) {
+      expect(factoryItemNote({ status, last_error: '  GitHub would not merge it.  ' })).toBe('GitHub would not merge it.');
+    }
+  });
+
+  it('shows nothing on the other statuses, where an old sentence has been answered', () => {
+    for (const status of ['idea', 'planning', 'planned', 'queued', 'building', 'shipping', 'undo', 'nonsense', undefined]) {
+      expect(factoryItemNote({ status, last_error: 'Old.' })).toBe('');
+    }
+  });
+
+  it('shows nothing for a missing item or a sentence that is not text', () => {
+    expect(factoryItemNote(null)).toBe('');
+    expect(factoryItemNote(undefined)).toBe('');
+    for (const last_error of [null, undefined, 5, { a: 1 }]) expect(factoryItemNote({ status: 'stuck', last_error })).toBe('');
+    expect(factoryItemNote({ status: 'stuck', last_error: '   ' })).toBe('');
+  });
+});
+
+describe('factoryPlanSteps', () => {
+  it('numbers the steps as the pull request does, one line each', () => {
+    expect(factoryPlanSteps({ steps: ['Add the button.', '  Test\n it   twice. '] })).toEqual(['1. Add the button.', '2. Test it twice.']);
+  });
+
+  it('leaves out blank steps and steps that are not text, and numbers what is left', () => {
+    expect(factoryPlanSteps({ steps: ['', 'One.', 5, null, '  \n ', { a: 1 }, 'Two.'] })).toEqual(['1. One.', '2. Two.']);
+  });
+
+  it('gives no steps for a missing plan or a plan without a list', () => {
+    for (const plan of [null, undefined, {}, { steps: 'one' }, { steps: null }]) expect(factoryPlanSteps(plan)).toEqual([]);
+  });
+});
+
+describe('factoryStatusLabel', () => {
+  it('says plainly where a reviewing item is: waiting for review, being reviewed, waiting for the tests', () => {
+    const started = ago(3);
+    // No start time and no pull request: the reviewer has not started yet.
+    expect(factoryStatusLabel({ status: 'reviewing', pr_url: null, step_started_at: null })).toBe('Waiting for review');
+    expect(factoryStatusLabel({ status: 'reviewing' })).toBe('Waiting for review');
+    // A start time: the reviewer is reading it.
+    expect(factoryStatusLabel({ status: 'reviewing', pr_url: null, step_started_at: started })).toBe('Being reviewed');
+    // A GitHub pull request: its tests run there, with or without a start time.
+    const PR = 'https://github.com/odrunner/wristlog/pull/9';
+    expect(factoryStatusLabel({ status: 'reviewing', pr_url: PR, step_started_at: null })).toBe('Waiting for the tests on GitHub');
+    expect(factoryStatusLabel({ status: 'reviewing', pr_url: PR, step_started_at: started })).toBe('Waiting for the tests on GitHub');
+  });
+
+  it('a pull request link that fails the GitHub test does not count as waiting for the tests', () => {
+    for (const pr_url of ['   ', 5, 'http://github.com/x/y/pull/1', 'https://example.com/pull/1']) {
+      expect(factoryStatusLabel({ status: 'reviewing', pr_url, step_started_at: ago(3) })).toBe('Being reviewed');
+      expect(factoryStatusLabel({ status: 'reviewing', pr_url })).toBe('Waiting for review');
+    }
+  });
+
+  it('reads every other status from the label list, a pull request or not', () => {
+    for (const status of Object.keys(FACTORY_STATUS_LABELS)) {
+      if (status === 'reviewing') continue;
+      expect(factoryStatusLabel({ status, pr_url: 'https://github.com/odrunner/wristlog/pull/9' })).toBe(FACTORY_STATUS_LABELS[status]);
+    }
+    expect(factoryStatusLabel({ status: 'building' })).toBe('Being built');
+    expect(factoryStatusLabel({ status: 'planning' })).toBe('Being planned');
+  });
+
+  it('shows an unknown status as it is, and nothing for no status', () => {
+    expect(factoryStatusLabel({ status: 'mystery' })).toBe('mystery');
+    expect(factoryStatusLabel({ status: 'toString' })).toBe('toString');
+    expect(factoryStatusLabel({})).toBe('');
+    expect(factoryStatusLabel(null)).toBe('');
+  });
+});
+
+describe('factoryPrUrl', () => {
+  const URL = 'https://github.com/odrunner/wristlog/pull/7';
+
+  it('gives the GitHub link from review onwards: reviewing, ready, shipping, live, stuck', () => {
+    for (const status of ['reviewing', 'ready', 'shipping', 'live', 'stuck']) {
+      expect(factoryPrUrl({ status, pr_url: URL })).toBe(URL);
+    }
+  });
+
+  it('gives nothing for any other status', () => {
+    for (const status of ['idea', 'planning', 'planned', 'queued', 'building', 'dropped', 'mystery', undefined]) {
+      expect(factoryPrUrl({ status, pr_url: URL })).toBe('');
+    }
+  });
+
+  it('gives nothing for a link that is missing, not text, or not on GitHub', () => {
+    for (const pr_url of [null, undefined, '', 7, 'http://github.com/x/y/pull/1', 'https://github.com.evil.example/x', 'javascript:alert(1)', ' https://github.com/x/y/pull/1']) {
+      expect(factoryPrUrl({ status: 'ready', pr_url })).toBe('');
+    }
+    expect(factoryPrUrl(null)).toBe('');
   });
 });
 
 describe('factoryWorking', () => {
-  const planning = mins => ({ status: 'planning', step_started_at: mins == null ? null : ago(mins) });
+  const step = (status, mins, more = {}) => ({ status, step_started_at: mins == null ? null : ago(mins), ...more });
+  const PR = 'https://github.com/odrunner/wristlog/pull/9';
 
-  it('is true while a plan started under 20 minutes ago', () => {
-    expect(factoryWorking([planning(0)], NOW)).toBe(true);
-    expect(factoryWorking([{ status: 'idea' }, planning(19)], NOW)).toBe(true);
+  it('names a plan that started under 20 minutes ago (the planner limit is 15)', () => {
+    expect(factoryWorking([step('planning', 0)], NOW)).toBe('planning');
+    expect(factoryWorking([{ status: 'idea' }, step('planning', 19)], NOW)).toBe('planning');
   });
 
-  it('is false from 20 minutes, without a start time, or for any other status', () => {
-    expect(factoryWorking([planning(20)], NOW)).toBe(false);
-    expect(factoryWorking([planning(45)], NOW)).toBe(false);
-    expect(factoryWorking([planning(null)], NOW)).toBe(false);
-    expect(factoryWorking([{ status: 'planning', step_started_at: 'not a time' }], NOW)).toBe(false);
-    expect(factoryWorking([{ status: 'building', step_started_at: ago(2) }], NOW)).toBe(false);
+  it('gives nothing for a plan from 20 minutes, without a start time, or for a status with no step', () => {
+    expect(factoryWorking([step('planning', 20)], NOW)).toBe('');
+    expect(factoryWorking([step('planning', 45)], NOW)).toBe('');
+    expect(factoryWorking([step('planning', null)], NOW)).toBe('');
+    expect(factoryWorking([{ status: 'planning', step_started_at: 'not a time' }], NOW)).toBe('');
+    for (const status of ['idea', 'planned', 'queued', 'ready', 'live', 'stuck', 'dropped']) {
+      expect(factoryWorking([step(status, 2)], NOW)).toBe('');
+    }
+  });
+
+  it('names a build under 95 minutes (the build limit is 90), so a long build is no stale check-in', () => {
+    expect(factoryWorking([step('building', 2)], NOW)).toBe('building');
+    expect(factoryWorking([step('building', 80)], NOW)).toBe('building');
+    expect(factoryWorking([step('building', 94)], NOW)).toBe('building');
+    expect(factoryWorking([step('building', 95)], NOW)).toBe('');
+    expect(factoryWorking([step('building', null)], NOW)).toBe('');
+  });
+
+  it('names a review under 25 minutes (limit 20) only while no pull request waits for its tests', () => {
+    expect(factoryWorking([step('reviewing', 2)], NOW)).toBe('reviewing');
+    expect(factoryWorking([step('reviewing', 24, { pr_url: null })], NOW)).toBe('reviewing');
+    expect(factoryWorking([step('reviewing', 25)], NOW)).toBe('');
+    // waiting for its reviewer: not started
+    expect(factoryWorking([step('reviewing', null)], NOW)).toBe('');
+    // waiting for GitHub's tests is not the factory working
+    expect(factoryWorking([step('reviewing', 2, { pr_url: PR })], NOW)).toBe('');
+    // a link that fails the GitHub test is no pull request
+    expect(factoryWorking([step('reviewing', 2, { pr_url: 'https://example.com/pull/1' })], NOW)).toBe('reviewing');
+  });
+
+  it('names a release under 35 minutes (limit 30), pull request or not', () => {
+    expect(factoryWorking([step('shipping', 2, { pr_url: PR })], NOW)).toBe('shipping');
+    expect(factoryWorking([step('shipping', 34)], NOW)).toBe('shipping');
+    expect(factoryWorking([step('shipping', 35)], NOW)).toBe('');
+    expect(factoryWorking([step('shipping', null)], NOW)).toBe('');
+  });
+
+  it('names the first item at work when several are', () => {
+    expect(factoryWorking([step('building', 200), step('reviewing', 3), step('planning', 1)], NOW)).toBe('reviewing');
   });
 
   it('copes with no list and empty rows', () => {
-    expect(factoryWorking(null, NOW)).toBe(false);
-    expect(factoryWorking({}, NOW)).toBe(false);
-    expect(factoryWorking([null, undefined], NOW)).toBe(false);
+    expect(factoryWorking(null, NOW)).toBe('');
+    expect(factoryWorking({}, NOW)).toBe('');
+    expect(factoryWorking([null, undefined], NOW)).toBe('');
   });
 });
 
@@ -211,6 +401,21 @@ describe('Factory tab wiring in index.html', () => {
 
   it('prints a lane only when it is one of the known ones', () => {
     expect(html).toContain('Object.prototype.hasOwnProperty.call(FACTORY_LANES, laneKey)');
+  });
+
+  it('offers no Undo: taking a change back out is not built yet', () => {
+    const body = name => { const i = html.indexOf('function ' + name); return html.slice(i, html.indexOf('\n}\n', i)); };
+    expect(body('_factoryItemHtml')).not.toContain("'undo'");
+    expect(body('factoryDecide')).not.toContain("'undo'");
+  });
+
+  it('shows the lane only on a planned or refused item, and the steps only on a planned one', () => {
+    const body = name => { const i = html.indexOf('function ' + name); return html.slice(i, html.indexOf('\n}\n', i)); };
+    const row = body('_factoryItemHtml');
+    expect(row).toContain("const lane = (it.status === 'planned' || refused) &&");
+    expect(row).toContain("const steps = it.status === 'planned' ? factoryPlanSteps(plan) : [];");
+    expect(row).toContain('const note = factoryItemNote(it);');
+    expect(row).not.toContain("it.status === 'stuck' && it.last_error");
   });
 
   it("names the planner's refusal lane", () => {

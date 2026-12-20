@@ -21,6 +21,7 @@ Rule syntax was looked up in the Claude Code documentation (permissions and sett
 | `permissions.deny` | `Read(...)` on `~/.config`, `~/.ssh`, `~/.aws`, `~/.claude`, `~/Library`, `~/Documents`, `~/.local/bin`, `~/.local/share/wrotate-logs`, `~/.local/share/wrotate-agents`, `~/.local/share/wrotate-factory/prompts`, the shell rc files, `~/.netrc`, `~/.npmrc`, `~/.gitconfig`, `~/.git-credentials` | A second lock behind the read block, named so it still holds if a working folder is ever widened. A `Read` deny also covers Grep and Glob on that path, and Write and Edit on it. |
 | `permissions.deny` | `Edit(...)` on the same folders, `Edit(//**/.claude/**)`, `Edit(//**/.mcp.json)` | No write to Claude Code settings or MCP configuration anywhere (Claude Code also refuses settings-file writes by itself), and no write to the private folders even if the allow rule were ever widened. |
 | `permissions.deny` | `Edit(~/.local/share/wrotate-factory/repo/**)` | The clone is the planner's working folder, so the write block does not cover it; until this rule only dontAsk (no allow rule) kept the planner from writing there. The tick runs git in that folder, so it gets a second lock. |
+| `permissions.deny` | `Edit(~/.local/share/wrotate-factory/review/**)` | The same for the reviewer, which is started with this file in its tree under `review/<item-id>` (a linked worktree of the clone): only dontAsk kept it from writing there; this is the second lock. |
 
 ## Why there are no `Write(...)`, `Glob(...)` or `Grep(...)` rules
 

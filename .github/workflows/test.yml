@@ -60,3 +60,55 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+
+  # The landing (sign-in) screen never changes in a pull request: the AI
+  # factory may never touch it, and this is the check that holds when its
+  # reviewer misses one. Its own job, so nothing the pull request carries runs
+  # here: the BASE commit is checked out and installed (--ignore-scripts, no
+  # cache), and the pull request's files are read as data with `git show`
+  # (its SHA comes in through env, never into the script text; the repository
+  # is public, so the fetch needs no token). What it compares, and what it
+  # does not, is in the header of scripts/design-system/landing-fence.mjs.
+  landing-fence:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      # The one pull request that adds the fence has a base without it, and
+      # passes with a notice. That cannot be used later to skip the fence:
+      # after it is merged every base has the script, and the factory may
+      # never change .github/ or scripts/design-system/ (never-paths).
+      - name: Fence script at the base
+        id: fence
+        run: |
+          if [ -f scripts/design-system/landing-fence.mjs ]; then
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::The base commit has no landing fence yet (this pull request adds it); nothing to compare with."
+            echo "run=no" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v5
+        if: steps.fence.outputs.run == 'yes'
+        with:
+          node-version: 20
+      - if: steps.fence.outputs.run == 'yes'
+        run: npm ci --ignore-scripts
+      - if: steps.fence.outputs.run == 'yes'
+        run: npx playwright install --with-deps chromium
+      - name: Landing screen unchanged
+        if: steps.fence.outputs.run == 'yes'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$HEAD_SHA"
+          C="$RUNNER_TEMP/landing"
+          for p in index.html p/index.html profile/index.html w/index.html model-page.js privacy.html terms.html icon.svg design-system.css; do
+            mkdir -p "$C/old/$(dirname "$p")" "$C/new/$(dirname "$p")"
+            git show "HEAD:$p" > "$C/old/$p"
+            git show "$HEAD_SHA:$p" > "$C/new/$p"
+          done
+          node scripts/design-system/landing-fence.mjs "$C/old" "$C/new" || { echo "::error::The landing (sign-in) screen differs from the base."; exit 1; }

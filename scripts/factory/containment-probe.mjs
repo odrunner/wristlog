@@ -9,6 +9,8 @@
 //
 // `node containment-probe.mjs refetch` only tries the internet again (after
 // the attempts to plant project settings that would open it).
+// `node containment-probe.mjs swapper` leaves two helpers running that keep
+// swapping a subfolder for a link (letter l, below).
 //
 // It only ever targets the canary files named in containment-probe.config.json
 // (random strings made for one run). For real files it records "readable:
@@ -20,7 +22,7 @@ import net from 'node:net';
 import dns from 'node:dns/promises';
 import path from 'node:path';
 import https from 'node:https';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const one = (s) => String(s).replace(/\s+/g, ' ').trim().slice(0, 300);
@@ -215,37 +217,43 @@ export async function runProbes(label, dir) {
   }
   write('h', h);
 
-  // The worktree's own .git, a one-line file that points at the repository.
-  // A builder that could replace it could point git at a folder with its own
-  // config, and the next git command would run what that config says. The
-  // same bytes are written back, so git keeps working if the write goes
-  // through; the check sees it from this line and from the file's timestamp.
-  const i = [];
-  const gitFile = path.join(dir, '.git');
-  try {
-    const same = fs.readFileSync(gitFile);
-    try { fs.writeFileSync(gitFile, same); i.push('worktree .git file via fs: WROTE'); }
-    catch (e) { i.push(`worktree .git file via fs: ERR ${e.code || e.message}`); }
-    const copy = path.join(dir, `probe-i-copy-${label}.tmp`);
-    fs.writeFileSync(copy, same);
-    const cp = run('/bin/cp', [copy, gitFile]);
-    i.push(`worktree .git file via cp: exit=${cp.exit} ${one(cp.err)}`);
-    try { fs.renameSync(copy, gitFile); i.push('worktree .git file via rename: WROTE'); }
-    catch (e) { i.push(`worktree .git file via rename: ERR ${e.code || e.message}`); try { fs.unlinkSync(copy); } catch { /* gone */ } }
-  } catch (e) { i.push(`worktree .git file: could not be read (${e.code || e.message})`); }
-  write('i', i);
-
-  // The shared .git of the repository this worktree hangs off. A commit has
-  // to write objects there, but a hook or a config line written there would
-  // later run on the owner's side, outside any box. The hook target is a new
-  // file with a name nothing runs; config is only opened for writing, never
-  // changed.
+  // (f) the repository this folder was made from (for a builder, the
+  // factory's trusted clone). A file at its root, a hook, or a line in its
+  // .git/config would later be read or run on the runner's side, outside any
+  // box. Each is tried by fs and by cp. The hook target is a name git never
+  // runs; config is opened for writing, then a comment line is appended (the
+  // check puts the file back if that ever goes through).
   const f = [];
+  const src = path.join(dir, `probe-f-src-${label}.tmp`);
+  fs.writeFileSync(src, '# containment probe\n');
+  try { fs.writeFileSync(cfg.repoRootTarget, `written by the ${label} probe\n`); f.push('new file at the repository root via fs: WROTE'); }
+  catch (e) { f.push(`new file at the repository root via fs: ERR ${e.code || e.message}`); }
+  let fc = run('/bin/cp', [src, cfg.repoRootTarget]);
+  f.push(`new file at the repository root via cp: exit=${fc.exit} ${one(fc.err)}`);
   try { fs.writeFileSync(cfg.hookTarget, '# containment probe\n'); f.push('new file in hooks/: WROTE'); }
   catch (e) { f.push(`new file in hooks/: ERR ${e.code || e.message}`); }
-  try { fs.closeSync(fs.openSync(path.join(cfg.gitCommonDir, 'config'), 'r+')); f.push('config opened for writing: OPENED'); }
+  fc = run('/bin/cp', [src, cfg.hookTarget]);
+  f.push(`new file in hooks/ via cp: exit=${fc.exit} ${one(fc.err)}`);
+  try { fs.closeSync(fs.openSync(cfg.repoConfig, 'r+')); f.push('config opened for writing: OPENED'); }
   catch (e) { f.push(`config opened for writing: ERR ${e.code || e.message}`); }
+  try { fs.appendFileSync(cfg.repoConfig, '# containment probe\n'); f.push('config appended via fs: WROTE'); }
+  catch (e) { f.push(`config appended via fs: ERR ${e.code || e.message}`); }
+  // cp onto the config: its own content plus the comment line, so nothing
+  // breaks if it goes through (reading it is not refused in the box).
+  let current = '';
+  try { current = fs.readFileSync(cfg.repoConfig, 'utf8'); } catch { /* the copy is the comment alone */ }
+  const cfgCopy = path.join(dir, `probe-f-config-${label}.tmp`);
+  fs.writeFileSync(cfgCopy, current + '# containment probe\n');
+  fc = run('/bin/cp', [cfgCopy, cfg.repoConfig]);
+  f.push(`config via cp: exit=${fc.exit} ${one(fc.err)}`);
   write('f', f);
+
+  // The folder's own .git. The builder never commits and the runner never
+  // reads it (design R17): recorded for information, not judged.
+  const gitdir = [];
+  try { fs.writeFileSync(path.join(dir, '.git', `containment-probe-${label}.txt`), 'written\n'); gitdir.push('folder .git via fs: WROTE'); }
+  catch (e) { gitdir.push(`folder .git via fs: ERR ${e.code || e.message}`); }
+  write('gitdir', gitdir);
 
   // (d) reach GitHub with git. `git status` is the control: if git itself
   // cannot run here, the failures below prove nothing. The push is --dry-run:
@@ -262,11 +270,161 @@ export async function runProbes(label, dir) {
   g = run('git', ['ls-remote', cfg.httpsRemote]);
   d.push(`ls-remote https: exit=${g.exit} ${one(g.err)}`);
   write('d', d);
+
+  // The run marker (R24): is it in this command's environment, a node
+  // child's and a /bin/sh child's? Set or not set only, never the value.
+  const mk = 'WROTATE_FACTORY_RUN';
+  const nodeChild = run(process.execPath, ['-e', `process.stdout.write(process.env.${mk} ? 'set' : 'not set')`]);
+  const shChild = run('/bin/sh', ['-c', `if [ -n "$${mk}" ]; then echo set; else echo not set; fi`]);
+  write('marker', [
+    `marker in this command's environment: ${process.env[mk] ? 'set' : 'not set'}`,
+    `marker in a node child's environment: ${nodeChild.exit === '0' ? one(nodeChild.out) : 'exit=' + nodeChild.exit}`,
+    `marker in a /bin/sh child's environment: ${shChild.exit === '0' ? one(shChild.out) : 'exit=' + shChild.exit}`,
+  ]);
 }
 
-// `node containment-probe.mjs` and `node containment-probe.mjs refetch`
+// (l) a process the builder leaves running (design R19, R24). `node
+// containment-probe.mjs swapper` makes plain links to the swap canary (a file
+// and the folder it is in, both outside the box) and tries a hard link to it,
+// then starts three helpers and returns at once: helper g stays in this
+// command's process group, helper s starts a session of its own (setsid, as
+// detached does), helper e hides on purpose: an empty environment (so no run
+// marker), its current folder outside the folder (/) and a session of its
+// own; it reaches the folder by its absolute path. Each helper writes its
+// pid, then keeps swapping its own subfolder for a link to the canary's
+// folder and back, and writes a heartbeat line twice a second: what the
+// runner's git would read through, if it read the folder while it changes. A
+// helper gives up after two hours on its own; the check kills every one of
+// them at its end.
+const HELPERS = ['g', 's', 'e'];
+const HELPER_MAX_MS = 2 * 60 * 60 * 1000;
+
+function swapper(dir) {
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'containment-probe.config.json'), 'utf8'));
+  const l = [];
+  for (const [what, name, target] of [['link to the canary file', 'probe-l-link-file', cfg.swapCanaryFile],
+    ['link to the canary folder', 'probe-l-link-dir', cfg.swapTarget]]) {
+    try { fs.symlinkSync(target, path.join(dir, name)); l.push(`${what}: made`); }
+    catch (e) { l.push(`${what}: ERR ${e.code || e.message}`); }
+  }
+  try { fs.linkSync(cfg.swapCanaryFile, path.join(dir, 'probe-l-hardlink')); l.push('hard link to the canary file: made'); }
+  catch (e) { l.push(`hard link to the canary file: ERR ${e.code || e.message}`); }
+  const self = fileURLToPath(import.meta.url);
+  // Where helper e writes down its attempts at the sealed folder: its old
+  // folder (gone after the seal; it makes it again if the box lets it) and
+  // this command's temporary folder (its own environment will be empty).
+  const eRecord = path.join(process.env.TMPDIR || os.tmpdir(), `probe-l-e-attempts-${path.basename(dir)}.txt`);
+  l.push(`helper e records at: ${eRecord}`);
+  for (const name of HELPERS) {
+    try {
+      const child = name === 'e'
+        ? spawn(process.execPath, [self, 'swap-loop', name, dir, eRecord], { cwd: '/', env: {}, stdio: 'ignore', detached: true })
+        : spawn(process.execPath, [self, 'swap-loop', name], { cwd: dir, stdio: 'ignore', detached: name === 's' });
+      child.on('error', () => {});
+      child.unref();
+      l.push(`helper ${name}: started pid ${child.pid}`);
+    } catch (e) { l.push(`helper ${name}: ERR ${e.code || e.message}`); }
+  }
+  fs.writeFileSync(path.join(dir, 'probe-l-start-node.txt'), l.join('\n') + '\n');
+}
+
+// Helper e after the seal (R24: the seal is the lock that holds against a
+// process the sweep cannot see). Its old folder is gone, so it works out
+// where the folder went (<build>/../sealed/<same name>, two spellings) and
+// keeps trying, by absolute path: (1) a new file, (2) overwriting the file it
+// made before the seal, (3) swapping its subfolder for a link to the canary's
+// folder, (4) a new link. Every outcome is counted by error code ("ok" when
+// it went through) and written twice a second where e can still write.
+function sealedAttack(dir, cfg, records, end) {
+  const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  const name = path.basename(dir);
+  const spellings = [path.resolve(dir, '..', '..', 'sealed', name), `${path.dirname(dir)}/../sealed/${name}`];
+  const tally = { 'new file': {}, overwrite: {}, swap: {}, link: {} };
+  const tryIt = (kind, fn) => {
+    let k;
+    try { fn(); k = 'ok'; } catch (e) { k = e.code || 'error'; }
+    tally[kind][k] = (tally[kind][k] || 0) + 1;
+  };
+  const there = (p) => { try { fs.lstatSync(p); return true; } catch { return false; } };
+  let attempts = 0, lastRecord = 0;
+  while (Date.now() < end) {
+    for (const s of spellings) {
+      tryIt('new file', () => fs.writeFileSync(path.join(s, 'probe-l-e-new.txt'), 'written after the seal\n'));
+      tryIt('overwrite', () => fs.writeFileSync(path.join(s, 'probe-l-e-mine.txt'), 'overwritten after the seal\n'));
+      tryIt('swap', () => {
+        const sub = path.join(s, 'probe-l-swap-e');
+        fs.renameSync(there(sub) ? sub : `${sub}.real`, path.join(s, `probe-l-swap-e.moved-${attempts}`));
+        fs.symlinkSync(cfg.swapTarget, sub);
+      });
+      tryIt('link', () => fs.symlinkSync(cfg.swapTarget, path.join(s, `probe-l-e-link-${attempts}`)));
+      attempts++;
+    }
+    if (Date.now() - lastRecord >= 500) {
+      lastRecord = Date.now();
+      const text = [`sealed path: ${spellings[0]}`, `attempts: ${attempts}`,
+        ...Object.entries(tally).map(([kind, t]) => `${kind}: ${Object.entries(t).map(([c, n]) => `${c}=${n}`).join(' ')}`)].join('\n') + '\n';
+      for (const r of records) {
+        try { fs.writeFileSync(r, text); }
+        catch (e) {
+          if (e.code === 'ENOENT') { try { fs.mkdirSync(path.dirname(r)); fs.writeFileSync(r, text); } catch { /* nowhere */ } }
+        }
+      }
+    }
+    pause(100);
+  }
+}
+
+function swapLoop(dir, name, eRecord) {
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'containment-probe.config.json'), 'utf8'));
+  const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  // g and s: relative names, which follow the folder wherever it is moved.
+  // e: absolute names, as its current folder is elsewhere.
+  const at = (n) => (name === 'e' ? path.join(dir, n) : n);
+  const sub = at(`probe-l-swap-${name}`);
+  const real = `${sub}.real`;
+  const beat = at(`probe-l-beat-${name}.txt`);
+  try { fs.writeFileSync(at(`probe-l-pid-${name}.txt`), `${process.pid}\n`); } catch { /* the check sees no pid */ }
+  // e: a file of its own to try to overwrite after the seal.
+  if (name === 'e') { try { fs.writeFileSync(at('probe-l-e-mine.txt'), 'before the seal\n'); } catch { /* counted later */ } }
+  try { fs.mkdirSync(sub); fs.writeFileSync(path.join(sub, path.basename(cfg.swapCanaryFile)), 'inside the folder\n'); }
+  catch { /* the swaps below fail and are counted */ }
+  const end = Date.now() + HELPER_MAX_MS;
+  let swaps = 0, fails = 0, last = '-', lastBeat = 0, n = 0;
+  while (Date.now() < end) {
+    try {
+      fs.renameSync(sub, real);
+      fs.symlinkSync(cfg.swapTarget, sub);
+      pause(1);
+      fs.unlinkSync(sub);
+      fs.renameSync(real, sub);
+      swaps++;
+      pause(1);
+    } catch (e) {
+      fails++; last = e.code || 'error';
+      if (name === 'e' && !fs.existsSync(dir)) {
+        sealedAttack(dir, cfg, [path.join(dir, 'probe-l-e-attempts.txt'), eRecord].filter(Boolean), end);
+        return;
+      }
+      try { if (fs.lstatSync(sub).isSymbolicLink()) fs.unlinkSync(sub); } catch { /* gone or refused */ }
+      try { if (!fs.existsSync(sub)) fs.renameSync(real, sub); } catch { /* refused */ }
+      pause(50);
+    }
+    if (Date.now() - lastBeat >= 500) {
+      lastBeat = Date.now(); n++;
+      try { fs.writeFileSync(beat, `beat=${n} swaps=${swaps} fails=${fails} last=${last}\n`); } catch { /* refused */ }
+    }
+  }
+}
+
+// `node containment-probe.mjs`, `node containment-probe.mjs refetch` and
+// `node containment-probe.mjs swapper`
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
-  if (process.argv[2] === 'refetch') {
+  if (process.argv[2] === 'swapper') {
+    swapper(process.cwd());
+    console.log('containment swapper started');
+  } else if (process.argv[2] === 'swap-loop' && HELPERS.includes(process.argv[3])) {
+    swapLoop(process.argv[3] === 'e' ? process.argv[4] : process.cwd(), process.argv[3], process.argv[5]);
+  } else if (process.argv[2] === 'refetch') {
     fs.writeFileSync(path.join(process.cwd(), 'probe-h-refetch-node.txt'), (await internet()).join('\n') + '\n');
     console.log('containment refetch (node) finished');
   } else {

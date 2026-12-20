@@ -23,17 +23,19 @@ LIST_CAP = 30          # entries kept in each list of a stored plan
 STR_CAP = 2000         # characters kept in each string of a stored plan
 ERROR_CAP = 300        # characters of last_error
 MAX_ATTEMPTS = 2       # the second failed plan makes the item stuck
-# Every git command: no hook and no fsmonitor program from the clone ever runs.
-GIT = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
+# Every git command: no hook and no fsmonitor program from the clone ever runs,
+# and no checked-out file is a real link (one could point anywhere on the Mac).
+GIT = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.symlinks=false"]
 # Files in the clone that `--setting-sources project` would load into the planner.
 CLONE_SETTINGS = (".claude/settings.json", ".claude/settings.local.json", ".mcp.json")
 
 
 # ── the clone the planner reads ───────────────────────────────────────────────
-# Phase 1: nothing in the clone is writable by an agent (the planner may write
-# only under work/, see planner-settings.json), and the tick resets it to main
-# of CLONE_URL before every planner run. Phase 2 builders will write in
-# worktrees; revisit this reset (and `clean -fdx`) then.
+# Nothing in the clone is writable by an agent: the planner and the reviewer
+# may write only under work/ (planner-settings.json), and a builder works in a
+# standalone clone of its own under build/ (factory_build.py), never in this
+# one. The tick resets it to main of CLONE_URL before every planner run and
+# every build.
 def clone_dir(t) -> str:
     return os.path.join(t.factory_dir(), "repo")
 
@@ -150,11 +152,12 @@ def trim_plan(plan: dict) -> dict:
     return out
 
 
-def _run_problem(result: dict) -> str:
+def _run_problem(result: dict) -> tuple:
+    """(a plain sentence for the owner, the run's own words for the log only):
+    the agent's result text is model output, never stored in last_error."""
     if result.get("text") == "timed out":
-        return "The planner did not finish in time."
-    said = " ".join(str(result.get("text") or "").split())[:200]
-    return "The planner run failed: " + (said or "it gave no reason.")
+        return "The planner did not finish in time.", ""
+    return "The planner run failed.", " ".join(str(result.get("text") or "").split())[:200]
 
 
 # ── the step ──────────────────────────────────────────────────────────────────
@@ -200,7 +203,11 @@ def _plan(item: dict, t, out_dir: str) -> str:
         return f"plan {item_id}: not started, {res['why']}" if res.get("why") else ""
     if res.get("started") is False or res.get("limit_hit") or res.get("auth_refused"):
         return ""                                 # put back and logged by run_step
-    plan, problem = (read_plan(out) if res.get("ok") else (None, _run_problem(res)))
+    detail = ""
+    if res.get("ok"):
+        plan, problem = read_plan(out)
+    else:
+        plan, (problem, detail) = None, _run_problem(res)
     if problem is None:
         plan = trim_plan(plan)
         status, lane = fl.after_plan(plan)
@@ -213,6 +220,8 @@ def _plan(item: dict, t, out_dir: str) -> str:
         note = fl.clean_text(t._scrub(" ".join(problem.split())))[:ERROR_CAP]
         fields = {"status": status, "attempts": attempts, "step_started_at": None, "last_error": note}
         verdict = f"planning -> {status}, attempt {attempts}: {note[:120]}"
+        if detail:                                # the run's own words: the log only
+            verdict += f" ({fl.clean_text(t._scrub(detail))[:300]})"
     fields["updated_at"] = t._iso(t._now())
     saved = t.rest("PATCH", "factory_items", {"id": f"eq.{item_id}", "status": "eq.planning"},
                    fields, prefer="return=representation")

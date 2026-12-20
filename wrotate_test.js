@@ -2305,20 +2305,24 @@ export function googleCostSummary(rows, today) {
 }
 
 // The admin Factory tab's status line, from factory_list(): when the runner on the Mac
-// Mini last checked in (or, while `working`, that a plan is running: see factoryWorking),
+// Mini last checked in (or, while `working`, which step is running: see factoryWorking),
 // the pause switch, a wait for the plan limit (its end on the viewer's clock: `clock`,
 // factoryClock when not given), whether it is signed in to Claude (null = not known yet,
-// so nothing is said), today's builds against the cap, and the runner's own note (written
-// by the runner: the caller shows the line as text). `warn` = show it in the danger colour
-// (no check-in for more than 15 minutes or never while no plan runs, a wait, not signed
-// in, paused, or a note). `nowMs` is the current time.
+// so nothing is said; false = it could not sign in, and the wait is when it tries again),
+// today's builds against the cap, and the runner's own note (written by the runner: the
+// caller shows the line as text). A wait the runner set for the Mac itself (its note
+// starts "Waiting 15 minutes") is said by that note alone, never as the plan limit.
+// `warn` = show it in the danger colour (no check-in for more than 15 minutes, or none
+// yet, while no step is running; a wait; a failed sign-in; paused; or a note). `nowMs`
+// is the current time.
 export function factoryStatusLine(data, nowMs, working, clock) {
   const state = (data && data.state) || {};
   const today = (data && data.today) || {};
   const n = (k, unit) => k + ' ' + unit + (k === 1 ? '' : 's');
   const hb = state.heartbeat_at ? Date.parse(state.heartbeat_at) : NaN;
   const parts = [];
-  if (working) parts.push('Working on a plan.');
+  const doing = { planning: 'Working on a plan.', building: 'Building a change.', reviewing: 'Reviewing a change.', shipping: 'Putting a change live.' };
+  if (working) parts.push(doing[working] || 'Working.');
   else if (Number.isNaN(hb)) parts.push('The factory has not checked in yet.');
   else {
     const mins = Math.max(0, Math.floor((nowMs - hb) / 60000));
@@ -2329,25 +2333,76 @@ export function factoryStatusLine(data, nowMs, working, clock) {
   if (state.paused) parts.push('Paused.');
   const until = state.backoff_until ? Date.parse(state.backoff_until) : NaN;
   const waiting = until > nowMs;
-  if (waiting) parts.push('Waiting for the plan limit until ' + (clock || factoryClock)(until) + '.');
-  if (state.auth_ok === false) parts.push('Not signed in to Claude.');
-  else if (state.auth_ok === true) parts.push('Signed in.');
+  const at = waiting ? (clock || factoryClock)(until) : '';
+  const note = typeof state.note === 'string' ? state.note.trim() : '';
+  // A failed sign-in also sets a wait: then it is the next try, not the plan limit.
+  if (state.auth_ok === false) {
+    parts.push('The factory could not sign in to Claude.');
+    if (waiting) parts.push('Trying again at ' + at + '.');
+  } else {
+    if (waiting && !note.startsWith('Waiting 15 minutes')) parts.push('Waiting for the plan limit until ' + at + '.');
+    if (state.auth_ok === true) parts.push('Signed in.');
+  }
   const builds = Number(today.builds) || 0;
   const max = today.max_builds != null ? today.max_builds : state.max_builds;
   parts.push('Today: ' + (max != null ? builds + ' of ' + n(Number(max), 'build') : n(builds, 'build')) + '.');
-  const note = typeof state.note === 'string' ? state.note.trim() : '';
   if (note) parts.push(note);
   const stale = !working && (Number.isNaN(hb) || nowMs - hb > 15 * 60000);
   const warn = stale || waiting || state.auth_ok === false || !!state.paused || !!note;
   return { text: parts.join(' '), warn };
 }
 
-// Is a plan being made right now? A `planning` item whose step started under 20 minutes
-// ago (the planner's own limit is 15). The runner does not check in while it waits for a
-// plan, so an older check-in then does not mean the factory stopped.
+// What the factory is doing right now: the status of the first item whose step started
+// less than its time limit plus 5 minutes ago (the runner's limits: plan 15, build 90,
+// review 20, release 30), or '' when nothing runs. A review counts only before its pull
+// request exists: waiting for GitHub's tests is not the factory working. The runner does
+// not check in while an agent runs, so an older check-in then does not mean it stopped.
 export function factoryWorking(items, nowMs) {
-  return (Array.isArray(items) ? items : []).some(it => !!it && it.status === 'planning' && !!it.step_started_at
-    && nowMs - Date.parse(it.step_started_at) < 20 * 60000);
+  const limit = { planning: 20, building: 95, reviewing: 25, shipping: 35 };
+  const busy = (Array.isArray(items) ? items : []).find(it => !!it && Object.prototype.hasOwnProperty.call(limit, it.status)
+    && !!it.step_started_at && !(it.status === 'reviewing' && factoryPrUrl(it))
+    && nowMs - Date.parse(it.step_started_at) < limit[it.status] * 60000);
+  return busy ? busy.status : '';
+}
+
+// What each item status is called on the Factory tab (see factoryStatusLabel).
+export const FACTORY_STATUS_LABELS = {
+  idea: 'Waiting for a plan', planning: 'Being planned', planned: 'Plan ready', queued: 'Approved, waiting to be built',
+  building: 'Being built', reviewing: 'Being reviewed', ready: 'Built, ready to ship', shipping: 'Going live',
+  live: 'Live', stuck: 'Stuck', dropped: 'Dropped',
+};
+
+// What an item's status line says. A reviewing item has three stages: waiting for its
+// reviewer (no start time), the reviewer reading it (a start time), then its pull request
+// (a GitHub link, as factoryPrUrl) waiting for the tests on GitHub.
+export function factoryStatusLabel(it) {
+  const s = it && it.status;
+  if (s === 'reviewing') return factoryPrUrl(it) ? 'Waiting for the tests on GitHub' : it.step_started_at ? 'Being reviewed' : 'Waiting for review';
+  return Object.prototype.hasOwnProperty.call(FACTORY_STATUS_LABELS, s) ? FACTORY_STATUS_LABELS[s] : String(s || '');
+}
+
+// The pull request to link on an item, or '': only a GitHub link, and only from review
+// on (reviewing, ready, shipping, live, stuck), when there is one to look at.
+export function factoryPrUrl(it) {
+  const shows = ['reviewing', 'ready', 'shipping', 'live', 'stuck'];
+  return !!it && shows.includes(it.status) && typeof it.pr_url === 'string' && it.pr_url.startsWith('https://github.com/') ? it.pr_url : '';
+}
+
+// The runner's sentence under an item (its last_error), or '': why a stuck item stopped,
+// and on a ready, reviewing, dropped or live item what the owner should know (GitHub
+// refused a Ship, a pull request not opened yet, one that could not be closed, a change
+// that stays live). On any other status it is an old sentence a later step has answered.
+export function factoryItemNote(it) {
+  const shows = ['stuck', 'ready', 'reviewing', 'dropped', 'live'];
+  return !!it && shows.includes(it.status) && typeof it.last_error === 'string' ? it.last_error.trim() : '';
+}
+
+// A plan's steps as its pull request will number them ("1. ..."), so the owner approves
+// exactly what is published: text steps only, each on one line, blank ones left out.
+export function factoryPlanSteps(plan) {
+  const steps = plan && Array.isArray(plan.steps) ? plan.steps : [];
+  return steps.filter(s => typeof s === 'string').map(s => s.split(/\s+/).filter(Boolean).join(' '))
+    .filter(Boolean).map((s, i) => (i + 1) + '. ' + s);
 }
 
 // A time on the viewer's own clock, 24-hour: "07:05".

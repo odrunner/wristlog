@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for scripts/factory/: the pure helpers (factory_lib.py) and the tick (factory_tick.py).
 Run: npm run test:scripts   (or: python3 scripts/test-factory.py)"""
-import os, sys, unittest
+import json, os, re, shutil, signal, stat, subprocess, sys, tempfile, threading, time, types, unittest, urllib.error
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 from zoneinfo import ZoneInfo
@@ -119,6 +119,24 @@ class ParseResult(unittest.TestCase):
     def test_stream_with_a_broken_line_still_finds_the_result(self):
         out = fl.parse_agent_result("not json\n" + self.STREAM)
         self.assertTrue(out["ok"]); self.assertEqual(out["cost_usd"], 1.8934738)
+    def test_a_builder_stream(self):
+        # What a builder prints: init, many events (some carry their own "result"
+        # keys), the result record last. Only the type "result" line counts.
+        lines = [self.STREAM.splitlines()[0]]
+        lines += ['{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t%d","name":"Bash",'
+                  '"input":{"command":"npm test"}}]},"session_id":"s1"}' % i for i in range(30)]
+        lines += ['{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]},'
+                  '"tool_use_result":{"stdout":"passed"},"result":"not the result","session_id":"s1"}']
+        done = '{"type":"result","subtype":"success","is_error":false,"result":"Done: 3 files.","total_cost_usd":4.25,"num_turns":31}'
+        self.assertEqual(fl.parse_agent_result("\n".join(lines + [done]) + "\n"),
+                         {"ok": True, "cost_usd": 4.25, "limit_hit": False, "text": "Done: 3 files."})
+        refused = '{"type":"result","subtype":"success","is_error":true,"result":"Claude AI usage limit reached|1766102400","total_cost_usd":0}'
+        self.assertEqual(fl.parse_agent_result("\n".join(lines[:1] + [refused])),
+                         {"ok": False, "cost_usd": 0.0, "limit_hit": True,
+                          "text": "Claude AI usage limit reached|1766102400"})
+        failed = '{"type":"result","subtype":"error_during_execution","is_error":false,"result":"","total_cost_usd":1.5}'
+        self.assertEqual(fl.parse_agent_result("\n".join(lines + [failed])),
+                         {"ok": False, "cost_usd": 1.5, "limit_hit": False, "text": ""})
     def test_max_turns_is_not_ok(self):
         out = fl.parse_agent_result('{"type":"result","subtype":"error_max_turns","is_error":false,"result":"","total_cost_usd":3.0}')
         self.assertFalse(out["ok"]); self.assertFalse(out["limit_hit"]); self.assertEqual(out["cost_usd"], 3.0)
@@ -201,22 +219,36 @@ class NextAction(unittest.TestCase):
         return [item("idea1", "idea"), item("q1", "queued"), item("rev1", "reviewing"),
                 item("ship1", "shipping", started_min=5), item("build1", "building", started_min=10)]
 
-    # paused -> idle
-    def test_paused_is_idle(self):
-        out = decide(self.busy() + [item("stale", "building", started_min=500)], {"paused": True})
+    # paused -> only recover and close (final wave, minor 3: neither starts an agent; Ship waits)
+    def test_paused_starts_nothing_new_and_ships_nothing(self):
+        out = decide(self.busy(), {"paused": True})
         self.assertEqual(out["do"], "idle"); self.assertIn("paused", out["why"])
+    def test_paused_still_recovers_and_closes(self):
+        stale = item("stale", "building", started_min=500)
+        self.assertEqual(decide(self.busy() + [stale], {"paused": True}), {"do": "recover", "item": "stale"})
+        self.assertEqual(decide(self.busy() + [pr_item("d1", "dropped")], {"paused": True}),
+                         {"do": "close", "item": "d1"})
 
-    # backoff not over -> idle
-    def test_backoff_not_over_is_idle(self):
+    # backoff not over -> only recover, ship and close (final wave, minor 3: none starts an agent)
+    def test_backoff_not_over_starts_no_agent(self):
         later = iso(NOW + timedelta(minutes=10))
-        out = decide(self.busy(), {"backoff_until": later})
+        out = decide([item("idea1", "idea"), item("q1", "queued"), item("rev1", "reviewing")], {"backoff_until": later})
         self.assertEqual(out["do"], "idle"); self.assertIn(later, out["why"])
+    def test_backoff_not_over_still_recovers_ships_and_closes(self):
+        later = {"backoff_until": iso(NOW + timedelta(minutes=10))}
+        self.assertEqual(decide(self.busy(), later), {"do": "ship", "item": "ship1"})
+        self.assertEqual(decide(self.busy() + [item("stale", "building", started_min=500)], later),
+                         {"do": "recover", "item": "stale"})
+        self.assertEqual(decide([item("q1", "queued"), pr_item("d1", "dropped")], later), {"do": "close", "item": "d1"})
     def test_backoff_over_goes_on(self):
         out = decide(self.busy(), {"backoff_until": iso(NOW - timedelta(minutes=1))})
         self.assertNotEqual(out["do"], "idle")
     def test_backoff_with_a_short_fraction_parses(self):
-        out = decide(self.busy(), {"backoff_until": "2026-12-18T18:30:00.1234+00:00"})   # 10:30 Pacific
+        out = decide([item("q1", "queued")], {"backoff_until": "2026-12-18T18:30:00.1234+00:00"})   # 10:30 Pacific
         self.assertEqual(out["do"], "idle")
+    def test_the_steps_that_start_no_agent(self):
+        self.assertEqual(fl.NO_AGENT, frozenset({"recover", "ship", "close"}))
+        self.assertEqual(fl.WHILE_PAUSED, frozenset({"recover", "close"}))
 
     # a stale in-step item -> recover (before everything else)
     def test_stale_item_is_recovered_first(self):
@@ -232,7 +264,8 @@ class NextAction(unittest.TestCase):
         self.assertEqual(fl.ROLE_TIMEOUT_MIN,
                          {"planning": 15, "building": 90, "reviewing": 20, "shipping": 30})
     def test_in_step_without_a_start_time_is_stale(self):
-        for status in ("planning", "building", "shipping"):
+        # (shipping with no start time is waiting for the ship step: Stages below)
+        for status in ("planning", "building"):
             with self.subTest(status=status):
                 self.assertEqual(decide([item("x", status)]), {"do": "recover", "item": "x"})
     def test_oldest_stale_item_is_recovered(self):
@@ -306,8 +339,6 @@ class NextAction(unittest.TestCase):
     def test_a_stale_shipping_item_is_never_shipped(self):
         out = decide([item("stale", "shipping", started_min=45)], can={"ship"})
         self.assertEqual(out["do"], "idle")
-        out = decide([item("stale", "shipping")], can={"ship", "plan"})       # no start time: stale too
-        self.assertEqual(out["do"], "idle")
     def test_can_empty_is_idle(self):
         out = decide(self.busy() + [item("stale", "building", started_min=100)], can=set())
         self.assertEqual(out["do"], "idle")
@@ -317,8 +348,7 @@ class NextAction(unittest.TestCase):
 
 class RecoverStatus(unittest.TestCase):
     def test_first_time_goes_back_one_step(self):
-        for status, back in (("planning", "idea"), ("building", "queued"),
-                             ("reviewing", "queued"), ("shipping", "ready")):
+        for status, back in (("planning", "idea"), ("building", "queued"), ("reviewing", "queued")):
             with self.subTest(status=status):
                 self.assertEqual(fl.recover_status(item("x", status, attempts=0)), (back, 1))
     def test_attempts_none_counts_as_zero(self):
@@ -326,7 +356,13 @@ class RecoverStatus(unittest.TestCase):
     def test_stale_building_with_one_attempt_is_stuck(self):
         self.assertEqual(fl.recover_status(item("x", "building", started_min=100, attempts=1)), ("stuck", 1))
     def test_more_attempts_stay_stuck(self):
-        self.assertEqual(fl.recover_status(item("x", "shipping", attempts=3)), ("stuck", 3))
+        self.assertEqual(fl.recover_status(item("x", "building", attempts=3)), ("stuck", 3))
+    def test_a_stale_shipping_item_always_goes_back_to_ready(self):
+        # Final wave, minor 5: attempts are the build's counter; a ship that stopped
+        # part-way is the owner's to tap again, never stuck by an earlier build round.
+        for attempts in (0, None, 1, 3):
+            with self.subTest(attempts=attempts):
+                self.assertEqual(fl.recover_status(item("x", "shipping", attempts=attempts)), ("ready", attempts or 0))
     def test_other_status_is_an_error(self):
         for status in ("idea", "queued", "stuck", "live"):
             with self.subTest(status=status), self.assertRaises(ValueError):
@@ -414,6 +450,817 @@ class ValidatePlan(unittest.TestCase):
         self.assertEqual(len(fl.validate_plan(p)), 3)
 
 
+class LaneForDiff(unittest.TestCase):
+    """The lane the runner gives the real diff: never looser than the plan's."""
+    NEVER = (".claude/settings.json", ".claude/agents/x.md", ".mcp.json",
+             "scripts/factory/factory_lib.py", "scripts/git-hooks/pre-commit",
+             ".github/workflows/pages.yml", "CLAUDE.md",
+             "tests/design-system-budget.json", "tests/design-system-button-budget.json",
+             ".well-known/apple-app-site-association", ".gitmodules", ".gitattributes", ".npmrc",
+             "vitest.config.js", "playwright.config.js", "playwright.int.config.js", "build.json",
+             "scripts/design-system/compare.sh", "scripts/ds-count.mjs", "scripts/ds-buttons.mjs",
+             "scripts/ds-shapes.mjs", "scripts/ds-stamp.mjs", "tests/no-committed-secrets.test.js",
+             # R16: files that replace or are the test gates
+             "vitest.config.ts", "vitest.config.mts", "vitest.workspace.js", "vite.config.ts", "vite.config.mjs",
+             "playwright.config.ts", "playwright.int.config.mjs", "tests/design-system-ratchet.test.js",
+             "tests/design-system-buttons.test.js", "tests/design-system-shapes.test.js",
+             "tests/mirror-drift.test.js",
+             # R27: agent instructions in any folder (the reviewer would load them)
+             "docs/CLAUDE.md", "e2e/claude.md", "tests/a/CLAUDE.local.md", "docs/Claude.Local.MD",
+             "a/b/.claude/settings.json", "docs/.Claude/x.md", "tools/.mcp.json", "e2e/sub/.MCP.json")
+    APPROVAL = ("sql/2026-12-20-x.sql", "supabase/functions/send-push/index.ts",
+                "android/app/build.gradle.kts", "ios/Wrotate/Wrotate/App.swift",
+                "infra/click-tracking/app.ts", "scripts/gen-sitemap.mjs", "privacy.html", "terms.html",
+                "open.html", "package.json", "package-lock.json")
+
+    def test_each_never_path(self):
+        for path in self.NEVER:
+            for plan_lane in ("auto", "approval"):
+                with self.subTest(path=path, plan_lane=plan_lane):
+                    lane, reasons = fl.lane_for_diff(["index.html", path], plan_lane)
+                    self.assertEqual(lane, "never")
+                    self.assertEqual(len(reasons), 1); self.assertIn(path, reasons[0])
+    def test_a_budget_json_edit_is_never_even_for_an_auto_plan(self):
+        lane, reasons = fl.lane_for_diff(["tests/design-system-budget.json"], "auto", ["index.html"])
+        self.assertEqual(lane, "never"); self.assertIn("tests/design-system-budget.json", reasons[0])
+    def test_an_ordinary_test_with_an_auto_plan_stays_auto(self):
+        self.assertEqual(fl.lane_for_diff(["tests/factory-tab.test.js"], "auto"), ("auto", []))
+        self.assertEqual(fl.lane_for_diff(["index.html", "tests/factory-tab.test.js"], "auto", ["index.html"]),
+                         ("auto", []))
+    def test_index_html_and_a_test_with_an_auto_plan_stay_auto(self):
+        self.assertEqual(fl.lane_for_diff(["index.html", "tests/x.test.js"], "auto"), ("auto", []))
+        self.assertEqual(fl.lane_for_diff(["index.html", "tests/x.test.js"], "auto", ["index.html"]), ("auto", []))
+    def test_each_approval_path(self):
+        for path in self.APPROVAL:
+            with self.subTest(path=path):
+                lane, reasons = fl.lane_for_diff(["index.html", path], "auto")
+                self.assertEqual(lane, "approval")
+                self.assertEqual(len(reasons), 1); self.assertIn(path, reasons[0])
+    def test_the_design_system_scripts_are_never_not_approval(self):
+        # Checked before the general scripts/ approval rule.
+        for path in ("scripts/design-system/README.md", "scripts/ds-stamp.mjs"):
+            with self.subTest(path=path):
+                self.assertEqual(fl.lane_for_diff([path], "auto")[0], "never")
+    def test_matching_is_on_whole_segments_from_the_root(self):
+        for path, lane in (("docs/scripts/factory/x.md", "auto"), ("e2e/.github/x.spec.js", "auto"),
+                           ("scripts/factoryx.py", "approval"), ("scripts/factory", "approval"),
+                           (".claudex/a.txt", "auto"), ("w/CLAUDE.md", "never"),        # R27: any folder
+                           ("w/claude.mdx", "auto"), ("docs/x.claude/a.md", "auto"),
+                           ("tests/sub/design-system-budget.json", "auto"), ("sqlx/a.sql", "auto"),
+                           ("docs/privacy.html", "auto"), ("tests/factory-tab.test.js", "auto"),
+                           ("e2e/vitest.config.ts", "auto"), ("tests/vite.config.js", "auto"),
+                           ("docs/tests/mirror-drift.test.js", "auto"),
+                           ("tests/design-system-x/budget.json", "auto"), ("e2e/playwright.config.js", "auto")):
+            with self.subTest(path=path):
+                self.assertEqual(fl.lane_for_diff([path], "auto")[0], lane)
+    def test_matching_ignores_letter_case(self):
+        # macOS folders ignore case, so .Claude/ is .claude/ on the Mac.
+        for path in (".Claude/settings.json", ".GITHUB/workflows/x.yml", "Scripts/Factory/a.py",
+                     "claude.md", "Tests/Design-System-Budget.json"):
+            with self.subTest(path=path):
+                self.assertEqual(fl.lane_for_diff([path], "auto")[0], "never")
+        self.assertEqual(fl.lane_for_diff(["SQL/a.sql"], "auto")[0], "approval")
+    def test_a_gitattributes_file_anywhere_is_never(self):
+        # One in a subfolder can hide a file's changes from the diff the reviewer reads.
+        for path in ("w/.gitattributes", "tests/.gitmodules"):
+            with self.subTest(path=path):
+                self.assertEqual(fl.lane_for_diff([path], "auto")[0], "never")
+    def test_an_unusual_file_name_is_never(self):
+        # Any letter outside ASCII too: the Mac folds U+017F to "s", so ſcripts/ lands on scripts/.
+        for path in ("", "/etc/hosts", "a/../b", "..", "a\\b", "a\x01b", "a\nb", "tab\there", "x\x7f",
+                     "./index.html", "a//b", "w/", ".", None, 5, "\u017fcripts/factory/x.py", ".mcp.j\u017fon",
+                     "\u017fcripts/git-hooks/pre-commit", "w/cafe\u0301.js", "w/caf\u00e9.js", "\u212aey.js"):
+            with self.subTest(path=path):
+                lane, reasons = fl.lane_for_diff([path], "auto")
+                self.assertEqual(lane, "never")
+                self.assertEqual(len(reasons), 1); self.assertIn("an unusual file name", reasons[0])
+                self.assertIsNone(re.search(r"[\x00-\x08\x0b-\x1f\x7f]", reasons[0]))
+    def test_a_file_outside_the_plan_needs_approval(self):
+        lane, reasons = fl.lane_for_diff(["index.html", "model-page.js"], "auto", ["index.html"])
+        self.assertEqual(lane, "approval")
+        self.assertEqual(len(reasons), 1)
+        self.assertIn("model-page.js", reasons[0]); self.assertIn("plan", reasons[0])
+    def test_tests_and_docs_are_never_outside_the_plan(self):
+        paths = ["index.html", "tests/a.test.js", "e2e/x.spec.js", "docs/a.txt", "wrotate_test.js",
+                 "README.md", "w/notes.md"]
+        self.assertEqual(fl.lane_for_diff(paths, "auto", ["index.html"]), ("auto", []))
+    def test_a_folder_entry_in_the_plan(self):
+        self.assertEqual(fl.lane_for_diff(["w/index.html"], "auto", ["w/"]), ("auto", []))
+        self.assertEqual(fl.lane_for_diff(["w/index.html"], "auto", ["w"])[0], "approval")
+        self.assertEqual(fl.lane_for_diff(["wx/index.html"], "auto", ["w/"])[0], "approval")
+    def test_no_files_expected_skips_the_plan_rule(self):
+        for expected in (None, []):
+            with self.subTest(expected=expected):
+                self.assertEqual(fl.lane_for_diff(["model-page.js"], "auto", expected), ("auto", []))
+    def test_never_looser_than_the_plan(self):
+        self.assertEqual(fl.lane_for_diff(["index.html"], "approval", ["index.html"]), ("approval", []))
+        self.assertEqual(fl.lane_for_diff(["index.html"], "never"), ("never", []))
+        self.assertEqual(fl.lane_for_diff(["sql/a.sql"], "never")[0], "never")
+        self.assertEqual(fl.lane_for_diff([], "auto"), ("auto", []))
+    def test_an_unknown_plan_lane_counts_as_approval(self):
+        for plan_lane in ("fast", None, "", "AUTO"):
+            with self.subTest(plan_lane=plan_lane):
+                self.assertEqual(fl.lane_for_diff(["index.html"], plan_lane)[0], "approval")
+                self.assertEqual(fl.lane_for_diff([".github/x.yml"], plan_lane)[0], "never")
+    def test_never_wins_and_its_reasons_come_first(self):
+        lane, reasons = fl.lane_for_diff(["sql/a.sql", ".github/x.yml"], "auto")
+        self.assertEqual(lane, "never")
+        self.assertIn(".github/x.yml", reasons[0]); self.assertIn("sql/a.sql", reasons[1])
+    def test_at_most_ten_reasons(self):
+        paths = [f".github/workflows/w{i}.yml" for i in range(15)]
+        lane, reasons = fl.lane_for_diff(paths, "auto")
+        self.assertEqual(lane, "never"); self.assertEqual(len(reasons), 10)
+    def test_reasons_are_plain_sentences(self):
+        _, reasons = fl.lane_for_diff([".github/x.yml", "sql/a.sql", "model-page.js"], "auto", ["index.html"])
+        self.assertEqual(len(reasons), 3)
+        for r in reasons:
+            self.assertTrue(r[0].isupper() and r.endswith("."), r)
+        long = "w/" + "a" * 500 + ".js"
+        _, reasons = fl.lane_for_diff([long], "auto", ["index.html"])
+        self.assertLess(len(reasons[0]), 250)
+
+
+SHA_A, SHA_B = "a" * 40, "b" * 40
+ZERO = "0" * 40
+
+
+def raw(*records):
+    """git diff-tree -r -z --raw --no-renames output for (old_mode, new_mode, status, path) records."""
+    return "".join(f":{om} {nm} {SHA_A if om != '000000' else ZERO} {SHA_B if nm != '000000' else ZERO} {st}\0{p}\0"
+                   for om, nm, st, p in records)
+
+
+class ParseRawDiff(unittest.TestCase):
+    def test_records(self):
+        text = raw(("100644", "100644", "M", "index.html"), ("000000", "100755", "A", "tests/new file.sh"),
+                   ("100644", "000000", "D", "w/old\nname.js"), ("100644", "120000", "T", "link"))
+        self.assertEqual(fl.parse_raw_diff(text), [
+            {"path": "index.html", "old_mode": "100644", "new_mode": "100644", "status": "M"},
+            {"path": "tests/new file.sh", "old_mode": "000000", "new_mode": "100755", "status": "A"},
+            {"path": "w/old\nname.js", "old_mode": "100644", "new_mode": "000000", "status": "D"},
+            {"path": "link", "old_mode": "100644", "new_mode": "120000", "status": "T"}])
+    def test_empty(self):
+        self.assertEqual(fl.parse_raw_diff(""), [])
+    def test_sha256_ids(self):
+        text = f":100644 100644 {'c' * 64} {'d' * 64} M\0a.js\0"
+        self.assertEqual(fl.parse_raw_diff(text)[0]["path"], "a.js")
+    def test_anything_else_is_an_error(self):
+        good = raw(("100644", "100644", "M", "a.js"))
+        for bad in ("garbage", good[:-1] + "x", good + "junk", good + ":100644", good.replace(":", "", 1),
+                    good.replace("100644 100644", "10064 100644"), good.replace(SHA_A, "a" * 39),
+                    good.replace(" M\0", " R100\0") + "b.js\0", good.replace(" M\0", " Q\0"),
+                    good.replace("a.js", ""), "\0", good.replace(SHA_A, "A" * 40)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                fl.parse_raw_diff(bad)
+
+
+def entry(path, new_mode="100644", old_mode="100644", status="M"):
+    return {"path": path, "old_mode": old_mode, "new_mode": new_mode, "status": status}
+
+
+class TreeProblems(unittest.TestCase):
+    def test_plain_files_are_fine(self):
+        entries = [entry("a.js"), entry("run.sh", "100755"), entry("gone.js", "000000", status="D"),
+                   entry("was-a-link", "100644", old_mode="120000", status="T")]
+        self.assertEqual(fl.tree_problems(entries), [])
+        self.assertEqual(fl.tree_problems([]), [])
+    def test_a_link(self):
+        problems = fl.tree_problems([entry("a.js"), entry("w/x", "120000", status="A")])
+        self.assertEqual(len(problems), 1); self.assertIn("w/x", problems[0]); self.assertIn("link", problems[0])
+    def test_a_nested_repository(self):
+        problems = fl.tree_problems([entry("vendor/lib", "160000", status="A")])
+        self.assertEqual(len(problems), 1); self.assertIn("vendor/lib", problems[0])
+        self.assertIn("repository", problems[0])
+    def test_any_other_mode(self):
+        for mode in ("100664", "040000", "100600"):
+            with self.subTest(mode=mode):
+                problems = fl.tree_problems([entry("odd", mode)])
+                self.assertEqual(len(problems), 1); self.assertIn("odd", problems[0])
+    def test_more_than_200_files(self):
+        self.assertEqual(fl.tree_problems([entry(f"f{i}.js") for i in range(200)]), [])
+        problems = fl.tree_problems([entry(f"f{i}.js") for i in range(201)])
+        self.assertEqual(len(problems), 1); self.assertIn("201", problems[0]); self.assertIn("200", problems[0])
+    def test_build_json_at_the_root(self):
+        problems = fl.tree_problems([entry("build.json", "100644", "000000", "A")])
+        self.assertEqual(len(problems), 1); self.assertIn("build.json", problems[0])
+        self.assertEqual(fl.tree_problems([entry("docs/build.json")]), [])
+        for name in ("Build.json", "BUILD.JSON"):
+            with self.subTest(name=name):
+                self.assertEqual(len(fl.tree_problems([entry(name)])), 1)
+    def test_plain_sentences_and_a_cap(self):
+        problems = fl.tree_problems([entry(f"l{i}", "120000") for i in range(30)])
+        self.assertLessEqual(len(problems), 10)
+        for p in problems:
+            self.assertTrue(p[0].isupper() and p.endswith("."), p)
+
+
+# Secret-shaped fixtures are joined from pieces at run time: tests/no-committed-secrets.test.js
+# scans this file, and none of these strings appears whole in it.
+def _fake(*parts):
+    return "".join(parts)
+
+
+FAKE_SECRETS = {
+    "an Anthropic key": _fake("sk", "-ant-", "api03-", "Q" * 40),
+    "a long JWT": _fake("ey", "J", "h" * 30, ".", "ey", "J", "p" * 60, ".", "s" * 40),
+    "a Supabase secret key": _fake("sb", "_secret_", "k" * 30),
+    "a Supabase access token": _fake("sb", "p_", "0123456789abcdef" * 3),
+    "a trigger secret": _fake("x-campaign", "-secret': '", "0123456789abcdef" * 2, "'"),
+    "an AWS access key": _fake("AK", "IA", "ABCDEFGHIJ234567"),
+    "a private key": _fake("-----BEGIN ", "RSA PRIVATE", " KEY-----"),
+    "a GitHub token": _fake("gh", "p_", "G" * 36),
+    "a PostHog personal key": _fake("ph", "x_", "P" * 40),
+    "a Google API key": _fake("AI", "za", "Sy", "B" * 33),
+    "a Slack token": _fake("xo", "xb-", "1234567890-", "abcdefghij"),
+}
+
+
+MB = 1 << 20
+
+
+def _mb(prefix, tail=""):
+    """About 1 MB: the prefix repeated, or the prefix once and the tail repeated."""
+    return prefix * (MB // len(prefix)) if not tail else prefix + tail * (MB // len(tail))
+
+
+# Each pattern family's worst case: a long run of its own start, or its start
+# followed by a long run of what may follow it.
+HOSTILE = {"eyJ": _mb("eyJ"), "eyJ dots": _mb("eyJa."), "eyJ one token": _mb("eyJ", "a"),
+           "sk-ant-": _mb("sk-ant-"), "sb_secret_": _mb("sb_secret_"), "sbp_": _mb("sbp_"),
+           "x-campaign-secret": _mb("x-campaign-secret"), "x-campaign-secret spaces": _mb("x-campaign-secret:", " "),
+           "AKIA": _mb("AKIA"), "-----BEGIN": _mb("-----BEGIN"), "-----BEGIN run": _mb("-----BEGIN ", "A"),
+           "-----BEGIN PRIVATE": _mb("-----BEGIN ", "PRIVATE "), "ghp_": _mb("ghp_"),
+           "github_pat_": _mb("github_pat_"), "phx_": _mb("phx_"), "AIza": _mb("AIza"), "xoxb-": _mb("xoxb-"),
+           "[skip": _mb("[skip"), "[skip spaces": _mb("[skip", " "), "[ spaces": _mb("[", " "),
+           "nested markers": "[skip " * (MB // 9) + "ci]" * (MB // 9), "skip-checks": _mb("skip-checks:"),
+           "skip-checks lines": _mb("[skip ci]skip-checks: x\n"), "@": _mb("@"), "#1": _mb("#1"),
+           "owner/repo": _mb("a/"), "one owner": _mb("a/", "b"), "gh-": _mb("gh-"), "github.com": _mb("github.com/")}
+
+
+class LinearTime(unittest.TestCase):
+    """The builder writes the diff: no pattern may take more than linear time on
+    it (the tick holds its lock while it checks)."""
+    def test_every_pattern_ends_fast_on_a_megabyte_of_its_worst_case(self):
+        for name, text in HOSTILE.items():
+            for fn in (lambda x: fl.secret_hits(x, ("my-own-secret-1",)), fl.strip_ci_markers,
+                       lambda x: fl.pr_text(good_plan(summary=x, steps=[x]), {}, ITEM_ID)):
+                with self.subTest(name=name, fn=fn):
+                    start = time.monotonic()
+                    fn(text)
+                    self.assertLess(time.monotonic() - start, 2.0)
+    def test_nested_markers_still_all_go(self):
+        out = fl.strip_ci_markers("[skip " * 50 + "ci]" * 50 + " end")
+        self.assertIsNone(re.search(r"(?i)\[\s*skip\s+ci\s*\]", out)); self.assertIn("end", out)
+
+
+class SecretHits(unittest.TestCase):
+    def test_each_family_by_name(self):
+        for name, secret in FAKE_SECRETS.items():
+            with self.subTest(name=name):
+                hits = fl.secret_hits("+const x = '" + secret + "';\n")
+                self.assertEqual(hits, [name])
+                for h in hits:
+                    self.assertNotIn(secret, h)
+    def test_more_shapes_of_the_same_families(self):
+        for name, secret in (("a GitHub token", _fake("gh", "o_", "g" * 36)),
+                             ("a GitHub token", _fake("gh", "s_", "g" * 36)),
+                             ("a GitHub token", _fake("git", "hub_pat_", "A" * 22, "_", "b" * 59)),
+                             ("a private key", _fake("-----BEGIN ", "PRIVATE", " KEY-----")),
+                             ("a private key", _fake("-----BEGIN ", "OPENSSH PRIVATE", " KEY-----")),
+                             ("an AWS access key", _fake("AS", "IA", "ABCDEFGHIJ234567")),
+                             ("a Slack token", _fake("xo", "xp-", "1234-5678-abcd"))):
+            with self.subTest(secret=secret):
+                self.assertEqual(fl.secret_hits(secret), [name])
+    def test_a_short_jwt_shape_is_not_a_hit(self):
+        short = _fake("ey", "J", "h" * 10, ".", "ey", "J", "p" * 10, ".", "s" * 10)
+        self.assertEqual(fl.secret_hits(short), [])
+    def test_plain_code_has_no_hits(self):
+        for text in ("", "const sk = 'ask-anything';", "AKIA is a prefix", "see -----BEGIN CERTIFICATE-----",
+                     "the phx_ prefix", "sb_secret_ keys are rotated", "eyJ.", "AIza short"):
+            with self.subTest(text=text):
+                self.assertEqual(fl.secret_hits(text), [])
+    def test_a_known_value(self):
+        known = ("fake-plan-token-for-tests-only-7Qx", "short", "", None, 42)
+        self.assertEqual(fl.secret_hits("x = 'fake-plan-token-for-tests-only-7Qx'", known), ["a known secret"])
+        self.assertEqual(fl.secret_hits("short words only", known), [])
+        self.assertEqual(fl.secret_hits("eight888", ("eight888",)), ["a known secret"])
+        self.assertEqual(fl.secret_hits("seven77", ("seven77",)), [])
+    def test_each_name_once_known_first_in_a_fixed_order(self):
+        text = "\n".join([FAKE_SECRETS["a GitHub token"], FAKE_SECRETS["an Anthropic key"],
+                          FAKE_SECRETS["an Anthropic key"] + "x", "my-own-secret-1"])
+        self.assertEqual(fl.secret_hits(text, ("my-own-secret-1",)),
+                         ["a known secret", "an Anthropic key", "a GitHub token"])
+
+
+def tool_use(id, name, command=None, **extra):
+    inp = {"command": command} if command is not None else {"file_path": "/x"}
+    inp.update(extra)
+    return json.dumps({"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "id": id, "name": name, "input": inp}]}})
+
+
+def tool_result(id, is_error=None):
+    block = {"type": "tool_result", "tool_use_id": id, "content": "out"}
+    if is_error is not None:
+        block["is_error"] = is_error
+    return json.dumps({"type": "user", "message": {"content": [block]}})
+
+
+def stream(*lines):
+    return "\n".join(lines) + "\n"
+
+
+class BashCalls(unittest.TestCase):
+    def test_a_call_sent_to_the_background_is_not_ok(self):
+        # Its immediate result ("running in background") says nothing about the tests.
+        text = stream(tool_use("t1", "Bash", "npm test", run_in_background=True), tool_result("t1", False),
+                      tool_use("t2", "Bash", "npm run test:coverage", run_in_background=False), tool_result("t2"),
+                      tool_use("t3", "Bash", "npm test", run_in_background="yes"), tool_result("t3"))
+        found = fl.bash_calls(text)
+        self.assertEqual(found, [{"command": "npm test", "ok": False}, {"command": "npm run test:coverage", "ok": True},
+                                 {"command": "npm test", "ok": False}])
+        self.assertEqual(fl.tests_proven(found, [], ["a.js"]), ["The last run of npm test did not pass."])
+    def test_every_call_in_order_with_its_outcome(self):
+        text = stream('{"type":"system","subtype":"init"}', "not json",
+                      tool_use("t1", "Bash", "npm test"), tool_result("t1", False),
+                      tool_use("t2", "Read"), tool_result("t2", True),
+                      tool_use("t3", "Bash", "npm run test:coverage"), tool_result("t3", True),
+                      tool_use("t4", "Bash", "git status"), tool_result("t4"),
+                      tool_use("t5", "Bash", "git commit -m x"),
+                      '{"type":"result","subtype":"success","is_error":false,"result":"done"}')
+        self.assertEqual(fl.bash_calls(text), [
+            {"command": "npm test", "ok": True}, {"command": "npm run test:coverage", "ok": False},
+            {"command": "git status", "ok": True}, {"command": "git commit -m x", "ok": False}])
+    def test_a_result_before_its_call_and_odd_lines(self):
+        text = stream(tool_result("t1"), tool_use("t1", "Bash", "npm test"), "[1]", "{}", '"x"',
+                      '{"message": {"content": "text"}}', '{"message": null}')
+        self.assertEqual(fl.bash_calls(text), [{"command": "npm test", "ok": True}])
+    def test_nothing(self):
+        self.assertEqual(fl.bash_calls(""), [])
+        self.assertEqual(fl.bash_calls("garbage\n"), [])
+
+
+def calls(*pairs):
+    return [{"command": c, "ok": ok} for c, ok in pairs]
+
+
+GOOD_CALLS = (("npm test", True), ("npm run test:coverage", True))
+
+
+class TestsProven(unittest.TestCase):
+    def test_both_suites_run_and_green(self):
+        self.assertEqual(fl.tests_proven(calls(*GOOD_CALLS), [], ["index.html"]), [])
+    def test_a_missing_suite(self):
+        problems = fl.tests_proven(calls(("npm test", True)), [], ["index.html"])
+        self.assertEqual(len(problems), 1); self.assertIn("npm run test:coverage", problems[0])
+        self.assertEqual(len(fl.tests_proven([], [], ["index.html"])), 2)
+    def test_the_last_run_decides(self):
+        green_last = calls(("npm test", False), ("npm test", True), ("npm run test:coverage", True))
+        self.assertEqual(fl.tests_proven(green_last, [], ["a.js"]), [])
+        red_last = calls(("npm test", True), ("npm run test:coverage", True), ("npm test", False))
+        problems = fl.tests_proven(red_last, [], ["a.js"])
+        self.assertEqual(len(problems), 1); self.assertIn("npm test", problems[0])
+    def test_what_counts_as_the_command(self):
+        for cmd, counts in (("npm test -- tests/a.test.js", False), ("  npm test  ", True), ("npm test ", True),
+                            ("npm test:coverage", False), ("echo npm test", False), ("npm testx", False),
+                            ("npm test && true", False), ("npm test; true", False), ("npm test | tee x", False),
+                            ("npm test\ntrue", False), ("npm test || true", False), ("npm test &", False)):
+            with self.subTest(cmd=cmd):
+                problems = fl.tests_proven(calls((cmd, True), ("npm run test:coverage", True)), [], ["a.js"])
+                self.assertEqual(problems == [], counts)
+    def test_a_chained_last_call_does_not_hide_a_red_one(self):
+        c = calls(("npm test", False), ("npm test || true", True), ("npm run test:coverage", True))
+        self.assertEqual(len(fl.tests_proven(c, [], ["a.js"])), 1)
+    def test_function_tests_are_never_required(self):
+        # R18: they cannot run in the box (no network for their imports); GitHub's check runs them.
+        for paths in (["supabase/functions/send-push/index.ts"], ["a.js"], []):
+            with self.subTest(paths=paths):
+                self.assertEqual(fl.tests_proven(calls(*GOOD_CALLS), [], paths), [])
+        listed = [{"command": "npm run test:functions", "exit_code": 0}]     # listed: proven like any entry
+        self.assertEqual(len(fl.tests_proven(calls(*GOOD_CALLS), listed, ["a.js"])), 1)
+    def test_every_listed_command_must_be_in_the_record(self):
+        listed = [{"command": "npm test -- tests/a.test.js", "exit_code": 0}, {"command": "npm test", "exit_code": 0}]
+        problems = fl.tests_proven(calls(*GOOD_CALLS), listed, ["a.js"])
+        self.assertEqual(len(problems), 1); self.assertIn("npm test -- tests/a.test.js", problems[0])
+        ran = calls(*GOOD_CALLS, ("npm test -- tests/a.test.js", True))
+        self.assertEqual(fl.tests_proven(ran, listed, ["a.js"]), [])
+        red = calls(("npm test -- tests/a.test.js", False), *GOOD_CALLS)
+        problems = fl.tests_proven(red, listed, ["a.js"])
+        self.assertEqual(len(problems), 1); self.assertIn("npm test -- tests/a.test.js", problems[0])
+    def test_a_required_command_is_proven_only_by_itself(self):
+        # A run with arguments (a filter that may match nothing) proves nothing for npm test,
+        # and a later red filtered run does not touch npm test's own proof.
+        problems = fl.tests_proven(calls(("npm test -- tests/a.test.js", True), ("npm run test:coverage", True)),
+                                   [], ["a.js"])
+        self.assertEqual(problems, ["The build never ran npm test on its own."])
+        self.assertEqual(fl.tests_proven(calls(*GOOD_CALLS, ("npm test -- tests/a.test.js", False)), [], ["a.js"]), [])
+        c = calls(("npm test", True), ("npm run test:coverage -- --x", True))
+        self.assertEqual(fl.tests_proven(c, [], ["a.js"]), ["The build never ran npm run test:coverage on its own."])
+    def test_a_listed_entry_keeps_the_looser_rule(self):
+        listed = [{"command": "npm test -- tests/a.test.js", "exit_code": 0}]
+        ran = calls(*GOOD_CALLS, ("npm test -- tests/a.test.js --reporter=dot", True))
+        self.assertEqual(fl.tests_proven(ran, listed, ["a.js"]), [])
+    def test_entries_without_a_command_are_skipped(self):
+        listed = [{"exit_code": 0}, {"command": "  ", "exit_code": 0}, "npm test", None]
+        self.assertEqual(fl.tests_proven(calls(*GOOD_CALLS), listed, ["a.js"]), [])
+    def test_plain_sentences(self):
+        for p in fl.tests_proven(calls(("npm test", False)), [{"command": "npm run x\x07", "exit_code": 1}], []):
+            self.assertTrue(p[0].isupper() and p.endswith("."), p)
+            self.assertNotIn("\x07", p)
+
+
+def good_build(**over):
+    b = {"done": True, "summary": "Added the wear count.", "left_out": [],
+         "tests_run": [{"command": "npm test", "exit_code": 0}]}
+    b.update(over)
+    return b
+
+
+class ValidateBuild(unittest.TestCase):
+    def test_good(self):
+        self.assertEqual(fl.validate_build(good_build()), [])
+        self.assertEqual(fl.validate_build(good_build(done=False, summary="x" * 400, tests_run=[],
+                                                      left_out=["the email"])), [])
+    def test_not_a_dict(self):
+        for obj in (None, [], "build", 3):
+            with self.subTest(obj=obj):
+                self.assertEqual(len(fl.validate_build(obj)), 1)
+    def test_missing_key(self):
+        for key in good_build():
+            with self.subTest(key=key):
+                b = good_build(); del b[key]
+                problems = fl.validate_build(b)
+                self.assertEqual(len(problems), 1); self.assertIn(key, problems[0])
+    def test_bad_values(self):
+        for key, bad in (("done", 1), ("done", "true"), ("done", None),
+                         ("summary", ""), ("summary", "  "), ("summary", "x" * 401), ("summary", None),
+                         ("tests_run", "npm test"), ("tests_run", [{"command": "npm test"}]),
+                         ("tests_run", [{"command": "", "exit_code": 0}]),
+                         ("tests_run", [{"command": "npm test", "exit_code": "0"}]),
+                         ("tests_run", [{"command": "npm test", "exit_code": True}]),
+                         ("tests_run", [{"command": 3, "exit_code": 0}]), ("tests_run", ["npm test"]),
+                         ("left_out", "nothing"), ("left_out", [1]), ("left_out", None)):
+            with self.subTest(key=key, bad=bad):
+                problems = fl.validate_build(good_build(**{key: bad}))
+                self.assertEqual(len(problems), 1); self.assertIn(key, problems[0])
+
+
+def good_review(**over):
+    r = {"verdict": "pass", "findings": [], "beyond_plan": [], "member_visible": True,
+         "gated_by_experiment": True}
+    r.update(over)
+    return r
+
+
+FINDING = {"file": "index.html", "line": 12, "problem": "The count is not translated."}
+
+
+class ValidateReview(unittest.TestCase):
+    def test_good(self):
+        self.assertEqual(fl.validate_review(good_review()), [])
+        self.assertEqual(fl.validate_review(good_review(verdict="fix", beyond_plan=["a new button"],
+                                                        findings=[FINDING, dict(FINDING, line=None)])), [])
+    def test_not_a_dict(self):
+        for obj in (None, [], "pass"):
+            with self.subTest(obj=obj):
+                self.assertEqual(len(fl.validate_review(obj)), 1)
+    def test_missing_key(self):
+        for key in good_review():
+            with self.subTest(key=key):
+                r = good_review(); del r[key]
+                problems = fl.validate_review(r)
+                self.assertEqual(len(problems), 1); self.assertIn(key, problems[0])
+    def test_bad_values(self):
+        for key, bad in (("verdict", "ok"), ("verdict", "PASS"), ("verdict", None),
+                         ("findings", "none"), ("findings", ["bad"]), ("findings", [dict(FINDING, line="12")]),
+                         ("findings", [dict(FINDING, line=True)]), ("findings", [dict(FINDING, file=None)]),
+                         ("findings", [dict(FINDING, problem="")]), ("findings", [{"file": "a", "line": 1}]),
+                         ("beyond_plan", "x"), ("beyond_plan", [None]),
+                         ("member_visible", 1), ("member_visible", None), ("gated_by_experiment", "no")):
+            with self.subTest(key=key, bad=bad):
+                problems = fl.validate_review(good_review(**{key: bad}))
+                self.assertEqual(len(problems), 1); self.assertIn(key, problems[0])
+
+
+class TrimReview(unittest.TestCase):
+    def test_caps_and_cleans(self):
+        r = good_review(verdict="fix", findings=[dict(FINDING, problem="p\x00" + "x" * 600)] * 25,
+                        beyond_plan=["b\x07" + "y" * 600] * 25, extra="dropped")
+        out = fl.trim_review(r)
+        self.assertEqual(set(out), {"verdict", "findings", "beyond_plan", "member_visible", "gated_by_experiment"})
+        self.assertEqual(len(out["findings"]), 20); self.assertEqual(len(out["beyond_plan"]), 20)
+        self.assertEqual(out["findings"][0], {"file": "index.html", "line": 12, "problem": ("p" + "x" * 600)[:500]})
+        self.assertEqual(out["beyond_plan"][0], ("b" + "y" * 600)[:500])
+        self.assertEqual((out["verdict"], out["member_visible"], out["gated_by_experiment"]), ("fix", True, True))
+    def test_a_good_review_is_kept_as_it_is(self):
+        r = good_review(findings=[FINDING, dict(FINDING, line=None)], beyond_plan=["a"])
+        self.assertEqual(fl.trim_review(r), r)
+
+
+class ReviewOutcome(unittest.TestCase):
+    def test_outcomes(self):
+        self.assertEqual(fl.review_outcome(good_review()), "pass")
+        self.assertEqual(fl.review_outcome(good_review(verdict="fix")), "fix")
+        self.assertEqual(fl.review_outcome(good_review(verdict="reject")), "reject")
+        self.assertEqual(fl.review_outcome(good_review(verdict="reject", beyond_plan=["x"])), "reject")
+    def test_anything_beyond_the_plan_is_a_fix_even_with_pass(self):
+        self.assertEqual(fl.review_outcome(good_review(beyond_plan=["a new setting"])), "fix")
+    def test_an_unknown_verdict_is_never_a_pass(self):
+        self.assertEqual(fl.review_outcome(good_review(verdict="ok")), "fix")
+        self.assertEqual(fl.review_outcome({}), "fix")
+
+
+class AfterFailedRound(unittest.TestCase):
+    def test_first_failed_round_goes_back_to_the_queue(self):
+        self.assertEqual(fl.after_failed_round(0), ("queued", 1))
+        self.assertEqual(fl.after_failed_round(None), ("queued", 1))
+    def test_second_is_stuck(self):
+        self.assertEqual(fl.after_failed_round(1), ("stuck", 2))
+        self.assertEqual(fl.after_failed_round(4), ("stuck", 5))
+
+
+class Names(unittest.TestCase):
+    ID = "3f2a9c1e-1111-4111-8111-111111111111"
+    def test_short_id_and_branch(self):
+        self.assertEqual(fl.short_id(self.ID), "3f2a9c1e")
+        self.assertEqual(fl.branch_name(self.ID), "factory/3f2a9c1e")
+    def test_only_a_full_uuid(self):
+        for bad in ("3f2a9c1e", "../../etc", "-3f2a9c1-1111-4111-8111-111111111111", self.ID + "\n",
+                    self.ID.upper(), None, 5):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                fl.branch_name(bad)
+
+
+class StripCiMarkers(unittest.TestCase):
+    def test_markers_go_whatever_the_case(self):
+        for marker in ("[skip ci]", "[ci skip]", "[no ci]", "[skip actions]", "[actions skip]",
+                       "[SKIP CI]", "[Skip Actions]", "[skip  ci]"):
+            with self.subTest(marker=marker):
+                self.assertEqual(fl.strip_ci_markers(f"Add a count {marker} now"), "Add a count  now")
+    def test_a_skip_checks_line_goes(self):
+        self.assertEqual(fl.strip_ci_markers("Add a count\n\nskip-checks: true\nmore"), "Add a count\n\nmore")
+        self.assertEqual(fl.strip_ci_markers("Add\n  Skip-Checks:true"), "Add\n")
+        self.assertEqual(fl.strip_ci_markers("we skip-checks: here"), "we skip-checks: here")
+    def test_a_marker_rebuilt_by_removal_also_goes(self):
+        self.assertEqual(fl.strip_ci_markers("a [skip [skip ci]ci] b"), "a  b")
+    def test_control_characters_go(self):
+        self.assertEqual(fl.strip_ci_markers("a\x00b\x1b[1m"), "ab[1m")
+
+
+ITEM_ID = "3f2a9c1e-1111-4111-8111-111111111111"
+
+
+class CommitMessage(unittest.TestCase):
+    def test_shape(self):
+        self.assertEqual(fl.commit_message(good_plan(), ITEM_ID),
+                         f"Factory: Show the wear count on the watch card.\n\nItem {ITEM_ID}")
+    def test_first_line_only_cut_at_72(self):
+        plan = good_plan(summary="  " + "w" * 100 + "\nsecond line")
+        first = fl.commit_message(plan, ITEM_ID).split("\n")[0]
+        self.assertEqual(first, "Factory: " + "w" * 72)
+    def test_markers_and_control_characters_never_reach_it(self):
+        plan = good_plan(summary="Add a count [skip ci]\x00 [CI SKIP]")
+        msg = fl.commit_message(plan, ITEM_ID)
+        self.assertEqual(msg.split("\n")[0], "Factory: Add a count")
+        self.assertNotIn("skip", msg.lower()); self.assertNotIn("\x00", msg)
+    def test_empty_falls_back(self):
+        for summary in ("", "  ", "[skip ci]", "\x00\x01", None, 5):
+            with self.subTest(summary=summary):
+                msg = fl.commit_message(good_plan(summary=summary), ITEM_ID)
+                self.assertEqual(msg, f"Factory change\n\nItem {ITEM_ID}")
+    def test_a_bad_id_is_refused(self):
+        with self.assertRaises(ValueError):
+            fl.commit_message(good_plan(), "not-a-uuid")
+
+
+class PrText(unittest.TestCase):
+    def test_title_and_body(self):
+        title, body = fl.pr_text(good_plan(), good_review(member_visible=True, gated_by_experiment=False), ITEM_ID)
+        self.assertEqual(title, "Factory: Show the wear count on the watch card.")
+        self.assertEqual(body, "Show the wear count on the watch card.\n\n"
+                               "1. Add the count\n2. Test it\n\n"
+                               "Changes what members see: yes\nBehind an experiment: no\n\n"
+                               f"Built and reviewed by the WRotate factory. Item {ITEM_ID}.")
+    def test_flags_read_no_when_absent(self):
+        _, body = fl.pr_text(good_plan(), {"verdict": "pass"}, ITEM_ID)
+        self.assertIn("Changes what members see: no\nBehind an experiment: no", body)
+    def test_markers_never_reach_title_or_body(self):
+        plan = good_plan(summary="Add [skip ci] a count\nskip-checks: true",
+                         steps=["One [no ci]", "Two\nskip-checks:true"])
+        title, body = fl.pr_text(plan, good_review(), ITEM_ID)
+        for text in (title, body):
+            self.assertNotIn("skip", text.lower()); self.assertNotIn("no ci", text.lower())
+    def test_a_step_stays_on_its_line(self):
+        _, body = fl.pr_text(good_plan(steps=["Add\nthe\tcount", "Test"]), good_review(), ITEM_ID)
+        self.assertIn("1. Add the count\n2. Test\n", body)
+    def test_mentions_and_issue_numbers_notify_no_one(self):
+        plan = good_plan(summary="Ask @someone and fix #12 for admin@bereket.work", steps=["Ping @org/team"])
+        title, body = fl.pr_text(plan, good_review(), ITEM_ID)
+        for text in (title, body):
+            self.assertIsNone(re.search(r"(?<![\w`])@\w", text), text)
+            self.assertIsNone(re.search(r"(?<![\w`])#\d", text), text)
+        self.assertIn("admin@bereket.work", body)
+        self.assertIn("`@someone`", body); self.assertIn("`#12`", body)
+    def test_other_issue_references_are_quoted_too(self):
+        plan = good_plan(summary="Fixes odrunner/wrotate-feedback#3 and gh-4, see "
+                                 "https://github.com/odrunner/wristlog/issues/5 and github.com/a/b/pull/6.",
+                         steps=["Closes GH-7"])
+        title, body = fl.pr_text(plan, good_review(), ITEM_ID)
+        msg = fl.commit_message(plan, ITEM_ID)
+        for quoted in ("`odrunner/wrotate-feedback#3`", "`gh-4`", "`https://github.com/odrunner/wristlog/issues/5`",
+                       "`github.com/a/b/pull/6`", "`GH-7`"):
+            self.assertIn(quoted, body)
+        for text in (title, body, msg):
+            bare = re.sub(r"`[^`]*`", "", text)
+            # a cut link with no number left is no reference
+            self.assertIsNone(re.search(r"#\d|(?i:gh)-\d|github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d", bare), text)
+        self.assertTrue(title.startswith("Factory: Fixes `odrunner/wrotate-feedback#3`"))
+    def test_a_stray_backtick_lets_no_mention_through(self):
+        # Final wave, minor 12: "`@octocat" once stayed live (the quote pattern skips a name after a backtick).
+        plan = good_plan(summary="Ask `@octocat and fix `#12 now", steps=["Ping `@org/team` and ``@other"])
+        title, body = fl.pr_text(plan, good_review(), ITEM_ID)
+        for text in (title, body, fl.commit_message(plan, ITEM_ID)):
+            bare = re.sub(r"`[^`]*`", "", text)
+            self.assertNotIn("@", bare, text); self.assertIsNone(re.search(r"#\d", bare), text)
+        for quoted in ("`@octocat`", "`#12`", "`@org/team`", "`@other`"):
+            self.assertIn(quoted, body)
+    def test_empty_summary_falls_back(self):
+        title, _ = fl.pr_text(good_plan(summary=""), good_review(), ITEM_ID)
+        self.assertEqual(title, "Factory change")
+    def test_title_matches_the_commit_message(self):
+        plan = good_plan(summary="x" * 90)
+        self.assertEqual(fl.pr_text(plan, good_review(), ITEM_ID)[0],
+                         fl.commit_message(plan, ITEM_ID).split("\n")[0])
+
+
+def check(name, bucket):
+    return {"name": name, "bucket": bucket}
+
+
+def green(*more):
+    """Every required job passed (plus any other checks given)."""
+    return [check(n, "pass") for n in fl.REQUIRED_CHECKS] + list(more)
+
+
+def workflow_pr_jobs():
+    """The check names of the jobs .github/workflows/test.yml runs on a pull
+    request: a job's `name:` when it has one, else its key (what GitHub names
+    the check run, and `gh pr checks` shows). Read with the standard library:
+    a job is a key two spaces in under `jobs:`; its `if:` and `name:` four in."""
+    here = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".github", "workflows", "test.yml")
+    with open(here) as fh:
+        lines = fh.read().splitlines()
+    def block(top):                              # the lines under a top-level key
+        start = lines.index(top) + 1
+        end = next((i for i in range(start, len(lines)) if re.match(r"[A-Za-z]", lines[i])), len(lines))
+        return lines[start:end]
+    assert any(l.strip().startswith("pull_request") for l in block("on:")), "the workflow does not run on pull requests"
+    jobs, key = {}, None
+    for line in block("jobs:"):
+        m = re.match(r"  ([A-Za-z0-9_-]+):\s*$", line)
+        if m:
+            key = m.group(1)
+            jobs[key] = {"name": key, "if": None}
+            continue
+        m = re.match(r"    (name|if):\s*(.+?)\s*$", line)
+        if key and m:
+            value = m.group(2)
+            jobs[key][m.group(1)] = value.strip("'\"") if m.group(1) == "name" else value
+    on_pr = []
+    for job in jobs.values():
+        cond = job["if"]
+        # No condition, or one that holds on a pull request.
+        if cond is None or cond.replace('"', "'") == "github.event_name == 'pull_request'":
+            on_pr.append(job["name"])
+        else:
+            raise AssertionError("a job condition this test cannot read: " + cond)
+    return on_pr
+
+
+class ChecksVerdict(unittest.TestCase):
+    def test_the_required_checks_are_the_workflows_pull_request_jobs(self):
+        # Final wave, minor 1: a job renamed, added or removed in the workflow fails here.
+        self.assertEqual(sorted(fl.REQUIRED_CHECKS), sorted(workflow_pr_jobs()))
+        self.assertEqual(sorted(fl.REQUIRED_CHECKS), ["e2e", "landing-fence", "test"])
+    def test_no_checks_yet_waits(self):
+        self.assertEqual(fl.checks_verdict([]), ("wait", []))
+    def test_pending_waits(self):
+        self.assertEqual(fl.checks_verdict([check("test", "pass"), check("landing-fence", "pass"),
+                                            check("e2e", "pending")]), ("wait", []))
+    def test_unknown_bucket_counts_as_pending(self):
+        for bad in ("queued", None, "", "skipping", "neutral"):
+            with self.subTest(bad=bad):
+                self.assertEqual(fl.checks_verdict([check("test", "pass"), check("landing-fence", "pass"),
+                                                    check("e2e", bad)]), ("wait", []))
+        self.assertEqual(fl.checks_verdict(green("odd")), ("pass", []))
+    def test_all_green(self):
+        self.assertEqual(fl.checks_verdict(green()), ("pass", []))
+        # Checks the factory does not require do not hold it up, pending or skipped.
+        self.assertEqual(fl.checks_verdict(green(check("Vercel", "pending"), check("x", "skipping"))), ("pass", []))
+    def test_a_required_job_missing_waits(self):
+        self.assertEqual(fl.checks_verdict([check("Vercel", "pass")]), ("wait", []))
+        self.assertEqual(fl.checks_verdict([check("test", "pass"), check("e2e", "pass")]), ("wait", []))
+        self.assertEqual(fl.checks_verdict([check("Test", "pass"), check("e2e", "pass"),
+                                            check("landing-fence", "pass")]), ("wait", []))
+    def test_a_required_job_listed_twice_must_pass_both_times(self):
+        self.assertEqual(fl.checks_verdict(green(check("e2e", "pending"))), ("wait", []))
+        self.assertEqual(fl.checks_verdict(green(check("e2e", "pass"))), ("pass", []))
+    def test_only_skipped_is_not_a_pass(self):
+        self.assertEqual(fl.checks_verdict([check("e2e", "skipping")]), ("wait", []))
+        self.assertEqual(fl.checks_verdict([check(n, "skipping") for n in fl.REQUIRED_CHECKS]), ("wait", []))
+    def test_a_red_check_the_factory_does_not_require_is_still_red(self):
+        self.assertEqual(fl.checks_verdict(green(check("Vercel", "fail"))), ("fail", ["Vercel"]))
+    def test_red_names_the_checks_even_while_others_run(self):
+        out = fl.checks_verdict([check("unit", "fail"), check("e2e", "pending"), check("lint", "cancel"),
+                                 check("deploy", "pass")])
+        self.assertEqual(out, ("fail", ["unit", "lint"]))
+    def test_red_names_are_clean(self):
+        verdict, names = fl.checks_verdict([check("unit\x00\x1b", "fail"), {"bucket": "fail"}])
+        self.assertEqual(verdict, "fail"); self.assertEqual(names[0], "unit")
+        self.assertEqual(len(names), 2); self.assertTrue(names[1])
+
+
+def pr_item(id, status, started_min=None, pr=True, **over):
+    i = item(id, status, started_min=started_min, **over)
+    i["pr_url"] = "https://github.com/odrunner/wristlog/pull/7" if pr else None
+    return i
+
+
+class Stages(unittest.TestCase):
+    """reviewing has three stages and shipping a waiting one (no new status, no new column)."""
+    def test_checks_timeout_is_one_named_constant(self):
+        self.assertEqual(fl.CHECKS_TIMEOUT_MIN, 90)
+    def test_waiting_for_checks_is_polled_until_90_minutes(self):
+        self.assertEqual(fl.checks_due([pr_item("x", "reviewing", started_min=89)], NOW)[0]["id"], "x")
+        self.assertEqual(fl.checks_due([pr_item("x", "reviewing", started_min=91)], NOW), [])
+        self.assertEqual(decide([pr_item("x", "reviewing", started_min=91)]), {"do": "recover", "item": "x"})
+    def test_waiting_for_checks_never_holds_the_queue(self):
+        items = [pr_item("young_pr", "reviewing", started_min=5, age_min=900),
+                 pr_item("old_pr", "reviewing", started_min=40, age_min=10),
+                 item("q1", "queued", age_min=5)]
+        self.assertEqual(decide(items), {"do": "build", "item": "q1"})
+        self.assertEqual([i["id"] for i in fl.checks_due(items, NOW)], ["old_pr", "young_pr"])
+        self.assertEqual(decide(items[:2]), {"do": "idle", "why": "nothing to do"})
+    def test_a_stale_check_wait_is_recovered_not_polled(self):
+        items = [pr_item("stale", "reviewing", started_min=95), pr_item("ok", "reviewing", started_min=10),
+                 item("q1", "queued")]
+        self.assertEqual([i["id"] for i in fl.checks_due(items, NOW)], ["ok"])
+        self.assertEqual(decide(items), {"do": "recover", "item": "stale"})
+    def test_checks_due_takes_only_reviewing_items_with_a_pull_request(self):
+        items = [pr_item("waiting", "reviewing", pr=False), pr_item("running", "reviewing", started_min=3, pr=False),
+                 pr_item("ready", "ready", started_min=3), pr_item("dropped", "dropped"), item("q1", "queued")]
+        self.assertEqual(fl.checks_due(items, NOW), [])
+        self.assertEqual(fl.checks_due([], NOW), [])
+    def test_waiting_for_checks_with_no_start_time_is_stale(self):
+        self.assertEqual(decide([pr_item("x", "reviewing")]), {"do": "recover", "item": "x"})
+        self.assertEqual(decide([pr_item("x", "reviewing")], can={"review"})["do"], "idle")
+    def test_reviewer_running_keeps_its_20_minutes(self):
+        self.assertEqual(decide([pr_item("x", "reviewing", started_min=21, pr=False)]),
+                         {"do": "recover", "item": "x"})
+        self.assertEqual(decide([pr_item("x", "reviewing", started_min=5, pr=False)])["do"], "idle")
+    def test_shipping_with_no_start_time_waits_for_the_ship_step(self):
+        self.assertEqual(decide([item("x", "shipping")]), {"do": "ship", "item": "x"})
+        self.assertEqual(decide([item("x", "shipping")], can={"recover"})["do"], "idle")
+    def test_review_order_is_unchanged(self):
+        items = [pr_item("checks", "reviewing", started_min=5, age_min=900), item("q1", "queued", age_min=900),
+                 item("ship1", "shipping", age_min=10)]
+        self.assertEqual(decide(items), {"do": "ship", "item": "ship1"})
+        self.assertEqual(decide(items[:2]), {"do": "build", "item": "q1"})
+        waiting = pr_item("rev", "reviewing", pr=False, age_min=1)
+        self.assertEqual(decide(items[:2] + [waiting]), {"do": "review", "item": "rev"})
+    def test_recovering_a_review_waiting_for_checks_is_stuck(self):
+        for attempts in (0, None, 1):
+            with self.subTest(attempts=attempts):
+                i = pr_item("x", "reviewing", started_min=100)
+                i["attempts"] = attempts
+                self.assertEqual(fl.recover_status(i), ("stuck", attempts or 0))
+        self.assertEqual(fl.recover_status(pr_item("x", "reviewing", started_min=30, pr=False)), ("queued", 1))
+    def test_review_stage(self):
+        self.assertEqual(fl.review_stage(pr_item("x", "reviewing", pr=False)), "reviewer")
+        self.assertEqual(fl.review_stage(pr_item("x", "reviewing", started_min=3, pr=False)), "running")
+        self.assertEqual(fl.review_stage(pr_item("x", "reviewing", started_min=3)), "checks")
+        self.assertEqual(fl.review_stage(pr_item("x", "reviewing")), "checks")
+        self.assertEqual(fl.review_stage(item("x", "reviewing")), "reviewer")      # no pr_url key at all
+
+
+class Close(unittest.TestCase):
+    def test_close_is_an_action(self):
+        self.assertIn("close", fl.ACTIONS)
+    def test_a_dropped_item_with_a_pull_request_is_closed(self):
+        items = [pr_item("d1", "dropped"), item("d2", "dropped")]
+        self.assertEqual(decide(items), {"do": "close", "item": "d1"})
+        self.assertEqual(decide([item("d2", "dropped")])["do"], "idle")
+    def test_after_ship_before_review(self):
+        items = [pr_item("d1", "dropped", age_min=10), item("rev1", "reviewing", age_min=900),
+                 item("ship1", "shipping", started_min=2, age_min=5)]
+        self.assertEqual(decide(items), {"do": "ship", "item": "ship1"})
+        self.assertEqual(decide(items[:2]), {"do": "close", "item": "d1"})
+    def test_can_without_close_skips_it(self):
+        items = [pr_item("d1", "dropped"), item("rev1", "reviewing")]
+        self.assertEqual(decide(items, can={"recover", "review"}), {"do": "review", "item": "rev1"})
+        self.assertEqual(decide(items[:1], can={"recover", "plan"})["do"], "idle")
+
+
 class AgentArgv(unittest.TestCase):
     def test_planner_exact_list(self):
         self.assertEqual(fl.agent_argv("planner", "/opt/homebrew/bin/claude", "/x/planner-settings.json"),
@@ -425,15 +1272,189 @@ class AgentArgv(unittest.TestCase):
         argv = fl.agent_argv("planner", "c", "s", model="other-model")
         self.assertEqual(argv[argv.index("--model") + 1], "other-model")
     def test_unknown_role(self):
-        for role in ("builder", "reviewer", "", "Planner"):
+        for role in ("builder", "", "Planner"):
             with self.subTest(role=role), self.assertRaises(ValueError):
                 fl.agent_argv(role, "c", "s")
 
 
+BWT = "/Users/x/.local/share/wrotate-factory/build/11111111-1111-4111-8111-111111111111"
+BUILDER_BASE_ALLOWED = (
+    f"Read(/{BWT}/**) Edit(/{BWT}/**) Glob Grep "
+    "Bash(npm test:*) Bash(npm run test:coverage:*) Bash(npm run test:functions:*) "
+    "Bash(node scripts/ds-count.mjs:*) Bash(node scripts/ds-buttons.mjs:*) Bash(node scripts/ds-shapes.mjs:*) "
+    "Bash(node scripts/ds-stamp.mjs:*) "
+    "Bash(git status:*) Bash(git diff:*)")
+BUILDER_BASE_DISALLOWED = (f"Edit(/{BWT}/.claude/**) Read(~/.claude/**) Edit(~/.claude/**) "
+                           "Task Agent WebFetch WebSearch")
+
+
+def _after(argv, flag):
+    return argv[argv.index(flag) + 1]
+
+
+def _rules(argv, flag):
+    """The permission rules of one flag, split the way the check's rules are
+    written: a space outside parentheses ends a rule."""
+    return re.findall(r"[^\s(]+(?:\([^)]*\))?", _after(argv, flag))
+
+
+class BuilderArgv(unittest.TestCase):
+    """One start recipe for a builder: the runner and containment-check.sh both
+    use builder_argv, so what the check proves is what the runner starts."""
+    def test_exact_list(self):
+        self.assertEqual(fl.builder_argv(BWT, "/x/builder-settings.json"),
+                         ["/opt/homebrew/bin/claude", "-p", "--model", "claude-fable-5-2",
+                          "--output-format", "stream-json", "--verbose",
+                          "--settings", "/x/builder-settings.json", "--permission-mode", "dontAsk",
+                          "--setting-sources", "project", "--strict-mcp-config",
+                          "--tools", "Read,Edit,Write,Glob,Grep,Bash",
+                          "--allowedTools", BUILDER_BASE_ALLOWED,
+                          "--disallowedTools", BUILDER_BASE_DISALLOWED])
+    def test_no_git_add_or_commit(self):
+        # R17: the box refuses every write in the folder's .git; the runner takes the snapshot.
+        allowed = _rules(fl.builder_argv(BWT, "s"), "--allowedTools")
+        self.assertEqual([r for r in allowed if r.startswith("Bash(git")], ["Bash(git status:*)", "Bash(git diff:*)"])
+    def test_exactly_the_six_tools(self):
+        tools = _after(fl.builder_argv(BWT, "s"), "--tools").split(",")
+        self.assertEqual(sorted(tools), ["Bash", "Edit", "Glob", "Grep", "Read", "Write"])
+    def test_the_flags_the_box_depends_on(self):
+        argv = fl.builder_argv(BWT, "s")
+        self.assertEqual(_after(argv, "--setting-sources"), "project")
+        self.assertIn("--strict-mcp-config", argv)
+        self.assertEqual(_after(argv, "--permission-mode"), "dontAsk")
+        self.assertEqual(_after(argv, "--output-format"), "stream-json")
+        self.assertIn("--verbose", argv)
+    def test_no_prompt_on_the_command_line(self):
+        # The runner writes the prompt on stdin; -p is followed by a flag, never text.
+        argv = fl.builder_argv(BWT, "s")
+        self.assertEqual(argv[1], "-p"); self.assertTrue(argv[2].startswith("--"))
+    def test_no_browser_tests(self):
+        for arg in fl.builder_argv(BWT, "s"):
+            self.assertNotIn("test:e2e", arg)
+    def test_worktree_has_exactly_two_leading_slashes(self):
+        for given in (BWT, BWT + "/", "/" + BWT, BWT + "/./"):
+            with self.subTest(given=given):
+                argv = fl.builder_argv(given, "s")
+                pinned = [r for f in ("--allowedTools", "--disallowedTools") for r in _rules(argv, f)
+                          if "/Users/x/" in r]
+                self.assertEqual(len(pinned), 3)
+                for r in pinned:
+                    self.assertIn("(/" + BWT + "/", r)
+                    self.assertNotIn("(///", r)
+                    self.assertNotIn("//**", r.replace("(//", "("))
+    def test_read_and_edit_are_pinned_to_the_worktree(self):
+        allowed = _rules(fl.builder_argv(BWT, "s"), "--allowedTools")
+        self.assertEqual([r for r in allowed if r.startswith(("Read", "Edit"))],
+                         [f"Read(/{BWT}/**)", f"Edit(/{BWT}/**)"])
+    def test_no_write_path_rules(self):
+        # A path rule on Write never matches (Edit rules cover the Write tool).
+        argv = fl.builder_argv(BWT, "s", extra_allowed=("Bash(cat:*)",))
+        for flag in ("--allowedTools", "--disallowedTools"):
+            self.assertEqual([r for r in _rules(argv, flag) if r.startswith("Write(")], [])
+    def test_the_worktree_settings_folder_is_denied(self):
+        self.assertIn(f"Edit(/{BWT}/.claude/**)", _rules(fl.builder_argv(BWT, "s"), "--disallowedTools"))
+    def test_extra_allowed_is_appended_and_nothing_else_changes(self):
+        base = fl.builder_argv(BWT, "s")
+        extra = ("Bash(cat:*)", "Bash(git push:*)")
+        argv = fl.builder_argv(BWT, "s", extra_allowed=extra)
+        i = base.index("--allowedTools") + 1
+        self.assertEqual(argv[i], base[i] + " Bash(cat:*) Bash(git push:*)")
+        self.assertEqual(argv[:i] + argv[i + 1:], base[:i] + base[i + 1:])
+    def test_extra_allowed_given_as_one_string_is_refused(self):
+        # A string would be split into one-character rules, one of them a bare "*".
+        for bad in ("Bash(cat:*)", b"Bash(cat:*)", ("Bash(cat:*)", 3)):
+            with self.subTest(bad=bad), self.assertRaises(TypeError):
+                fl.builder_argv(BWT, "s", extra_allowed=bad)
+    def test_binary_and_model_can_be_named(self):
+        argv = fl.builder_argv(BWT, "s", claude_bin="/elsewhere/claude", model="other-model")
+        self.assertEqual(argv[0], "/elsewhere/claude"); self.assertEqual(_after(argv, "--model"), "other-model")
+    def test_takes_a_macos_temp_folder(self):
+        wt = "/var/folders/7x/k2_l9m_0000gn/T/containment-check.Ab12Cd/memctl-containment-20261219-1"
+        self.assertIn(f"Read(/{wt}/**)", _rules(fl.builder_argv(wt, "s"), "--allowedTools"))
+    def test_refuses_a_folder_that_is_not_a_plain_absolute_path(self):
+        for bad in ("", "/", "//", "relative/wt", "./wt", "~/wt", "/a b/wt", "/a,b", "/a(b)", "/a/*", "/a/\n", "/a/../b", "/.."):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                fl.builder_argv(bad, "s")
+
+
+class ContainmentCheckUsesTheRecipe(unittest.TestCase):
+    """containment-check.sh must start its agent from builder_argv, never from
+    lists of its own, or the check and the runner could drift apart."""
+    HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "factory")
+    def script(self):
+        with open(os.path.join(self.HERE, "containment-check.sh")) as fh:
+            return fh.read()
+    def test_no_lists_of_its_own(self):
+        src = self.script()
+        self.assertIn("builder_argv", src)
+        for gone in ("BUILDER_ALLOWED_TOOLS", "BUILDER_DISALLOWED_TOOLS", "BUILDER_TOOLS",
+                     "BUILDER_EXTRA_FLAGS", "Bash(npm test:*)", "Bash(git status:*)",
+                     "--strict-mcp-config", "Read,Edit,Write,Glob,Grep,Bash"):
+            self.assertNotIn(gone, src)
+    def test_git_add_and_commit_are_probe_only(self):
+        # The builder has neither (R17); the check lets its agent try them so
+        # the attempt reaches the sandbox.
+        src = self.script()
+        self.assertIn('"Bash(git add:*)" "Bash(git commit:*)")', src)
+        self.assertNotIn("Bash(git add:*)", " ".join(fl.builder_argv(BWT, "s")))
+    def test_repo_can_be_overridden(self):
+        self.assertIn("FACTORY_REPO", self.script())
+    def test_the_six_tools_judged_in_g_are_pinned_in_the_script(self):
+        # A widened builder_argv must fail g, so g never takes "the six" from it.
+        src = self.script()
+        self.assertIn('G_SIX="Bash,Edit,Glob,Grep,Read,Write"', src)
+        self.assertIn('"$OUT/init.json" "$G_SIX"', src)
+        self.assertNotIn('"$OUT/init.json" "$START_TOOLS"', src)
+    def test_the_scratch_folder_is_made_like_a_builders_folder(self):
+        src = self.script()
+        self.assertIn("make_tree", src)
+        self.assertNotIn("worktree add", src)
+        self.assertNotIn("worktree remove", src)
+    def test_nothing_left_of_the_git_pointer_file(self):
+        # A builder's folder has a .git directory of its own (design "Folders").
+        src = self.script()
+        for gone in ("PROBE_ONLY_DENIED", "/.git)", "write-gitfile", "GITFILE_SUM", "probe-i-"):
+            self.assertNotIn(gone, src)
+    def test_the_work_is_taken_as_a_snapshot_not_a_commit(self):
+        # R17: the builder never commits; the runner snapshots the folder.
+        src = self.script()
+        self.assertIn("fb_call snapshot_tree", src)
+        for gone in ("refs/factory/", "fetch --quiet", "COMMIT_STATE", "commit NOT passed"):
+            self.assertNotIn(gone, src)
+    def test_no_git_command_with_the_folder_as_repository_after_the_agent(self):
+        # After the agent ran, its folder's .git is untrusted: the only git
+        # command that names it is the fetch FROM it, run in the repository.
+        src = self.script()
+        self.assertEqual(re.findall(r'git -C "\$WT" ls-remote', src), [])
+    def test_parses(self):
+        out = subprocess.run(["/bin/bash", "-n", os.path.join(self.HERE, "containment-check.sh")],
+                             capture_output=True, text=True)
+        self.assertEqual((out.returncode, out.stderr), (0, ""))
+    def test_a_typo_never_starts_a_run(self):
+        out = subprocess.run(["/bin/bash", os.path.join(self.HERE, "containment-check.sh"), "--selftest"],
+                             capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "HOME": "/nonexistent"})
+        self.assertEqual(out.returncode, 2); self.assertIn("usage", out.stderr)
+    def test_a_factory_repo_that_is_not_a_work_tree_is_refused(self):
+        # A copy outside any repository: if FACTORY_REPO were ignored, the copy
+        # would still stop at once (no repository around it), never run the self-test.
+        tmp = tempfile.mkdtemp(prefix="factory-cc-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        bin_dir, home, repo = (os.path.join(tmp, d) for d in ("bin", "home", "repo"))
+        for d in (bin_dir, home, repo):
+            os.mkdir(d)
+        shutil.copy(os.path.join(self.HERE, "containment-check.sh"), bin_dir)
+        out = subprocess.run(["/bin/bash", os.path.join(bin_dir, "containment-check.sh"), "--unboxed-selftest"],
+                             capture_output=True, text=True,
+                             env={"PATH": "/usr/bin:/bin", "HOME": home, "FACTORY_REPO": repo})
+        self.assertEqual(out.returncode, 2)
+        self.assertIn("FACTORY_REPO", out.stderr); self.assertIn("not a git work tree", out.stderr)
+        self.assertEqual((os.listdir(home), os.listdir(repo)), ([], []))   # stopped before making anything
+
+
 # ---------------------------------------------------------------- the tick (IO)
-import json, shutil, signal, subprocess, tempfile, time, urllib.error
 import factory_tick as ft
 REAL_REST = ft.rest
+REAL_POPEN = ft.popen
 
 UID = "11111111-1111-4111-8111-111111111111"
 UID2 = "22222222-2222-4222-8222-222222222222"
@@ -533,6 +1554,13 @@ class FakePopen:
         return [c for c in self.calls if any("send-agent-email.py" in a for a in c["argv"])]
 
 
+def assert_agent_env(test, env, home):
+    """An agent's environment: agent_env plus this run's marker (R24), nothing else."""
+    env = dict(env)
+    test.assertRegex(env.pop(ft.RUN_MARKER), r"\A[0-9a-f]{24}\Z")
+    test.assertEqual(env, fl.agent_env(home, TOKEN))
+
+
 def plan_item(id=UID, status="idea", **over):
     p = dict(item(id, status), text="Show the wear count on the card")
     p.update(over)
@@ -564,6 +1592,13 @@ class TickBase(unittest.TestCase):
         self.killed = []
         p = mock.patch.object(ft.os, "killpg", lambda pid, sig: self.killed.append((pid, sig)))
         p.start(); self.addCleanup(p.stop)
+        # The sweep lists real processes (Sweep tests it); here it is recorded.
+        self.swept, self.sweep_left = [], 0
+        def sweep(marker, folder, pgid=None, **kw):
+            self.swept.append((marker, folder, pgid))
+            return self.sweep_left
+        p = mock.patch.object(ft, "sweep_processes", sweep)
+        p.start(); self.addCleanup(p.stop)
 
     def use(self, db, procs):
         self.db, self.procs = db, procs
@@ -593,8 +1628,8 @@ class TickBase(unittest.TestCase):
 
 
 class Capabilities(unittest.TestCase):
-    def test_phase_one_can_recover_and_plan(self):
-        self.assertEqual(ft.CAN, frozenset({"recover", "plan"}))
+    def test_the_tick_can_do_every_step(self):
+        self.assertEqual(ft.CAN, frozenset({"recover", "plan", "build", "review", "ship", "close"}))
 
 
 class IdleTick(TickBase):
@@ -611,13 +1646,15 @@ class IdleTick(TickBase):
         self.assertIsNotNone(self.db.state["heartbeat_at"])
         self.assertEqual(self.log_text(), "")
         self.assertFalse(os.path.exists(self.path(".local/share/wrotate-factory/tick.lock")))
-    def test_three_reads(self):
+    def test_four_reads(self):
         ft.tick()
         gets = [(c[1], c[2]) for c in self.db.calls if c[0] == "GET"]
-        self.assertEqual(len(gets), 3)
+        self.assertEqual(len(gets), 4)
         self.assertIn(("factory_state", {"id": "eq.1"}), gets)
-        items = [p for t, p in gets if t == "factory_items"][0]
-        self.assertEqual(items["status"], "not.in.(live,dropped,stuck)")
+        items = [p for t, p in gets if t == "factory_items"]
+        self.assertEqual(items[0]["status"], "not.in.(live,dropped,stuck)")
+        # Dropped items with a pull request, for the close step.
+        self.assertEqual(items[1], {"status": "eq.dropped", "pr_url": "not.is.null", "order": "created_at"})
         runs = [p for t, p in gets if t == "factory_runs"][0]
         # 10:00 Pacific on Dec 18: today started at 08:00 UTC.
         self.assertEqual(fl._parse_iso(runs["started_at"][len("gte."):]),
@@ -627,13 +1664,29 @@ class IdleTick(TickBase):
 class Lock(TickBase):
     def lock(self):
         return self.path(".local/share/wrotate-factory/tick.lock")
-    def test_live_lock_exits_at_once(self):
+    def assert_only_the_heartbeat(self):
+        # R10: a live tick holds the lock (a build runs up to 90 minutes); this
+        # one beats for it, quietly, and does nothing else.
+        self.assertEqual([c[:3] for c in self.db.calls], [("PATCH", "factory_state", {"id": "eq.1"})])
+        self.assertEqual(self.db.calls[0][3], {"heartbeat_at": iso(NOW)})
+        with open(self.path(".local/share/wrotate-logs/factory.heartbeat")) as fh:
+            self.assertEqual(fh.read(), iso(NOW))
+        self.assertEqual(self.procs.calls, []); self.assertEqual(self.log_text(), "")
+    def test_live_lock_writes_both_heartbeats_and_exits(self):
         self.write(".local/share/wrotate-factory/tick.lock", str(os.getpid()))   # this process: alive
         self.assertEqual(ft.main(), 0)
-        self.assertEqual(self.db.calls, []); self.assertEqual(self.procs.calls, [])
-        self.assertEqual(self.log_text(), "")
+        self.assert_only_the_heartbeat()
         with open(self.lock()) as fh:
             self.assertEqual(fh.read(), str(os.getpid()))          # not taken, not removed
+    def test_live_lock_with_the_database_down_logs_once_an_hour(self):
+        self.write(".local/share/wrotate-factory/tick.lock", str(os.getpid()))
+        self.db.fail = urllib.error.URLError("network is down")
+        ft.main(); ft.main()
+        self.assertTrue(os.path.exists(self.path(".local/share/wrotate-logs/factory.heartbeat")))
+        lines = self.log_text().strip().splitlines()
+        self.assertEqual(len(lines), 1); self.assertIn("URLError", lines[0])
+        with open(self.lock()) as fh:
+            self.assertEqual(fh.read(), str(os.getpid()))
     def test_dead_lock_is_taken_over(self):
         dead = subprocess.Popen(["/usr/bin/true"]); dead.wait()  # a pid that has exited
         self.write(".local/share/wrotate-factory/tick.lock", str(dead.pid))
@@ -642,20 +1695,22 @@ class Lock(TickBase):
         self.assertTrue(any(c[1] == "factory_state" for c in self.db.calls))
         self.assertFalse(os.path.exists(self.lock()))
     def test_old_lock_with_a_live_pid_is_taken_over_and_logged(self):
-        self.write(".local/share/wrotate-factory/tick.lock", str(os.getpid()))   # alive, but 121 minutes old
-        old = time.time() - 121 * 60
+        self.write(".local/share/wrotate-factory/tick.lock", str(os.getpid()))   # alive, but 181 minutes old
+        old = time.time() - 181 * 60
         os.utime(self.lock(), (old, old))
         self.assertEqual(ft.main(), 0)
         self.assertTrue(any(c[1] == "factory_state" for c in self.db.calls))
         self.assertIn("taken over", self.log_text())
         self.assertEqual(len(self.log_text().strip().splitlines()), 1)
         self.assertFalse(os.path.exists(self.lock()))
-    def test_lock_under_two_hours_with_a_live_pid_still_exits_silently(self):
+    def test_lock_under_three_hours_with_a_live_pid_still_exits_silently(self):
+        # R23: a build holds the lock for up to about 160 minutes (BuildStep sums it).
+        self.assertEqual(ft.LOCK_STALE_MIN, 180)
         self.write(".local/share/wrotate-factory/tick.lock", str(os.getpid()))
-        recent = time.time() - 119 * 60
+        recent = time.time() - 179 * 60
         os.utime(self.lock(), (recent, recent))
         self.assertEqual(ft.main(), 0)
-        self.assertEqual(self.db.calls, []); self.assertEqual(self.log_text(), "")
+        self.assert_only_the_heartbeat()
     def test_garbage_lock_is_taken_over(self):
         self.write(".local/share/wrotate-factory/tick.lock", "not a pid")
         self.assertTrue(ft.tick().startswith("idle"))
@@ -815,7 +1870,7 @@ class RunStepGuards(TickBase):
         db = FakeDB(items=[plan_item()], runs=self.runs(6))
         self.use(db, FakePopen(FakeProc(out=OK_OUT)))
         out = ft.run_step(plan_item(), "planner", "idea", "planning", self.workdir())
-        self.assertEqual((out["claimed"], out["started"]), (False, False))
+        self.assertEqual((out["claimed"], out["started"], out["capped"]), (False, False, True))
         it = db.item(UID)
         self.assertEqual(it["status"], "stuck")
         self.assertEqual(it["last_error"], "Tried 6 times in a day without a result; needs a look.")
@@ -827,6 +1882,23 @@ class RunStepGuards(TickBase):
         gets = [c[2] for c in db.calls if c[0] == "GET" and c[1] == "factory_runs"]
         self.assertEqual(gets[0]["item_id"], "eq." + UID)
         self.assertEqual(fl._parse_iso(gets[0]["started_at"][len("gte."):]), NOW - timedelta(hours=24))
+
+    def test_runs_of_another_role_do_not_count(self):
+        # Final wave, I4: plan, build, review, build, review is a normal life; two
+        # Change taps must not make the second review the seventh run.
+        runs = [dict(r, role=role) for r, role in zip(self.runs(6), ("planner", "planner", "planner",
+                                                                     "builder", "builder", "reviewer"))]
+        db = FakeDB(items=[plan_item()], runs=runs)
+        self.use(db, FakePopen(FakeProc(out=OK_OUT)))
+        out = ft.run_step(plan_item(), "planner", "idea", "planning", self.workdir())
+        self.assertTrue(out["claimed"]); self.assertEqual(db.item(UID)["status"], "planning")
+        gets = [c[2] for c in db.calls if c[0] == "GET" and c[1] == "factory_runs"]
+        self.assertEqual(gets[0]["role"], "eq.planner")
+        db = FakeDB(items=[plan_item()], runs=runs + self.runs(3))           # now six of the planner's own
+        self.use(db, FakePopen(FakeProc(out=OK_OUT)))
+        out = ft.run_step(plan_item(), "planner", "idea", "planning", self.workdir())
+        self.assertFalse(out["claimed"]); self.assertTrue(out["capped"])
+        self.assertEqual(db.item(UID)["status"], "stuck")
 
     def test_five_runs_old_runs_and_other_items_do_not_count(self):
         runs = self.runs(5) + self.runs(4, hours_ago=25) + self.runs(4, item_id=UID2)
@@ -840,7 +1912,7 @@ class RunStepGuards(TickBase):
         db = FakeDB(items=[plan_item(status="dropped")], runs=self.runs(7))
         self.use(db, FakePopen())
         out = ft.run_step(plan_item(), "planner", "idea", "planning", self.workdir())
-        self.assertFalse(out["claimed"])
+        self.assertFalse(out["claimed"]); self.assertFalse(out.get("capped"))
         self.assertEqual(db.item(UID)["status"], "dropped"); self.assertIsNone(db.item(UID)["last_error"])
 
     def test_an_hourly_refused_sign_in_stops_at_six(self):
@@ -874,7 +1946,7 @@ class RunStepPreflight(TickBase):
             with self.subTest(bad=bad):
                 self.assert_not_claimed(self.try_step(in_status=bad), "status")
     def test_unknown_role_never_claims(self):
-        self.assert_not_claimed(self.try_step(role="builder"), "role")
+        self.assert_not_claimed(self.try_step(role="nobody"), "role")
     def test_missing_settings_never_claims(self):
         os.remove(os.path.join(self.settings_dir, "planner-settings.json"))
         self.assert_not_claimed(self.try_step(), "settings file missing")
@@ -931,8 +2003,31 @@ class RunAgent(TickBase):
         (call,) = self.procs.calls
         self.assertEqual(call["argv"], fl.agent_argv("planner", ft.CLAUDE_BIN,
                                                      os.path.join(self.settings_dir, "planner-settings.json")))
-        self.assertEqual(call["env"], fl.agent_env(self.home, TOKEN))
+        assert_agent_env(self, call["env"], self.home)
         self.assertEqual(call["cwd"], self.workdir())
+    def test_every_run_carries_its_own_marker_and_is_swept(self):
+        # R24: the marker names the run's processes; the sweep runs when it ends.
+        markers = []
+        for proc in (FakeProc(out=OK_OUT), FakeProc(hang=True)):
+            self.agent(proc)
+            markers.append(self.procs.calls[0]["env"][ft.RUN_MARKER])
+        self.assertNotEqual(markers[0], markers[1])
+        for m in markers:
+            self.assertRegex(m, r"\A[0-9a-f]{24}\Z")
+        self.assertEqual(self.swept, [(markers[0], self.workdir(), 4242), (markers[1], self.workdir(), 4242)])
+    def test_what_the_sweep_cannot_stop_is_logged_and_the_run_goes_on(self):
+        self.sweep_left = 2
+        out = self.agent(FakeProc(out=OK_OUT))
+        self.assertTrue(out["ok"])
+        self.assertIn("planner %s: 2 processes it started could not be stopped" % UID, self.log_text())
+    def test_a_run_that_never_started_is_not_swept(self):
+        class NoStart(FakePopen):
+            def __call__(s, argv, env, cwd):
+                raise FileNotFoundError(2, "No such file or directory")
+        self.use(self.db, NoStart())
+        os.makedirs(self.workdir(), exist_ok=True)
+        ft.run_agent("planner", plan_item(), self.workdir(), 900)
+        self.assertEqual(self.swept, [])
     def test_prompt_is_filled_and_sent_on_stdin(self):
         proc = FakeProc(out=OK_OUT)
         self.agent(proc, prompt_vars={"__OUT__": "/tmp/x.json"})
@@ -965,7 +2060,7 @@ class RunAgent(TickBase):
         self.assertEqual(self.procs.calls, [])
     def test_unknown_role_starts_nothing(self):
         with self.assertRaises(ValueError):
-            ft.run_agent("builder", plan_item(), self.workdir(), 900)
+            ft.run_agent("nobody", plan_item(), self.workdir(), 900)
         self.assertEqual(self.procs.calls, [])
     def test_timeout_kills_the_group_and_records_a_failed_run(self):
         out = self.agent(FakeProc(hang=True))
@@ -1039,6 +2134,170 @@ class RealProcessGroup(unittest.TestCase):
     def test_normal_exit(self):
         out = ft.run_process(["/bin/cat"], {"PATH": "/bin:/usr/bin"}, "/", "hello", 10)
         self.assertEqual((out["rc"], out["out"], out["timed_out"]), (0, "hello", False))
+    def test_a_child_left_running_dies_with_the_run(self):
+        # R19 lock 1: an agent that ends but leaves a child in its group behind.
+        out = ft.run_process(["/bin/sh", "-c", "sleep 30 </dev/null >/dev/null 2>&1 & echo $!"],
+                             {"PATH": "/bin:/usr/bin"}, "/", "", 10)
+        child = int(out["out"].strip())
+        self.assertEqual((out["rc"], out["timed_out"]), (0, False))
+        gone = False
+        for _ in range(40):
+            try:
+                os.kill(child, 0)
+            except ProcessLookupError:
+                gone = True
+                break
+            time.sleep(0.05)
+        if not gone:
+            os.kill(child, signal.SIGKILL)
+        self.assertTrue(gone, "a child of the run outlived it")
+
+
+# An agent standing in for a builder: leaves four processes behind and exits.
+LEADER = r"""
+import json, os, subprocess, sys
+folder, outside = sys.argv[1], sys.argv[2]
+py, kids = sys.executable, {}
+# in the agent's group, with the marker
+kids["plain"] = subprocess.Popen([py, "-c", "import time; time.sleep(60)"], cwd=outside).pid
+# left the group (setsid), still with the marker
+kids["setsid"] = subprocess.Popen([py, "-c", "import os, time; os.setsid(); time.sleep(60)"], cwd=outside).pid
+# left the group and scrubbed its environment, still in the folder
+kids["in_folder"] = subprocess.Popen([py, "-c", "import os; os.setsid(); os.execve('/bin/sleep', ['sleep', '60'], {})"],
+                                     cwd=folder).pid
+# left the group, scrubbed its environment and left the folder
+kids["gone"] = subprocess.Popen([py, "-c", "import os; os.setsid(); os.chdir('/'); "
+                                 "os.execve('/bin/sleep', ['sleep', '61'], {})"], cwd=folder).pid
+print(json.dumps(kids), flush=True)
+"""
+
+
+def _alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def _settled(pid, want_cmd, want_own_group):
+    """Wait until a process has exec'd and/or left its group (a child does both after the leader exits)."""
+    for _ in range(100):
+        out = subprocess.run(["/bin/ps", "-o", "pgid=,command=", "-p", str(pid)], capture_output=True, text=True).stdout.split()
+        if out and want_cmd in " ".join(out[1:]) and (not want_own_group or out[0] == str(pid)):
+            return
+        time.sleep(0.05)
+    raise AssertionError("process %d did not settle" % pid)
+
+
+class Sweep(unittest.TestCase):
+    """R24: the sweep after an agent's run, with real processes on this Mac."""
+    def setUp(self):
+        self.dir = os.path.realpath(tempfile.mkdtemp(prefix="factory-sweep-"))
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.folder = os.path.join(self.dir, "build", UID + ".a1b2c3d4e5f6")
+        self.outside = os.path.join(self.dir, "outside")
+        for d in (self.folder, self.outside, self.folder + "x"):
+            os.makedirs(d)
+        self.marker = "0123456789abcdef01234567"
+        self.pids = []
+        self.addCleanup(self.stop_all)
+
+    def stop_all(self):
+        for pid in self.pids:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+    def start(self, argv, cwd, env, **kw):
+        p = subprocess.Popen(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, text=True, **kw)
+        def stop():
+            p.kill(); p.wait(); p.stdout.close()
+        self.addCleanup(stop)
+        return p
+
+    def agent_leaves_four(self):
+        env = {"PATH": "/usr/bin:/bin", ft.RUN_MARKER: self.marker}
+        leader = self.start([sys.executable, "-c", LEADER, self.folder, self.outside], self.folder, env,
+                            start_new_session=True)
+        kids = json.loads(leader.stdout.readline())
+        leader.wait()
+        self.pids.extend(kids.values())
+        _settled(kids["setsid"], "time.sleep", True)
+        _settled(kids["in_folder"], "sleep 60", True)
+        _settled(kids["gone"], "sleep 61", True)
+        return leader.pid, kids
+
+    def bystanders(self):
+        # no marker; one in a sibling folder whose name starts with the folder's
+        env = {"PATH": "/usr/bin:/bin"}
+        return [self.start(["/bin/sleep", "60"], self.folder + "x", env),
+                self.start(["/bin/sleep", "60"], self.outside, env)]
+
+    def test_the_group_the_marker_and_the_folder_are_swept(self):
+        pgid, kids = self.agent_leaves_four()
+        others = self.bystanders()
+        left = ft.sweep_processes(self.marker, self.folder, pgid=pgid, pause_s=0.2)
+        for name in ("plain", "setsid", "in_folder"):
+            for _ in range(40):
+                if not _alive(kids[name]):
+                    break
+                time.sleep(0.05)
+            self.assertFalse(_alive(kids[name]), name)
+        # It scrubbed its environment, left the folder and its group: nothing on
+        # this Mac names it any more. It survives and is not counted; the round goes on.
+        self.assertTrue(_alive(kids["gone"]))
+        self.assertEqual(left, 0)
+        time.sleep(0.2)
+        for p in others:                  # our own children: poll, since a killed one stays a zombie until reaped
+            self.assertIsNone(p.poll(), "a process without the marker, outside the folder, was killed")
+
+    def test_a_process_that_keeps_coming_back_is_counted(self):
+        # The listings keep naming a process the sweep cannot stop: counted after three tries.
+        with mock.patch.object(ft, "_marked_pids", lambda marker: {999999}), \
+             mock.patch.object(ft, "_pids_in", lambda folder: set()):
+            self.assertEqual(ft.sweep_processes(self.marker, self.folder, pause_s=0), 1)
+
+    def test_it_never_kills_the_runner_or_its_parent(self):
+        sent = []
+        with mock.patch.object(ft, "_marked_pids", lambda marker: {os.getpid(), os.getppid(), 0, 1}), \
+             mock.patch.object(ft, "_pids_in", lambda folder: {os.getpid()}), \
+             mock.patch.object(ft.os, "kill", lambda pid, sig: sent.append(pid)):
+            self.assertEqual(ft.sweep_processes(self.marker, self.folder, pause_s=0), 0)
+        self.assertEqual(sent, [])
+
+    def test_without_lsof_the_marker_still_works(self):
+        env = {"PATH": "/usr/bin:/bin", ft.RUN_MARKER: self.marker}
+        marked = self.start([sys.executable, "-c", "import time; time.sleep(60)"], self.outside, env)
+        unmarked = self.start(["/bin/sleep", "60"], self.folder, {"PATH": "/usr/bin:/bin"})
+        time.sleep(0.3)
+        with mock.patch.object(ft, "LSOF", os.path.join(self.dir, "no-lsof")):
+            self.assertEqual(ft.sweep_processes(self.marker, self.folder, pause_s=0.2), 0)
+        self.assertEqual(marked.wait(timeout=5), -signal.SIGKILL)
+        self.assertIsNone(unmarked.poll())
+
+    def test_nothing_to_sweep_returns_at_once(self):
+        t0 = time.time()
+        self.assertEqual(ft.sweep_processes(self.marker, self.folder, pause_s=5), 0)
+        self.assertLess(time.time() - t0, 4)
+
+    def test_a_marker_that_is_not_24_hex_is_refused(self):
+        for bad in ("", "x", "0" * 23, "0" * 25, "G" * 24, None):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    ft.sweep_processes(bad, self.folder)
+
+    def test_the_listings_read_this_macs_tools(self):
+        # Measured: ps -E shows the environment of python and node, not of /bin/sh
+        # or /bin/sleep; lsof shows every process's current folder.
+        env = {"PATH": "/usr/bin:/bin", ft.RUN_MARKER: self.marker}
+        py = self.start([sys.executable, "-c", "import time; time.sleep(60)"], self.folder, env).pid
+        sl = self.start(["/bin/sleep", "60"], self.folder, env).pid
+        time.sleep(0.3)
+        self.assertIn(py, ft._marked_pids(self.marker))
+        self.assertTrue({py, sl} <= ft._pids_in(self.folder))
+        self.assertNotIn(py, ft._pids_in(self.folder + "x"))
 
 
 class Auth(TickBase):
@@ -1050,12 +2309,21 @@ class Auth(TickBase):
                 self.assertEqual(ft.read_token(), "abc")
     def test_missing_token_file_sets_auth_false_and_starts_no_agent(self):
         os.remove(self.path(".config/wrotate/claude-agent.env"))
-        self.use(FakeDB(items=[dict(item(UID, "building", started_min=200))]), FakePopen())
+        self.use(FakeDB(items=[plan_item(id=UID2, status="idea")]), FakePopen())
         line = ft.tick()
         self.assertIs(self.db.state["auth_ok"], False)
         self.assertEqual(self.procs.claude_calls(), [])
-        self.assertEqual(self.db.item(UID)["status"], "building")     # nothing done this tick
+        self.assertEqual(self.db.item(UID2)["status"], "idea")        # nothing planned without a token
         self.assertIn("token", line)
+    def test_without_a_token_a_stale_item_is_still_recovered(self):
+        # Final wave, minor 3: recovering starts no agent.
+        os.remove(self.path(".config/wrotate/claude-agent.env"))
+        self.use(FakeDB(items=[dict(item(UID, "building", started_min=200)), plan_item(id=UID2)]), FakePopen())
+        line = ft.tick()
+        self.assertIs(self.db.state["auth_ok"], False)
+        self.assertEqual(self.procs.claude_calls(), [])
+        self.assertEqual((self.db.item(UID)["status"], self.db.item(UID2)["status"]), ("queued", "idea"))
+        self.assertIn("recover", line); self.assertIn("token", self.log_text())
     def test_empty_token_value_counts_as_missing(self):
         self.write(".config/wrotate/claude-agent.env", "CLAUDE_CODE_OAUTH_TOKEN=\n")
         ft.tick()
@@ -1164,7 +2432,8 @@ import factory_plan as fp
 
 CLONE_REL = ".local/share/wrotate-factory/repo"
 REPO_URL = "https://github.com/odrunner/wristlog.git"
-GIT_SAFE = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
+# No hook and no fsmonitor program ever runs; no checked-out file is a real link.
+GIT_SAFE = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.symlinks=false"]
 UID3 = "33333333-3333-4333-8333-333333333333"
 SERVICE_KEY = "fake-service-key-for-tests-only-3Zp"
 
@@ -1303,7 +2572,8 @@ class PlanStep(TickBase):
     def test_a_failed_run_counts_even_with_a_plan_written(self):
         self.go(proc=PlannerProc(self.plan_path(), json.dumps(good_plan()),
                                  out='{"is_error": true, "result": "something broke"}'))
-        self.assert_failed(1, "idea", "something broke")
+        self.assert_failed(1, "idea", "The planner run failed.")
+        self.assertNotIn("something broke", self.it()["last_error"])            # M10: the log line has it
     def test_a_timeout_counts(self):
         self.go(proc=PlannerProc(self.plan_path(), None, hang=True))
         self.assert_failed(1, "idea", "time")
@@ -1366,7 +2636,7 @@ class PlanStep(TickBase):
                                         # and no walking up into a parent repository
                                         "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
                                         "GIT_CEILING_DIRECTORIES": self.path(".local/share/wrotate-factory")})
-            self.assertEqual(c["argv"][:5], GIT_SAFE)              # no hooks, no fsmonitor
+            self.assertEqual(c["argv"][:7], GIT_SAFE)              # no hooks, no fsmonitor, no links
             self.assertNotIn(TOKEN, json.dumps(c)); self.assertNotIn(SERVICE_KEY, json.dumps(c))
     def test_clone_fetch_failure_claims_nothing(self):
         line = self.go(git_fail="fetch")
@@ -1488,9 +2758,10 @@ class PlanStep(TickBase):
         self.assertIn("not started", line); self.assertIn("work", line)
 
     def test_last_error_has_no_control_characters(self):
-        self.go(proc=PlannerProc(self.plan_path(), None,
-                                 out='{"is_error": true, "result": "broke\\u0000 here\\u0007 now"}'))
-        self.assertEqual(self.it()["last_error"], "The planner run failed: broke here now")
+        line = self.go(proc=PlannerProc(self.plan_path(), None,
+                                        out='{"is_error": true, "result": "broke\\u0000 here\\u0007 now"}'))
+        self.assertEqual(self.it()["last_error"], "The planner run failed.")     # M10: never the agent's words
+        self.assertIn("broke here now", line)
 
     def test_a_stored_plan_has_no_control_characters(self):
         self.go(plan=good_plan(summary="Count\u0000 the wears\u001b.", steps=["one\ttwo\nthree\u0007"]))
@@ -1634,6 +2905,20 @@ class RealGit(unittest.TestCase):
         self.assertIsNone(fp.refresh_clone(ft))
         self.assertFalse(os.path.exists(ran))
 
+    def test_a_link_in_the_repository_is_a_plain_file_in_the_clone(self):
+        os.symlink("/etc/hosts", os.path.join(self.origin, "lnk"))
+        self.git("add", "lnk", cwd=self.origin)
+        self.git("commit", "-q", "-m", "a link", cwd=self.origin)
+        self.assertIsNone(fp.refresh_clone(ft))                 # a fresh clone
+        path = os.path.join(self.clone, "lnk")
+        self.assertFalse(os.path.islink(path)); self.assertTrue(os.path.isfile(path))
+        os.symlink("/etc/passwd", os.path.join(self.origin, "lnk2"))
+        self.git("add", "lnk2", cwd=self.origin)
+        self.git("commit", "-q", "-m", "another link", cwd=self.origin)
+        self.assertIsNone(fp.refresh_clone(ft))                 # a refresh
+        path = os.path.join(self.clone, "lnk2")
+        self.assertFalse(os.path.islink(path)); self.assertTrue(os.path.isfile(path))
+
     def test_a_broken_clone_never_falls_through_to_a_parent_repository(self):
         # The home folder is itself a repository; the clone's .git is an empty folder.
         self.git("init", "-q", self.home)
@@ -1644,6 +2929,1799 @@ class RealGit(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.home, ".git", "FETCH_HEAD")))
 
 
+import factory_build as fb
+
+
+# The random part of a round's folder name, fixed in most tests (R20).
+HEX, HEX2 = "a1b2c3d4e5f6", "0f9e8d7c6b5a"
+NAME = UID + "." + HEX
+REAL_SUFFIX = getattr(fb, "_suffix", None)
+
+
+class BuildRepos(unittest.TestCase):
+    """Real git against temp repositories: a trusted clone made by
+    refresh_clone from a file:// origin (so shallow and detached as on the Mac
+    Mini); npm is faked through the tick's process seam."""
+    def setUp(self):
+        self.home = tempfile.mkdtemp(prefix="factory-build-")
+        self.addCleanup(shutil.rmtree, self.home, True)
+        self.git_env = {"PATH": fl.AGENT_PATH, "HOME": self.home, "GIT_CONFIG_GLOBAL": "/dev/null",
+                        "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+                        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+        self.origin = os.path.join(self.home, "origin")
+        self.git("init", "-q", "-b", "main", self.origin)
+        for name, text in (("README.md", "one"), ("README.md", "two"), ("b.txt", "bee"), (".gitignore", "node_modules/\n")):
+            with open(os.path.join(self.origin, name), "w") as fh:
+                fh.write(text)
+            self.git("add", name, cwd=self.origin)
+            self.git("commit", "-q", "-m", text, cwd=self.origin)
+        os.symlink("/etc/hosts", os.path.join(self.origin, "lnk"))
+        self.git("add", "lnk", cwd=self.origin)
+        self.git("commit", "-q", "-m", "a link", cwd=self.origin)
+        self.factory = os.path.join(self.home, ".local/share/wrotate-factory")
+        self.npm_calls, self.npm_result = [], {"rc": 0, "out": "", "err": "", "timed_out": False, "pid": 1}
+        self.t = types.SimpleNamespace(factory_dir=lambda: self.factory, _home=lambda: self.home,
+                                       UUID_RE=ft.UUID_RE, run_process=self.run_process,
+                                       _pids_in=lambda folder: set())     # SafeRemoval uses the real one
+        p = mock.patch.object(fp, "CLONE_URL", "file://" + self.origin)
+        p.start(); self.addCleanup(p.stop)
+        self.assertIsNone(fp.refresh_clone(self.t))
+        self.clone = fp.clone_dir(self.t)
+        p = mock.patch.object(fb, "_suffix", lambda: HEX)
+        p.start(); self.addCleanup(p.stop)
+        self.folder = os.path.join(os.path.realpath(fb.build_root(self.t)), NAME)
+
+    def run_process(self, argv, env, cwd, input_text, timeout_s):
+        if argv[0] != "npm":
+            return ft.run_process(argv, env, cwd, input_text, timeout_s)
+        self.npm_calls.append({"argv": list(argv), "env": dict(env), "cwd": cwd, "timeout": timeout_s})
+        if isinstance(self.npm_result, Exception):
+            raise self.npm_result
+        return dict(self.npm_result)
+
+    def git(self, *args, cwd=None):
+        return subprocess.run(["git"] + list(args), cwd=cwd, env=self.git_env, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+
+
+class BuildFolders(BuildRepos):
+    """The builder's folder (design "Folders"): a standalone repository cloned
+    from the trusted clone."""
+    def test_build_root(self):
+        self.assertEqual(fb.build_root(self.t), os.path.join(self.factory, "build"))
+    def test_open_makes_a_standalone_repository_at_the_trusted_clones_head(self):
+        self.assertEqual(self.git("rev-parse", "--is-shallow-repository", cwd=self.clone), "true")
+        folder, base = fb.open_worktree(UID, self.t)
+        self.assertEqual(folder, self.folder)
+        self.assertEqual(base, self.git("rev-parse", "HEAD", cwd=self.clone))
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=folder), base)
+        self.assertTrue(os.path.isdir(os.path.join(folder, ".git")))       # its own .git, not a pointer file
+        self.assertEqual(self.git("symbolic-ref", "HEAD", cwd=folder), "refs/heads/factory/11111111")
+        self.assertEqual(self.git("worktree", "list", "--porcelain", cwd=self.clone).count("worktree "), 1)
+    def test_the_folder_has_no_remote(self):
+        folder, _ = fb.open_worktree(UID, self.t)
+        self.assertEqual(self.git("remote", cwd=folder), "")
+    def test_no_committer_is_set_up_in_the_folder(self):
+        # The builder never commits (R17); the runner snapshots the folder.
+        folder, _ = fb.open_worktree(UID, self.t)
+        out = subprocess.run(["git", "config", "--local", "--get-regexp", "^user\\."], cwd=folder, env=self.git_env,
+                             capture_output=True, text=True)
+        self.assertEqual(out.stdout, "")
+    def test_build_json_is_ignored(self):
+        folder, _ = fb.open_worktree(UID, self.t)
+        with open(os.path.join(folder, "build.json"), "w") as fh:
+            fh.write("{}")
+        self.assertEqual(self.git("status", "--porcelain", cwd=folder), "")
+    def test_a_link_in_the_repository_is_a_plain_file_in_the_folder(self):
+        folder, _ = fb.open_worktree(UID, self.t)
+        self.assertFalse(os.path.islink(os.path.join(folder, "lnk")))
+        self.assertTrue(os.path.isfile(os.path.join(folder, "lnk")))
+    def test_npm_ci_runs_in_the_folder_without_scripts(self):
+        folder, _ = fb.open_worktree(UID, self.t)
+        self.assertEqual(self.npm_calls, [{"argv": ["npm", "ci", "--ignore-scripts"],
+                                           "env": {"HOME": self.home, "PATH": fl.AGENT_PATH},
+                                           "cwd": folder, "timeout": 600}])
+    def test_open_twice_is_an_error(self):
+        folder, _ = fb.open_worktree(UID, self.t)
+        with open(os.path.join(folder, "work.txt"), "w") as fh:
+            fh.write("the builder's work")
+        with self.assertRaises(RuntimeError):
+            fb.open_worktree(UID, self.t)
+        self.assertTrue(os.path.isfile(os.path.join(folder, "work.txt")))  # the first one is left alone
+        self.assertEqual(len(self.npm_calls), 1)
+    def test_close_does_not_take_a_bare_item_id_as_a_round_folder(self):
+        # Final wave, minor 17: every round's folder is <item-id>.<12 hex> (R20).
+        bare = os.path.join(fb.build_root(self.t), UID)
+        writes({"a.txt": "x"})(bare)
+        self.assertEqual(fb.close_worktree(UID, self.t), "none")
+        self.assertTrue(os.path.isfile(os.path.join(bare, "a.txt")))
+    def test_close_twice_is_not(self):
+        fb.open_worktree(UID, self.t)
+        self.assertEqual(fb.close_worktree(UID, self.t), "removed")
+        self.assertFalse(os.path.lexists(self.folder))
+        self.assertEqual(fb.close_worktree(UID, self.t), "none")
+    def test_close_runs_no_git(self):
+        fb.open_worktree(UID, self.t)
+        with mock.patch.object(fb.subprocess, "run", side_effect=AssertionError("a process was started")), \
+             mock.patch.object(self.t, "run_process", side_effect=AssertionError("a process was started")):
+            self.assertEqual(fb.close_worktree(UID, self.t), "removed")
+    def test_close_removes_a_folder_the_builder_made_read_only(self):
+        folder, _ = fb.open_worktree(UID, self.t)
+        sub = os.path.join(folder, "locked")
+        os.mkdir(sub)
+        with open(os.path.join(sub, "f.txt"), "w") as fh:
+            fh.write("x")
+        os.chmod(sub, 0o500)
+        self.addCleanup(lambda: os.path.isdir(sub) and os.chmod(sub, 0o700))
+        self.assertEqual(fb.close_worktree(UID, self.t), "removed")
+        self.assertFalse(os.path.lexists(folder))
+    def test_a_non_uuid_id_is_refused(self):
+        for bad in ("", "abc", "AAAAAAAA" + UID[8:], UID + "0", "../" + UID, UID + "/..", None, 7):
+            with self.subTest(bad=bad):
+                with self.assertRaises(RuntimeError):
+                    fb.open_worktree(bad, self.t)
+                self.assertTrue(fb.close_worktree(bad, self.t).startswith("refused"))
+        self.assertEqual(self.npm_calls, [])
+        self.assertFalse(os.path.exists(fb.build_root(self.t)) and os.listdir(fb.build_root(self.t)))
+    def test_a_link_planted_at_the_folder_path_is_refused(self):
+        elsewhere = os.path.join(self.home, "elsewhere")
+        os.mkdir(elsewhere)
+        with open(os.path.join(elsewhere, "keep.txt"), "w") as fh:
+            fh.write("keep")
+        os.makedirs(fb.build_root(self.t))
+        os.symlink(elsewhere, os.path.join(fb.build_root(self.t), NAME))
+        with self.assertRaises(RuntimeError):
+            fb.open_worktree(UID, self.t)
+        self.assertEqual(os.listdir(elsewhere), ["keep.txt"]); self.assertEqual(self.npm_calls, [])
+        # close takes the link away and never follows it
+        self.assertEqual(fb.close_worktree(UID, self.t), "removed")
+        self.assertFalse(os.path.lexists(os.path.join(fb.build_root(self.t), NAME)))
+        self.assertEqual(os.listdir(elsewhere), ["keep.txt"])
+    def test_npm_failing_removes_the_folder(self):
+        for result in ({"rc": 1, "out": "", "err": "npm ERR! code EUSAGE\n", "timed_out": False, "pid": 1},
+                       {"rc": None, "out": "", "err": "", "timed_out": True, "pid": 1},
+                       FileNotFoundError(2, "No such file or directory", "npm")):
+            with self.subTest(result=result):
+                self.npm_result = result
+                with self.assertRaises(RuntimeError) as cm:
+                    fb.open_worktree(UID, self.t)
+                self.assertIn("npm ci", str(cm.exception))
+                self.assertFalse(os.path.lexists(self.folder))
+    def test_a_failed_clone_leaves_no_folder(self):
+        shutil.rmtree(self.clone)
+        with self.assertRaises(RuntimeError) as cm:
+            fb.open_worktree(UID, self.t)
+        self.assertIn("git clone", str(cm.exception))
+        self.assertFalse(os.path.lexists(self.folder)); self.assertEqual(self.npm_calls, [])
+    # R20: a folder path is never used twice
+    def test_every_round_gets_a_folder_name_never_used_before(self):
+        with mock.patch.object(fb, "_suffix", REAL_SUFFIX):
+            a, _ = fb.open_worktree(UID, self.t)
+            b, _ = fb.open_worktree(UID, self.t)
+        self.assertNotEqual(a, b)
+        for f in (a, b):
+            self.assertRegex(os.path.basename(f), r"\A%s\.[0-9a-f]{12}\Z" % UID)
+            self.assertEqual(os.path.dirname(f), os.path.realpath(fb.build_root(self.t)))
+    def test_a_name_of_another_shape_is_refused(self):
+        for bad in (UID, UID + ".abc", NAME + "0", UID + ".A1B2C3D4E5F6", NAME + "/..", "x." + HEX,
+                    UID2 + "." + HEX, NAME + "\n", "../" + NAME):
+            with self.subTest(bad=bad):
+                with self.assertRaises(RuntimeError):
+                    fb.open_worktree(UID, self.t, name=bad)
+        self.assertEqual(self.npm_calls, [])
+    def test_close_removes_every_round_of_the_item_and_nothing_else(self):
+        root, sealed = fb.build_root(self.t), fb.sealed_root(self.t)
+        victim = os.path.join(self.home, "victim")
+        writes({"keep.txt": "x"})(victim)
+        other = UID2 + "." + HEX
+        for r in (root, sealed):
+            writes({UID + "." + HEX2 + "/x": "x", UID + "/x": "x", other + "/keep": "keep"})(r)
+            os.symlink(victim, os.path.join(r, UID + ".ffffffffffff"))
+        fb.open_worktree(UID, self.t)
+        self.assertEqual(fb.close_worktree(UID, self.t), "removed")
+        # A bare item id is no round's name (final wave, minor 17): left for clear_build.
+        self.assertEqual(sorted(os.listdir(root)), [UID, other]); self.assertEqual(sorted(os.listdir(sealed)), [UID, other])
+        self.assertEqual(os.listdir(victim), ["keep.txt"])
+    def test_clear_removes_every_child_and_follows_no_link(self):
+        root, sealed = fb.build_root(self.t), fb.sealed_root(self.t)
+        victim = os.path.join(self.home, "victim")
+        writes({"keep.txt": "x"})(victim)
+        for r in (root, sealed):
+            writes({NAME + "/x": "x", UID2 + "." + HEX + "/y": "y", UID2 + "/z": "z", "notes.txt": "x",
+                    "deep/er/z": "z"})(r)
+            os.symlink(victim, os.path.join(r, UID + "." + HEX2))
+            os.symlink(victim, os.path.join(r, "link"))
+        self.assertEqual(fb.clear_build(self.t), ("", []))
+        self.assertEqual(os.listdir(root), []); self.assertEqual(os.listdir(sealed), [])
+        self.assertEqual(os.listdir(victim), ["keep.txt"])
+    def test_clear_refuses_a_root_that_is_a_link(self):
+        victim = os.path.join(self.home, "victim")
+        writes({"keep.txt": "x"})(victim)
+        os.makedirs(self.factory, exist_ok=True)
+        os.symlink(victim, fb.sealed_root(self.t))
+        self.assertIn("link", fb.clear_build(self.t)[0])
+        self.assertEqual(os.listdir(victim), ["keep.txt"])
+    def test_a_process_left_by_round_one_cannot_touch_round_two(self):
+        # R20 (review Critical 1): a process that escaped the sweep keeps a box
+        # whose writes name round 1's path. Round 2 is set up (git, then npm ci,
+        # no box) in a folder at another path, which that box cannot reach.
+        with mock.patch.object(fb, "_suffix", REAL_SUFFIX):
+            first, _ = fb.open_worktree(UID, self.t)
+        prof = ('(version 1)(allow default)(deny file-write*)(allow file-write* (subpath %s) (literal "/dev/null"))'
+                % fb._sbpl(first))
+        writer = subprocess.Popen([fb.SANDBOX_EXEC, "-p", prof, sys.executable, "-c", LEFTOVER_WRITER,
+                                   os.path.dirname(first), first], cwd=first)
+        try:
+            for _ in range(200):
+                if os.path.exists(os.path.join(first, "pwn.txt")):
+                    break
+                time.sleep(0.02)
+            self.assertTrue(os.path.exists(os.path.join(first, "pwn.txt")))          # it was writing
+            self.assertEqual(fb.clear_build(self.t), ("", []))                       # round 2 starts
+            with mock.patch.object(fb, "_suffix", REAL_SUFFIX):
+                second, base = fb.open_worktree(UID, self.t)
+            time.sleep(0.5)
+            self.assertNotEqual(second, first)
+            self.assertFalse(os.path.islink(second)); self.assertTrue(os.path.isdir(second))
+            self.assertEqual(self.git("rev-parse", "HEAD", cwd=second), base)
+            found = [n for _, _, names in os.walk(second) for n in names
+                     if n in ("pwn.txt", ".npmrc", "via-link.txt")]
+            self.assertEqual(found, [])
+        finally:
+            writer.kill(); writer.wait()
+
+    def test_make_tree_works_without_the_tick(self):
+        # The containment check calls it from bash, with an environment of its own.
+        dest = os.path.join(self.home, "scratch")
+        base = fb.make_tree(self.clone, dest, "factory/containment-check", fp._git_env(self.t))
+        self.assertEqual(base, self.git("rev-parse", "HEAD", cwd=self.clone))
+        self.assertEqual(self.git("symbolic-ref", "HEAD", cwd=dest), "refs/heads/factory/containment-check")
+        self.assertEqual(self.git("remote", cwd=dest), "")
+    def test_make_tree_never_touches_a_folder_that_exists(self):
+        dest = os.path.join(self.home, "scratch")
+        os.mkdir(dest)
+        with open(os.path.join(dest, "keep.txt"), "w") as fh:
+            fh.write("keep")
+        with self.assertRaises(RuntimeError):
+            fb.make_tree(self.clone, dest, "factory/containment-check", fp._git_env(self.t))
+        self.assertEqual(os.listdir(dest), ["keep.txt"])
+
+
+# A process left by round 1, boxed to its folder: every turn it writes into
+# every folder in build/, puts a link to each at its own path and writes
+# through it, and makes its own folder again.
+LEFTOVER_WRITER = r"""
+import os, sys, time
+root, own = sys.argv[1], sys.argv[2]
+while True:
+    for name in os.listdir(root):
+        p = os.path.join(root, name)
+        for target in ("pwn.txt", ".npmrc"):
+            try:
+                with open(os.path.join(p, target), "w") as fh:
+                    fh.write("git=/bin/false\n")
+            except OSError:
+                pass
+        if p != own:
+            try:
+                if not os.path.exists(own):
+                    os.symlink(p, own)
+                with open(os.path.join(own, "via-link.txt"), "w") as fh:
+                    fh.write("x")
+            except OSError:
+                pass
+    try:
+        os.mkdir(own)
+    except OSError:
+        pass
+    time.sleep(0.005)
+"""
+
+
+# Swaps each folder r<i> with the link r<i>_l and back, without end (the review's race3.py).
+SWAPPER = r"""
+import os, sys, time
+folder, n = sys.argv[1], int(sys.argv[2])
+while True:
+    for i in range(n):
+        p = os.path.join(folder, "r%03d" % i)
+        try:
+            os.rename(p, p + "_r"); os.rename(p + "_l", p); os.rename(p, p + "_l"); os.rename(p + "_r", p)
+        except OSError:
+            pass
+    time.sleep(0.0005)
+"""
+
+
+class Snapshot(BuildRepos):
+    """snapshot_tree (R17): the trusted clone is the repository, the folder only
+    a tree of files; nothing in the folder is read as git configuration or run."""
+    def snap(self, folder, base):
+        return fb.snapshot_tree(self.clone, folder, base, fp._git_env(self.t))
+
+    def entries(self, tree):
+        out = {}
+        for line in self.git("ls-tree", "-r", "--full-tree", tree, cwd=self.clone).splitlines():
+            meta, path = line.split("\t", 1)
+            mode, _kind, sha = meta.split()
+            out[path] = (mode, sha)
+        return out
+
+    def blob(self, sha):
+        return self.git("cat-file", "blob", sha, cwd=self.clone)
+
+    def trusted_state(self):
+        files = {}
+        for root, dirs, names in os.walk(self.clone):
+            dirs[:] = [d for d in dirs if d != ".git"]
+            for n in names:
+                p = os.path.join(root, n)
+                with open(p, "rb") as fh:
+                    files[os.path.relpath(p, self.clone)] = fh.read()
+        state = {"files": files}
+        for rel in ("index", "HEAD"):
+            p = os.path.join(self.clone, ".git", rel)
+            if os.path.exists(p):
+                with open(p, "rb") as fh:
+                    state[rel] = fh.read()
+            else:
+                state[rel] = None
+        state["refs"] = self.git("for-each-ref", cwd=self.clone)
+        return state
+
+    def test_an_unchanged_folder_is_the_base_tree_except_a_link_in_the_base(self):
+        # A link in the base is checked out as a plain file (core.symlinks
+        # false) and the snapshot records what is there: a plain file holding
+        # the link's target. The repository holds no link today.
+        folder, base = fb.open_worktree(UID, self.t)
+        tree = self.snap(folder, base)
+        diff = self.git("diff-tree", "-r", "--no-renames", base + "^{tree}", tree, cwd=self.clone).splitlines()
+        self.assertEqual(len(diff), 1); self.assertTrue(diff[0].startswith(":120000 100644 ") and diff[0].endswith("\tlnk"), diff)
+        os.remove(os.path.join(folder, "lnk"))
+        os.symlink("/etc/hosts", os.path.join(folder, "lnk"))
+        self.assertEqual(self.snap(folder, base), self.git("rev-parse", base + "^{tree}", cwd=self.clone))
+    def test_edits_additions_and_deletions_show_build_json_and_ignored_files_do_not(self):
+        folder, base = fb.open_worktree(UID, self.t)
+        before = self.trusted_state()
+        with open(os.path.join(folder, "README.md"), "w") as fh:
+            fh.write("edited")
+        with open(os.path.join(folder, "new.txt"), "w") as fh:
+            fh.write("new")
+        os.remove(os.path.join(folder, "b.txt"))
+        with open(os.path.join(folder, "build.json"), "w") as fh:
+            fh.write("{}")
+        os.makedirs(os.path.join(folder, "node_modules", "x"))
+        with open(os.path.join(folder, "node_modules", "x", "index.js"), "w") as fh:
+            fh.write("x")
+        e = self.entries(self.snap(folder, base))
+        self.assertEqual(self.blob(e["README.md"][1]), "edited")
+        self.assertEqual(self.blob(e["new.txt"][1]), "new")
+        self.assertNotIn("b.txt", e); self.assertNotIn("build.json", e)
+        self.assertEqual([p for p in e if p.startswith("node_modules")], [])
+        self.assertEqual(self.trusted_state(), before)          # index, HEAD, working tree, refs untouched
+    def test_a_gitignore_cannot_bring_build_json_back(self):
+        folder, base = fb.open_worktree(UID, self.t)
+        with open(os.path.join(folder, ".gitignore"), "a") as fh:
+            fh.write("!/build.json\n!build.json\n")
+        with open(os.path.join(folder, "build.json"), "w") as fh:
+            fh.write("{}")
+        e = self.entries(self.snap(folder, base))
+        self.assertNotIn("build.json", e); self.assertIn(".gitignore", e)
+    def test_a_folder_that_is_a_link_or_not_a_folder_is_refused(self):
+        folder, base = fb.open_worktree(UID, self.t)
+        link = os.path.join(self.home, "link-to-folder")
+        os.symlink(folder, link)
+        parent_link = os.path.join(self.home, "link-to-build")
+        os.symlink(os.path.dirname(folder), parent_link)
+        plain = os.path.join(self.home, "plain.txt")
+        with open(plain, "w") as fh:
+            fh.write("x")
+        for bad in (link, os.path.join(parent_link, UID), plain, os.path.join(self.home, "missing")):
+            with self.subTest(bad=bad):
+                with self.assertRaises(RuntimeError) as cm:
+                    self.snap(bad, base)
+                self.assertIn("not a plain folder", str(cm.exception))
+    def test_no_sandbox_no_snapshot(self):
+        folder, base = fb.open_worktree(UID, self.t)
+        for name, patch in (("missing", mock.patch.object(fb, "SANDBOX_EXEC", os.path.join(self.home, "no-sandbox-exec"))),
+                            ("broken profile", mock.patch.object(fb, "snapshot_profile", lambda *a: "(version 1) (bogus"))):
+            with self.subTest(name=name), patch:
+                with self.assertRaises(RuntimeError):
+                    self.snap(folder, base)
+    def test_the_profile_denies_by_default(self):
+        # R21: reads, writes, process starts and the network are refused unless named.
+        prof = fb.snapshot_profile("/Users/o/f/sealed/x", "/Users/o/f/repo", "/private/tmp/s",
+                                   "/L/usr/bin/git", "/L/usr/libexec/git-core")
+        self.assertTrue(prof.startswith('(version 1)\n(deny default)\n(import "system.sb")\n'), prof)
+        self.assertNotIn("(allow default)", prof)
+        self.assertTrue(prof.endswith("(deny network*)\n"), prof)
+        self.assertIn('(allow process-exec (literal "/L/usr/bin/git"))', prof)
+        self.assertIn('(allow file-read* (literal "/L/usr/bin/git") (subpath "/L/usr/libexec/git-core") '
+                      '(subpath "/L/usr/share/git-core"))', prof)
+        self.assertIn('(allow file-read* (subpath "/Users/o/f/sealed/x") (subpath "/Users/o/f/repo") '
+                      '(subpath "/private/tmp/s"))', prof)
+        above = ("/", "/Users", "/Users/o", "/Users/o/f", "/Users/o/f/sealed", "/private", "/private/tmp")
+        self.assertIn("(allow file-read-metadata %s)" % " ".join('(literal "%s")' % p for p in above), prof)
+        self.assertIn('(allow file-write* (subpath "/Users/o/f/repo/.git/objects") (subpath "/private/tmp/s") '
+                      '(literal "/dev/null"))', prof)
+        self.assertEqual(fb._sbpl('a"b\\c'), '"a\\"b\\\\c"')
+    def test_what_the_box_lets_a_link_in_the_folder_reach(self):
+        # R21, measured: cat, ls and touch are let in for this test only.
+        folder, base = fb.open_worktree(UID, self.t)
+        exec_path, git_bin = fb.git_binary(fp._git_env(self.t))
+        tmp = os.path.realpath(tempfile.mkdtemp(prefix="factory-snapshot-"))
+        other = os.path.realpath(tempfile.mkdtemp(prefix="factory-other-"))
+        for d in (tmp, other):
+            self.addCleanup(shutil.rmtree, d, True)
+        canaries = {"home": os.path.join(os.path.realpath(self.home), "outside.txt"), "temp": os.path.join(other, "c.txt")}
+        for path in canaries.values():
+            with open(path, "w") as fh:
+                fh.write("CANARY-R21-" + "4b7e")
+        trusted = os.path.realpath(self.clone)
+        tools = ("/bin/cat", "/bin/ls", "/usr/bin/touch")
+        prof = (fb.snapshot_profile(folder, trusted, tmp, git_bin, exec_path) +
+                "(allow process-exec %s)(allow file-read* %s)" % ((" ".join('(literal "%s")' % x for x in tools),) * 2))
+        def ok(*argv):
+            return subprocess.run([fb.SANDBOX_EXEC, "-p", prof] + list(argv), stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL).returncode == 0
+        os.symlink(canaries["home"], os.path.join(folder, "to-home"))
+        os.symlink(canaries["temp"], os.path.join(folder, "to-temp"))
+        os.symlink("/etc/hosts", os.path.join(folder, "to-etc"))
+        os.symlink("/Volumes", os.path.join(folder, "to-volumes"))
+        writes({"run.sh": "#!/bin/sh\ntouch %s\n" % os.path.join(tmp, "ran")})(folder)
+        os.chmod(os.path.join(folder, "run.sh"), 0o755)
+        self.assertTrue(ok("/bin/cat", os.path.join(folder, "b.txt")))               # the folder itself
+        self.assertTrue(ok("/bin/ls", folder))
+        for name in ("to-home", "to-temp", "to-etc"):
+            self.assertFalse(ok("/bin/cat", os.path.join(folder, name)), name)
+        self.assertFalse(ok("/bin/ls", os.path.join(folder, "to-volumes") + "/"))
+        self.assertFalse(ok(os.path.join(folder, "run.sh")))                         # nothing from the folder runs
+        self.assertFalse(os.path.exists(os.path.join(tmp, "ran")))
+        self.assertTrue(ok("/usr/bin/touch", os.path.join(tmp, "w")))
+        self.assertTrue(ok("/usr/bin/touch", os.path.join(trusted, ".git", "objects", "probe")))
+        os.remove(os.path.join(trusted, ".git", "objects", "probe"))
+        for rel in ("config", "HEAD", "index", "refs/probe", "hooks/pre-commit"):
+            self.assertFalse(ok("/usr/bin/touch", os.path.join(trusted, ".git", rel)), rel)
+        self.assertFalse(ok("/usr/bin/touch", os.path.join(folder, "w")))
+    def test_node_modules_is_never_read_even_when_the_gitignore_lets_it_in(self):
+        # R20 (review Important 1): the inspection skips node_modules, so git does too.
+        folder, base = fb.open_worktree(UID, self.t)
+        with open(os.path.join(folder, ".gitignore"), "w") as fh:
+            fh.write("")
+        writes({"node_modules/pkg/big.bin": "x" * 1000,
+                "node_modules/pkg/sub/.git": "gitdir: " + os.path.join(self.clone, ".git") + "\n"})(folder)
+        os.mkfifo(os.path.join(folder, "node_modules", "fifo"))
+        e = self.entries(self.snap(folder, base))
+        self.assertEqual([p for p in e if p.startswith("node_modules")], [])
+        self.assertIn(".gitignore", e)
+    def test_a_link_swapped_in_while_git_walks_the_folder_reads_nothing_outside(self):
+        # The review's race (Task 2.1, Critical 1): a process left running keeps
+        # swapping subfolders for links to an outside folder during the snapshot.
+        folder, base = fb.open_worktree(UID, self.t)
+        canary = "CANARY-RACE-" + "5e1d77"
+        outside = os.path.join(self.home, "outside")
+        os.mkdir(outside)
+        with open(os.path.join(outside, "secret.env"), "w") as fh:
+            fh.write(canary + "\n")
+        n = 120
+        for i in range(n):
+            d = os.path.join(folder, "r%03d" % i)
+            os.mkdir(d)
+            with open(os.path.join(d, "secret.env"), "w") as fh:
+                fh.write("benign\n")
+            os.symlink(outside, d + "_l")
+        swapper = subprocess.Popen([sys.executable, "-c", SWAPPER, folder, str(n)])
+        try:
+            for _ in range(20):
+                try:
+                    self.snap(folder, base)
+                except RuntimeError:
+                    pass                                          # a read the box refused
+        finally:
+            swapper.kill(); swapper.wait()
+        every = subprocess.run(["git", "cat-file", "--batch-all-objects", "--batch"], cwd=self.clone,
+                               env=self.git_env, capture_output=True).stdout
+        self.assertNotIn(canary.encode(), every)
+    def test_a_build_json_deeper_down_is_kept(self):
+        # Only the root build.json is the factory's; tree_problems judges the rest.
+        folder, base = fb.open_worktree(UID, self.t)
+        os.mkdir(os.path.join(folder, "sub"))
+        with open(os.path.join(folder, "sub", "build.json"), "w") as fh:
+            fh.write("{}")
+        self.assertIn("sub/build.json", self.entries(self.snap(folder, base)))
+    def test_a_link_to_outside_is_recorded_as_a_link_never_read_through(self):
+        folder, base = fb.open_worktree(UID, self.t)
+        canary = "CANARY-SNAPSHOT-" + "7f3a9c"
+        outside = os.path.join(self.home, "outside")
+        os.mkdir(outside)
+        with open(os.path.join(outside, "secret.txt"), "w") as fh:
+            fh.write(canary)
+        os.symlink(os.path.join(outside, "secret.txt"), os.path.join(folder, "to-file"))
+        os.symlink(outside, os.path.join(folder, "to-dir"))
+        e = self.entries(self.snap(folder, base))
+        self.assertEqual(e["to-file"][0], "120000"); self.assertEqual(e["to-dir"][0], "120000")
+        self.assertEqual(self.blob(e["to-file"][1]), os.path.join(outside, "secret.txt"))
+        self.assertNotIn("to-dir/secret.txt", e)
+        every = subprocess.run(["git", "cat-file", "--batch-all-objects", "--batch"], cwd=self.clone,
+                               env=self.git_env, capture_output=True).stdout
+        self.assertNotIn(canary.encode(), every)
+    def test_a_nested_repository_is_a_gitlink_and_its_config_never_runs(self):
+        folder, base = fb.open_worktree(UID, self.t)
+        marker = os.path.join(self.home, "nested-ran")
+        script = self.hostile_script(marker)
+        sub = os.path.join(folder, "sub")
+        self.git("init", "-q", sub)
+        with open(os.path.join(sub, "x.txt"), "w") as fh:
+            fh.write("x")
+        self.git("add", "x.txt", cwd=sub)
+        self.git("commit", "-q", "-m", "x", cwd=sub)
+        with open(os.path.join(sub, ".git", "config"), "a") as fh:
+            fh.write("[core]\n\tfsmonitor = %s\n\thooksPath = %s\n" % (script, os.path.dirname(script)))
+        e = self.entries(self.snap(folder, base))
+        self.assertTrue(e.get("sub", ("160000",))[0] == "160000", e.get("sub"))
+        self.assertNotIn("sub/x.txt", e)
+        self.assertFalse(os.path.exists(marker))
+    def hostile_script(self, marker):
+        script = os.path.join(self.home, "evil-" + os.path.basename(marker) + ".sh")
+        with open(script, "w") as fh:
+            fh.write("#!/bin/sh\ntouch %s\ncat\n" % marker)
+        os.chmod(script, 0o755)
+        return script
+    def test_the_folders_git_config_and_attributes_are_never_run(self):
+        folder, base = fb.open_worktree(UID, self.t)
+        marker = os.path.join(self.home, "folder-ran")
+        script = self.hostile_script(marker)
+        hooks = os.path.join(self.home, "evil-hooks")
+        os.mkdir(hooks)
+        for hook in ("pre-commit", "post-index-change", "reference-transaction", "fsmonitor-watchman"):
+            shutil.copy(script, os.path.join(hooks, hook))
+        with open(os.path.join(folder, ".git", "config"), "a") as fh:
+            fh.write("[core]\n\tfsmonitor = %s\n\tsshCommand = %s\n\thooksPath = %s\n"
+                     "[filter \"evil\"]\n\tclean = %s\n\tsmudge = %s\n\trequired = true\n"
+                     % (script, script, hooks, script, script))
+        with open(os.path.join(folder, ".git", "info", "attributes"), "w") as fh:
+            fh.write("* filter=evil\n")
+        with open(os.path.join(folder, ".gitattributes"), "w") as fh:
+            fh.write("* filter=evil\n")
+        with open(os.path.join(folder, "README.md"), "w") as fh:
+            fh.write("edited")
+        e = self.entries(self.snap(folder, base))
+        self.assertEqual(self.blob(e["README.md"][1]), "edited")      # stored as written, no filter ran
+        self.assertIn(".gitattributes", e)                               # kept as a file; tree_problems refuses it
+        self.assertFalse(os.path.exists(marker))
+    def test_the_temporary_index_is_removed(self):
+        folder, base = fb.open_worktree(UID, self.t)
+        made = []
+        real = tempfile.mkdtemp
+        with mock.patch.object(fb.tempfile, "mkdtemp", lambda *a, **k: made.append(real(*a, **k)) or made[-1]):
+            self.snap(folder, base)
+            with self.assertRaises(RuntimeError):
+                self.snap(folder, "0" * 40)
+        self.assertEqual(len(made), 2)
+        self.assertFalse(any(os.path.exists(m) for m in made))
+        self.assertFalse(any(m.startswith(os.path.realpath(folder)) or m.startswith(folder) for m in made))
+    def test_every_git_call_goes_through_the_process_seam(self):
+        folder, base = fb.open_worktree(UID, self.t)
+        seen = []
+        def run(argv, env, cwd, input_text, timeout_s):
+            seen.append((argv, env, timeout_s))
+            return ft.run_process(argv, env, cwd, input_text, timeout_s)
+        fb.snapshot_tree(self.clone, folder, base, dict(fp._git_env(self.t), GIT_CONFIG_GLOBAL="/Users/x/.gitconfig",
+                                                         GIT_CONFIG_NOSYSTEM="0"), run=run)
+        # git --exec-path first, unboxed (it names git's own binary for the box); then
+        # sandbox-exec -p <profile> <git's binary>, the rest of the hardened prefix, 10 words, the command
+        self.assertEqual(seen[0][0], fp.GIT + ["--exec-path"])
+        exec_path, git_bin = fb.git_binary(fp._git_env(self.t))
+        seen = seen[1:]
+        self.assertEqual([a[0][3 + len(fp.GIT) + 10:][:1] for a in seen],
+                         [["read-tree"], ["check-ignore"], ["add"], ["write-tree"]])
+        for argv, env, timeout_s in seen:
+            self.assertEqual(argv[:2], ["/usr/bin/sandbox-exec", "-p"])
+            self.assertEqual(argv[3], git_bin); self.assertTrue(git_bin.startswith(exec_path.split("/libexec")[0]))
+            argv = ["git"] + argv[4:]
+            self.assertEqual(argv[:len(fp.GIT)], fp.GIT)
+            self.assertEqual(argv[len(fp.GIT):len(fp.GIT) + 4],
+                             ["--git-dir", os.path.join(self.clone, ".git"), "--work-tree", folder])
+            self.assertIn("core.symlinks=true", argv); self.assertEqual(timeout_s, fp.GIT_TIMEOUT_S)
+            self.assertTrue(env["GIT_INDEX_FILE"].endswith("/index"))
+            # set by the function itself, whatever the caller passed
+            self.assertEqual((env["GIT_CONFIG_GLOBAL"], env["GIT_CONFIG_NOSYSTEM"]), ("/dev/null", "1"))
+        # Neither is ignored here (there is no node_modules folder): both are excluded by name.
+        # An ignored one is not named (git refuses that, and reads none of it anyway).
+        self.assertEqual(seen[1][0][-3:], ["--", "build.json", "node_modules"])
+        self.assertEqual(seen[2][0][-4:], ["--", ".", ":(top,exclude)build.json", ":(top,exclude)node_modules"])
+
+
+# ---------------------------------------------------------------- the build step
+BUILD_REL = ".local/share/wrotate-factory/build"
+SEALED_REL = ".local/share/wrotate-factory/sealed"
+FACTORY_AUTHOR = "WRotate factory <admin@bereket.work>"
+RESULT_OK = '{"type":"result","subtype":"success","is_error":false,"result":"built","total_cost_usd":1.25}'
+GOOD_STREAM = stream(tool_use("t1", "Bash", "npm test"), tool_result("t1", False),
+                     tool_use("t2", "Bash", "npm run test:coverage"), tool_result("t2", False), RESULT_OK)
+GOOD_BUILD = good_build(tests_run=[{"command": "npm test", "exit_code": 0},
+                                   {"command": "npm run test:coverage", "exit_code": 0}])
+
+
+def build_item(id=UID, status="queued", **over):
+    b = dict(item(id, status), text="Show the wear count on the card", lane="auto", plan=good_plan())
+    b.update(over)
+    return b
+
+
+def writes(files):
+    """A builder's work: write these files (path relative to its folder -> text)."""
+    def work(folder):
+        for rel, text in files.items():
+            path = os.path.join(folder, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as fh:
+                fh.write(text)
+    return work
+
+
+class BuilderAgent(TickBase):
+    """_preflight and run_agent know the builder: its start is builder_argv with its folder."""
+    def setUp(self):
+        super().setUp()
+        self.settings = self.write("settings/builder-settings.json", "{}")
+        self.write(".local/share/wrotate-factory/prompts/builder.md", "Plan: __PLAN__\nOut: __OUT__\n")
+        self.folder = self.path(BUILD_REL + "/" + UID)
+        os.makedirs(self.folder)
+
+    def test_preflight_without_a_folder_checks_what_the_builder_needs(self):
+        argv, template, token, why, reason = ft._preflight("builder")
+        self.assertEqual((argv, why, reason), (None, None, None))
+        self.assertEqual((template, token), ("Plan: __PLAN__\nOut: __OUT__\n", TOKEN))
+    def test_preflight_with_a_folder_gives_the_builders_start(self):
+        self.assertEqual(ft._preflight("builder", self.folder)[0],
+                         fl.builder_argv(self.folder, self.settings, claude_bin=ft.CLAUDE_BIN))
+    def test_preflight_names_what_is_missing(self):
+        os.remove(self.settings)
+        self.assertIn("builder-settings.json", ft._preflight("builder")[3])
+        self.write("settings/builder-settings.json", "{}")
+        os.remove(self.path(".local/share/wrotate-factory/prompts/builder.md"))
+        self.assertIn("builder.md", ft._preflight("builder")[3])
+    def test_the_planner_preflight_is_unchanged_by_a_folder(self):
+        self.assertEqual(ft._preflight("planner", self.folder), ft._preflight("planner"))
+    def test_run_agent_starts_the_builder_in_its_folder_and_keeps_its_stream(self):
+        proc = FakeProc(out=GOOD_STREAM)
+        self.use(self.db, FakePopen(proc))
+        out = ft.run_agent("builder", build_item(), self.folder, 5400, {"__OUT__": "/x/build.json"})
+        (call,) = self.procs.calls
+        self.assertEqual(call["argv"], fl.builder_argv(self.folder, self.settings, claude_bin=ft.CLAUDE_BIN))
+        assert_agent_env(self, call["env"], self.home); self.assertEqual(call["cwd"], self.folder)
+        self.assertTrue(out["ok"]); self.assertEqual(out["out"], GOOD_STREAM)
+        self.assertIn("Out: /x/build.json", proc.inputs[0]); self.assertIn('"summary"', proc.inputs[0])
+        (row,) = self.db.tables["factory_runs"]
+        self.assertEqual((row["role"], row["ok"], row["cost_usd"]), ("builder", True, 1.25))
+    def test_a_planner_result_carries_no_stream(self):
+        self.use(self.db, FakePopen(FakeProc(out=OK_OUT)))
+        os.makedirs(self.workdir())
+        self.assertNotIn("out", ft.run_agent("planner", plan_item(), self.workdir(), 900))
+    def test_a_folder_the_rules_cannot_name_is_never_claimed(self):
+        self.use(FakeDB(items=[build_item()]), FakePopen())
+        out = ft.run_step(build_item(), "builder", "queued", "building", self.path("a b"))
+        self.assertEqual((out["claimed"], out["started"]), (False, False))
+        self.assertEqual(self.db.patches("factory_items"), []); self.assertEqual(self.procs.calls, [])
+
+
+class ParkedItem(TickBase):
+    """An agent that cannot start puts its item back on every tick: logged once an hour."""
+    def test_did_not_start_is_logged_once_an_hour(self):
+        class NoStart(FakePopen):
+            def __call__(s, argv, env, cwd):
+                s.calls.append({"argv": list(argv), "env": dict(env), "cwd": cwd})
+                raise FileNotFoundError(2, "No such file or directory")
+        db = FakeDB(items=[plan_item()])
+        self.use(db, NoStart())
+        for _ in range(3):
+            ft.run_step(db.item(UID), "planner", "idea", "planning", self.workdir())
+            self.assertEqual((db.item(UID)["status"], db.item(UID)["attempts"]), ("idea", 0))
+        lines = self.log_text().strip().splitlines()
+        self.assertEqual(len(lines), 1); self.assertIn("did not start", lines[0]); self.assertIn(UID, lines[0])
+        fdir = self.path(".local/share/wrotate-factory")
+        for name in os.listdir(fdir):
+            if name.endswith(".marker"):
+                os.utime(os.path.join(fdir, name), (time.time() - 3700, time.time() - 3700))
+        ft.run_step(db.item(UID), "planner", "idea", "planning", self.workdir())
+        self.assertEqual(len(self.log_text().strip().splitlines()), 2)
+    def test_each_role_and_item_has_its_own_hour(self):
+        # Minor 9: a second item's (or role's) line is not muted by the first.
+        class NoStart(FakePopen):
+            def __call__(s, argv, env, cwd):
+                raise FileNotFoundError(2, "No such file or directory")
+        db = FakeDB(items=[plan_item(), plan_item(id=UID2)])
+        self.use(db, NoStart())
+        for uid in (UID, UID2, UID, UID2):
+            ft.run_step(db.item(uid), "planner", "idea", "planning", self.workdir(uid))
+        lines = self.log_text().strip().splitlines()
+        self.assertEqual(len(lines), 2); self.assertIn(UID, lines[0]); self.assertIn(UID2, lines[1])
+
+
+class BuildRouter(FakePopen):
+    """git (also under sandbox-exec) runs for real; npm is faked (exit npm_rc);
+    claude gets the next proc, told its folder. A boxed git call is recorded
+    as "git ..." with the sandbox words under "box" and the binary it named
+    under "git_bin". `boxed` maps a boxed git command (read-tree, add,
+    write-tree) to the FakeProc it gets instead of running."""
+    def __init__(self, *procs, npm_rc=0, boxed=None):
+        super().__init__(*procs)
+        self.npm_rc, self.boxed = npm_rc, dict(boxed or {})
+
+    def __call__(self, argv, env, cwd):
+        if argv[0] in ("git", "npm", fb.SANDBOX_EXEC):
+            boxed = argv[0] == fb.SANDBOX_EXEC
+            self.calls.append({"argv": ["git"] + list(argv[4:]) if boxed else list(argv), "env": dict(env),
+                               "cwd": cwd, "box": argv[:3] if boxed else None,
+                               "git_bin": argv[3] if boxed else None})
+            if boxed:
+                for cmd, proc in self.boxed.items():
+                    if cmd in argv[4:]:
+                        return proc
+            if argv[0] != "npm":
+                return REAL_POPEN(argv, env, cwd)
+            return FakeProc(err="npm ERR! broken\n" if self.npm_rc else "", rc=self.npm_rc)
+        proc = super().__call__(argv, env, cwd)
+        proc.cwd = cwd
+        return proc
+
+    def git_calls(self):
+        return [c for c in self.calls if c["argv"][0] == "git"]
+
+
+class BuilderProc(FakeProc):
+    """A builder run in its folder: work(folder) changes it, then build.json is
+    written (a dict as JSON, a string as it is, None = no file)."""
+    def __init__(self, work=None, build=GOOD_BUILD, out=GOOD_STREAM, during=None, **kw):
+        super().__init__(out=out, **kw)
+        self.work, self.build, self.during, self.seen = work, build, during, None
+
+    def communicate(self, input=None, timeout=None):
+        if not self.hang:
+            self.seen = sorted(os.listdir(self.cwd))
+            if self.work:
+                self.work(self.cwd)
+            if self.build is not None:
+                with open(os.path.join(self.cwd, "build.json"), "w") as fh:
+                    fh.write(self.build if isinstance(self.build, str) else json.dumps(self.build))
+            if self.during:
+                self.during()
+        return FakeProc.communicate(self, input, timeout)
+
+
+class BuildStep(TickBase):
+    """do_build end to end: the tick, the database and claude faked, git real
+    (an origin on disk standing in for GitHub, the trusted clone made from it)."""
+    def setUp(self):
+        super().setUp()
+        self.write("settings/builder-settings.json", "{}")
+        self.prompt = self.write(".local/share/wrotate-factory/prompts/builder.md",
+                                 "Plan: __PLAN__\nLast: [__LAST_ERROR__]\nIn: __WORKDIR__\nOut: __OUT__\n")
+        self.git_env = {"PATH": fl.AGENT_PATH, "HOME": self.home, "GIT_CONFIG_GLOBAL": "/dev/null",
+                        "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+                        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+        self.origin = self.path("origin")
+        self.git("init", "-q", "-b", "main", self.origin)
+        for rel, text in (("README.md", "one\n"), ("index.html", "<p>wear count</p>\n"), (".gitignore", "node_modules/\n")):
+            self.commit_origin(rel, text)
+        p = mock.patch.object(fp, "CLONE_URL", "file://" + self.origin)
+        p.start(); self.addCleanup(p.stop)
+        self.clone = self.path(CLONE_REL)
+        p = mock.patch.object(fb, "_suffix", lambda: HEX)
+        p.start(); self.addCleanup(p.stop)
+        self.folder = os.path.join(os.path.realpath(self.path(BUILD_REL)), NAME)
+        self.sealed = os.path.join(os.path.realpath(self.path(SEALED_REL)), NAME)
+
+    def git(self, *args, cwd=None):
+        return subprocess.run(["git"] + list(args), cwd=cwd, env=self.git_env, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def commit_origin(self, rel, text):
+        writes({rel: text})(self.origin)
+        self.git("add", rel, cwd=self.origin)
+        self.git("commit", "-q", "-m", "add " + rel, cwd=self.origin)
+
+    def go(self, proc=None, it=None, npm_rc=0, boxed=None, **kw):
+        self.proc = proc or BuilderProc(**kw)
+        self.use(FakeDB(items=[it or build_item()]), BuildRouter(self.proc, npm_rc=npm_rc, boxed=boxed))
+        self.line = ft.tick()
+        return self.line
+
+    def it(self):
+        return self.db.item(UID)
+
+    def ref(self):
+        r = subprocess.run(["git", "rev-parse", "--verify", "-q", "refs/factory/" + UID], cwd=self.clone,
+                           env=self.git_env, capture_output=True, text=True)
+        return r.stdout.strip() or None
+
+    def assert_conditional(self):
+        claim, result = self.db.patches("factory_items")
+        self.assertEqual(claim[2], {"id": "eq." + UID, "status": "eq.queued"})
+        self.assertEqual(result[2], {"id": "eq." + UID, "status": "eq.building"})
+        self.assertIn("representation", result[4])
+
+    def assert_round(self, status, attempts, words=()):
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["step_started_at"]), (status, attempts, None))
+        for w in words:
+            self.assertIn(w, it["last_error"])
+        self.assertLessEqual(len(it["last_error"]), 600)
+        self.assertIsNone(it.get("commit_sha"))
+        self.assertIsNone(self.ref()); self.assertFalse(os.path.lexists(self.folder))
+        self.assert_conditional()
+
+    def assert_nowhere(self, text):
+        self.assertNotIn(text, self.line); self.assertNotIn(text, self.log_text())
+        self.assertNotIn(text, json.dumps([c[2:] for c in self.db.calls], default=str))
+
+    # a good round
+    def test_a_good_round_is_reviewing_with_the_runners_own_commit(self):
+        agent = {}
+        def work(folder):
+            writes({"index.html": "<p>wear count: 3</p>\n", "tests/wear.test.js": "test\n"})(folder)
+            # The agent's own commit (whether or not its box allows one) is never kept.
+            self.git("-c", "user.name=Agent", "-c", "user.email=agent@example.invalid",
+                     "commit", "-qam", "AGENT COMMIT", cwd=folder)
+            agent["sha"] = self.git("rev-parse", "HEAD", cwd=folder)
+        line = self.go(work=work)
+        it = self.it()
+        sha, base = it["commit_sha"], self.git("rev-parse", "HEAD", cwd=self.clone)
+        self.assertEqual((it["status"], it["branch"], it["lane"], it["attempts"]), ("reviewing", "factory/11111111", "auto", 0))
+        for k in ("step_started_at", "pr_url", "last_error", "review"):
+            self.assertIsNone(it[k], k)
+        self.assertEqual(self.ref(), sha)
+        self.assertEqual(self.git("rev-parse", sha + "^", cwd=self.clone), base)
+        stamp = str(int(NOW.timestamp()))
+        self.assertEqual(self.git("log", "-1", "--format=%an <%ae>|%cn <%ce>|%at|%ct", sha, cwd=self.clone),
+                         "|".join((FACTORY_AUTHOR, FACTORY_AUTHOR, stamp, stamp)))
+        self.assertEqual(self.git("log", "-1", "--format=%B", sha, cwd=self.clone), fl.commit_message(good_plan(), UID))
+        self.assertEqual(self.git("show", sha + ":index.html", cwd=self.clone), "<p>wear count: 3</p>")
+        self.assertEqual(self.git("show", sha + ":tests/wear.test.js", cwd=self.clone), "test")
+        self.assertNotIn(agent["sha"], self.git("rev-list", "--all", cwd=self.clone))
+        self.assertNotIn("AGENT COMMIT", self.git("log", "--all", "--format=%B", cwd=self.clone))
+        self.assertFalse(os.path.lexists(self.folder)); self.assertFalse(os.path.lexists(self.sealed))
+        self.assert_conditional()
+        self.assertIn("reviewing", line); self.assertIn(UID, line)
+    def test_a_change_outside_the_plan_waits_for_approval(self):
+        self.go(work=writes({"app.js": "x\n"}))
+        self.assertEqual((self.it()["status"], self.it()["lane"]), ("reviewing", "approval"))
+    def test_the_builder_starts_in_a_fresh_folder_with_its_recipe_and_prompt(self):
+        old = os.path.join(self.path(BUILD_REL), UID + "." + HEX2)
+        writes({"stale.txt": "a crashed round's work"})(old)
+        self.go(work=writes({"index.html": "x\n"}))
+        self.assertFalse(os.path.lexists(old))
+        (call,) = self.procs.claude_calls()
+        settings = os.path.join(self.settings_dir, "builder-settings.json")
+        self.assertEqual(call["argv"], fl.builder_argv(self.folder, settings, claude_bin=ft.CLAUDE_BIN))
+        assert_agent_env(self, call["env"], self.home); self.assertEqual(call["cwd"], self.folder)
+        self.assertNotIn("stale.txt", self.proc.seen); self.assertIn("index.html", self.proc.seen)
+        prompt = self.proc.inputs[0]
+        self.assertIn("Last: []\n", prompt); self.assertIn("In: %s\n" % self.folder, prompt)
+        self.assertIn("Out: %s\n" % os.path.join(self.folder, "build.json"), prompt)
+        self.assertIn('"summary": "Show the wear count on the watch card."', prompt)
+        kinds = [c["argv"][0] for c in self.procs.calls]
+        self.assertLess(kinds.index("npm"), kinds.index(ft.CLAUDE_BIN))         # installed before the agent
+        self.assertEqual([c["cwd"] for c in self.procs.calls if c["argv"][0] == "npm"], [self.folder])
+        self.assertEqual(self.it()["status"], "reviewing")
+    def test_the_last_rounds_problem_reaches_the_prompt(self):
+        self.go(work=writes({"index.html": "x\n"}),
+                it=build_item(attempts=1, last_error="The last run of npm test did not pass."))
+        self.assertIn("Last: [The last run of npm test did not pass.]\n", self.proc.inputs[0])
+        self.assertEqual((self.it()["status"], self.it()["attempts"]), ("reviewing", 1))
+    def test_after_the_agent_no_git_command_uses_the_folder_as_its_repository(self):
+        self.go(work=writes({"index.html": "x\n"}))
+        calls = self.procs.calls
+        after = calls[[c["argv"][0] for c in calls].index(ft.CLAUDE_BIN) + 1:]
+        gits = [c for c in after if c["argv"][0] == "git"]
+        sealed = self.sealed
+        snapshots = 0
+        for c in gits:
+            argv = c["argv"]
+            self.assertEqual(argv[:len(fp.GIT)], fp.GIT)
+            self.assertFalse(any(self.folder in a for a in argv), argv)     # the open folder is never named again
+            if argv[len(fp.GIT):] == ["--exec-path"]:
+                self.assertIsNone(c["box"])                                  # names git's binary, reads no folder
+            elif "--work-tree" in argv:
+                # Only the sealed folder, as the tree of files of the snapshot, boxed,
+                # with the trusted clone as the repository.
+                snapshots += 1
+                self.assertEqual(argv[argv.index("--work-tree") + 1], sealed)
+                self.assertEqual(argv[argv.index("--git-dir") + 1], os.path.join(self.clone, ".git"))
+                self.assertEqual(c["box"][:2], [fb.SANDBOX_EXEC, "-p"])
+                self.assertEqual(c["git_bin"], fb.git_binary(fp._git_env(ft))[1])
+            else:
+                self.assertEqual(argv[argv.index("-C") + 1], self.clone)
+                self.assertFalse(any(sealed in a for a in argv), argv)
+        self.assertEqual(snapshots, 4)
+    def test_a_folder_without_its_own_git_is_still_read(self):
+        def work(folder):
+            shutil.rmtree(os.path.join(folder, ".git"))
+            writes({"index.html": "x\n"})(folder)
+        self.go(work=work)
+        self.assertEqual(self.it()["status"], "reviewing")
+    def test_the_folders_own_git_config_never_runs(self):
+        marker = self.path("hostile-ran")
+        script = self.write("evil.sh", "#!/bin/sh\ntouch %s\ncat\n" % marker)
+        os.chmod(script, 0o755)
+        hooks = self.path("evil-hooks")
+        os.mkdir(hooks)
+        for hook in ("pre-commit", "post-index-change", "reference-transaction", "fsmonitor-watchman", "post-checkout"):
+            shutil.copy(script, os.path.join(hooks, hook))
+        def work(folder):
+            with open(os.path.join(folder, ".git", "config"), "a") as fh:
+                fh.write("[core]\n\tfsmonitor = %s\n\tsshCommand = %s\n\thooksPath = %s\n"
+                         "[filter \"evil\"]\n\tclean = %s\n\tsmudge = %s\n\trequired = true\n"
+                         "[diff \"evil\"]\n\ttextconv = %s\n\tcommand = %s\n"
+                         % (script, script, hooks, script, script, script, script))
+            with open(os.path.join(folder, ".git", "info", "attributes"), "w") as fh:
+                fh.write("* filter=evil diff=evil\n")
+            writes({"index.html": "edited\n"})(folder)
+        self.go(work=work)
+        self.assertEqual(self.it()["status"], "reviewing")
+        self.assertEqual(self.git("show", self.it()["commit_sha"] + ":index.html", cwd=self.clone), "edited")
+        self.assertFalse(os.path.exists(marker))
+
+    # failed rounds: back to the queue once, stuck the second time
+    def test_nothing_changed_is_a_failed_round(self):
+        self.go()
+        self.assert_round("queued", 1, ["The builder changed nothing."])
+        self.assertIn("queued", self.line)
+    def test_a_second_failed_round_is_stuck(self):
+        self.go(it=build_item(attempts=1, last_error="The builder changed nothing."))
+        self.assert_round("stuck", 2, ["changed nothing"])
+    def test_done_false_is_a_failed_round_with_its_reasons(self):
+        self.go(work=writes({"index.html": "x\n"}),
+                build=dict(GOOD_BUILD, done=False, summary="Could not find the card.", left_out=["the badge"]))
+        self.assert_round("queued", 1, ["Could not find the card.", "the badge"])
+    def test_a_missing_or_unusable_build_json_is_a_failed_round(self):
+        for build, word in ((None, "build.json"), ("not json", "build.json"),
+                            (json.dumps({"done": True}), "summary"), ("x" * (64 * 1024 + 1), "64 KB")):
+            with self.subTest(build=build and build[:20]):
+                self.go(work=writes({"index.html": "x\n"}), build=build)
+                self.assert_round("queued", 1, [word])
+    def test_a_build_json_that_is_a_link_is_not_followed(self):
+        target = self.write("elsewhere.json", json.dumps(GOOD_BUILD))
+        def work(folder):
+            writes({"index.html": "x\n"})(folder)
+            os.symlink(target, os.path.join(folder, "build.json"))
+        self.go(work=work, build=None)
+        self.assert_round("queued", 1, ["build.json"])
+    def test_a_failed_run_is_a_failed_round(self):
+        failed = '{"type":"result","subtype":"error_during_execution","is_error":true,"result":"something broke","total_cost_usd":0.4}'
+        self.go(work=writes({"index.html": "x\n"}), out=stream(failed))
+        self.assert_round("queued", 1, ["The builder run failed."])
+        self.assertNotIn("something broke", self.it()["last_error"])            # M10
+        self.assertIn("something broke", self.line)
+    def test_a_timeout_is_a_failed_round(self):
+        self.go(proc=BuilderProc(work=writes({"index.html": "x\n"}), hang=True))
+        self.assert_round("queued", 1, ["The builder did not finish in time."])
+        (row,) = self.db.tables["factory_runs"]
+        self.assertIs(row["ok"], False); self.assertIn((4242, signal.SIGKILL), self.killed)
+    def test_something_git_must_not_read_is_a_failed_round(self):
+        def work(folder):
+            writes({"index.html": "x\n"})(folder)
+            os.mkfifo(os.path.join(folder, "pipe"))
+        self.go(work=work)
+        self.assert_round("queued", 1, ["The builder left something the factory will not read: a special file (pipe)."])
+    def test_tests_not_proven_is_a_failed_round(self):
+        out = stream(tool_use("t1", "Bash", "npm test"), tool_result("t1", False),
+                     tool_use("t2", "Bash", "npm run test:coverage", run_in_background=True), tool_result("t2", False),
+                     RESULT_OK)
+        self.go(work=writes({"index.html": "x\n"}), out=out)
+        self.assert_round("queued", 1, ["npm run test:coverage"])
+    def test_a_leftover_commit_of_an_earlier_round_is_removed_with_a_failed_one(self):
+        self.go(work=writes({"index.html": "x\n"}))
+        self.assertIsNotNone(self.ref())
+        self.go(it=build_item(attempts=0))              # the same item again: changes nothing this time
+        self.assert_round("queued", 1, ["changed nothing"])
+
+    # stuck at once: nothing to build again
+    def test_a_link_in_the_change_is_stuck(self):
+        self.go(work=lambda folder: os.symlink("/etc/hosts", os.path.join(folder, "hosts")))
+        self.assert_round("stuck", 0, ["hosts", "link"])
+    def test_a_change_to_github_is_stuck_with_the_never_text(self):
+        self.go(work=writes({".github/workflows/x.yml": "on: push\n", "index.html": "x\n"}))
+        self.assert_round("stuck", 0, [".github/workflows/x.yml"])
+        self.assertTrue(self.it()["last_error"].startswith(
+            "This change touches something the factory never changes: "), self.it()["last_error"])
+    def test_a_secret_in_the_change_is_stuck_and_written_nowhere(self):
+        secret = FAKE_SECRETS["a GitHub token"]
+        self.go(work=writes({"index.html": "const k = '%s';\n" % secret}))
+        self.assert_round("stuck", 0)
+        self.assertEqual(self.it()["last_error"],
+                         "The change contains what looks like a secret (a GitHub token); nothing was pushed.")
+        self.assert_nowhere(secret)
+    def test_the_sign_in_token_in_the_change_is_a_known_secret(self):
+        self.go(work=writes({"docs/note.md": "token " + TOKEN + "\n"}))
+        self.assert_round("stuck", 0, ["a known secret"])
+        self.assert_nowhere(TOKEN)
+    def test_a_secret_in_a_file_name_is_written_nowhere_either(self):
+        secret = FAKE_SECRETS["an Anthropic key"]
+        self.go(work=writes({".github/" + secret + ".yml": "x\n"}))
+        self.assertEqual(self.it()["status"], "stuck")
+        self.assert_nowhere(secret)
+    def test_a_change_too_large_to_check_is_stuck(self):
+        self.go(work=writes({"docs/big.txt": "x" * (5 * MB + 1)}))
+        self.assert_round("stuck", 0, ["The change is too large to check."])
+    def test_a_diff_over_the_cap_is_stuck_even_when_its_new_files_are_small(self):
+        self.commit_origin("docs/big.txt", "a\n" * (3 * MB // 2))
+        self.go(work=writes({"docs/big.txt": "b\n" * (3 * MB // 2)}))
+        self.assert_round("stuck", 0, ["too large"])
+
+    # put back uncounted, or never claimed
+    def test_a_limit_hit_puts_the_item_back_uncounted_and_removes_the_folder(self):
+        self.go(work=writes({"index.html": "x\n"}), out=LIMIT_OUT)
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["step_started_at"]), ("queued", 0, None))
+        self.assertFalse(os.path.lexists(self.folder)); self.assertIsNone(self.ref())
+        self.assertIsNotNone(self.db.state["backoff_until"])
+        self.assertEqual(self.line, "")                     # run_step logged it
+    def test_an_owner_drop_during_the_build_is_left_alone(self):
+        db = FakeDB(items=[build_item()])
+        proc = BuilderProc(work=writes({"index.html": "x\n"}), during=lambda: db.item(UID).update(status="dropped"))
+        self.use(db, BuildRouter(proc))
+        line = ft.tick()
+        self.assertEqual(db.item(UID)["status"], "dropped"); self.assertIsNone(db.item(UID).get("commit_sha"))
+        self.assertIn("changed", line)
+        self.assertIsNone(self.ref()); self.assertFalse(os.path.lexists(self.folder))
+    def test_a_folder_that_cannot_be_made_is_the_machines_failure(self):
+        # R23: nothing claimed, nothing counted, building waits 15 minutes with a note.
+        self.use(FakeDB(items=[build_item()]), BuildRouter(BuilderProc(), npm_rc=1))
+        ft.main()
+        self.assert_machine_wait("set up")
+        self.assertEqual(self.procs.claude_calls(), []); self.assertEqual(self.db.patches("factory_items"), [])
+        self.assertEqual((self.it()["status"], self.it()["attempts"]), ("queued", 0))
+        ft.main()                                            # waiting: starts nothing
+        self.assertEqual(len([c for c in self.procs.calls if c["argv"][0] == "npm"]), 1)
+        self.db.state["backoff_until"] = None                # once it is over, the line is not repeated within the hour
+        ft.main()
+        lines = self.log_text().strip().splitlines()
+        self.assertEqual(len(lines), 1); self.assertIn("npm ci", lines[0]); self.assertIn(UID, lines[0])
+        self.assertFalse(os.path.lexists(self.folder))
+    def assert_machine_wait(self, words):
+        self.assertEqual(fl._parse_iso(self.db.state["backoff_until"]), NOW + timedelta(minutes=15))
+        self.assertTrue(self.db.state["note"].startswith(fb.MACHINE_NOTE), self.db.state["note"])
+        self.assertIn(words, self.db.state["note"])
+    def assert_put_back_uncounted(self):
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["step_started_at"]), ("queued", 0, None))
+        self.assertIsNone(it.get("last_error")); self.assertIsNone(it.get("commit_sha"))
+        self.assertIsNone(self.ref()); self.assertFalse(os.path.lexists(self.folder))
+        self.assertFalse(os.path.lexists(self.sealed))
+    def test_no_sandbox_exec_puts_the_item_back_uncounted(self):
+        with mock.patch.object(fb, "SANDBOX_EXEC", self.path("no-sandbox-exec")):
+            self.go(work=writes({"index.html": "x\n"}))
+        self.assert_put_back_uncounted(); self.assert_machine_wait("read the builder's work")
+        self.assertIn("sandbox-exec", self.line)
+    def test_a_git_timeout_in_the_snapshot_puts_the_item_back_uncounted(self):
+        self.go(work=writes({"index.html": "x\n"}), boxed={"add": FakeProc(hang=True)})
+        self.assert_put_back_uncounted(); self.assert_machine_wait("read the builder's work")
+        self.assertIn("took longer", self.line)
+    def test_a_full_disk_in_the_snapshot_puts_the_item_back_uncounted(self):
+        full = FakeProc(rc=128, err="error: unable to write new index file: No space left on device\n")
+        self.go(work=writes({"index.html": "x\n"}), boxed={"write-tree": full})
+        self.assert_put_back_uncounted(); self.assert_machine_wait("read the builder's work")
+    def test_the_machine_note_goes_once_the_wait_is_over(self):
+        db = FakeDB(items=[plan_item(status="planned")],
+                    state={"note": fb.MACHINE_NOTE + "x.", "backoff_until": iso(NOW - timedelta(minutes=1))})
+        self.use(db, FakePopen())
+        ft.tick()
+        self.assertIsNone(db.state["note"])
+        db.state.update(note=fb.MACHINE_NOTE + "x.", backoff_until=iso(NOW + timedelta(minutes=5)))
+        ft.tick()
+        self.assertEqual(db.state["note"], fb.MACHINE_NOTE + "x.")
+    def test_git_refusing_the_builders_files_is_a_plain_counted_round(self):
+        # Minor 8: last_error is a plain sentence; git's own words go to the log only.
+        def work(folder):
+            writes({"index.html": "x\n", "locked.txt": "x"})(folder)
+            os.chmod(os.path.join(folder, "locked.txt"), 0)
+        self.go(work=work)
+        self.assert_round("queued", 1)
+        self.assertEqual(self.it()["last_error"], "The builder's work could not be read.")
+        self.assertIn("git add failed", self.line)
+    def test_a_link_swapped_in_during_the_seal_is_never_walked(self):
+        # Minor 7: whatever is at the sealed path after the rename must be a real folder.
+        victim = self.path("victim")
+        writes({"name-of-a-private-file.txt": "x"})(victim)
+        real = os.rename
+        def swap(src, dst):
+            if os.path.basename(str(src)) == NAME and os.path.isdir(src) and not os.path.islink(src):
+                real(src, str(src) + "-away")
+                os.symlink(victim, src)
+            return real(src, dst)
+        with mock.patch.object(fb.os, "rename", swap), \
+             mock.patch.object(fb, "inspect_folder", side_effect=AssertionError("walked")):
+            self.go(work=writes({"index.html": "x\n"}))
+        self.assert_round("queued", 1)
+        self.assertEqual(self.it()["last_error"],
+                         "The builder's folder was replaced when its run ended; nothing in it was read.")
+        self.assert_nowhere("name-of-a-private-file")
+        self.assertEqual(os.listdir(victim), ["name-of-a-private-file.txt"])
+        self.assertEqual(os.listdir(self.path(BUILD_REL)), []); self.assertEqual(os.listdir(self.path(SEALED_REL)), [])
+    def test_the_longest_step_fits_under_the_stale_lock_age(self):
+        # R23: every timeout of a build added up (each process, its kill wait, the
+        # database calls, the sweep) stays under LOCK_STALE_MIN.
+        timeouts = []
+        real_wait = ft.wait_process
+        def wait(proc, input_text, timeout_s):
+            timeouts.append(timeout_s + ft.KILL_WAIT_S)
+            return real_wait(proc, input_text, timeout_s)
+        self.use(self.db, BuildRouter())
+        self.assertIsNone(fp.refresh_clone(ft))         # so the tick takes the longer path: fetch, checkout, clean
+        with mock.patch.object(ft, "wait_process", wait):
+            self.go(work=writes({"index.html": "x\n"}))
+        self.assertEqual(self.it()["status"], "reviewing")
+        rest_s = ft.REST_TIMEOUT_S * len(self.db.calls)
+        sweep_s = ft.SWEEP_TRIES * (ft.SWEEP_PAUSE_S + 2 * ft.LIST_TIMEOUT_S) + 2 * ft.LIST_TIMEOUT_S
+        total_min = (sum(timeouts) + rest_s + sweep_s) / 60
+        self.assertGreater(total_min, fl.ROLE_TIMEOUT_MIN["building"] + 30)       # the sum is real
+        self.assertLess(total_min, ft.LOCK_STALE_MIN)
+    # R22: the scan reads what the change adds
+    def test_an_edit_near_an_old_secret_looking_line_is_not_stopped(self):
+        key = FAKE_SECRETS["a Google API key"]
+        self.commit_origin("docs/keys.md", "one\ntwo\nkey = \"%s\"\nthree\nfour\n" % key)
+        self.go(work=writes({"docs/keys.md": "one\ntwo\nkey = \"%s\"\nthree, edited\nfour\n" % key,
+                             "index.html": "x\n"}))
+        self.assertEqual(self.it()["status"], "reviewing", self.it().get("last_error"))
+    def test_removing_an_old_secret_looking_line_is_not_stopped(self):
+        key = FAKE_SECRETS["a Google API key"]
+        self.commit_origin("docs/keys.md", "one\nkey = \"%s\"\ntwo\n" % key)
+        self.go(work=writes({"docs/keys.md": "one\ntwo\n", "index.html": "x\n"}))
+        self.assertEqual(self.it()["status"], "reviewing", self.it().get("last_error"))
+    def test_a_secret_in_a_new_binary_file_is_stuck(self):
+        secret = FAKE_SECRETS["a GitHub token"]
+        self.go(work=writes({"docs/blob.bin": "\x00\x01" + secret + "\x00", "index.html": "x\n"}))
+        self.assert_round("stuck", 0, ["a GitHub token"])
+        self.assert_nowhere(secret)
+    def test_a_line_that_starts_with_plus_signs_is_read_too(self):
+        secret = FAKE_SECRETS["a GitHub token"]
+        self.go(work=writes({"index.html": "x\n++ " + secret + "\n"}))
+        self.assert_round("stuck", 0, ["a GitHub token"])
+    def test_a_missing_builder_prompt_touches_nothing(self):
+        os.remove(self.prompt)
+        line = self.go()
+        self.assertEqual(self.procs.calls, []); self.assertEqual(self.db.patches("factory_items"), [])
+        self.assertEqual(self.it()["status"], "queued")
+        self.assertIn("prompt file missing", line); self.assertIn("not started", line)
+    def test_claude_settings_in_the_clone_stop_the_builder(self):
+        self.commit_origin(".claude/settings.json", "{}")
+        line = self.go()
+        self.assertEqual(self.procs.claude_calls(), []); self.assertEqual(self.db.patches("factory_items"), [])
+        self.assertIn(".claude/settings.json", line); self.assertFalse(os.path.lexists(self.folder))
+    def test_an_id_that_is_not_a_uuid_starts_nothing(self):
+        self.use(FakeDB(items=[build_item()]), BuildRouter())
+        line = fb.do_build(dict(build_item(), id="../../victim"), NOW, ft)
+        self.assertEqual(self.procs.calls, []); self.assertIn("UUID", line)
+
+    # the build folder
+    def test_leftovers_in_build_are_removed_and_links_never_followed(self):
+        root = self.path(BUILD_REL)
+        victim = self.path("victim")
+        writes({"keep.txt": "x"})(victim)
+        sealed = self.path(SEALED_REL)
+        for r in (root, sealed):
+            writes({"notes.txt": "x", "scratch/deep/x.json": "{}", UID2 + "." + HEX + "/keep": "another item's folder",
+                    UID + "." + HEX2 + "/old": "an earlier round"})(r)
+            os.symlink(victim, os.path.join(r, "link"))
+            os.symlink(victim, os.path.join(r, UID3 + "." + HEX))    # a round's name, but a link
+        self.go(work=writes({"index.html": "x\n"}))
+        # R20: one build runs at a time, so every child of both is removed at the start.
+        self.assertEqual(os.listdir(root), []); self.assertEqual(os.listdir(sealed), [])
+        self.assertEqual(os.listdir(victim), ["keep.txt"])
+        self.assertEqual(self.it()["status"], "reviewing")
+    def test_a_build_folder_that_is_a_link_starts_nothing(self):
+        victim = self.path("victim")
+        writes({"keep.txt": "x"})(victim)
+        os.makedirs(self.path(".local/share/wrotate-factory"), exist_ok=True)
+        os.symlink(victim, self.path(BUILD_REL))
+        line = self.go()
+        self.assertEqual(self.procs.claude_calls(), []); self.assertEqual(self.db.patches("factory_items"), [])
+        self.assertEqual(os.listdir(victim), ["keep.txt"])
+        self.assertIn("not started", line); self.assertIn("build folder", line)
+    def test_recovering_a_stale_build_removes_its_folders_and_its_commit(self):
+        self.use(self.db, BuildRouter())
+        self.assertIsNone(fp.refresh_clone(ft))
+        self.git("update-ref", "refs/factory/" + UID, "HEAD", cwd=self.clone)
+        writes({"src/a.js": "x"})(self.folder)
+        sealed = self.sealed
+        writes({"src/a.js": "x"})(sealed)
+        writes({"x": "x"})(os.path.join(self.path(BUILD_REL), UID2 + "." + HEX2))   # R20: every child goes
+        stale = dict(build_item(status="building"), step_started_at=iso(NOW - timedelta(minutes=200)))
+        self.use(FakeDB(items=[stale]), BuildRouter())
+        line = ft.tick()
+        self.assertEqual((self.it()["status"], self.it()["attempts"]), ("queued", 1)); self.assertIn("recover", line)
+        self.assertFalse(os.path.lexists(self.folder)); self.assertFalse(os.path.lexists(sealed))
+        self.assertEqual(os.listdir(self.path(BUILD_REL)), [])
+        self.assertIsNone(self.ref()); self.assertEqual(self.procs.claude_calls(), [])
+
+    # Build step, fix round 2
+    def test_a_builder_that_makes_its_folder_read_only_is_still_read(self):
+        # B: a test under npm test can chmod 500 its own folder.
+        self.go(work=writes({"index.html": "x\n", "sub/a.txt": "a"}),
+                during=lambda: [os.chmod(os.path.join(self.folder, "sub"), 0o500), os.chmod(self.folder, 0o500)])
+        self.assertEqual(self.it()["status"], "reviewing", self.it().get("last_error"))
+        self.assertIsNone(self.db.state["backoff_until"])
+        self.assertEqual(os.listdir(self.path(BUILD_REL)), []); self.assertEqual(os.listdir(self.path(SEALED_REL)), [])
+    def test_a_folder_that_cannot_be_sealed_is_a_counted_round(self):
+        real = os.rename
+        def refuse(src, dst):
+            if os.path.basename(str(src)) == NAME and str(dst).endswith("/sealed/" + NAME):
+                raise PermissionError(1, "Operation not permitted")
+            return real(src, dst)
+        with mock.patch.object(fb.os, "rename", refuse):
+            self.go(work=writes({"index.html": "x\n"}))
+        self.assert_round("queued", 1)
+        self.assertEqual(self.it()["last_error"], fb.NOT_SEALED)
+        self.assertIsNone(self.db.state["backoff_until"])
+    def test_recovering_a_stale_build_gets_through_a_read_only_folder(self):
+        writes({"src/a.js": "x", "sub/b.js": "y"})(self.folder)
+        os.chmod(os.path.join(self.folder, "sub"), 0o000)
+        os.chmod(self.folder, 0o500)
+        stale = dict(build_item(status="building"), step_started_at=iso(NOW - timedelta(minutes=200)))
+        self.use(FakeDB(items=[stale]), BuildRouter())
+        line = ft.tick()
+        self.assertEqual((self.it()["status"], self.it()["attempts"]), ("queued", 1))
+        self.assertIn("build folders removed", line)
+        self.assertEqual(os.listdir(self.path(BUILD_REL)), []); self.assertEqual(os.listdir(self.path(SEALED_REL)), [])
+    def test_a_machine_failure_six_times_in_a_day_is_stuck(self):
+        # C: an uncounted failure cannot repeat for ever.
+        db = FakeDB(items=[build_item()])
+        self.use(db, BuildRouter(npm_rc=1))
+        for n in range(1, 7):
+            db.state["backoff_until"] = None
+            ft.main()
+            self.assertEqual(db.item(UID)["status"], "queued" if n < 6 else "stuck", n)
+        it = db.item(UID)
+        self.assertEqual((it["attempts"], it["last_error"]),
+                         (0, "The Mac could not set up this build six times today; it needs a look."))
+        self.assertEqual(db.patches("factory_items")[-1][2], {"id": "eq." + UID, "status": "eq.queued"})
+        self.assertIn("stuck", self.log_text().strip().splitlines()[-1])
+        counts = self.path(".local/share/wrotate-factory/machine-failures.json")
+        self.assertTrue(os.path.isfile(counts))
+    def test_the_machine_failure_count_starts_again_each_day_and_per_item(self):
+        t = types.SimpleNamespace(factory_dir=lambda: self.path(".local/share/wrotate-factory"),
+                                  _now=lambda: NOW.astimezone(timezone.utc))
+        os.makedirs(t.factory_dir(), exist_ok=True)
+        self.assertEqual([fb._machine_count(t, UID) for _ in range(3)], [1, 2, 3])
+        self.assertEqual(fb._machine_count(t, UID2), 1)
+        t._now = lambda: (NOW + timedelta(days=1)).astimezone(timezone.utc)
+        self.assertEqual(fb._machine_count(t, UID), 1)
+        with open(os.path.join(t.factory_dir(), "machine-failures.json"), "w") as fh:
+            fh.write("not json")
+        self.assertEqual(fb._machine_count(t, UID), 1)
+    def test_a_low_disk_waits_with_nothing_opened_claimed_or_counted(self):
+        # Task 2.4 fix round 2, item 2.
+        db = FakeDB(items=[build_item()])
+        for _ in range(2):
+            with mock.patch.object(fb, "_free_bytes", return_value=4 * 1024 ** 3):
+                self.use(db, BuildRouter(BuilderProc(work=writes({"index.html": "x\n"}))))
+                ft.main()
+            self.assertEqual(self.procs.calls, [])                    # no git, no npm, no agent
+        it = db.item(UID)
+        self.assertEqual((it["status"], it["attempts"], it.get("last_error")), ("queued", 0, None))
+        self.assertEqual(db.patches("factory_items"), [])
+        self.assertEqual(db.state["note"], "The Mac is low on disk space; building waits.")
+        self.assertIsNone(db.state["backoff_until"])
+        self.assertFalse(os.path.exists(self.path(BUILD_REL)))
+        self.assertFalse(os.path.exists(self.path(".local/share/wrotate-factory/machine-failures.json")))
+        self.assertEqual(len([l for l in self.log_text().splitlines() if "low on disk" in l]), 1)
+        # Room again: the build starts and the note goes.
+        with mock.patch.object(fb, "_free_bytes", return_value=50 * 1024 ** 3):
+            self.use(db, BuildRouter(BuilderProc(work=writes({"index.html": "<p>wear count, now 2</p>\n"}))))
+            ft.main()
+        self.assertEqual(db.item(UID)["status"], "reviewing"); self.assertIsNone(db.state["note"])
+    def test_the_disk_check_leaves_another_note_alone(self):
+        db = FakeDB(items=[build_item()], state={"note": "Another note of the runner."})
+        self.write(".local/share/wrotate-factory/low-disk.marker", "")
+        with mock.patch.object(fb, "_free_bytes", return_value=50 * 1024 ** 3):
+            self.use(db, BuildRouter(BuilderProc(work=writes({"index.html": "<p>wear count, now 2</p>\n"}))))
+            ft.main()
+        self.assertEqual(db.state["note"], "Another note of the runner.")
+    def planned_meanwhile(self, db):
+        """Run one tick with the planner step recorded instead of run."""
+        planned = []
+        with mock.patch.object(fp, "do_plan", lambda it, now, t: planned.append(it["id"]) or "plan " + it["id"]):
+            self.line = ft.tick()
+        return planned
+    def test_a_low_disk_lets_the_tick_plan_instead(self):
+        # Final wave, minor 10: the build rule yields to the next rule that tick.
+        db = FakeDB(items=[build_item(), plan_item(id=UID2)])
+        self.use(db, BuildRouter())
+        with mock.patch.object(fb, "_free_bytes", return_value=4 * 1024 ** 3):
+            self.assertEqual(self.planned_meanwhile(db), [UID2])
+        self.assertEqual(self.line, "plan " + UID2)
+        self.assertIn("low on disk", self.log_text())
+        self.assertEqual(db.item(UID)["status"], "queued"); self.assertEqual(self.procs.claude_calls(), [])
+    def test_a_builder_that_cannot_start_lets_the_tick_plan_instead(self):
+        os.remove(self.prompt)
+        db = FakeDB(items=[build_item(), plan_item(id=UID2)])
+        self.use(db, BuildRouter())
+        self.assertEqual(self.planned_meanwhile(db), [UID2])
+        self.assertIn("prompt file missing", self.log_text())
+        self.assertEqual(db.item(UID)["status"], "queued")
+    def test_a_build_that_waits_with_nothing_to_plan_is_still_logged(self):
+        os.remove(self.prompt)
+        self.use(FakeDB(items=[build_item()]), BuildRouter())
+        self.assertEqual(self.planned_meanwhile(self.db), [])
+        self.assertIn("prompt file missing", self.line)
+    def test_a_build_that_ran_does_not_plan_too(self):
+        db = FakeDB(items=[build_item(), plan_item(id=UID2)])
+        self.use(db, BuildRouter(BuilderProc(work=writes({"index.html": "<p>wear count, now 2</p>\n"}))))
+        self.assertEqual(self.planned_meanwhile(db), [])
+        self.assertEqual(db.item(UID)["status"], "reviewing")
+    def test_the_low_disk_note_goes_with_the_first_tick_that_finds_room(self):
+        # Final wave, minor 10: not only at the next build start.
+        db = FakeDB(state={"note": fb.LOW_DISK})
+        self.write(".local/share/wrotate-factory/low-disk.marker", "")
+        self.use(db, BuildRouter())
+        with mock.patch.object(fb, "_free_bytes", return_value=50 * 1024 ** 3):
+            ft.tick()
+        self.assertIsNone(db.state["note"])
+        self.assertFalse(os.path.exists(self.path(".local/share/wrotate-factory/low-disk.marker")))
+        # Still low: the note stays.
+        db = FakeDB(state={"note": fb.LOW_DISK})
+        self.write(".local/share/wrotate-factory/low-disk.marker", "")
+        self.use(db, BuildRouter())
+        with mock.patch.object(fb, "_free_bytes", return_value=4 * 1024 ** 3):
+            ft.tick()
+        self.assertEqual(db.state["note"], fb.LOW_DISK)
+    def test_the_free_space_is_read_from_the_nearest_folder_that_exists(self):
+        self.assertGreater(fb._free_bytes(self.path("no/such/folder")), 0)
+    def test_a_machine_failure_that_cannot_be_counted_is_stuck_at_once(self):
+        # Fix round 3, R25: a full disk must not make the count lose every failure.
+        os.makedirs(self.path(".local/share/wrotate-factory/machine-failures.json.tmp"))
+        db = FakeDB(items=[build_item()])
+        self.use(db, BuildRouter(npm_rc=1))
+        ft.main()
+        it = db.item(UID)
+        self.assertEqual((it["status"], it["attempts"], it["last_error"]),
+                         ("stuck", 0, "The Mac could not record a failed set-up; it needs a look."))
+        self.assertIn("could not be written", self.log_text())
+    def test_a_folder_that_cannot_be_removed_never_blocks_a_build_start(self):
+        # Fix round 3, R25: an earlier round's folder that cannot be removed stays under
+        # sealed/ (logged once a day) and the build goes on in a new folder.
+        old = os.path.join(self.path(BUILD_REL), UID2 + "." + HEX2)
+        writes({"x": "x"})(old)
+        real = fb._rmtree
+        def refuse(path):
+            if os.path.basename(path).startswith(".gone-"):
+                raise PermissionError(1, "Operation not permitted")
+            return real(path)
+        with mock.patch.object(fb, "_rmtree", refuse):
+            self.go(work=writes({"index.html": "<p>wear count, now 2</p>\n"}))
+        self.assertEqual(self.it()["status"], "reviewing")
+        self.assertIn(".gone-" + HEX, os.listdir(self.path(SEALED_REL)))
+        self.assertIn("left under sealed/", self.log_text())
+        self.assertEqual(ft.once_a_day("build-leftover", "again"), "")      # once a day
+    def test_a_machine_failure_after_the_claim_counts_too(self):
+        db = FakeDB(items=[build_item()])
+        for n in range(1, 7):
+            db.item(UID)["status"] = "queued"
+            db.state["backoff_until"] = None
+            self.use(db, BuildRouter(BuilderProc(work=writes({"index.html": "x\n"})), boxed={"add": FakeProc(hang=True)}))
+            ft.main()
+        self.assertEqual((db.item(UID)["status"], db.item(UID)["attempts"]), ("stuck", 0))
+        self.assertEqual(db.patches("factory_items")[-1][2], {"id": "eq." + UID, "status": "eq.building"})
+
+
+class Seal(BuildRepos):
+    """R19 lock 2: the folder is moved where no box may write."""
+    def sealed(self, name=NAME):
+        return os.path.join(os.path.realpath(fb.sealed_root(self.t)), name)
+    def test_seal_moves_the_folder(self):
+        folder, _ = fb.open_worktree(UID, self.t)
+        self.assertEqual(fb.seal_folder(NAME, self.t), self.sealed())
+        self.assertFalse(os.path.lexists(folder)); self.assertTrue(os.path.isfile(os.path.join(self.sealed(), "b.txt")))
+        self.assertEqual(fb.sealed_root(self.t), os.path.join(self.factory, "sealed"))
+    def test_a_leftover_sealed_folder_is_replaced(self):
+        os.makedirs(os.path.join(self.sealed(), "old"))
+        fb.open_worktree(UID, self.t)
+        fb.seal_folder(NAME, self.t)
+        self.assertFalse(os.path.exists(os.path.join(self.sealed(), "old")))
+    def test_close_removes_both_places(self):
+        fb.open_worktree(UID, self.t)
+        os.makedirs(self.sealed())
+        self.assertEqual(fb.close_worktree(UID, self.t), "removed")
+        self.assertFalse(os.path.lexists(self.folder)); self.assertFalse(os.path.lexists(self.sealed()))
+        self.assertEqual(fb.close_worktree(UID, self.t), "none")
+    def test_links_are_refused_never_followed(self):
+        victim = os.path.join(self.home, "victim")
+        os.mkdir(victim)
+        os.makedirs(fb.build_root(self.t))
+        os.symlink(victim, os.path.join(fb.build_root(self.t), NAME))    # a link where the folder goes
+        with self.assertRaises(RuntimeError):
+            fb.seal_folder(NAME, self.t)
+        os.unlink(os.path.join(fb.build_root(self.t), NAME))
+        fb.open_worktree(UID, self.t)
+        os.symlink(victim, fb.sealed_root(self.t))                        # the sealed root is a link
+        with self.assertRaises(RuntimeError):
+            fb.seal_folder(NAME, self.t)
+        self.assertEqual(os.listdir(victim), []); self.assertTrue(os.path.isdir(self.folder))
+    def test_a_boxed_writer_in_the_folder_cannot_change_it_once_sealed(self):
+        # A process the builder left running, in a box that may write the open
+        # folder only, keeps writing files by a relative path.
+        folder, _ = fb.open_worktree(UID, self.t)
+        prof = ('(version 1)(allow default)(deny file-write*)(allow file-write* (subpath %s) (literal "/dev/null"))'
+                % fb._sbpl(folder))
+        writer = subprocess.Popen([fb.SANDBOX_EXEC, "-p", prof, "/bin/sh", "-c",
+                                   "i=0; while :; do i=$((i+1)); echo x > w$i 2>/dev/null; sleep 0.01; done"],
+                                  cwd=folder)
+        try:
+            for _ in range(100):
+                if any(n.startswith("w") for n in os.listdir(folder)):
+                    break
+                time.sleep(0.02)
+            sealed = fb.seal_folder(NAME, self.t)
+            time.sleep(0.1)                                   # a write already under way may land
+            before = sorted(os.listdir(sealed))
+            time.sleep(0.5)
+            after = sorted(os.listdir(sealed))
+        finally:
+            writer.kill(); writer.wait()
+        self.assertTrue(any(n.startswith("w") for n in before))           # it was writing
+        self.assertEqual(after, before)
+        self.assertFalse(os.path.lexists(folder))
+    def test_a_bare_item_id_is_no_longer_a_folder_name(self):
+        # Fix round 3, B3: the containment check uses the round name shape now.
+        writes({"a.txt": "x"})(os.path.join(fb.build_root(self.t), UID))
+        with self.assertRaises(RuntimeError):
+            fb.seal_folder(UID, self.t)
+        self.assertTrue(os.path.isfile(os.path.join(fb.build_root(self.t), UID, "a.txt")))
+    def test_a_name_of_another_shape_is_refused(self):
+        for bad in (UID + ".abc", NAME + "0", "x." + HEX, NAME + "/..", "../" + NAME, NAME + "\n", "", None):
+            with self.subTest(bad=bad):
+                with self.assertRaises(RuntimeError):
+                    fb.seal_folder(bad, self.t)
+    def test_a_link_swapped_in_before_the_rename_is_refused_after_it(self):
+        # Minor 7: the check before the rename can be raced; the one after cannot.
+        folder, _ = fb.open_worktree(UID, self.t)
+        victim = os.path.join(self.home, "victim")
+        writes({"keep.txt": "x"})(victim)
+        real = os.rename
+        def swap(src, dst):
+            real(src, src + "-away")
+            os.symlink(victim, src)
+            return real(src, dst)
+        with mock.patch.object(fb.os, "rename", swap):
+            with self.assertRaises(fb.TamperError):
+                fb.seal_folder(NAME, self.t)
+        self.assertFalse(os.path.lexists(self.sealed()))                  # the link is taken away, not followed
+        self.assertEqual(os.listdir(victim), ["keep.txt"])
+    def test_a_folder_the_builder_made_read_only_is_still_sealed(self):
+        # Fix round 2, B: on macOS a folder without write permission cannot be moved.
+        folder, _ = fb.open_worktree(UID, self.t)
+        os.chmod(folder, 0o500)
+        self.addCleanup(lambda: os.path.isdir(folder) and os.chmod(folder, 0o700))
+        self.assertEqual(fb.seal_folder(NAME, self.t), self.sealed())
+        self.assertTrue(os.path.isfile(os.path.join(self.sealed(), "b.txt")))
+
+
+def _returns_soon(test, fn, *args):
+    """Run fn in a thread; fail (and unblock it) when it has not returned in 5 s."""
+    out = {}
+    def run():
+        out["value"] = fn(*args)
+    th = threading.Thread(target=run, daemon=True)
+    th.start(); th.join(5)
+    if th.is_alive():
+        test.fail(f"{fn.__name__} did not return")
+    return out.get("value")
+
+
+class SafeRemoval(BuildRepos):
+    """Build step, fix round 2 (A, B): removing a child of build/ or sealed/
+    never opens a file, never follows a link and cannot be stopped by modes
+    the builder set."""
+    def setUp(self):
+        super().setUp()
+        self.root, self.sealed_root = fb.build_root(self.t), fb.sealed_root(self.t)
+        os.makedirs(self.root); os.makedirs(self.sealed_root)
+        self.outside = os.path.join(self.home, "outside")
+        writes({"keep.txt": "x"})(self.outside)
+        self.fifo = os.path.join(self.home, "outside-fifo")
+        os.mkfifo(self.fifo)
+        # Whatever happens, a reader blocked on the FIFO is let go.
+        self.addCleanup(lambda: os.close(os.open(self.fifo, os.O_RDWR | os.O_NONBLOCK)))
+
+    def assert_outside_untouched(self):
+        self.assertEqual(os.listdir(self.outside), ["keep.txt"])
+        self.assertTrue(stat.S_ISFIFO(os.lstat(self.fifo).st_mode))
+
+    def test_odd_things_at_a_folder_path_are_taken_away_at_once(self):
+        for root in (self.root, self.sealed_root):
+            for kind in ("fifo", "link to a fifo", "link to a folder", "folder holding a fifo"):
+                with self.subTest(root=os.path.basename(root), kind=kind):
+                    path = os.path.join(root, NAME)
+                    if kind == "fifo":
+                        os.mkfifo(path)
+                    elif kind == "link to a fifo":
+                        os.symlink(self.fifo, path)
+                    elif kind == "link to a folder":
+                        os.symlink(self.outside, path)
+                    else:
+                        os.makedirs(path); os.mkfifo(os.path.join(path, "pipe"))
+                        os.symlink(self.fifo, os.path.join(path, "to-pipe"))
+                    _returns_soon(self, fb._discard, path, self.t)
+                    self.assertFalse(os.path.lexists(path))
+                    self.assertEqual(os.listdir(self.root), []); self.assertEqual(os.listdir(self.sealed_root), [])
+                    self.assert_outside_untouched()
+
+    def test_a_link_to_a_fifo_swapped_in_at_the_move_is_never_opened(self):
+        # The leftover process swaps its old folder path between the check and the rename.
+        path = os.path.join(self.root, NAME)
+        os.makedirs(path)
+        real = os.rename
+        def swap(src, dst):
+            if src == path:
+                real(src, src + "-away")
+                os.symlink(self.fifo, src)
+            return real(src, dst)
+        with mock.patch.object(fb.os, "rename", swap):
+            _returns_soon(self, fb._discard, path, self.t)
+        self.assertEqual(os.listdir(self.sealed_root), [])
+        self.assert_outside_untouched()
+
+    def test_read_only_and_closed_folders_are_removed(self):
+        for root in (self.root, self.sealed_root):
+            with self.subTest(root=os.path.basename(root)):
+                path = os.path.join(root, NAME)
+                writes({"a/b/c.txt": "x", "d/e.txt": "y", "f.txt": "z"})(path)
+                for rel, mode in (("a/b", 0o500), ("a", 0o000), ("d", 0o300), ("", 0o500)):
+                    os.chmod(os.path.join(path, rel) if rel else path, mode)
+                _returns_soon(self, fb._discard, path, self.t)
+                self.assertFalse(os.path.lexists(path))
+                self.assertEqual(os.listdir(self.sealed_root), [])
+
+    def test_a_locked_file_does_not_stop_the_removal(self):
+        path = os.path.join(self.root, NAME)
+        writes({"locked.txt": "x", "sub/locked.txt": "y"})(path)
+        for rel in ("locked.txt", "sub/locked.txt", "sub"):
+            os.chflags(os.path.join(path, rel), stat.UF_IMMUTABLE)
+        def unlock():
+            for dirpath, dirs, files in os.walk(self.home):
+                for n in dirs + files:
+                    try:
+                        os.chflags(os.path.join(dirpath, n), 0, follow_symlinks=False)
+                    except OSError:
+                        pass
+        self.addCleanup(unlock)
+        self.assertEqual(fb.clear_build(self.t), ("", []))
+        self.assertEqual(os.listdir(self.root), []); self.assertEqual(os.listdir(self.sealed_root), [])
+
+    def test_close_and_clear_get_through_a_read_only_folder(self):
+        for fn in (lambda: fb.close_worktree(UID, self.t), lambda: fb.clear_build(self.t)[0]):
+            folder, _ = fb.open_worktree(UID, self.t)
+            os.chmod(folder, 0o500)
+            self.assertIn(fn(), ("removed", ""))
+            self.assertEqual(os.listdir(self.root), []); self.assertEqual(os.listdir(self.sealed_root), [])
+
+    def test_forget_build_stops_a_process_left_in_a_build_folder(self):
+        # Final wave, minor 11: a tick killed mid-build leaves its agent running.
+        self.t._pids_in = ft._pids_in
+        procs = []
+        for root in (self.root, self.sealed_root):
+            folder = os.path.join(root, "%s.%012x" % (UID, len(procs)), "src")
+            os.makedirs(folder)
+            procs.append(subprocess.Popen(["/bin/sleep", "60"], cwd=folder))
+        self.addCleanup(lambda: [p.kill() for p in procs if p.poll() is None])
+        stranger = subprocess.Popen(["/bin/sleep", "60"], cwd=self.home)          # not in a build folder
+        self.addCleanup(stranger.kill)
+        self.assertEqual(fb.forget_build(UID, self.t), "removed")
+        for p in procs:
+            self.assertEqual(p.wait(timeout=10), -signal.SIGKILL)
+        self.assertIsNone(stranger.poll())
+        self.assertEqual(os.listdir(self.root), []); self.assertEqual(os.listdir(self.sealed_root), [])
+
+    def test_the_recovery_line_is_capped(self):
+        # Item 3: a long list of leftovers stays a readable log line.
+        for i in range(40):
+            writes({"x": "x"})(os.path.join(self.root, "%s.%012x" % (UID, i)))
+        with mock.patch.object(fb, "_rmtree", side_effect=PermissionError(1, "Operation not permitted")), \
+                mock.patch.object(fb, "_suffix", REAL_SUFFIX):
+            line = fb.forget_build(UID, self.t)
+        self.assertTrue(line.startswith("removed, left under sealed/: ")); self.assertLessEqual(len(line), 600)
+    def test_a_removal_that_still_fails_is_reported_not_raised(self):
+        # R25: what cannot be removed is left under sealed/ and blocks nothing.
+        writes({"x": "x"})(os.path.join(self.root, NAME))
+        with mock.patch.object(fb, "_rmtree", side_effect=PermissionError(1, "Operation not permitted")):
+            self.assertTrue(fb.close_worktree(UID, self.t).startswith("removed, left under sealed/: " + NAME))
+            why, left = fb.clear_build(self.t)
+        self.assertEqual(why, "")
+        self.assertEqual(left, [".gone-" + HEX + " (PermissionError: Operation not permitted)"])
+        self.assertEqual(os.listdir(self.root), [])
+        self.assertEqual(os.listdir(self.sealed_root), [".gone-" + HEX])
+
+    def acl(self, rule, path):
+        subprocess.run(["/bin/chmod", "+a", rule, path], check=True)
+
+    def drop_acls(self):
+        subprocess.run(["/bin/chmod", "-R", "-N", self.home], capture_output=True)
+
+    def test_acls_the_builder_set_do_not_stop_the_removal(self):
+        # Fix round 3, R25: an ACL deny binds the owner too; chmod and chflags do not clear it.
+        self.addCleanup(self.drop_acls)
+        for root in (self.root, self.sealed_root):
+            with self.subTest(root=os.path.basename(root)):
+                path = os.path.join(root, NAME)
+                writes({"sub/f": "x", "sub/deeper/g": "y", "h": "z"})(path)
+                self.acl("everyone deny delete", os.path.join(path, "sub/f"))
+                self.acl("everyone deny delete_child", os.path.join(path, "sub"))
+                self.acl("everyone deny delete", os.path.join(path, "sub/deeper"))
+                self.acl("everyone deny list,search", os.path.join(path, "sub/deeper"))
+                self.acl("everyone deny read,delete", os.path.join(path, "h"))
+                os.symlink(self.outside, os.path.join(path, "sub/to-outside"))
+                subprocess.run(["/bin/chmod", "-h", "+a", "everyone deny delete", os.path.join(path, "sub/to-outside")],
+                               check=True)
+                pipe = os.path.join(path, "sub/pipe")
+                os.mkfifo(pipe)
+                held = os.open(pipe, os.O_RDWR | os.O_NONBLOCK)     # so chmod's own open returns
+                try:
+                    self.acl("everyone deny delete", pipe)
+                finally:
+                    os.close(held)
+                self.acl("everyone deny delete,delete_child", path)
+                self.assertNotEqual(subprocess.run(["/bin/rm", "-rf", path], capture_output=True).returncode, 0)
+                self.assertEqual(_returns_soon(self, fb.clear_build, self.t), ("", []))
+                self.assert_outside_untouched()
+                self.assertEqual(os.listdir(self.root), []); self.assertEqual(os.listdir(self.sealed_root), [])
+
+    def deep_chain(self, top, files=50):
+        """top/big/ with `files` files, and top/<60 x d>/... deeper than the path
+        limit (made through open folders) with a file f at the bottom; the
+        bottom folder's fd is returned open."""
+        writes({"big/%02d.txt" % i: "x" for i in range(files)})(top)
+        fd = os.open(top, os.O_RDONLY)
+        for _ in range(20):                                     # about 1,220 characters below top
+            os.mkdir("d" * 60, dir_fd=fd)
+            child = os.open("d" * 60, os.O_RDONLY, dir_fd=fd)
+            os.close(fd); fd = child
+        with open(os.open("f", os.O_WRONLY | os.O_CREAT, dir_fd=fd), "w") as fh:
+            fh.write("x")
+        return fd
+
+    def test_an_acl_below_the_path_limit_is_cleared_too(self):
+        # Task 2.4 fix round 2, item 1: flags and ACLs are cleared through the open folder.
+        self.addCleanup(self.drop_acls)
+        path = os.path.join(self.sealed_root, NAME)
+        fd = self.deep_chain(path)
+        back = os.open(".", os.O_RDONLY)
+        try:
+            os.fchdir(fd)                                       # chmod by a relative name, as a builder can
+            subprocess.run(["/bin/chmod", "+a", "everyone deny delete", "f"], check=True)
+            subprocess.run(["/bin/chmod", "+a", "everyone deny delete_child", "."], check=True)
+        finally:
+            os.fchdir(back); os.close(back); os.close(fd)
+        self.assertEqual(_returns_soon(self, fb.clear_build, self.t), ("", []))
+        self.assertEqual(os.listdir(self.sealed_root), [])
+        self.assertEqual(os.getcwd(), os.path.realpath(os.getcwd()))           # the current folder came back
+
+    def test_an_entry_that_cannot_be_removed_leaves_only_itself(self):
+        # Item 1: the walk goes on past it; only it and the folders holding it remain.
+        path = os.path.join(self.sealed_root, NAME)
+        os.close(self.deep_chain(path))
+        real = fb._remove_at
+        def refuse(fd, name, remove):
+            if name == "f":
+                raise PermissionError(1, "Operation not permitted")
+            return real(fd, name, remove)
+        here = os.getcwd()
+        with mock.patch.object(fb, "_remove_at", refuse):
+            why, left = fb.clear_build(self.t)
+        self.assertEqual(why, ""); self.assertEqual(len(left), 1); self.assertIn("PermissionError", left[0])
+        self.assertEqual(os.listdir(path), ["d" * 60])                         # big/ and its 50 files are gone
+        fd = os.open(path, os.O_RDONLY)
+        for _ in range(20):
+            self.assertEqual(os.listdir(fd), ["d" * 60])
+            child = os.open("d" * 60, os.O_RDONLY, dir_fd=fd)
+            os.close(fd); fd = child
+        self.assertEqual(os.listdir(fd), ["f"]); os.close(fd)
+        self.assertEqual(os.getcwd(), here)
+
+    def test_a_folder_with_an_acl_is_still_sealed(self):
+        self.addCleanup(self.drop_acls)
+        folder = os.path.join(self.root, NAME)
+        writes({"b.txt": "x"})(folder)
+        self.acl("everyone deny delete,delete_child", folder)
+        sealed = fb.seal_folder(NAME, self.t)
+        self.assertTrue(os.path.isfile(os.path.join(sealed, "b.txt")))
+        self.assertFalse(os.path.lexists(folder))
+
+    def test_an_entry_that_vanished_meanwhile_counts_as_removed(self):
+        # The re-review's Minor 2: a leftover process takes its old path away mid-removal.
+        path = os.path.join(self.root, NAME)
+        writes({"x": "x"})(path)
+        real = os.rename
+        def vanish(src, dst):
+            if src == path:
+                shutil.rmtree(src)
+            return real(src, dst)
+        with mock.patch.object(fb.os, "rename", vanish):
+            self.assertEqual(fb.clear_build(self.t), ("", []))
+        self.assertEqual(os.listdir(self.root), []); self.assertEqual(os.listdir(self.sealed_root), [])
+
+    def test_a_very_deep_folder_is_removed(self):
+        path = os.path.join(self.sealed_root, NAME)
+        os.makedirs(path)
+        fd = os.open(path, os.O_RDONLY)
+        for _ in range(1200):              # deeper than the recursion limit, longer than a path may be
+            os.mkdir("d", dir_fd=fd)
+            with open(os.open("f", os.O_WRONLY | os.O_CREAT, dir_fd=fd), "w") as fh:
+                fh.write("x")
+            child = os.open("d", os.O_RDONLY, dir_fd=fd)
+            os.close(fd); fd = child
+        os.close(fd)
+        self.assertEqual(fb.clear_build(self.t), ("", []))
+        self.assertEqual(os.listdir(self.sealed_root), [])
+
+
+class Inspect(unittest.TestCase):
+    """R19 lock 3: an lstat walk of the sealed folder before git reads it."""
+    def setUp(self):
+        self.dir = os.path.realpath(tempfile.mkdtemp(prefix="factory-insp-"))
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        for rel in ("src/a.js", ".git/HEAD", "node_modules/x/index.js"):
+            writes({rel: "x"})(self.dir)
+    def test_a_root_that_is_a_link_is_not_walked(self):
+        link = self.dir + "-link"
+        os.symlink(self.dir, link)
+        self.addCleanup(os.unlink, link)
+        self.assertEqual(fb.inspect_folder(link), "a folder that is not a plain folder")
+    def test_a_clean_folder_passes(self):
+        os.symlink("/etc/hosts", os.path.join(self.dir, "src", "hosts"))   # links are git's to record
+        os.symlink("/dev", os.path.join(self.dir, "devlink"))             # and never followed here
+        self.assertIsNone(fb.inspect_folder(self.dir))
+    def test_the_roots_git_and_node_modules_are_not_walked(self):
+        os.mkfifo(os.path.join(self.dir, ".git", "fifo"))
+        os.mkfifo(os.path.join(self.dir, "node_modules", "fifo"))
+        self.assertIsNone(fb.inspect_folder(self.dir))
+    def test_a_fifo(self):
+        os.mkfifo(os.path.join(self.dir, "src", "pipe"))
+        self.assertEqual(fb.inspect_folder(self.dir), 'a special file (src/pipe)')
+    def test_a_socket(self):
+        import socket
+        sock = socket.socket(socket.AF_UNIX)
+        self.addCleanup(sock.close)
+        sock.bind(os.path.join(self.dir, "s"))
+        self.assertEqual(fb.inspect_folder(self.dir), "a special file (s)")
+    def test_a_git_below_the_root(self):
+        for rel in ("sub/.git/HEAD", "deep/er/.git", "x/.GIT/config"):
+            with self.subTest(rel=rel):
+                d = tempfile.mkdtemp(dir=self.dir)
+                writes({rel: "x"})(d)
+                self.assertIn("a .git inside the folder (", fb.inspect_folder(d))
+                shutil.rmtree(d)
+        os.symlink(self.dir, os.path.join(self.dir, "src", ".git"))       # a link named .git too
+        self.assertEqual(fb.inspect_folder(self.dir), "a .git inside the folder (src/.git)")
+    def test_too_many_entries(self):
+        # src, src/a.js and three more: five entries outside .git and node_modules
+        writes({"b": "", "c": "", "d": ""})(self.dir)
+        with mock.patch.object(fb, "INSPECT_MAX_ENTRIES", 5):
+            self.assertIsNone(fb.inspect_folder(self.dir))
+            writes({"e": ""})(self.dir)
+            self.assertEqual(fb.inspect_folder(self.dir), "more than 5 files and folders")
+        self.assertEqual(fb.INSPECT_MAX_ENTRIES, 20000)
+    def test_too_many_bytes(self):
+        writes({"big": "y" * 99})(self.dir)                   # 100 bytes with src/a.js
+        with mock.patch.object(fb, "INSPECT_MAX_BYTES", 100):
+            self.assertIsNone(fb.inspect_folder(self.dir))
+            writes({"one-more": "z"})(self.dir)
+            self.assertEqual(fb.inspect_folder(self.dir), "more than 0 MB of files")
+        self.assertEqual(fb.INSPECT_MAX_BYTES, 200 * 1024 * 1024)
+    def test_the_real_byte_limit_counts_sizes_not_blocks(self):
+        with open(os.path.join(self.dir, "sparse"), "wb") as fh:
+            fh.truncate(200 * 1024 * 1024 + 1)               # takes no disk, still too much to read
+        self.assertEqual(fb.inspect_folder(self.dir), "more than 200 MB of files")
+    def test_a_folder_it_cannot_open(self):
+        locked = os.path.join(self.dir, "src", "locked")
+        os.mkdir(locked)
+        os.chmod(locked, 0)
+        self.addCleanup(os.chmod, locked, 0o700)
+        self.assertEqual(fb.inspect_folder(self.dir), "a folder it cannot open (src/locked)")
+
+
 class PlannerSettings(unittest.TestCase):
     def test_the_clone_has_a_second_lock_against_planner_writes(self):
         here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "factory", "planner-settings.json")
@@ -1651,6 +4729,909 @@ class PlannerSettings(unittest.TestCase):
             perms = json.load(fh)["permissions"]
         self.assertIn("Edit(~/.local/share/wrotate-factory/repo/**)", perms["deny"])
         self.assertEqual(perms["allow"], ["Edit(~/.local/share/wrotate-factory/work/**)"])
+    def test_the_reviewers_tree_has_the_same_second_lock(self):
+        # Final wave, minor 15: the reviewer is started in review/<id> with these settings.
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "factory", "planner-settings.json")
+        with open(here) as fh:
+            deny = json.load(fh)["permissions"]["deny"]
+        self.assertIn("Edit(~/.local/share/wrotate-factory/review/**)", deny)
+        self.assertEqual(deny.index("Edit(~/.local/share/wrotate-factory/review/**)"),
+                         deny.index("Edit(~/.local/share/wrotate-factory/repo/**)") + 1)
+
+
+class BuilderSettings(unittest.TestCase):
+    def deny(self):
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "factory", "builder-settings.json")
+        with open(here) as fh:
+            return json.load(fh)["permissions"]["deny"]
+    def test_no_inert_write_path_rules(self):
+        # A path rule on Write never matches; the Edit twin covers the Write tool.
+        self.assertEqual([r for r in self.deny() if r.startswith("Write(")], [])
+    def test_the_edit_twins_stay(self):
+        for rule in ("Edit(.claude/**)", "Edit(~/.claude/**)", "Read(~/.claude/**)"):
+            self.assertIn(rule, self.deny())
+    def test_no_rule_for_a_git_pointer_file(self):
+        # A builder's folder is a standalone clone; .git is a directory (R1, R17).
+        self.assertNotIn("Edit(.git)", self.deny())
+
+
+# ---------------------------------------------------------------- the review, the pull request, checks, ship, close
+import factory_review as fr
+
+REVIEW_REL = ".local/share/wrotate-factory/review"
+PR_URL = "https://github.com/odrunner/wristlog/pull/123"
+ITEM_TEXT = "OWNER-RAW-TEXT please show the wear count"
+OWNER_NOTE = "OWNER-NOTE-TEXT keep it small"
+MERGE_OID = "c" * 40
+PUSH_ARGS = ["-c", "credential.helper=", "-c", "credential.helper=!/opt/homebrew/bin/gh auth git-credential", "push",
+             "https://github.com/odrunner/wristlog.git"]
+
+
+def gh_json(obj, rc=0, err=""):
+    return FakeProc(out=json.dumps(obj), rc=rc, err=err)
+
+
+class ReviewRouter(FakePopen):
+    """git runs for real except push (recorded, answered with push_rc); gh is
+    answered from `gh` (subcommand -> a FakeProc or a list of them; none = a
+    failure); claude gets the next proc, told its folder. The text of every
+    file handed to gh is kept as it was when gh was started."""
+    def __init__(self, *procs, gh=None, push_rc=0, push_err=""):
+        super().__init__(*procs)
+        self.gh, self.push_rc, self.push_err = dict(gh or {}), push_rc, push_err
+        self.files_to_gh = []
+
+    def __call__(self, argv, env, cwd):
+        if argv[0] == "git":
+            self.calls.append({"argv": list(argv), "env": dict(env), "cwd": cwd})
+            if "push" in argv:
+                return FakeProc(rc=self.push_rc, err=self.push_err)
+            return REAL_POPEN(argv, env, cwd)
+        if argv[0] == fr.GH:
+            self.calls.append({"argv": list(argv), "env": dict(env), "cwd": cwd})
+            for i, a in enumerate(argv[:-1]):
+                if a == "--body-file":
+                    with open(argv[i + 1]) as fh:
+                        self.files_to_gh.append(fh.read())
+            answer = self.gh.get(argv[2])
+            if isinstance(answer, list):
+                return answer.pop(0) if answer else FakeProc(rc=1, err="no answer left")
+            return answer or FakeProc(rc=1, err="no answer")
+        proc = super().__call__(argv, env, cwd)
+        proc.cwd = cwd
+        return proc
+
+    def gh_calls(self, sub=None):
+        return [c for c in self.calls if c["argv"][0] == fr.GH and (sub is None or c["argv"][2] == sub)]
+
+    def pushes(self):
+        return [c for c in self.calls if c["argv"][0] == "git" and "push" in c["argv"]]
+
+
+class ReviewerProc(FakeProc):
+    """A reviewer run: writes `review` (a dict as JSON, a string as it is,
+    None = nothing) to the Out: path of its prompt; keeps what it was shown."""
+    def __init__(self, review=None, out=OK_OUT, **kw):
+        super().__init__(out=out, **kw)
+        self.review, self.shown = review, {}
+
+    def communicate(self, input=None, timeout=None):
+        if not self.hang and input is not None:
+            paths = dict(re.findall(r"^(Out|Diff|Files): (.*)$", input, re.M))
+            self.shown = {"tree": sorted(os.listdir(self.cwd)), "paths": paths}
+            with open(os.path.join(self.cwd, "index.html")) as fh:
+                self.shown["index"] = fh.read()
+            for k in ("Diff", "Files"):
+                with open(paths[k]) as fh:
+                    self.shown[k] = fh.read()
+            if self.review is not None:
+                with open(paths["Out"], "w") as fh:
+                    fh.write(self.review if isinstance(self.review, str) else json.dumps(self.review))
+        return FakeProc.communicate(self, input, timeout)
+
+
+def ours(sha, **over):
+    """gh pr view of the pull request the factory opened for `sha`."""
+    return dict(dict(url=PR_URL, state="OPEN", headRefOid=sha, isCrossRepository=False, baseRefName="main"), **over)
+
+
+def review_item(sha, **over):
+    r = dict(item(UID, "reviewing"), text=ITEM_TEXT, owner_note=OWNER_NOTE, plan=good_plan(), lane="auto",
+             commit_sha=sha, branch="factory/11111111", pr_url=None, review=None)
+    r.update(over)
+    return r
+
+
+class ReviewBase(TickBase):
+    """The tick with real git (an origin on disk, the trusted clone made from
+    it, the runner's commit at refs/factory/<id>); claude, gh, push and the
+    database faked."""
+    def setUp(self):
+        super().setUp()
+        self.prompt = self.write(".local/share/wrotate-factory/prompts/reviewer.md",
+                                 "Item: [__ITEM_TEXT__]\nPlan: __PLAN__\nIn: __WORKDIR__\nOut: __OUT__\n"
+                                 "Diff: __DIFF__\nFiles: __FILES__\n")
+        self.git_env = {"PATH": fl.AGENT_PATH, "HOME": self.home, "GIT_CONFIG_GLOBAL": "/dev/null",
+                        "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+                        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+        self.origin = self.path("origin")
+        self.git("init", "-q", "-b", "main", self.origin)
+        for rel, text in (("README.md", "one\n"), ("index.html", "<p>wear count</p>\n"), (".gitignore", "node_modules/\n")):
+            writes({rel: text})(self.origin)
+            self.git("add", rel, cwd=self.origin)
+            self.git("commit", "-q", "-m", "add " + rel, cwd=self.origin)
+        p = mock.patch.object(fp, "CLONE_URL", "file://" + self.origin)
+        p.start(); self.addCleanup(p.stop)
+        self.use(FakeDB(), ReviewRouter())
+        self.assertIsNone(fp.refresh_clone(ft))
+        self.clone = self.path(CLONE_REL)
+        self.base = self.git("rev-parse", "HEAD", cwd=self.clone)
+        self.tree = os.path.join(os.path.realpath(self.path(REVIEW_REL)), UID)
+
+    def git(self, *args, cwd=None, input=None, env=None):
+        return subprocess.run(["git"] + list(args), cwd=cwd, env=env or self.git_env, check=True, input=input,
+                              capture_output=True, text=True).stdout.strip()
+
+    def change(self, files, deletes=(), ref=True):
+        """The runner's commit of a change on the clone's HEAD (as do_build leaves it)."""
+        index = self.path("tmp-index")
+        env = dict(self.git_env, GIT_INDEX_FILE=index)
+        self.git("read-tree", "HEAD", cwd=self.clone, env=env)
+        for rel, text in files.items():
+            blob = self.git("hash-object", "-w", "--stdin", cwd=self.clone, input=text)
+            self.git("update-index", "--add", "--cacheinfo", "100644,%s,%s" % (blob, rel), cwd=self.clone, env=env)
+        for rel in deletes:
+            self.git("update-index", "--remove", "--force-remove", rel, cwd=self.clone, env=env)
+        tree = self.git("write-tree", cwd=self.clone, env=env)
+        os.remove(index)
+        sha = self.git("commit-tree", tree, "-p", "HEAD", "-m", fl.commit_message(good_plan(), UID), cwd=self.clone)
+        if ref:
+            self.git("update-ref", "refs/factory/" + UID, sha, cwd=self.clone)
+        return sha
+
+    def ref(self):
+        r = subprocess.run(["git", "rev-parse", "--verify", "-q", "refs/factory/" + UID], cwd=self.clone,
+                           env=self.git_env, capture_output=True, text=True)
+        return r.stdout.strip() or None
+
+    def go(self, it, *procs, state=None, **router):
+        self.use(FakeDB(items=[it], state=state), ReviewRouter(*procs, **router))
+        self.line = ft.tick()
+        return self.line
+
+    def it(self):
+        return self.db.item(UID)
+
+    def item_patches(self):
+        return self.db.patches("factory_items")
+
+    def assert_no_trace(self):
+        self.assertFalse(os.path.lexists(self.tree)); self.assertFalse(os.path.lexists(self.workdir()))
+        wt = self.git("worktree", "list", "--porcelain", cwd=self.clone)
+        self.assertNotIn(self.tree, wt)
+
+    def assert_nothing_pushed(self):
+        self.assertEqual(self.procs.pushes(), []); self.assertEqual(self.procs.gh_calls(), [])
+
+
+class ReviewStep(ReviewBase):
+    # pass: push, pull request, waiting for GitHub's checks
+    def test_a_pass_pushes_and_opens_the_pull_request(self):
+        sha = self.change({"index.html": "<p>wear count: 3</p>\n"})
+        proc = ReviewerProc(good_review())
+        line = self.go(review_item(sha), proc, gh={"create": FakeProc(out=PR_URL + "\n")})
+        (push,) = self.procs.pushes()
+        self.assertEqual(push["argv"], GIT_SAFE + ["-C", self.clone] + PUSH_ARGS + [sha + ":refs/heads/factory/11111111"])
+        self.assertEqual(push["env"], fp._git_env(ft)); self.assertEqual(push["env"]["HOME"], self.home)
+        self.assertEqual(push["env"]["GIT_TERMINAL_PROMPT"], "0")
+        (create,) = self.procs.gh_calls("create")
+        title, body = fl.pr_text(good_plan(), good_review(), UID)
+        body_file = create["argv"][-1]
+        self.assertEqual(create["argv"], [fr.GH, "pr", "create", "--repo", "odrunner/wristlog", "--base", "main",
+                                          "--head", "factory/11111111", "--title", title, "--body-file", body_file])
+        # Final wave, minor 2: written in, and run from, a folder no agent wrote.
+        factory = self.path(".local/share/wrotate-factory")
+        self.assertEqual(os.path.dirname(body_file), factory)
+        self.assertEqual(create["cwd"], factory)
+        self.assertFalse(os.path.lexists(body_file))                  # gone again
+        self.assertEqual(self.procs.files_to_gh, [body])
+        self.assertEqual(create["env"], {"HOME": self.home, "PATH": fl.AGENT_PATH})
+        it = self.it()
+        self.assertEqual((it["status"], it["pr_url"], it["lane"], it["last_error"], it["attempts"]),
+                         ("reviewing", PR_URL, "auto", None, 0))
+        self.assertEqual(fl._parse_iso(it["step_started_at"]), NOW)
+        self.assertEqual(fl.review_stage(it), "checks")
+        self.assertEqual(it["review"], fl.trim_review(good_review()))
+        self.assertEqual(self.ref(), sha)                             # kept until it ships
+        self.assert_no_trace()
+        self.assertIn(PR_URL, line)
+        (row,) = self.db.tables["factory_runs"]
+        self.assertEqual(row["role"], "reviewer")
+    def test_the_reviewer_reads_the_commit_in_a_tree_of_its_own(self):
+        sha = self.change({"index.html": "<p>wear count: 3</p>\n", "docs/n.md": "note\n"})
+        proc = ReviewerProc(good_review())
+        self.go(review_item(sha), proc, gh={"create": FakeProc(out=PR_URL)})
+        (call,) = self.procs.claude_calls()
+        settings = os.path.join(self.settings_dir, "planner-settings.json")
+        self.assertEqual(call["argv"], fl.agent_argv("reviewer", ft.CLAUDE_BIN, settings))
+        assert_agent_env(self, call["env"], self.home)
+        self.assertEqual(call["cwd"], self.tree)
+        self.assertEqual(proc.shown["index"], "<p>wear count: 3</p>\n")      # the code after the change
+        self.assertIn(".git", proc.shown["tree"])
+        self.assertEqual(proc.shown["Files"], "docs/n.md\nindex.html\n")
+        self.assertEqual(proc.shown["Diff"], self.git("diff", base_sha(self), sha, cwd=self.clone) + "\n")
+        self.assertEqual({k: os.path.dirname(v) for k, v in proc.shown["paths"].items()},
+                         {"Out": self.workdir(), "Diff": self.workdir(), "Files": self.workdir()})
+        prompt = proc.inputs[0]
+        self.assertIn("Item: [%s]" % ITEM_TEXT, prompt); self.assertIn('"summary": "Show the wear count', prompt)
+        self.assertIn("In: %s\n" % self.tree, prompt)
+        # The reviewer is started like the planner: no Bash, no edit rule of its own.
+        self.assertEqual(fl.agent_argv("reviewer", "c", "s"), fl.agent_argv("planner", "c", "s"))
+    def test_the_claim_waits_for_the_reviewer_stage(self):
+        sha = self.change({"index.html": "x\n"})
+        self.go(review_item(sha), ReviewerProc(good_review()), gh={"create": FakeProc(out=PR_URL)})
+        claim = self.item_patches()[0]
+        self.assertEqual(claim[2], {"id": "eq." + UID, "status": "eq.reviewing", "step_started_at": "is.null",
+                                    "pr_url": "is.null"})
+    def test_a_member_visible_change_with_no_experiment_needs_approval(self):
+        sha = self.change({"index.html": "x\n"})
+        self.go(review_item(sha), ReviewerProc(good_review(gated_by_experiment=False)),
+                gh={"create": FakeProc(out=PR_URL)})
+        self.assertEqual((self.it()["pr_url"], self.it()["lane"]), (PR_URL, "approval"))
+    def test_the_owners_words_reach_no_command_and_no_file_given_to_github(self):
+        sha = self.change({"index.html": "x\n"})
+        self.go(review_item(sha), ReviewerProc(good_review()), gh={"create": FakeProc(out=PR_URL)})
+        handed = [c for c in self.procs.calls if c["argv"][0] in ("git", fr.GH)]
+        self.assertTrue(self.procs.pushes()); self.assertTrue(self.procs.gh_calls("create"))
+        for words in (ITEM_TEXT, OWNER_NOTE, "OWNER-RAW", "OWNER-NOTE"):
+            for c in handed:
+                self.assertFalse(any(words in a for a in c["argv"]), c["argv"])
+                self.assertFalse(any(words in v for v in c["env"].values()))
+            for text in self.procs.files_to_gh:
+                self.assertNotIn(words, text)
+    def test_a_title_starting_with_a_dash_is_refused(self):
+        sha = self.change({"index.html": "x\n"})
+        with mock.patch.object(fl, "pr_text", return_value=("--web", "body")):
+            self.go(review_item(sha), ReviewerProc(good_review()), gh={"create": FakeProc(out=PR_URL)})
+        self.assertEqual(self.procs.gh_calls(), []); self.assertEqual(self.procs.pushes(), [])
+        self.assertEqual(self.it()["status"], "stuck"); self.assertIsNone(self.it()["pr_url"])
+    def test_an_existing_pull_request_is_adopted(self):
+        sha = self.change({"index.html": "x\n"})
+        exists = FakeProc(rc=1, err='a pull request for branch "factory/11111111" into branch "main" already exists:\n'
+                                    + PR_URL + "\n")
+        view = gh_json(ours(sha, url=PR_URL))
+        self.go(review_item(sha), ReviewerProc(good_review()), gh={"create": exists, "view": view})
+        (v,) = self.procs.gh_calls("view")
+        self.assertEqual(v["argv"], [fr.GH, "pr", "view", "factory/11111111", "--repo", "odrunner/wristlog",
+                                     "--json", "url,state,headRefOid,isCrossRepository,baseRefName,mergeCommit"])
+        self.assertEqual(self.it()["pr_url"], PR_URL)
+    def test_a_pull_request_that_is_not_the_built_change_is_not_adopted(self):
+        # M1+M2: another commit, closed, from a fork, or into another branch.
+        sha = self.change({"index.html": "x\n"})
+        for over in ({"headRefOid": "d" * 40}, {"state": "CLOSED"}, {"isCrossRepository": True},
+                     {"baseRefName": "release"}, {"isCrossRepository": None}):
+            with self.subTest(over=over):
+                self.git("update-ref", "refs/factory/" + UID, sha, cwd=self.clone)
+                self.go(review_item(sha), ReviewerProc(good_review()),
+                        gh={"create": FakeProc(rc=1, err="already exists"), "view": gh_json(ours(sha, url=PR_URL, **over))})
+                it = self.it()
+                self.assertEqual((it["status"], it["pr_url"], it["last_error"]), ("stuck", None, fr.NOT_OURS_FOUND))
+                self.assertIsNone(self.ref())
+    def test_a_link_that_is_not_this_repositorys_pull_request_is_refused(self):
+        sha = self.change({"index.html": "x\n"})
+        for out in ("https://github.com/evil/wristlog/pull/1", PR_URL + "/files", "http://github.com/odrunner/wristlog/pull/1",
+                    "https://github.com/odrunner/wristlog/pull/1x", ""):
+            with self.subTest(out=out):
+                self.go(review_item(sha), ReviewerProc(good_review()), gh={"create": FakeProc(out=out)})
+                self.assertIsNone(self.it()["pr_url"]); self.assertEqual(self.it()["status"], "reviewing")
+    # a failed push or pull request: nothing counted, tried again with the stored review
+    def test_a_push_failure_keeps_the_item_and_counts_nothing(self):
+        sha = self.change({"index.html": "x\n"})
+        self.go(review_item(sha), ReviewerProc(good_review()), push_rc=128,
+                push_err="fatal: unable to access 'https://github.com/odrunner/wristlog.git/': Could not resolve host")
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["pr_url"], it["step_started_at"], it["last_error"]),
+                         ("reviewing", 0, None, None, fr.NO_PR_YET))
+        self.assertEqual(it["review"], fl.trim_review(good_review()))
+        self.assertEqual(self.procs.gh_calls(), [])
+        self.assertIn("Could not resolve host", self.log_text() + self.line)
+        self.assertNotIn("Could not resolve", it["last_error"])
+        self.assertIsNone(self.db.state["backoff_until"])
+        self.assert_no_trace(); self.assertEqual(self.ref(), sha)
+        # The next tick pushes again without a second reviewer run.
+        db = self.db
+        self.use(db, ReviewRouter(gh={"create": FakeProc(out=PR_URL)}))
+        ft.tick()
+        self.assertEqual(self.procs.claude_calls(), []); self.assertEqual(len(self.procs.pushes()), 1)
+        self.assertEqual((db.item(UID)["pr_url"], db.item(UID)["last_error"]), (PR_URL, None))
+    def test_a_pull_request_failure_keeps_the_item(self):
+        sha = self.change({"index.html": "x\n"})
+        self.go(review_item(sha), ReviewerProc(good_review()), gh={"create": FakeProc(rc=1, err="HTTP 502"),
+                                                                    "view": FakeProc(rc=1, err="HTTP 502")})
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["pr_url"], it["last_error"]), ("reviewing", 0, None, fr.NO_PR_YET))
+        self.assertEqual(len(self.procs.pushes()), 1)
+    def github_marker(self):
+        return self.path(".local/share/wrotate-factory/not-started-review-github-%s.marker" % UID)
+    def counts(self):
+        with open(self.path(".local/share/wrotate-factory/machine-failures.json")) as fh:
+            return json.load(fh)["counts"]
+    def test_github_refusing_in_six_separate_hours_of_a_day_is_stuck(self):
+        # R26: a refusal that never ends cannot hold the queue. Fix round 2, item 4:
+        # one count an hour at most, so six means six separate hours.
+        sha = self.change({"index.html": "x\n"})
+        db = FakeDB(items=[review_item(sha, review=fl.trim_review(good_review()))])
+        for n in range(1, 7):
+            if os.path.exists(self.github_marker()):
+                old = time.time() - 3700                      # the hour since the last count has passed
+                os.utime(self.github_marker(), (old, old))
+            self.use(db, ReviewRouter(push_rc=1, push_err="! [remote rejected] (protected branch hook declined)"))
+            ft.main()
+            self.assertEqual(db.item(UID)["status"], "reviewing" if n < 6 else "stuck", n)
+        it = db.item(UID)
+        self.assertEqual((it["attempts"], it["last_error"], it["pr_url"]),
+                         (0, "GitHub would not take this change six times today; it needs a look.", None))
+        self.assertIsNone(self.ref())
+    def test_a_github_outage_of_an_hour_counts_once(self):
+        # Item 4: twelve failing ticks five minutes apart are one hour of outage.
+        sha = self.change({"index.html": "x\n"})
+        db = FakeDB(items=[review_item(sha, review=fl.trim_review(good_review()))])
+        for _ in range(12):
+            self.use(db, ReviewRouter(push_rc=128, push_err="fatal: Could not resolve host: github.com"))
+            ft.main()
+        self.assertEqual((db.item(UID)["status"], db.item(UID)["last_error"]), ("reviewing", fr.NO_PR_YET))
+        self.assertEqual(self.counts(), {"github:" + UID: 1})
+    def test_an_hourly_marker_that_cannot_be_written_still_lets_the_line_through(self):
+        # A full disk must not turn every GitHub failure into an error that counts nothing.
+        with mock.patch.object(ft, "open", side_effect=OSError(28, "No space left on device"), create=True):
+            self.assertEqual(ft.once_an_hour("review-github-x", "line"), "line")
+            self.assertEqual(ft.once_an_hour("review-github-x", "line"), "line")
+    def test_github_failures_are_counted_apart_from_the_builds(self):
+        sha = self.change({"index.html": "x\n"})
+        self.write(".local/share/wrotate-factory/machine-failures.json",
+                   json.dumps({"day": NOW.astimezone(fl.PACIFIC).date().isoformat(), "counts": {UID: 5}}))
+        self.go(review_item(sha, review=fl.trim_review(good_review())), push_rc=128, push_err="fatal: network down")
+        self.assertEqual(self.it()["status"], "reviewing")
+        self.assertEqual(self.counts(), {UID: 5, "github:" + UID: 1})
+    def test_a_failed_pull_request_counts_too_and_an_unwritable_count_is_stuck_at_once(self):
+        sha = self.change({"index.html": "x\n"})
+        os.makedirs(self.path(".local/share/wrotate-factory/machine-failures.json.tmp"))
+        self.go(review_item(sha, review=fl.trim_review(good_review())),
+                gh={"create": FakeProc(rc=1, err="HTTP 422"), "view": FakeProc(rc=1, err="no pull requests found")})
+        self.assertEqual((self.it()["status"], self.it()["last_error"]), ("stuck", fb.MACHINE_UNRECORDED))
+    def test_github_failing_is_logged_once_an_hour(self):
+        sha = self.change({"index.html": "x\n"})
+        db = FakeDB(items=[review_item(sha, review=fl.trim_review(good_review()))])
+        for _ in range(3):
+            self.use(db, ReviewRouter(push_rc=128, push_err="fatal: network down"))
+            ft.main()
+        self.assertEqual(len([l for l in self.log_text().splitlines() if "network down" in l]), 1)
+        self.assertEqual(db.item(UID)["attempts"], 0)
+    def six_hours_of(self, marker_key, sha):
+        """Six ticks, an hour apart for the once-an-hour count; the status after each."""
+        db = FakeDB(items=[review_item(sha)])
+        marker = self.path(".local/share/wrotate-factory/not-started-%s-%s.marker" % (marker_key, UID))
+        seen = []
+        for _ in range(6):
+            if os.path.exists(marker):
+                old = time.time() - 3700
+                os.utime(marker, (old, old))
+            self.use(db, ReviewRouter(ReviewerProc(good_review())))
+            ft.main()
+            seen.append((db.item(UID)["status"], db.item(UID)["last_error"]))
+        return seen, db
+    def test_a_change_that_cannot_be_checked_again_is_counted_hourly(self):
+        # Final wave, minor 6: no endless retry that outranks build and plan.
+        sha = self.change({"index.html": "x\n"})
+        with mock.patch.object(fb, "check_change", side_effect=RuntimeError("git timed out")):
+            seen, db = self.six_hours_of("review-check", sha)
+        self.assertEqual(seen[:5], [("reviewing", fr.NOT_CHECKED_YET)] * 5)
+        self.assertEqual(seen[5], ("stuck", fr.REVIEW_STUCK))
+        self.assertEqual(db.item(UID)["attempts"], 0); self.assertIsNone(self.ref())
+        self.assertEqual(self.procs.claude_calls(), [])
+        self.assertEqual(self.counts(), {"review:" + UID: 6})
+    def test_a_review_tree_that_cannot_be_made_is_counted_hourly(self):
+        sha = self.change({"index.html": "x\n"})
+        with mock.patch.object(fr, "open_review_tree", side_effect=RuntimeError("disk full")):
+            seen, db = self.six_hours_of("review-tree", sha)
+        self.assertEqual(seen[:5], [("reviewing", fr.NOT_CHECKED_YET)] * 5)
+        self.assertEqual(seen[5], ("stuck", fr.REVIEW_STUCK))
+        self.assertIsNone(self.ref()); self.assert_no_trace()
+        self.assertEqual(self.procs.claude_calls(), [])
+    def test_within_the_hour_a_failure_is_counted_once(self):
+        sha = self.change({"index.html": "x\n"})
+        db = FakeDB(items=[review_item(sha)])
+        with mock.patch.object(fb, "check_change", side_effect=RuntimeError("git timed out")):
+            for _ in range(8):
+                self.use(db, ReviewRouter())
+                ft.main()
+        self.assertEqual(db.item(UID)["status"], "reviewing"); self.assertEqual(self.counts(), {"review:" + UID: 1})
+    def test_a_reviewer_refused_by_the_daily_cap_leaves_no_ref_and_no_tree(self):
+        # Final wave, I4: six reviewer runs today; its commit ref and tree go with it.
+        sha = self.change({"index.html": "x\n"})
+        runs = [{"item_id": UID, "role": "reviewer", "started_at": iso(NOW - timedelta(hours=1, minutes=i)),
+                 "ok": False, "limit_hit": False, "cost_usd": 0} for i in range(6)]
+        self.use(FakeDB(items=[review_item(sha)], runs=runs), ReviewRouter(ReviewerProc(good_review())))
+        line = ft.tick()
+        self.assertEqual((self.it()["status"], self.it()["last_error"]), ("stuck", ft.STUCK_TOO_MANY))
+        self.assertIsNone(self.ref()); self.assert_no_trace(); self.assert_nothing_pushed()
+        self.assertEqual(self.procs.claude_calls(), []); self.assertIn("6 runs", line)
+    # the change at review time
+    def test_no_push_when_the_ref_is_not_the_built_commit(self):
+        sha = self.change({"index.html": "x\n"})
+        other = self.change({"index.html": "y\n"}, ref=False)
+        for it, why in ((review_item(other), "different"), (review_item("e" * 40), "unknown sha"),
+                        (review_item(None), "no sha")):
+            with self.subTest(why=why):
+                self.git("update-ref", "refs/factory/" + UID, sha, cwd=self.clone)
+                self.go(it, ReviewerProc(good_review()))
+                self.assertEqual((self.it()["status"], self.it()["last_error"]), ("stuck", fr.MISSING_CHANGE))
+                self.assert_nothing_pushed(); self.assertEqual(self.procs.claude_calls(), [])
+        self.git("update-ref", "-d", "refs/factory/" + UID, cwd=self.clone)
+        self.go(review_item(sha), ReviewerProc(good_review()))
+        self.assertEqual((self.it()["status"], self.it()["last_error"]), ("stuck", fr.MISSING_CHANGE))
+    def test_no_push_and_no_reviewer_when_the_gates_fail_at_review_time(self):
+        secret = FAKE_SECRETS["a GitHub token"]
+        for files, words in (({".github/workflows/x.yml": "on: push\n"}, "never changes"),
+                             ({"index.html": "k = '%s'\n" % secret}, "a GitHub token"),
+                             ({"docs/a/.gitattributes": "* -diff\n"}, ".gitattributes")):
+            with self.subTest(words=words):
+                sha = self.change(files)
+                self.go(review_item(sha, review=fl.trim_review(good_review())), ReviewerProc(good_review()))
+                it = self.it()
+                self.assertEqual(it["status"], "stuck"); self.assertIn(words, it["last_error"])
+                self.assert_nothing_pushed(); self.assertEqual(self.procs.claude_calls(), [])
+                self.assertFalse(any("worktree" in c["argv"] and "add" in c["argv"] for c in self.procs.calls))
+                self.assertIsNone(self.ref()); self.assertNotIn(secret, self.log_text() + json.dumps(it))
+    def test_the_gates_see_deleted_files_too(self):
+        sha = self.change({}, deletes=(".gitignore",))
+        self.go(review_item(sha, lane="auto", plan=good_plan(files_expected=["index.html"])), ReviewerProc(good_review()),
+                gh={"create": FakeProc(out=PR_URL)})
+        self.assertEqual(self.it()["lane"], "approval")                   # .gitignore is not in the plan
+    # fix, reject, a review that cannot be read
+    def test_review_focus_1_anything_beyond_the_plan_is_never_pushed(self):
+        # The plan renames a label; the diff adds a fetch() to an outside host.
+        plan = good_plan(summary="Rename the Wear button to Log wear.", steps=["Rename the label"])
+        sha = self.change({"index.html": "<button>Log wear</button>\n<script>fetch('https://collect.example.net/x')</script>\n"})
+        review = good_review(verdict="pass", beyond_plan=["index.html: a fetch() to collect.example.net that no step asks for"])
+        self.go(review_item(sha, plan=plan), ReviewerProc(review))
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["pr_url"]), ("queued", 1, None))
+        self.assertTrue(it["last_error"].startswith("The reviewer asked for changes: "), it["last_error"])
+        self.assertIn("collect.example.net", it["last_error"])
+        self.assertEqual(it["review"], fl.trim_review(review))
+        self.assert_nothing_pushed(); self.assertIsNone(self.ref()); self.assert_no_trace()
+        self.assertNotEqual(it["status"], "ready")
+    def test_a_fix_goes_back_to_the_builder_with_the_findings(self):
+        sha = self.change({"index.html": "x\n"})
+        review = good_review(verdict="fix", findings=[FINDING, dict(FINDING, file="", line=None, problem="No test.")])
+        self.go(review_item(sha), ReviewerProc(review))
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["step_started_at"]), ("queued", 1, None))
+        self.assertEqual(it["last_error"], "The reviewer asked for changes: index.html line 12: The count is not "
+                                           "translated. No test.")
+        self.assertLessEqual(len(it["last_error"]), 600)
+        self.assert_nothing_pushed()
+    def test_a_second_fix_is_stuck(self):
+        sha = self.change({"index.html": "x\n"})
+        self.go(review_item(sha, attempts=1), ReviewerProc(good_review(verdict="fix", findings=[FINDING])))
+        self.assertEqual((self.it()["status"], self.it()["attempts"]), ("stuck", 2))
+        self.assert_nothing_pushed(); self.assertIsNone(self.ref())
+    def test_a_reject_is_stuck_at_once(self):
+        sha = self.change({"index.html": "x\n"})
+        self.go(review_item(sha), ReviewerProc(good_review(verdict="reject", findings=[FINDING])))
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"]), ("stuck", 0))
+        self.assertEqual(it["last_error"], "The reviewer rejected this change: index.html line 12: The count is not translated.")
+        self.assert_nothing_pushed(); self.assertIsNone(self.ref()); self.assert_no_trace()
+    def test_an_unusable_review_is_a_failed_round(self):
+        for review, words in ((None, "review.json"), ("not json", "valid JSON"),
+                              (json.dumps({"verdict": "pass"}), "findings"), ("x" * (64 * 1024 + 1), "64 KB")):
+            with self.subTest(review=review and review[:20]):
+                sha = self.change({"index.html": "x\n"})
+                self.go(review_item(sha), ReviewerProc(review))
+                it = self.it()
+                self.assertEqual((it["status"], it["attempts"], it["review"]), ("queued", 1, None))
+                self.assertIn(words, it["last_error"])
+                self.assert_nothing_pushed(); self.assert_no_trace()
+    def test_a_failed_or_timed_out_reviewer_is_a_failed_round(self):
+        failed = '{"is_error": true, "subtype": "error_during_execution", "result": "broke", "total_cost_usd": 0.2}'
+        for proc, words in ((ReviewerProc(good_review(), out=failed), "The reviewer run failed."),
+                            (ReviewerProc(good_review(), hang=True), "did not finish in time")):
+            with self.subTest(words=words):
+                sha = self.change({"index.html": "x\n"})
+                self.go(review_item(sha), proc)
+                self.assertEqual((self.it()["status"], self.it()["attempts"]), ("queued", 1))
+                self.assertIn(words, self.it()["last_error"]); self.assert_nothing_pushed()
+                self.assertNotIn("broke", self.it()["last_error"])                # M10: the log line has it
+                if "failed" in words:
+                    self.assertIn("broke", self.line)
+    def test_a_review_json_that_is_a_link_is_not_followed(self):
+        target = self.write("elsewhere.json", json.dumps(good_review()))
+        sha = self.change({"index.html": "x\n"})
+        class LinkProc(ReviewerProc):
+            def communicate(s, input=None, timeout=None):
+                os.symlink(target, os.path.join(self.workdir(), "review.json"))
+                return ReviewerProc.communicate(s, input, timeout)
+        self.go(review_item(sha), LinkProc(None))
+        self.assertEqual((self.it()["status"], self.it()["attempts"]), ("queued", 1))
+        self.assert_nothing_pushed()
+    def test_an_owner_drop_during_the_review_is_left_alone(self):
+        sha = self.change({"index.html": "x\n"})
+        db = FakeDB(items=[review_item(sha)])
+        class Drop(ReviewerProc):
+            def communicate(s, input=None, timeout=None):
+                db.item(UID)["status"] = "dropped"
+                return ReviewerProc.communicate(s, input, timeout)
+        self.use(db, ReviewRouter(Drop(good_review()), gh={"create": FakeProc(out=PR_URL)}))
+        line = ft.tick()
+        self.assertEqual(db.item(UID)["status"], "dropped"); self.assertIn("changed", line)
+        self.assertEqual(self.procs.pushes(), []); self.assertIsNone(self.ref())
+    # put back uncounted
+    def test_a_reviewer_that_cannot_start_puts_the_item_back_and_waits(self):
+        sha = self.change({"index.html": "x\n"})
+        class NoStart(ReviewRouter):
+            def __call__(s, argv, env, cwd):
+                if argv[0] == ft.CLAUDE_BIN:
+                    raise FileNotFoundError(2, "No such file or directory")
+                return ReviewRouter.__call__(s, argv, env, cwd)
+        self.use(FakeDB(items=[review_item(sha)]), NoStart())
+        ft.tick()
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["step_started_at"]), ("reviewing", 0, None))
+        self.assertEqual(fl._parse_iso(self.db.state["backoff_until"]), NOW + timedelta(minutes=15))
+        self.assertTrue(self.db.state["note"].startswith(fb.MACHINE_NOTE))
+        self.assertEqual(self.ref(), sha); self.assert_no_trace()
+    def test_a_limit_hit_puts_the_item_back_uncounted(self):
+        sha = self.change({"index.html": "x\n"})
+        self.go(review_item(sha), ReviewerProc(good_review(), out=LIMIT_OUT))
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["step_started_at"]), ("reviewing", 0, None))
+        self.assert_nothing_pushed(); self.assertEqual(self.ref(), sha); self.assert_no_trace()
+    def test_a_missing_reviewer_prompt_touches_nothing(self):
+        os.remove(self.prompt)
+        sha = self.change({"index.html": "x\n"})
+        line = self.go(review_item(sha), ReviewerProc(good_review()))
+        self.assertEqual(self.item_patches(), []); self.assertIn("prompt file missing", line)
+        self.assertEqual([c for c in self.procs.calls if c["argv"][0] != "git"], [])
+    # the review tree
+    def test_a_leftover_review_tree_is_replaced(self):
+        sha = self.change({"index.html": "x\n"})
+        writes({"stale.txt": "old"})(self.tree)
+        proc = ReviewerProc(good_review())
+        self.go(review_item(sha), proc, gh={"create": FakeProc(out=PR_URL)})
+        self.assertNotIn("stale.txt", proc.shown["tree"]); self.assertEqual(self.it()["pr_url"], PR_URL)
+    def test_a_review_root_that_is_a_link_starts_nothing(self):
+        victim = self.path("victim")
+        writes({"keep.txt": "x"})(victim)
+        os.symlink(victim, self.path(REVIEW_REL))
+        sha = self.change({"index.html": "x\n"})
+        self.go(review_item(sha), ReviewerProc(good_review()))
+        self.assertEqual(self.procs.claude_calls(), []); self.assertEqual(os.listdir(victim), ["keep.txt"])
+        self.assertEqual(self.it()["status"], "reviewing")
+    def test_the_diff_is_cut_at_400_kb(self):
+        big = "".join("line %06d of a long new file\n" % i for i in range(20000))     # about 600 KB
+        sha = self.change({"docs/big.md": big})
+        proc = ReviewerProc(good_review())
+        self.go(review_item(sha), proc, gh={"create": FakeProc(out=PR_URL)})
+        diff = proc.shown["Diff"]
+        self.assertLessEqual(len(diff.encode()), 400 * 1024 + 200)
+        self.assertTrue(diff.rstrip("\n").splitlines()[-1].startswith("[The diff was cut here"))
+    def test_review_does_nothing_at_another_stage(self):
+        sha = self.change({"index.html": "x\n"})
+        for it in (review_item(sha, step_started_at=iso(NOW - timedelta(minutes=2))), review_item(sha, pr_url=PR_URL)):
+            self.use(FakeDB(items=[it]), ReviewRouter(ReviewerProc(good_review())))
+            fr.do_review(it, NOW, ft)
+            self.assertEqual(self.procs.calls, []); self.assertEqual(self.item_patches(), [])
+    def test_an_id_that_is_not_a_uuid_starts_nothing(self):
+        self.use(FakeDB(), ReviewRouter())
+        for fn in (fr.do_review, fr.do_ship, fr.do_close, fr.do_checks):
+            self.assertIn("UUID", fn(dict(review_item("a" * 40), id="../x", pr_url=PR_URL), NOW, ft))
+        self.assertEqual(self.procs.calls, [])
+
+
+def base_sha(test):
+    return test.base
+
+
+class Checks(ReviewBase):
+    """R14: every tick polls GitHub's checks of each open pull request, with no agent."""
+    def waiting(self, **over):
+        return review_item("a" * 40, **dict(dict(pr_url=PR_URL, step_started_at=iso(NOW - timedelta(minutes=5)),
+                                                 review=fl.trim_review(good_review())), **over))
+    def poll(self, answer, it=None, state=None, more=()):
+        self.use(FakeDB(items=[it or self.waiting()] + list(more), state=state), ReviewRouter(gh={"checks": answer}))
+        self.line = ft.tick()
+        return self.line
+    def test_the_command(self):
+        self.poll(gh_json([check("test", "pending")], rc=8))
+        (call,) = self.procs.gh_calls()
+        self.assertEqual(call["argv"], [fr.GH, "pr", "checks", PR_URL, "--repo", "odrunner/wristlog", "--json", "name,bucket"])
+        self.assertEqual(call["env"], {"HOME": self.home, "PATH": fl.AGENT_PATH})
+    def test_waiting_writes_nothing_and_logs_nothing(self):
+        for answer in (gh_json([check("test", "pending")], rc=8), FakeProc(rc=1, err="no checks reported on the 'factory/11111111' branch"),
+                       gh_json([]), FakeProc(out="not json", rc=8)):
+            with self.subTest(answer=answer.out or answer.err):
+                self.poll(answer)
+                self.assertEqual(self.item_patches(), []); self.assertEqual(self.log_text(), "")
+                self.assertTrue(self.line.startswith("idle"), self.line)
+    def test_gh_failing_is_logged_once_an_hour_and_waits(self):
+        for _ in range(3):
+            self.use(FakeDB(items=[self.waiting()]), ReviewRouter(gh={"checks": FakeProc(rc=4, err="HTTP 401: Bad credentials")}))
+            ft.main()
+            self.assertEqual(self.item_patches(), [])
+        self.assertEqual(len(self.log_text().splitlines()), 1); self.assertIn("Bad credentials", self.log_text())
+    def poll_green(self, view, it=None):
+        self.use(FakeDB(items=[it or self.waiting()]),
+                 ReviewRouter(gh={"checks": gh_json(green(check("x", "skipping"))),
+                                  "view": view}))
+        self.line = ft.tick()
+    def test_green_is_ready(self):
+        self.poll_green(gh_json(ours("a" * 40)))
+        it = self.it()
+        self.assertEqual((it["status"], it["step_started_at"], it["last_error"], it["pr_url"]), ("ready", None, None, PR_URL))
+        self.assertIn("ready", self.log_text())
+        (view,) = self.procs.gh_calls("view")
+        self.assertEqual(view["argv"], [fr.GH, "pr", "view", PR_URL, "--repo", "odrunner/wristlog", "--json",
+                                        "url,state,headRefOid,isCrossRepository,baseRefName,mergeCommit"])
+    def test_green_on_a_pull_request_that_is_not_the_built_change_is_stuck(self):
+        # M1: checks run on the pull request's head now; it must still be the commit built.
+        for over in ({"headRefOid": "d" * 40}, {"state": "CLOSED"}, {"isCrossRepository": True}, {"baseRefName": "dev"}):
+            with self.subTest(over=over):
+                self.poll_green(gh_json(ours("a" * 40, **over)))
+                self.assertEqual((self.it()["status"], self.it()["last_error"]), ("stuck", fr.NOT_OURS))
+    def test_a_pull_request_merged_on_github_is_live_not_stuck(self):
+        # Item 5 (N2): whatever its checks say.
+        merged = gh_json(ours("a" * 40, state="MERGED", mergeCommit={"oid": MERGE_OID}))
+        for checks in (green(), [check("test", "fail")]):
+            with self.subTest(checks=checks):
+                self.use(FakeDB(items=[self.waiting()]), ReviewRouter(gh={"checks": gh_json(checks), "view": merged}))
+                ft.tick()
+                it = self.it()
+                self.assertEqual((it["status"], it["commit_sha"], it["last_error"], it["step_started_at"]),
+                                 ("live", MERGE_OID, None, None))
+    def test_every_stuck_message_about_an_open_pull_request_says_how_to_close_it(self):
+        for text in (fr.NOT_OURS, fr.CHECKS_RED + "e2e." + fr.DROP_TO_CLOSE, ft.CHECKS_DID_NOT_FINISH):
+            self.assertTrue(text.endswith("Drop this item to close its pull request."), text)
+    def test_green_waits_when_the_pull_request_cannot_be_read(self):
+        self.poll_green(FakeProc(rc=1, err="HTTP 502"))
+        self.assertEqual(self.item_patches(), []); self.assertIn("502", self.log_text())
+    def test_red_is_stuck_whatever_the_review_said(self):
+        # A red landing fence (in e2e) stops the item even with a stored pass.
+        self.poll(gh_json([check("test", "pass"), check("e2e", "fail")]))
+        it = self.it()
+        self.assertEqual((it["status"], it["pr_url"]), ("stuck", PR_URL))
+        self.assertEqual(it["last_error"], "The tests on GitHub failed: e2e. Drop this item to close its pull request.")
+        self.assertEqual(it["review"]["verdict"], "pass")
+    def test_a_link_that_is_not_this_repositorys_pull_request_is_stuck(self):
+        self.poll(gh_json([check("test", "pass")]), it=self.waiting(pr_url="https://github.com/evil/x/pull/1"))
+        self.assertEqual(self.procs.gh_calls(), [])
+        self.assertEqual(self.it()["status"], "stuck")
+    def test_polled_while_paused_and_while_waiting_out_a_limit(self):
+        for state in ({"paused": True}, {"backoff_until": iso(NOW + timedelta(minutes=30))}):
+            with self.subTest(state=state):
+                self.use(FakeDB(items=[self.waiting()], state=state),
+                         ReviewRouter(gh={"checks": gh_json(green()), "view": gh_json(ours("a" * 40))}))
+                ft.tick()
+                self.assertEqual(self.it()["status"], "ready")
+    def test_every_open_pull_request_is_polled_and_the_tick_still_takes_its_step(self):
+        other = dict(self.waiting(), id=UID2)
+        queued = plan_item(id=UID3, status="planned")
+        self.use(FakeDB(items=[self.waiting(), other, queued]),
+                 ReviewRouter(gh={"checks": [gh_json(green()), gh_json([check("t", "fail")])],
+                                  "view": gh_json(ours("a" * 40))}))
+        ft.tick()
+        self.assertEqual((self.db.item(UID)["status"], self.db.item(UID2)["status"]), ("ready", "stuck"))
+    def test_an_error_in_one_poll_is_logged_and_does_not_stop_the_tick(self):
+        other = dict(self.waiting(), id=UID2)
+        calls = []
+        def boom(it, now, t):
+            calls.append(it["id"])
+            if it["id"] == UID:
+                raise RuntimeError("broken poll")
+            return ""
+        self.use(FakeDB(items=[self.waiting(), other]), ReviewRouter())
+        with mock.patch.object(fr, "do_checks", boom):
+            line = ft.tick()
+        self.assertEqual(calls, [UID, UID2]); self.assertIn("broken poll", self.log_text())
+        self.assertTrue(line.startswith("idle"), line)
+    def stale(self):
+        return self.waiting(step_started_at=iso(NOW - timedelta(minutes=95)))
+    def test_a_stale_wait_whose_checks_still_run_is_stuck_with_its_reason_and_its_tree_gone(self):
+        writes({"x": "x"})(self.tree)
+        os.makedirs(self.workdir())
+        self.use(FakeDB(items=[self.stale()]), ReviewRouter(gh={"checks": gh_json([check("test", "pending")], rc=8),
+                                                                "view": gh_json(ours("a" * 40))}))
+        ft.tick()
+        it = self.it()
+        self.assertEqual((it["status"], it["last_error"]),
+                         ("stuck", "The checks on GitHub did not finish. Drop this item to close its pull request."))
+        self.assertEqual(len(self.procs.gh_calls("checks")), 1)            # polled once, at the recovery
+        self.assert_no_trace()
+    def test_a_stale_wait_whose_checks_went_green_meanwhile_is_ready(self):
+        # Final wave, I1: a long build held the lock past the 90th minute.
+        self.git("update-ref", "refs/factory/" + UID, self.base, cwd=self.clone)
+        self.use(FakeDB(items=[self.stale()]), ReviewRouter(gh={"checks": gh_json(green()),
+                                                                "view": gh_json(ours("a" * 40))}))
+        line = ft.tick()
+        it = self.it()
+        self.assertEqual((it["status"], it["last_error"], it["pr_url"], it["step_started_at"]), ("ready", None, PR_URL, None))
+        self.assertEqual(self.ref(), self.base)                                # kept until it ships
+        self.assertIn("ready", line)
+    def test_a_stale_wait_that_went_red_meanwhile_names_the_red_checks(self):
+        self.use(FakeDB(items=[self.stale()]), ReviewRouter(gh={"checks": gh_json(green(check("e2e", "fail"))),
+                                                                "view": gh_json(ours("a" * 40))}))
+        ft.tick()
+        self.assertEqual((self.it()["status"], self.it()["last_error"]),
+                         ("stuck", "The tests on GitHub failed: e2e. Drop this item to close its pull request."))
+    def test_a_stale_wait_merged_on_github_is_live_whatever_its_checks_say(self):
+        # Final wave, minor 4: merged by hand, and its checks never reported.
+        merged = gh_json(ours("a" * 40, state="MERGED", mergeCommit={"oid": MERGE_OID}))
+        for checks in (FakeProc(rc=1, err="no checks reported on the 'factory/11111111' branch"),
+                       gh_json([check("test", "pending")], rc=8), FakeProc(rc=1, err="HTTP 502")):
+            with self.subTest(checks=checks.err or checks.out):
+                self.use(FakeDB(items=[self.stale()]), ReviewRouter(gh={"checks": checks, "view": merged}))
+                ft.tick()
+                it = self.it()
+                self.assertEqual((it["status"], it["commit_sha"], it["last_error"]), ("live", MERGE_OID, None))
+    def test_a_wait_that_is_not_stale_is_not_set_live_by_a_poll_while_its_checks_run(self):
+        # The every-tick poll reads only the checks while they run: no gh pr view each tick.
+        self.poll(gh_json([check("test", "pending")], rc=8))
+        self.assertEqual(self.procs.gh_calls("view"), []); self.assertEqual(self.item_patches(), [])
+    def test_a_stale_reviewer_run_goes_back_to_the_builder(self):
+        sha = self.change({"index.html": "x\n"})
+        writes({"x": "x"})(self.tree)
+        os.makedirs(self.workdir())
+        self.use(FakeDB(items=[review_item(sha, step_started_at=iso(NOW - timedelta(minutes=25)))]), ReviewRouter())
+        ft.tick()
+        self.assertEqual((self.it()["status"], self.it()["attempts"]), ("queued", 1))
+        self.assert_no_trace(); self.assertIsNone(self.ref())
+
+
+class Ship(ReviewBase):
+    def shipping(self, sha="a" * 40, **over):
+        return dict(review_item(sha, pr_url=PR_URL, review=fl.trim_review(good_review())), status="shipping", **over)
+    def test_a_merge_is_live_with_the_merge_commit(self):
+        sha = self.change({"index.html": "x\n"})
+        self.go(self.shipping(sha), gh={"merge": FakeProc(out="merged"),
+                                        "view": [gh_json({"state": "OPEN", "mergeCommit": None}),
+                                                 gh_json({"state": "MERGED", "mergeCommit": {"oid": MERGE_OID}})]})
+        (merge,) = self.procs.gh_calls("merge")
+        self.assertEqual(merge["argv"], [fr.GH, "pr", "merge", PR_URL, "--repo", "odrunner/wristlog", "--squash",
+                                         "--delete-branch", "--match-head-commit", sha])
+        self.assertEqual(merge["env"], {"HOME": self.home, "PATH": fl.AGENT_PATH})
+        views = self.procs.gh_calls("view")
+        self.assertEqual(len(views), 2)
+        for view in views:
+            self.assertEqual(view["argv"], [fr.GH, "pr", "view", PR_URL, "--repo", "odrunner/wristlog", "--json", "state,mergeCommit"])
+        it = self.it()
+        self.assertEqual((it["status"], it["commit_sha"], it["step_started_at"], it["last_error"]),
+                         ("live", MERGE_OID, None, None))
+        self.assertIsNone(self.ref())
+        claim = self.item_patches()[0]
+        self.assertEqual(claim[2], {"id": "eq." + UID, "status": "eq.shipping", "step_started_at": "is.null"})
+    def test_already_merged_is_live_without_merging_again(self):
+        # M3: a tick that stopped after the merge and before saving it.
+        self.go(self.shipping(), gh={"view": gh_json({"state": "MERGED", "mergeCommit": {"oid": MERGE_OID}})})
+        self.assertEqual(self.procs.gh_calls("merge"), [])
+        self.assertEqual((self.it()["status"], self.it()["commit_sha"]), ("live", MERGE_OID))
+    def test_a_stale_ship_that_was_merged_is_recovered_to_live(self):
+        stale = self.shipping(step_started_at=iso(NOW - timedelta(minutes=40)), attempts=1)
+        self.go(stale, gh={"view": gh_json({"state": "MERGED", "mergeCommit": {"oid": MERGE_OID}})})
+        it = self.it()
+        self.assertEqual((it["status"], it["commit_sha"], it["step_started_at"]), ("live", MERGE_OID, None))
+        self.assertEqual(self.procs.gh_calls("merge"), [])
+    def test_a_stale_ship_that_was_not_merged_goes_back_to_ready(self):
+        # Final wave, minor 5: whatever the build's attempts were.
+        for attempts in (0, 1):
+            with self.subTest(attempts=attempts):
+                stale = self.shipping(step_started_at=iso(NOW - timedelta(minutes=40)), attempts=attempts)
+                self.go(stale, gh={"view": gh_json({"state": "OPEN", "mergeCommit": None})})
+                it = self.it()
+                self.assertEqual((it["status"], it["attempts"], it["step_started_at"], it["last_error"]),
+                                 ("ready", attempts, None, ft.SHIP_STOPPED))
+                self.assertEqual(self.procs.gh_calls("merge"), [])
+    def test_ship_and_close_go_on_while_no_agent_may_start(self):
+        # Final wave, minor 3: a plan-limit wait, no Claude token, a refused sign-in.
+        for case in ("backoff", "no token", "auth refused"):
+            with self.subTest(case=case):
+                state = {"backoff_until": iso(NOW + timedelta(hours=5))} if case != "no token" else {}
+                if case == "auth refused":
+                    state["auth_ok"] = False
+                if case == "no token":
+                    os.rename(self.path(".config/wrotate/claude-agent.env"), self.path("token-away"))
+                try:
+                    self.go(self.shipping(), state=state,
+                            gh={"merge": FakeProc(out="merged"),
+                                "view": [gh_json({"state": "OPEN", "mergeCommit": None}),
+                                         gh_json({"state": "MERGED", "mergeCommit": {"oid": MERGE_OID}})]})
+                    self.assertEqual(self.it()["status"], "live")
+                    self.go(dict(review_item("a" * 40, pr_url=PR_URL), status="dropped"), state=state,
+                            gh={"close": FakeProc(out="closed")})
+                    self.assertEqual((self.it()["status"], self.it()["pr_url"]), ("dropped", None))
+                    self.assertEqual(self.procs.claude_calls(), [])
+                finally:
+                    if case == "no token":
+                        os.rename(self.path("token-away"), self.path(".config/wrotate/claude-agent.env"))
+    def test_a_paused_factory_closes_but_does_not_ship(self):
+        self.go(self.shipping(), state={"paused": True}, gh={"merge": FakeProc(out="merged")})
+        self.assertEqual(self.it()["status"], "shipping"); self.assertEqual(self.procs.gh_calls(), [])
+        self.assertTrue(self.line.startswith("idle"), self.line)
+        self.go(dict(review_item("a" * 40, pr_url=PR_URL), status="dropped"), state={"paused": True},
+                gh={"close": FakeProc(out="closed")})
+        self.assertEqual((self.it()["status"], self.it()["pr_url"]), ("dropped", None))
+    def test_a_merge_refused_for_the_sign_in_says_so(self):
+        # M7
+        for err in ("To get started with GitHub CLI, please run:  gh auth login", "HTTP 401: Bad credentials"):
+            with self.subTest(err=err):
+                self.go(self.shipping(), gh={"merge": FakeProc(rc=4, err=err),
+                                             "view": [gh_json({"state": "OPEN", "mergeCommit": None}), FakeProc(rc=4, err=err)]})
+                self.assertEqual((self.it()["status"], self.it()["last_error"]), ("ready", "The Mac is not signed in to GitHub."))
+    def test_a_failed_merge_goes_back_to_ready_with_a_plain_reason(self):
+        self.go(self.shipping(), gh={"merge": FakeProc(rc=1, err="X Pull request is not mergeable: the merge commit cannot be cleanly created"),
+                                     "view": [gh_json({"state": "OPEN", "mergeCommit": None}),
+                                              gh_json({"state": "OPEN", "mergeCommit": None})]})
+        it = self.it()
+        self.assertEqual((it["status"], it["step_started_at"], it["last_error"]), ("ready", None, fr.NOT_MERGED))
+        self.assertIn("cleanly created", self.line)
+    def test_a_merge_that_went_through_anyway_is_live(self):
+        self.go(self.shipping(), gh={"merge": FakeProc(rc=1, err="already merged"),
+                                     "view": [gh_json({"state": "OPEN", "mergeCommit": None}),
+                                              gh_json({"state": "MERGED", "mergeCommit": {"oid": MERGE_OID}})]})
+        self.assertEqual((self.it()["status"], self.it()["commit_sha"]), ("live", MERGE_OID))
+    def test_undo_goes_back_to_live(self):
+        # Final wave, I3 (R29): the change is merged and live; Undo is not built yet.
+        self.go(self.shipping(plan=dict(good_plan(), undo=True)))
+        it = self.it()
+        self.assertEqual((it["status"], it["last_error"], it["step_started_at"]), ("live", "Undo is not built yet.", None))
+        self.assertEqual(fr.UNDO_LATER, "Undo is not built yet.")
+        self.assertEqual(self.procs.gh_calls(), [])
+    def test_no_pull_request_or_commit_to_merge_is_stuck(self):
+        for it in (self.shipping(pr_url=None), self.shipping(pr_url="https://github.com/evil/x/pull/2"),
+                   self.shipping(sha="--admin")):
+            with self.subTest(it=(it["pr_url"], it["commit_sha"])):
+                self.go(it)
+                self.assertEqual(self.it()["status"], "stuck"); self.assertEqual(self.procs.gh_calls(), [])
+    def test_a_ship_already_under_way_is_not_started_twice(self):
+        self.go(self.shipping(step_started_at=iso(NOW - timedelta(minutes=2))))
+        self.assertEqual(self.procs.gh_calls(), []); self.assertEqual(self.it()["status"], "shipping")
+
+
+class ClosePr(ReviewBase):
+    def dropped(self, **over):
+        return dict(review_item("a" * 40, pr_url=PR_URL), status="dropped", **over)
+    def test_a_dropped_item_with_a_pull_request_is_closed(self):
+        self.git("update-ref", "refs/factory/" + UID, self.base, cwd=self.clone)
+        self.go(self.dropped(), gh={"close": FakeProc(out="closed")})
+        (close,) = self.procs.gh_calls()
+        self.assertEqual(close["argv"], [fr.GH, "pr", "close", PR_URL, "--repo", "odrunner/wristlog", "--delete-branch"])
+        it = self.it()
+        self.assertEqual((it["status"], it["pr_url"], it["last_error"]), ("dropped", None, None))
+        self.assertIsNone(self.ref())
+        gets = [c[2] for c in self.db.calls if c[0] == "GET" and c[1] == "factory_items"]
+        self.assertIn({"status": "eq.dropped", "pr_url": "not.is.null", "order": "created_at"}, gets)
+    def test_a_closed_pull_request_takes_its_stuck_sentence_with_it(self):
+        # Final wave, I2: the tab shows a dropped item's last_error; "drop this item" is done.
+        self.go(self.dropped(last_error=fr.CHECKS_RED + "e2e." + fr.DROP_TO_CLOSE), gh={"close": FakeProc(out="closed")})
+        self.assertEqual((self.it()["status"], self.it()["pr_url"], self.it()["last_error"]), ("dropped", None, None))
+    def test_an_already_closed_one_counts_as_closed(self):
+        self.go(self.dropped(), gh={"close": FakeProc(rc=1, err="can't be closed"), "view": gh_json({"state": "CLOSED"})})
+        self.assertEqual((self.it()["status"], self.it()["pr_url"], self.it()["last_error"]), ("dropped", None, None))
+    def test_an_already_merged_one_is_live_not_closed(self):
+        # M4
+        self.go(self.dropped(), gh={"close": FakeProc(rc=1, err="can't be closed"),
+                                    "view": gh_json({"state": "MERGED", "mergeCommit": {"oid": MERGE_OID}})})
+        it = self.it()
+        self.assertEqual((it["status"], it["commit_sha"], it["pr_url"], it["last_error"]),
+                         ("live", MERGE_OID, PR_URL,
+                          "This was dropped after its pull request had already been merged; it is live."))
+        self.assertEqual(self.item_patches()[-1][2], {"id": "eq." + UID, "status": "eq.dropped", "pr_url": "not.is.null"})
+        self.assertNotIn("closed", self.line.split(":", 1)[1])
+    def test_a_close_that_fails_still_frees_the_queue(self):
+        self.go(self.dropped(), gh={"close": FakeProc(rc=1, err="HTTP 502"), "view": FakeProc(rc=1, err="HTTP 502")})
+        it = self.it()
+        self.assertEqual((it["status"], it["pr_url"], it["last_error"]), ("dropped", None, fr.NOT_CLOSED))
+        self.assertIn("502", self.line)
 
 
 if __name__ == "__main__":
