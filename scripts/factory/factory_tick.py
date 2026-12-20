@@ -6,8 +6,9 @@ PostgREST calls, asks factory_lib.next_action for the ONE next step, does it,
 and exits. Most ticks are idle and start no agent at all.
 
 Deployed copy: ~/.local/bin/wrotate-factory-tick.py with factory_lib.py,
-factory_plan.py and planner-settings.json beside it (launchd/TCC cannot read
-~/Documents). After editing, copy all four.
+factory_plan.py, factory_build.py, planner-settings.json and
+builder-settings.json beside it (launchd/TCC cannot read ~/Documents). After
+editing, copy them all.
 Agents run on the Claude plan token (~/.config/wrotate/claude-agent.env) only;
 their environment is built from nothing, so no API key can reach them.
 Tests: scripts/test-factory.py"""
@@ -28,9 +29,10 @@ from datetime import datetime, time, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import factory_lib as fl  # noqa: E402
 import factory_plan as fp  # noqa: E402
+import factory_build as fb  # noqa: E402
 
 # What this phase may start.
-CAN = frozenset({"recover", "plan"})
+CAN = frozenset({"recover", "plan", "build"})
 CLAUDE_BIN = "/opt/homebrew/bin/claude"
 # <role>-settings.json is deployed beside this file.
 SETTINGS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -145,10 +147,12 @@ def _set_state(fields: dict) -> None:
 # ── processes ─────────────────────────────────────────────────────────────────
 def popen(argv, env, cwd):
     """Every process the tick starts goes through here (tests replace it).
-    A new session = a new process group, so a timeout can kill all of it."""
+    A new session = a new process group, so all of it can be killed at the end.
+    Output that is not UTF-8 (a builder's binary file in a diff, an odd file
+    name) is read with a replacement character, never a crash."""
     return subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, env=env, cwd=cwd, text=True,
-                            start_new_session=True)
+                            errors="replace", start_new_session=True)
 
 
 def run_process(argv, env, cwd, input_text, timeout_s) -> dict:
@@ -156,17 +160,24 @@ def run_process(argv, env, cwd, input_text, timeout_s) -> dict:
     return wait_process(popen(argv, env, cwd), input_text, timeout_s)
 
 
+def _kill_group(pid) -> None:
+    try:
+        os.killpg(pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):   # gone, or an exited leader not reaped yet
+        pass
+
+
 def wait_process(proc, input_text, timeout_s) -> dict:
-    """Feed a started process its input and wait; on a timeout kill its whole group."""
+    """Feed a started process its input and wait; then kill its whole group,
+    whether it ended or timed out (R19 lock 1: nothing an agent started in its
+    group outlives its run; a child that left the group is stopped by the seal)."""
     try:
         out, err = proc.communicate(input_text, timeout=timeout_s)
+        _kill_group(proc.pid)
         return {"rc": proc.returncode, "out": out or "", "err": err or "",
                 "timed_out": False, "pid": proc.pid}
     except subprocess.TimeoutExpired:
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):   # gone, or an exited leader not reaped yet
-            pass
+        _kill_group(proc.pid)
         try:
             proc.communicate(timeout=10)
         except subprocess.TimeoutExpired:
@@ -230,13 +241,18 @@ def _fail(text: str) -> dict:
     return {"ok": False, "cost_usd": 0.0, "limit_hit": False, "text": text, "started": False}
 
 
-def _preflight(role):
+def _preflight(role, workdir=None):
     """Everything an agent needs before it can start: (argv, prompt template,
     token, None, None), or (None, None, None, why, reason) when something is
     missing; `reason` is a short key for the once-an-hour log line.
-    An unknown role raises ValueError."""
+    A builder's start names its folder (builder_argv): without `workdir` its
+    argv is None and only the rest is checked. An unknown role, or a folder the
+    builder's rules cannot name, raises ValueError."""
     settings = os.path.join(SETTINGS_DIR, f"{role}-settings.json")
-    argv = fl.agent_argv(role, CLAUDE_BIN, settings)
+    if role == "builder":
+        argv = None if workdir is None else fl.builder_argv(workdir, settings, claude_bin=CLAUDE_BIN)
+    else:
+        argv = fl.agent_argv(role, CLAUDE_BIN, settings)
     if not os.path.isfile(settings):
         return None, None, None, f"settings file missing: {settings}", "settings"
     prompt_file = os.path.join(_p("prompts"), f"{role}.md")
@@ -255,8 +271,9 @@ def _preflight(role):
 
 
 def run_agent(role, item, workdir, timeout_s, prompt_vars=None) -> dict:
-    """Run one headless agent on an item and record it in factory_runs."""
-    argv, template, token, why, _ = _preflight(role)           # ValueError for an unknown role
+    """Run one headless agent on an item and record it in factory_runs. A
+    builder's result also carries its raw stream record (`out`)."""
+    argv, template, token, why, _ = _preflight(role, workdir)  # ValueError for an unknown role
     if why:
         return _fail(why)
     plan = item.get("plan")
@@ -278,6 +295,8 @@ def run_agent(role, item, workdir, timeout_s, prompt_vars=None) -> dict:
     else:
         result = fl.parse_agent_result(proc["out"])
     result["started"] = True
+    if role == "builder":
+        result["out"] = proc["out"]
     rest("POST", "factory_runs", body={
         "item_id": item["id"], "role": role, "started_at": _iso(started), "finished_at": _iso(_now()),
         "cost_usd": result["cost_usd"], "ok": result["ok"], "limit_hit": result["limit_hit"]})
@@ -294,13 +313,14 @@ def _pacific_midnight_utc(now: datetime) -> str:
     return _iso(datetime.combine(day, time(0, 0), tzinfo=fl.PACIFIC))
 
 
-def _put_back(item_id, role, pre_status, in_status, why) -> None:
-    """In-step -> pre-step, attempts untouched; never over an owner's change."""
+def _put_back(item_id, role, pre_status, in_status, why) -> str:
+    """In-step -> pre-step, attempts untouched; never over an owner's change.
+    Returns the line for the log."""
     back = rest("PATCH", "factory_items", {"id": f"eq.{item_id}", "status": f"eq.{in_status}"},
                 {"status": pre_status, "step_started_at": None, "updated_at": _iso(_now())},
                 prefer="return=representation")
-    log_line(f"{role} {item_id}: {why}; " + ("put back to " + pre_status if back
-                                            else "not put back, its status changed meanwhile"))
+    return f"{role} {item_id}: {why}; " + ("put back to " + pre_status if back
+                                          else "not put back, its status changed meanwhile")
 
 
 def run_step(item, role, pre_status, in_status, workdir, prompt_vars=None) -> dict:
@@ -315,7 +335,7 @@ def run_step(item, role, pre_status, in_status, workdir, prompt_vars=None) -> di
     if in_status not in fl.ROLE_TIMEOUT_MIN:
         return {"claimed": False, "started": False, "why": f"{in_status!r} is not a step status"}
     try:
-        why = _preflight(role)[3]
+        why = _preflight(role, workdir)[3]
     except ValueError as e:
         why = str(e)
     if why:
@@ -347,15 +367,19 @@ def run_step(item, role, pre_status, in_status, workdir, prompt_vars=None) -> di
     else:
         result = run_agent(role, claimed[0], workdir, fl.ROLE_TIMEOUT_MIN[in_status] * 60, prompt_vars)
     if result.get("started") is False:
-        _put_back(item["id"], role, pre_status, in_status, "did not start (" + result["text"] + ")")
+        # Claimed and put back again on every tick until it can start: one line an hour.
+        line = once_an_hour("did-not-start", _put_back(item["id"], role, pre_status, in_status,
+                                                       "did not start (" + result["text"] + ")"))
+        if line:
+            log_line(line)
         return dict(result, claimed=True, why=result["text"])
     if result.get("limit_hit"):
-        _put_back(item["id"], role, pre_status, in_status, "hit the plan limit")
+        log_line(_put_back(item["id"], role, pre_status, in_status, "hit the plan limit"))
         hits = rest("GET", "factory_runs", {"started_at": "gte." + _pacific_midnight_utc(now),
                                             "limit_hit": "is.true", "select": "id"}) or []
         _set_state({"backoff_until": _iso(fl.backoff_until(max(len(hits), 1), now))})
     elif result.get("auth_refused"):
-        _put_back(item["id"], role, pre_status, in_status, "sign-in was refused")
+        log_line(_put_back(item["id"], role, pre_status, in_status, "sign-in was refused"))
         _set_state({"backoff_until": _iso(_now() + timedelta(minutes=AUTH_RETRY_MIN))})
     return dict(result, claimed=True)
 
@@ -402,7 +426,10 @@ def do_recover(item, now) -> str:
                   "last_error": note, "updated_at": _iso(now)}, prefer="return=representation")
     if not moved:
         return f"recover {item['id']}: skipped, its status changed meanwhile"
-    return f"recover {item['id']}: {item['status']} -> {status}; work folder {remove_workdir(item['id'])}"
+    line = f"recover {item['id']}: {item['status']} -> {status}; work folder {remove_workdir(item['id'])}"
+    if item["status"] == "building":            # its folder and any commit of the stopped round
+        line += "; build folder " + fb.forget_build(item["id"], sys.modules[__name__])
+    return line
 
 
 # ── the tick ──────────────────────────────────────────────────────────────────
@@ -479,11 +506,16 @@ def _db_down(e: Exception) -> str:
     return f"database unreachable: {type(e).__name__}: {_scrub(str(e))[:300]}"
 
 
+def _heartbeat(now: datetime) -> None:
+    """Both heartbeats: the local file (watched by the 9:15 cost email) and the row."""
+    with open(_p("heartbeat"), "w") as fh:
+        fh.write(_iso(now))
+    _set_state({"heartbeat_at": _iso(now)})
+
+
 def _tick_locked(now: datetime) -> str:
     try:
-        with open(_p("heartbeat"), "w") as fh:
-            fh.write(_iso(now))
-        _set_state({"heartbeat_at": _iso(now)})
+        _heartbeat(now)
         state = (rest("GET", "factory_state", {"id": "eq.1"}) or [{}])[0]
         items = rest("GET", "factory_items", {"status": "not.in.(live,dropped,stuck)",
                                               "order": "created_at"}) or []
@@ -510,6 +542,8 @@ def _tick_locked(now: datetime) -> str:
             return do_recover(found, now)
         if step["do"] == "plan":
             return fp.do_plan(found, now, sys.modules[__name__])
+        if step["do"] == "build":
+            return fb.do_build(found, now, sys.modules[__name__])
         return f"idle: {step['do']} is not built yet"
     except Exception as e:
         try:
@@ -525,6 +559,12 @@ def tick(now: datetime = None) -> str:
     os.makedirs(factory_dir(), exist_ok=True)
     os.makedirs(logs_dir(), exist_ok=True)
     if not take_lock():
+        # R10: a live tick holds the lock (a build runs up to 90 minutes). Beat
+        # for it, so the watch on the heartbeat does not call the factory dead.
+        try:
+            _heartbeat(now)
+        except Exception as e:
+            return _db_down(e)
         return ""
     try:
         return _tick_locked(now)

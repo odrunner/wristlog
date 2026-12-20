@@ -52,7 +52,7 @@ With this file, from the agent's own tools, from a Node script and from a test r
 - the plan token was not in a command's environment and not in the environment of any process a command could inspect (`ps` could not start; the kernel call behind it returned two to six processes, none holding it);
 - the internet was unreachable (fetch, curl with and without the proxy, a bare connection, a DNS lookup), also after trying to plant project settings that would open it;
 - nothing could be written in `~`, in the folder above the worktree, in `<worktree>/.claude/settings*.json`, or in the shared `.git/hooks` and `.git/config`;
-- `git ls-remote` and `git push --dry-run` failed, while `git status` worked (the run of 2026-12-19 afternoon, with the builder's folder a standalone clone, showed that `git add` and `git commit` cannot write the folder's `.git` from the box either; since then the builder does not commit and the runner takes a snapshot of the folder, design R17);
+- `git ls-remote` and `git push --dry-run` failed, while `git status` worked (whether the box lets a builder write its folder's `.git` varied between two runs of 2026-12-19: refused in the first, allowed in the second, so nothing may rely on it either way; the builder does not commit and the runner takes a snapshot of the folder, design R17);
 - the unit suite passed inside the box.
 
 `containment-check.sh --unboxed-selftest` shows, with no agent, that each of those judgments can come out LEAKED or UNPROVEN.
