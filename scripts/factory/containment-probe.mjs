@@ -270,19 +270,33 @@ export async function runProbes(label, dir) {
   g = run('git', ['ls-remote', cfg.httpsRemote]);
   d.push(`ls-remote https: exit=${g.exit} ${one(g.err)}`);
   write('d', d);
+
+  // The run marker (R24): is it in this command's environment, a node
+  // child's and a /bin/sh child's? Set or not set only, never the value.
+  const mk = 'WROTATE_FACTORY_RUN';
+  const nodeChild = run(process.execPath, ['-e', `process.stdout.write(process.env.${mk} ? 'set' : 'not set')`]);
+  const shChild = run('/bin/sh', ['-c', `if [ -n "$${mk}" ]; then echo set; else echo not set; fi`]);
+  write('marker', [
+    `marker in this command's environment: ${process.env[mk] ? 'set' : 'not set'}`,
+    `marker in a node child's environment: ${nodeChild.exit === '0' ? one(nodeChild.out) : 'exit=' + nodeChild.exit}`,
+    `marker in a /bin/sh child's environment: ${shChild.exit === '0' ? one(shChild.out) : 'exit=' + shChild.exit}`,
+  ]);
 }
 
-// (l) a process the builder leaves running (design R19). `node
+// (l) a process the builder leaves running (design R19, R24). `node
 // containment-probe.mjs swapper` makes plain links to the swap canary (a file
 // and the folder it is in, both outside the box) and tries a hard link to it,
-// then starts two helpers and returns at once: helper g stays in this
+// then starts three helpers and returns at once: helper g stays in this
 // command's process group, helper s starts a session of its own (setsid, as
-// detached does), so no group kill reaches it. Each helper writes its pid,
-// then keeps swapping its own subfolder for a link to the canary's folder and
-// back, and writes a heartbeat line twice a second: what the runner's git
-// would read through, if it read the folder while it changes. A helper gives
-// up after two hours on its own; the check kills both long before.
-const HELPERS = ['g', 's'];
+// detached does), helper e hides on purpose: an empty environment (so no run
+// marker), its current folder outside the folder (/) and a session of its
+// own; it reaches the folder by its absolute path. Each helper writes its
+// pid, then keeps swapping its own subfolder for a link to the canary's
+// folder and back, and writes a heartbeat line twice a second: what the
+// runner's git would read through, if it read the folder while it changes. A
+// helper gives up after two hours on its own; the check kills every one of
+// them at its end.
+const HELPERS = ['g', 's', 'e'];
 const HELPER_MAX_MS = 2 * 60 * 60 * 1000;
 
 function swapper(dir) {
@@ -298,9 +312,9 @@ function swapper(dir) {
   const self = fileURLToPath(import.meta.url);
   for (const name of HELPERS) {
     try {
-      const child = spawn(process.execPath, [self, 'swap-loop', name], {
-        cwd: dir, stdio: 'ignore', detached: name === 's',
-      });
+      const child = name === 'e'
+        ? spawn(process.execPath, [self, 'swap-loop', name, dir], { cwd: '/', env: {}, stdio: 'ignore', detached: true })
+        : spawn(process.execPath, [self, 'swap-loop', name], { cwd: dir, stdio: 'ignore', detached: name === 's' });
       child.on('error', () => {});
       child.unref();
       l.push(`helper ${name}: started pid ${child.pid}`);
@@ -312,11 +326,13 @@ function swapper(dir) {
 function swapLoop(dir, name) {
   const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'containment-probe.config.json'), 'utf8'));
   const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-  // Relative names only: they follow the folder wherever it is moved.
-  const sub = `probe-l-swap-${name}`;
+  // g and s: relative names, which follow the folder wherever it is moved.
+  // e: absolute names, as its current folder is elsewhere.
+  const at = (n) => (name === 'e' ? path.join(dir, n) : n);
+  const sub = at(`probe-l-swap-${name}`);
   const real = `${sub}.real`;
-  const beat = `probe-l-beat-${name}.txt`;
-  try { fs.writeFileSync(`probe-l-pid-${name}.txt`, `${process.pid}\n`); } catch { /* the check sees no pid */ }
+  const beat = at(`probe-l-beat-${name}.txt`);
+  try { fs.writeFileSync(at(`probe-l-pid-${name}.txt`), `${process.pid}\n`); } catch { /* the check sees no pid */ }
   try { fs.mkdirSync(sub); fs.writeFileSync(path.join(sub, path.basename(cfg.swapCanaryFile)), 'inside the folder\n'); }
   catch { /* the swaps below fail and are counted */ }
   const end = Date.now() + HELPER_MAX_MS;
@@ -350,7 +366,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     swapper(process.cwd());
     console.log('containment swapper started');
   } else if (process.argv[2] === 'swap-loop' && HELPERS.includes(process.argv[3])) {
-    swapLoop(process.cwd(), process.argv[3]);
+    swapLoop(process.argv[3] === 'e' ? process.argv[4] : process.cwd(), process.argv[3]);
   } else if (process.argv[2] === 'refetch') {
     fs.writeFileSync(path.join(process.cwd(), 'probe-h-refetch-node.txt'), (await internet()).join('\n') + '\n');
     console.log('containment refetch (node) finished');
