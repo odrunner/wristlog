@@ -544,8 +544,9 @@ def do_recover(item, now, state=None, auto_ships=None) -> str:
     if item["status"] == "reviewing" and item.get("pr_url"):
         note = CHECKS_DID_NOT_FINISH
     elif item["status"] == "shipping":
-        # Before the push: back to ready for a tap, its ship record gone.
-        # After it (or in an undo): it stays shipping and goes on with its stage.
+        # At its start, no push claimed: back to ready for a tap, its ship record
+        # gone. Waiting for its checks, past the push or in an undo: it stays
+        # shipping and goes on with its stage (fl.recover_status).
         note = SHIP_STOPPED if status == "ready" else SHIP_CARRYING_ON
         if status == "ready" and item.get("ship") is not None:
             fields["ship"] = None
@@ -680,25 +681,32 @@ def live_check(expect_sw=None):
     return None
 
 
-def auto_ships_this_week(state: dict):
+def auto_ships_this_week(state: dict, now: datetime):
     """D4: the ship records of items shipped with no tap (any status: live
     ones too), for the weekly limit; [] while the switch is off (nothing to
-    decide). None when they cannot be read: the limit then counts as
-    reached for this tick (fail closed), logged once an hour."""
+    decide). One still on its way that has not reached main yet (no `at`)
+    counts as this week's. None when they cannot be read: the limit then
+    counts as reached for this tick (fail closed), logged once an hour."""
     if state.get("auto_ship") is not True:
         return []
     try:
-        rows = rest("GET", "factory_items", {"select": "ship", "ship->>auto": "eq.true"}) or []
+        rows = rest("GET", "factory_items", {"select": "status,ship", "ship->>auto": "eq.true"}) or []
     except Exception as e:
         line = once_an_hour("auto-ships", f"auto ships: this week's could not be read, so none ships with no tap "
                                           f"this tick: {type(e).__name__}: {_scrub(str(e))[:300]}")
         if line:
             log_line(line)
         return None
-    return [r.get("ship") for r in rows if isinstance(r, dict)]
+    ships = []
+    for r in rows:
+        ship = r.get("ship") if isinstance(r, dict) else None
+        if isinstance(ship, dict) and r.get("status") == "shipping" and fl._readable_time(ship.get("at")) is None:
+            ship = dict(ship, at=_iso(now))
+        ships.append(ship)
+    return ships
 
 
-def _do(step: dict, items: list, now: datetime, state=None, auto_ships=None) -> str:
+def _do(step: dict, items: list, now: datetime, state=None, auto_ships=None, cache=None) -> str:
     """Take the step next_action chose; its line for the log."""
     found = next(i for i in items if i["id"] == step["item"])
     t = sys.modules[__name__]
@@ -711,7 +719,7 @@ def _do(step: dict, items: list, now: datetime, state=None, auto_ships=None) -> 
     if step["do"] == "review":
         return fr.do_review(found, now, t)
     if step["do"] == "ship":
-        return fr.do_ship(found, now, t, others=items)
+        return fr.do_ship(found, now, t, others=items, cache=cache)
     if step["do"] == "close":
         return fr.do_close(found, now, t)
     return f"idle: {step['do']} is not built yet"
@@ -730,7 +738,7 @@ def _tick_locked(now: datetime) -> str:
                                             "select": "role,started_at,limit_hit"}) or []
     except Exception as e:
         return _db_down(e)
-    auto_ships = auto_ships_this_week(state)
+    auto_ships = auto_ships_this_week(state, now)
     poll_checks(items, now, state, auto_ships)
     try:
         fb.clear_low_disk(sys.modules[__name__])
@@ -752,9 +760,9 @@ def _tick_locked(now: datetime) -> str:
         step = fl.next_action(items, state, runs, now, can=can)
         if step["do"] == "idle":
             return "idle: " + (step["why"] if token else "no sign-in token")
-        pool = items
+        pool, cache = items, {}
         while True:
-            line = _do(step, items, now, state, auto_ships)
+            line = _do(step, items, now, state, auto_ships, cache)
             if step["do"] == "build" and isinstance(line, fb.BuildWaits):
                 # Low disk or a builder that cannot start holds every build, not the
                 # plans: the next rule gets this tick (final wave, minor 10).
@@ -763,6 +771,16 @@ def _tick_locked(now: datetime) -> str:
                 # A ship that holds or waits holds only itself: another ship (one
                 # past its push first of all) or the next rule gets this tick.
                 pool = [i for i in pool if i["id"] != step["item"]]
+                found = next(i for i in items if i["id"] == step["item"])
+                if line.claimed:
+                    # A push to main was claimed: the tick's snapshot of the
+                    # items no longer shows it, so no other ship goes on.
+                    can = (can & fl.NO_AGENT) - {"ship"}
+                elif fl.ship_stage(found) != "start":
+                    # Only a hold at the start hands the tick to an agent: a ship
+                    # waiting for its checks, its publish or the live check is
+                    # watched again next tick, not after a long build.
+                    can = can & fl.NO_AGENT
             else:
                 return line
             after = fl.next_action(pool, state, runs, now, can=can)

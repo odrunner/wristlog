@@ -343,17 +343,21 @@ def checks_due(items: list[dict], now: datetime) -> list[dict]:
 
 def recover_status(item: dict) -> tuple[str, int]:
     """Where a stale item goes and its new attempts count: back one step the
-    first time, stuck after that. A ship that stopped before its push to main
-    goes back to ready, its attempts untouched: they count the build's rounds,
-    and the owner may tap Ship again. Past the push, and in every undo, it
-    stays `shipping` and goes on with its stage: once the change is on main it
-    never goes back to ready."""
+    first time, stuck after that. A ship that stopped at its start, with no
+    push to main claimed, goes back to ready, its attempts untouched: they
+    count the build's rounds, and the owner may tap Ship again. Anywhere else
+    (its checks stage, past the push, every undo) it stays `shipping` and goes
+    on with its stage: a ship commit waiting for its checks is never handed
+    back for a tap (the checks stage ends it within 90 minutes), and once the
+    change is on main it never goes back to ready."""
     status = item.get("status")
     if status not in PRE_STEP_STATUS:
         raise ValueError(f"{status!r} is not a step that can be recovered")
     attempts = item.get("attempts") or 0
     if status == "shipping":
-        return ("ready" if ship_stage(item) in ("start", "checks") else "shipping"), attempts
+        ship = item.get("ship") if isinstance(item.get("ship"), dict) else {}
+        back = ship_stage(item) == "start" and not ship.get("pushing")
+        return ("ready" if back else "shipping"), attempts
     # A pull request whose checks never finished is not built again by itself.
     if attempts >= 1 or (status == "reviewing" and item.get("pr_url")):
         return "stuck", attempts
