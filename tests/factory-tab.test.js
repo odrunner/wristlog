@@ -698,3 +698,14 @@ describe('Factory tab wiring: fold by itself (final wave T2)', () => {
     expect(r).toContain("_factoryShowOld ? 'Hide older' : 'Show older (' + old.length + ')'");
   });
 });
+
+describe('Factory tab: the Pause button tooltip', () => {
+  const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'index.html'), 'utf8');
+
+  it('the Pause button in the Admin Factory tab has the tooltip text Factory (title attribute) in the page markup', () => {
+    const tags = html.match(/<[a-z][^>]*\sid="factory-pause-btn"[^>]*>/g) || [];
+    expect(tags).toHaveLength(1);
+    expect(tags[0]).toMatch(/^<button\s/);
+    expect(tags[0]).toMatch(/\stitle="Factory"/);
+  });
+});
