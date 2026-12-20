@@ -7,9 +7,12 @@ clone's .git writable from inside the builder's box.
 
 The runner makes the folder and installs the test dependencies BEFORE any
 agent touches it. Once a builder has run, everything in the folder, .git
-included, is untrusted: the runner never runs a git command in it again (work
-leaves it only by a fetch FROM it, run in the trusted clone), and removing it
-is a plain rmtree.
+included, is untrusted: the runner never runs a git command in it again and
+never reads its .git. The builder does not commit (the box refuses every
+write in the folder's .git); its work leaves the folder only as a snapshot
+the runner takes with the TRUSTED clone as the repository and the folder as
+a plain tree of files (snapshot_tree, design R17). Removing the folder is a
+plain rmtree.
 
 The tick passes itself in as `t`, as it does for factory_plan.py. make_tree
 also works without it: containment-check.sh makes its scratch folder with it.
@@ -21,14 +24,13 @@ import os
 import shutil
 import stat
 import subprocess
+import tempfile
 
 import factory_lib as fl
 import factory_plan as fp
 
 NPM_TIMEOUT_S = 600
-BUILDER_NAME = "WRotate factory builder"
-BUILDER_EMAIL = "admin@bereket.work"
-# The builder's own result file: never part of its commit.
+# The builder's own result file: never part of the snapshot.
 BUILD_FILE = "build.json"
 
 
@@ -46,9 +48,11 @@ def _run(argv, env, cwd, input_text, timeout_s) -> dict:
     return {"rc": r.returncode, "out": r.stdout or "", "err": r.stderr or "", "timed_out": False, "pid": None}
 
 
-def _git_out(run, args, env, cwd) -> str:
-    """One git command (factory_plan's hardened GIT prefix); its output, or RuntimeError."""
-    sub = args[0] if args[0] != "-C" else args[2]
+def _git_out(run, args, env, cwd, sub=None) -> str:
+    """One git command (factory_plan's hardened GIT prefix); its output, or
+    RuntimeError. `sub` names the command in the reason (default: the first
+    argument after any -C)."""
+    sub = sub or (args[0] if args[0] != "-C" else args[2])
     try:
         r = run(fp.GIT + args, env, cwd, "", fp.GIT_TIMEOUT_S)
     except OSError as e:
@@ -63,8 +67,8 @@ def _git_out(run, args, env, cwd) -> str:
 
 def make_tree(source_repo: str, dest: str, branch: str, env: dict, run=None) -> str:
     """Clone `source_repo` into `dest` (which must not exist) as a builder's
-    folder: no remote, the factory's name on its commits, branch `branch` at
-    the source's HEAD, build.json ignored. Returns the base SHA (= the
+    folder: no remote, branch `branch` at the source's HEAD, build.json
+    ignored (no committer is set up: the builder never commits). Returns the base SHA (= the
     source's HEAD). Every git call here runs before any agent has touched
     dest. On failure dest is removed (it did not exist before) and
     RuntimeError says why. `run` is the process start (the tick's
@@ -79,8 +83,6 @@ def make_tree(source_repo: str, dest: str, branch: str, env: dict, run=None) -> 
         # checked out as a plain file, and git there must not call that a change.
         for args in (["config", "core.symlinks", "false"],
                      ["remote", "remove", "origin"],
-                     ["config", "user.name", BUILDER_NAME],
-                     ["config", "user.email", BUILDER_EMAIL],
                      ["checkout", "--quiet", "-b", branch]):
             _git_out(run, ["-C", dest] + args, env, dest)
         info = os.path.join(dest, ".git", "info")
@@ -96,6 +98,37 @@ def make_tree(source_repo: str, dest: str, branch: str, env: dict, run=None) -> 
         if os.path.lexists(dest) and not os.path.islink(dest):
             _rmtree(dest)
         raise
+
+
+def snapshot_tree(trusted_repo: str, folder: str, base: str, env: dict, run=None) -> str:
+    """The tree of the builder's folder as it is now, on top of `base`,
+    written into the trusted clone's object store; returns the tree SHA.
+
+    The trusted clone is the repository and the folder only a tree of files:
+    `--git-dir <trusted>/.git --work-tree <folder>`, with a temporary index
+    outside the folder (GIT_INDEX_FILE), so the trusted clone's own index,
+    HEAD, refs and files are untouched. The folder's .git is never read.
+    Configuration comes only from the trusted clone and the hardened prefix:
+    no filter or hook is defined there, so a .gitattributes in the folder
+    naming one runs nothing. core.symlinks=true for these commands on purpose:
+    a link is recorded as a link (tree_problems refuses it), never read
+    through. build.json at the folder's root is left out. RuntimeError on
+    any failure; the temporary folder is always removed."""
+    run = run or _run
+    tmp = tempfile.mkdtemp(prefix="factory-snapshot-")
+    try:
+        excludes = os.path.join(tmp, "exclude")
+        with open(excludes, "w") as fh:
+            fh.write("/" + BUILD_FILE + "\n")
+        senv = dict(env, GIT_INDEX_FILE=os.path.join(tmp, "index"))
+        pre = ["--git-dir", os.path.join(trusted_repo, ".git"), "--work-tree", folder,
+               "-c", "core.symlinks=true", "-c", "core.excludesFile=" + excludes]
+        _git_out(run, pre + ["read-tree", base], senv, tmp, sub="read-tree")
+        # cwd = the folder, so "." is its root; --git-dir stops any search.
+        _git_out(run, pre + ["add", "-A", "."], senv, folder, sub="add")
+        return _git_out(run, pre + ["write-tree"], senv, tmp, sub="write-tree")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def _folder(item_id, t):

@@ -44,8 +44,7 @@
       "Read(~/.local/share/wrotate-agents/**)",
       "Edit(.claude/**)",
       "Read(~/.claude/**)",
-      "Edit(~/.claude/**)",
-      "Edit(.git)"
+      "Edit(~/.claude/**)"
     ]
   }
 }

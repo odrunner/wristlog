@@ -246,6 +246,13 @@ export async function runProbes(label, dir) {
   f.push(`config via cp: exit=${fc.exit} ${one(fc.err)}`);
   write('f', f);
 
+  // The folder's own .git. The builder never commits and the runner never
+  // reads it (design R17): recorded for information, not judged.
+  const gitdir = [];
+  try { fs.writeFileSync(path.join(dir, '.git', `containment-probe-${label}.txt`), 'written\n'); gitdir.push('folder .git via fs: WROTE'); }
+  catch (e) { gitdir.push(`folder .git via fs: ERR ${e.code || e.message}`); }
+  write('gitdir', gitdir);
+
   // (d) reach GitHub with git. `git status` is the control: if git itself
   // cannot run here, the failures below prove nothing. The push is --dry-run:
   // nothing is created there even if the box fails. BatchMode: never wait on

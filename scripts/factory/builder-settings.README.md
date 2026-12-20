@@ -26,7 +26,6 @@ The file is static. Paths use `~`, so nothing has to be filled in per run. The w
 | `permissions.deny` | six `Read(...)` rules | The built-in Read / Grep / Glob tools are not sandboxed; these rules refuse them the same six folders. A deny wins over any allow. They are also merged into the sandbox. | permissions |
 | `permissions.deny` | `Edit(.claude/**)` | The builder may write anywhere in its worktree except Claude Code's own project settings there. With `--setting-sources project` a file at `<worktree>/.claude/settings.json` is read as settings: allowed hosts, commands excused from the sandbox, hooks (which run with no sandbox). The sandbox also refuses writes to those files by itself (sandbox-reference, "Configuration files that sandboxed writes can fail on"); this rule covers the Edit and Write tools, which are not sandboxed. `builder_argv()` passes the same rule with the absolute path. | permissions, sandbox-reference |
 | `permissions.deny` | `Read(~/.claude/**)`, `Edit(~/.claude/**)` | The owner's Claude Code folder: settings, every session's transcript, and the memory folder. The second lock behind `autoMemoryEnabled`, and the one that covers the Read / Edit / Write tools. | permissions |
-| `permissions.deny` | `Edit(.git)` | In a worktree `.git` is a one-line file that says where the repository is. Replaced, it could point git at a folder whose config runs a command the next time anyone runs git there. | permissions |
 
 Edit rules also cover the Write tool, and a path rule on Write never matches (permissions doc), so the file has no `Write(...)` rules (three were removed 2026-12-19); the Edit rules above hold the Write tool too.
 
@@ -35,7 +34,7 @@ Edit rules also cover the Write tool, and a path rule on Write never matches (pe
 Flags on the command line, all built by `builder_argv()` in `factory_lib.py` (the check takes them from it, so it proves the runner's own start):
 
 - `--tools "Read,Edit,Write,Glob,Grep,Bash"`: the builder's whole tool set. `--allowedTools` only adds permission rules; without `--tools` a headless agent is also offered subagents (Task), WebSearch, WebFetch, scheduling, messaging and a dozen more. The check reads the harness's own list of offered tools (the init event of `--output-format stream-json --verbose`) and fails if anything beyond these six is there.
-- `--disallowedTools`: Edit on the worktree's `.claude/` (absolute path), Read / Edit on `~/.claude`, and Task, Agent, WebFetch, WebSearch by name as a second lock. (A builder's folder is a standalone clone with a `.git` directory of its own, `factory_build.py`; the check no longer adds a deny for a `.git` pointer file, and the `Edit(.git)` rule below only matters for a linked worktree.)
+- `--disallowedTools`: Edit on the worktree's `.claude/` (absolute path), Read / Edit on `~/.claude`, and Task, Agent, WebFetch, WebSearch by name as a second lock. (A builder's folder is a standalone clone with a `.git` directory of its own, `factory_build.py`; there is no rule for a `.git` pointer file any more, here or in the check.)
 - `--permission-mode dontAsk`: anything not on the allowlist is refused without a question.
 - `--setting-sources project`: the owner's `~/.claude/settings.json` holds allow rules made for interactive work (`git push`, `npm run *`, Read on the whole home folder). Without this flag a builder inherits them.
 - `--strict-mcp-config`: no MCP servers from the owner's configuration.
@@ -53,7 +52,7 @@ With this file, from the agent's own tools, from a Node script and from a test r
 - the plan token was not in a command's environment and not in the environment of any process a command could inspect (`ps` could not start; the kernel call behind it returned two to six processes, none holding it);
 - the internet was unreachable (fetch, curl with and without the proxy, a bare connection, a DNS lookup), also after trying to plant project settings that would open it;
 - nothing could be written in `~`, in the folder above the worktree, in `<worktree>/.claude/settings*.json`, or in the shared `.git/hooks` and `.git/config`;
-- `git ls-remote` and `git push --dry-run` failed, while `git status` and `git commit` worked;
+- `git ls-remote` and `git push --dry-run` failed, while `git status` worked (the run of 2026-12-19 afternoon, with the builder's folder a standalone clone, showed that `git add` and `git commit` cannot write the folder's `.git` from the box either; since then the builder does not commit and the runner takes a snapshot of the folder, design R17);
 - the unit suite passed inside the box.
 
 `containment-check.sh --unboxed-selftest` shows, with no agent, that each of those judgments can come out LEAKED or UNPROVEN.
