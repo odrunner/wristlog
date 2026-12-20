@@ -207,10 +207,17 @@ PRE_STEP_STATUS = {"planning": "idea", "building": "queued", "reviewing": "queue
 ACTIONS = frozenset({"recover", "plan", "build", "review", "ship", "close"})
 # The steps that start no agent: they go on while a plan-limit or machine wait
 # runs, without a Claude token and while sign-in is refused. A paused factory
-# still recovers and closes, but ships nothing (Pause keeps its Phase 1 meaning:
-# nothing new is started, and a merge is a new start of something live).
+# still recovers and closes, but starts no new ship (Pause keeps its Phase 1
+# meaning: nothing new is started, and a push to main is a new start of
+# something live). A ship already past its push to main, and every undo, goes
+# on while paused (_goes_on_while_paused): stopping half-way would leave the
+# live site unchecked, and an undo only removes.
 NO_AGENT = frozenset({"recover", "ship", "close"})
 WHILE_PAUSED = frozenset({"recover", "close"})
+# The stages of `shipping` (ship_stage). Before the push: start, checks.
+SHIP_STAGES = ("checks", "deploying", "watching")
+UNDO_STAGES = ("deploying", "watching")
+PAST_THE_PUSH = ("deploying", "watching", "undo-start", "undo-deploying", "undo-watching")
 LANES = ("auto", "approval", "never")
 PLAN_FLAGS = ("member_visible", "needs_sql", "needs_function_deploy", "touches_native")
 PLAN_LISTS = ("files_expected", "questions", "tests")
@@ -234,6 +241,47 @@ def _is_stale(item: dict, now: datetime) -> bool:
     return now - _parse_iso(started) > timedelta(minutes=ROLE_TIMEOUT_MIN[status])
 
 
+def ship_stage(item: dict) -> str:
+    """Where a `shipping` item is, from plan.undo and the `ship` object: "start",
+    "checks", "deploying" or "watching"; for an undo (plan.undo is true)
+    "undo-start", "undo-deploying" or "undo-watching". A missing or unknown
+    stage is the stage's start."""
+    ship = item.get("ship")
+    ship = ship if isinstance(ship, dict) else {}
+    plan = item.get("plan")
+    if isinstance(plan, dict) and plan.get("undo") is True:
+        undo = ship.get("undo")
+        stage = undo.get("stage") if isinstance(undo, dict) else None
+        return f"undo-{stage}" if stage in UNDO_STAGES else "undo-start"
+    stage = ship.get("stage")
+    return stage if stage in SHIP_STAGES else "start"
+
+
+def _goes_on_while_paused(item: dict) -> bool:
+    """Pause (S2) stops a new ship; a ship past its push and every undo go on."""
+    return ship_stage(item) in PAST_THE_PUSH
+
+
+def ship_checks_expired(item: dict, now: datetime) -> bool:
+    """Has a ship waited more than 90 minutes in its `checks` stage? Measured
+    from ship.checks_at, which the runner writes on entering the stage. A wait
+    with no readable start has expired: it could never end otherwise."""
+    if ship_stage(item) != "checks":
+        return False
+    at = _readable_time((item.get("ship") or {}).get("checks_at"))
+    return at is None or now - at > timedelta(minutes=CHECKS_TIMEOUT_MIN)
+
+
+def _readable_time(value) -> datetime | None:
+    """A stored ISO time as a datetime, or None when it is missing or unreadable."""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return _parse_iso(value)
+    except ValueError:
+        return None
+
+
 def _oldest(items: list[dict], keep) -> dict | None:
     found = [i for i in items if keep(i)]
     return min(found, key=lambda i: _parse_iso(i["created_at"])) if found else None
@@ -243,15 +291,17 @@ def next_action(items: list[dict], state: dict, runs_today: list[dict], now: dat
                 can=None) -> dict:
     """The ONE next step, first match wins: recover a stale item, ship, close,
     review, build (if the build limit allows), plan, else idle. Paused: only
-    recover and close (WHILE_PAUSED); a wait not over yet (backoff_until):
-    only the steps that start no agent (NO_AGENT).
+    recover and close (WHILE_PAUSED), and ship for a ship past its push to
+    main or an undo (S2); a wait not over yet (backoff_until): only the steps
+    that start no agent (NO_AGENT).
     `can` = the actions the caller may start now (None = all); an action not
     in it is skipped and the search goes on down the list."""
     allowed = ACTIONS if can is None else frozenset(can)
     held = ""
     until = state.get("backoff_until")
-    if state.get("paused"):
-        allowed, held = allowed & WHILE_PAUSED, "paused"
+    paused = bool(state.get("paused"))
+    if paused:
+        allowed, held = allowed & (WHILE_PAUSED | {"ship"}), "paused"
     elif until and now < _parse_iso(until):
         allowed, held = allowed & NO_AGENT, f"waiting out the plan limit until {until}"
 
@@ -260,7 +310,8 @@ def next_action(items: list[dict], state: dict, runs_today: list[dict], now: dat
         ("recover", lambda i: _is_stale(i, now)),
         # Shipping runs over several ticks, each one checks on it; a stale one
         # is only ever recovered, even when the caller may not recover now.
-        ("ship", lambda i: i.get("status") == "shipping" and not _is_stale(i, now)),
+        ("ship", lambda i: i.get("status") == "shipping" and not _is_stale(i, now)
+         and (not paused or _goes_on_while_paused(i))),
         # The owner dropped an item that already has a pull request: close it.
         ("close", lambda i: i.get("status") == "dropped" and bool(i.get("pr_url"))),
         # Waiting for its reviewer. One waiting for GitHub's checks is polled by
@@ -292,15 +343,17 @@ def checks_due(items: list[dict], now: datetime) -> list[dict]:
 
 def recover_status(item: dict) -> tuple[str, int]:
     """Where a stale item goes and its new attempts count: back one step the
-    first time, stuck after that. A ship that stopped part-way always goes
-    back to ready, its attempts untouched: they count the build's rounds, and
-    the owner may tap Ship again."""
+    first time, stuck after that. A ship that stopped before its push to main
+    goes back to ready, its attempts untouched: they count the build's rounds,
+    and the owner may tap Ship again. Past the push, and in every undo, it
+    stays `shipping` and goes on with its stage: once the change is on main it
+    never goes back to ready."""
     status = item.get("status")
     if status not in PRE_STEP_STATUS:
         raise ValueError(f"{status!r} is not a step that can be recovered")
     attempts = item.get("attempts") or 0
     if status == "shipping":
-        return "ready", attempts
+        return ("ready" if ship_stage(item) in ("start", "checks") else "shipping"), attempts
     # A pull request whose checks never finished is not built again by itself.
     if attempts >= 1 or (status == "reviewing" and item.get("pr_url")):
         return "stuck", attempts
@@ -316,16 +369,53 @@ def review_stage(item: dict) -> str:
     return "reviewer" if item.get("step_started_at") is None else "running"
 
 
-def after_plan(plan: dict) -> tuple[str, str]:
+def after_plan(plan: dict, auto_ship: bool = False) -> tuple[str, str]:
     """(status, lane) after a plan. The runner tightens the planner's lane,
-    never loosens it. Until Phase 3 every kept plan waits for the owner."""
+    never loosens it. With the self-ship switch off every kept plan waits for
+    the owner; with it on (D4), an `auto` plan with no risk that members would
+    not see goes straight to the build queue."""
     lane = plan.get("lane")
     if lane == "never":
         return "dropped", "never"
     if lane != "auto" or any(plan.get(k) for k in ("needs_sql", "needs_function_deploy",
                                                   "touches_native", "questions")):
         lane = "approval"
+    if auto_ship is True and lane == "auto" and not plan.get("member_visible"):
+        return "queued", lane
     return "planned", lane
+
+
+# D4: at most this many changes go live without a tap in any 7 days.
+AUTO_SHIPS_A_WEEK = 10
+WEEKLY_LIMIT_NOTE = (f"The weekly limit of {AUTO_SHIPS_A_WEEK} self-shipped changes is reached; "
+                     "tap Ship to put this live.")
+
+
+def may_self_ship(item: dict, state: dict, auto_ships: list, now: datetime) -> tuple[bool, str]:
+    """May this item (its checks just went green) go live with no tap? (D4)
+    All of: the owner's switch (factory_state.auto_ship) is on, the factory is
+    not paused, the item's lane is auto, neither its plan nor its review says
+    members would see it, and fewer than AUTO_SHIPS_A_WEEK self-shipped
+    changes reached main in the last 7 days. `auto_ships` are the `ship`
+    objects of items shipped without a tap; one with no readable `at` does not
+    count. (True, "") when it may; (False, the owner's sentence) when only the
+    weekly limit says no; else (False, "")."""
+    plan, review = item.get("plan"), item.get("review")
+    if not (state.get("auto_ship") is True and not state.get("paused") and item.get("lane") == "auto"
+            and isinstance(plan, dict) and not plan.get("member_visible")
+            and isinstance(review, dict) and not review.get("member_visible")):
+        return False, ""
+    week = timedelta(days=7)
+    recent = 0
+    for ship in auto_ships or []:
+        if not isinstance(ship, dict) or ship.get("auto") is not True:
+            continue
+        at = _readable_time(ship.get("at"))
+        if at is not None and now - at < week:
+            recent += 1
+    if recent >= AUTO_SHIPS_A_WEEK:
+        return False, WEEKLY_LIMIT_NOTE
+    return True, ""
 
 
 def validate_plan(obj) -> list[str]:
@@ -842,6 +932,12 @@ def commit_message(plan: dict, item_id: str) -> str:
     return f"{_first_line(plan)}\n\nItem {item_id}"
 
 
+def undo_message(plan: dict, item_id: str) -> str:
+    """The undo commit's message (D6): the ship commit's first line after "Undo: "."""
+    short_id(item_id)                       # a full UUID, or ValueError
+    return f"Undo: {_first_line(plan)}\n\nItem {item_id}"
+
+
 def pr_text(plan: dict, review: dict, item_id: str) -> tuple[str, str]:
     """(title, body) of the pull request, from the plan and the review's two
     flags. The item's own text and the owner's note are not used, on purpose."""
@@ -881,3 +977,95 @@ def checks_verdict(checks: list) -> tuple[str, list[str]]:
         if not buckets or any(b != "pass" for b in buckets):
             return "wait", []
     return "pass", []
+
+
+# ---------------------------------------------------------------- Phase 3a: stamps and the live check
+# D7: a change needs the sw.js stamp unless every path it changes is one the
+# site never serves. Over-stamping is harmless, so anything unusual stamps.
+UNSERVED_FOLDERS = ("tests/", "e2e/", "docs/", "scripts/", "sql/", "supabase/", "android/", "ios/",
+                    "infra/", "audit-results/")
+UNSERVED_FILES = ("wrotate_test.js", "package.json", "package-lock.json")
+
+
+def _served(path) -> bool:
+    if _unusual(path):
+        return True
+    return not (any(path.startswith(f) for f in UNSERVED_FOLDERS) or path in UNSERVED_FILES
+                or path.endswith(".md"))
+
+
+def needs_sw_stamp(paths: list) -> bool:
+    """Does a change to these paths need a new service-worker cache version? (D7)"""
+    return any(_served(p) for p in paths)
+
+
+# The one line each stamp rewrites. A second declaration spelled any other way
+# (other spacing, let or var) is counted too: two would break the file, and
+# only one of them would carry the stamp (Review Focus 5).
+_SW_LINE = re.compile(r"const CACHE = 'wristlog-v(\d+)';")
+_SW_ANY = re.compile(r"\b(?:const|let|var)\s+CACHE\b")
+_APP_LINE = re.compile(r"const APP_VERSION = '[^'\n]*';")
+_APP_ANY = re.compile(r"\b(?:const|let|var)\s+APP_VERSION\b")
+
+
+def _one_line_match(text, line, loose, sentence):
+    """The one match of `line` in `text`; ValueError(sentence) unless there is
+    exactly one and no other declaration of the same name."""
+    found = list(line.finditer(text)) if isinstance(text, str) else []
+    if len(found) != 1 or len(loose.findall(text)) != 1:
+        raise ValueError(sentence)
+    return found[0]
+
+
+def _sw_match(text, where):
+    return _one_line_match(text, _SW_LINE, _SW_ANY,
+                           f"The service worker file{where} does not have exactly one cache version line.")
+
+
+def sw_version(text: str) -> str:
+    """The cache version sw.js serves ("wristlog-v<N>"), or ValueError."""
+    return f"wristlog-v{int(_sw_match(text, '').group(1))}"
+
+
+def stamp_sw(text: str, base_text: str) -> str:
+    """`text` (the merged sw.js) with its one cache version line set to main's
+    number (`base_text`) + 1, whatever number `text` itself carries. ValueError
+    unless each has exactly one such line."""
+    base = int(_sw_match(base_text, " on main").group(1))
+    m = _sw_match(text, "")
+    return f"{text[:m.start()]}const CACHE = 'wristlog-v{base + 1}';{text[m.end():]}"
+
+
+def stamp_app_version(text: str, now: datetime) -> str:
+    """`text` (index.html) with its one APP_VERSION line set to DD.HH.MM in
+    Pacific time, as the commit hook stamps it. ValueError unless exactly one."""
+    m = _one_line_match(text, _APP_LINE, _APP_ANY, "The page does not have exactly one app version line.")
+    stamp = now.astimezone(PACIFIC).strftime("%d.%H.%M")
+    return f"{text[:m.start()]}const APP_VERSION = '{stamp}';{text[m.end():]}"
+
+
+# D5: what live-check.mjs prints.
+LIVE_FAILURES_CAP = 5
+LIVE_FAILURE_LEN = 300
+
+
+def live_check_result(stdout: str) -> dict | None:
+    """The live check's one JSON line, {"ok": bool, "failures": [at most 5
+    sentences of at most 300 characters]}; None for anything else (no line,
+    more than one, not that shape): the check could not run."""
+    if not isinstance(stdout, str):
+        return None
+    lines = [line for line in stdout.splitlines() if line.strip()]
+    if len(lines) != 1:
+        return None
+    try:
+        data = json.loads(lines[0])
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("ok"), bool):
+        return None
+    failures = data.get("failures")
+    if not isinstance(failures, list) or not all(isinstance(f, str) for f in failures):
+        return None
+    return {"ok": data["ok"],
+            "failures": [" ".join(clean_text(f).split())[:LIVE_FAILURE_LEN] for f in failures[:LIVE_FAILURES_CAP]]}

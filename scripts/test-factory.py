@@ -1291,6 +1291,355 @@ class Close(unittest.TestCase):
         self.assertEqual(decide(items[:1], can={"recover", "plan"})["do"], "idle")
 
 
+# ---------------------------------------------------------------- Phase 3a: self-shipping
+def ship_item(id, stage=None, undo=None, started_min=2, **over):
+    """A shipping item. stage: its ship.stage (None = no ship object); undo:
+    None = not an undo, else ship.undo.stage ("" = an undo with no undo object)."""
+    i = item(id, "shipping", started_min=started_min, **over)
+    i["ship"] = None if stage is None else {"stage": stage}
+    if undo is not None:
+        i["plan"] = good_plan(undo=True)
+        if undo:
+            i["ship"] = dict(i["ship"] or {}, undo={"stage": undo})
+    return i
+
+
+class ShipStage(unittest.TestCase):
+    def test_stages(self):
+        for ship, plan, want in (
+                (None, None, "start"), ({}, None, "start"), ({"auto": True}, None, "start"),
+                ({"stage": "start"}, None, "start"), ({"stage": "checks"}, None, "checks"),
+                ({"stage": "deploying"}, None, "deploying"), ({"stage": "watching"}, None, "watching"),
+                ({"stage": "live"}, None, "start"), ({"stage": None}, None, "start"), ("deploying", None, "start"),
+                ({"stage": "deploying"}, {"undo": False}, "deploying"),
+                ({"stage": "deploying"}, {"undo": "yes"}, "deploying"),
+                (None, {"undo": True}, "undo-start"), ({"stage": "watching"}, {"undo": True}, "undo-start"),
+                ({"stage": "watching", "undo": {}}, {"undo": True}, "undo-start"),
+                ({"undo": {"stage": "start"}}, {"undo": True}, "undo-start"),
+                ({"undo": {"stage": "checks"}}, {"undo": True}, "undo-start"),
+                ({"undo": "deploying"}, {"undo": True}, "undo-start"),
+                ({"undo": {"stage": "deploying"}}, {"undo": True}, "undo-deploying"),
+                ({"stage": "live", "undo": {"stage": "watching"}}, {"undo": True}, "undo-watching"),
+                # An undo object left over without plan.undo is not an undo.
+                ({"stage": "watching", "undo": {"stage": "deploying"}}, None, "watching")):
+            with self.subTest(ship=ship, plan=plan):
+                self.assertEqual(fl.ship_stage({"status": "shipping", "ship": ship, "plan": plan}), want)
+    def test_no_ship_or_plan_key(self):
+        self.assertEqual(fl.ship_stage({"status": "shipping"}), "start")
+        self.assertEqual(fl.ship_stage(item("x", "shipping")), "start")
+
+
+class ShippingWhilePaused(unittest.TestCase):
+    """S2: Pause stops a new ship; what is past its push, and every undo, goes on."""
+    def test_past_the_push_and_every_undo_go_on(self):
+        for kw in ({"stage": "deploying"}, {"stage": "watching"}, {"undo": ""}, {"undo": "deploying"},
+                   {"undo": "watching"}, {"stage": "watching", "undo": "deploying"}):
+            with self.subTest(**kw):
+                self.assertEqual(decide([ship_item("s", **kw), item("q1", "queued")], {"paused": True}),
+                                 {"do": "ship", "item": "s"})
+    def test_a_ship_not_pushed_yet_waits(self):
+        for stage in (None, "start", "checks"):
+            with self.subTest(stage=stage):
+                out = decide([ship_item("s", stage=stage)], {"paused": True})
+                self.assertEqual(out, {"do": "idle", "why": "paused"})
+    def test_oldest_that_may_go_on_is_chosen(self):
+        items = [ship_item("old_start", stage="checks", age_min=900), ship_item("mid", stage="deploying", age_min=90),
+                 ship_item("young", undo="", age_min=10)]
+        self.assertEqual(decide(items, {"paused": True}), {"do": "ship", "item": "mid"})
+        self.assertEqual(decide(items), {"do": "ship", "item": "old_start"})
+    def test_paused_still_recovers_first(self):
+        items = [ship_item("s", stage="deploying"), item("stale", "building", started_min=500)]
+        self.assertEqual(decide(items, {"paused": True}), {"do": "recover", "item": "stale"})
+    def test_paused_and_not_allowed_to_ship(self):
+        out = decide([ship_item("s", stage="deploying")], {"paused": True}, can={"recover", "close"})
+        self.assertEqual(out, {"do": "idle", "why": "paused"})
+    def test_paused_starts_nothing_else(self):
+        items = [ship_item("s", stage="watching", age_min=1), item("idea1", "idea", age_min=900),
+                 item("q1", "queued", age_min=900), item("rev1", "reviewing", age_min=900)]
+        self.assertEqual(decide(items, {"paused": True}), {"do": "ship", "item": "s"})
+        self.assertEqual(decide(items[1:], {"paused": True}), {"do": "idle", "why": "paused"})
+    def test_backoff_ships_every_stage(self):
+        later = {"backoff_until": iso(NOW + timedelta(minutes=10))}
+        for kw in ({}, {"stage": "checks"}, {"stage": "deploying"}, {"undo": ""}):
+            with self.subTest(**kw):
+                self.assertEqual(decide([ship_item("s", **kw)], later), {"do": "ship", "item": "s"})
+
+
+class ShippingStale(unittest.TestCase):
+    def test_30_minutes_without_a_refresh_in_any_stage(self):
+        for kw in ({}, {"stage": "checks"}, {"stage": "deploying"}, {"stage": "watching"}, {"undo": ""},
+                   {"undo": "watching"}):
+            with self.subTest(**kw):
+                self.assertEqual(decide([ship_item("s", started_min=31, **kw)]), {"do": "recover", "item": "s"})
+                self.assertEqual(decide([ship_item("s", started_min=29, **kw)]), {"do": "ship", "item": "s"})
+                self.assertEqual(decide([ship_item("s", started_min=31, **kw)], {"paused": True}),
+                                 {"do": "recover", "item": "s"})
+    def test_no_start_time_waits_for_the_ship_step(self):
+        for kw in ({}, {"stage": "deploying"}, {"undo": ""}):
+            with self.subTest(**kw):
+                self.assertEqual(decide([ship_item("s", started_min=None, **kw)]), {"do": "ship", "item": "s"})
+
+
+class ShipChecksExpired(unittest.TestCase):
+    def at(self, minutes):
+        return iso(NOW - timedelta(minutes=minutes))
+    def test_90_minutes_in_checks(self):
+        for minutes, want in ((5, False), (89, False), (91, True), (600, True)):
+            with self.subTest(minutes=minutes):
+                i = ship_item("s", stage="checks")
+                i["ship"]["checks_at"] = self.at(minutes)
+                self.assertEqual(fl.ship_checks_expired(i, NOW), want)
+    def test_short_fraction_and_utc_now(self):
+        i = ship_item("s", stage="checks")
+        i["ship"]["checks_at"] = "2026-12-18T16:29:00.12+00:00"                  # 08:29 Pacific, 91 minutes before NOW
+        self.assertTrue(fl.ship_checks_expired(i, NOW.astimezone(timezone.utc)))
+    def test_no_or_unreadable_start_of_the_wait_has_expired(self):
+        # It could never end otherwise (like a pull request with no start time).
+        for value in (None, "", "yesterday", 12, ["2026-12-18"]):
+            with self.subTest(value=value):
+                i = ship_item("s", stage="checks")
+                i["ship"]["checks_at"] = value
+                self.assertTrue(fl.ship_checks_expired(i, NOW))
+        self.assertTrue(fl.ship_checks_expired(ship_item("s", stage="checks"), NOW))
+    def test_only_the_checks_stage(self):
+        for kw in ({}, {"stage": "start"}, {"stage": "deploying"}, {"stage": "watching"}, {"undo": ""},
+                   {"stage": "checks", "undo": "deploying"}):
+            with self.subTest(**kw):
+                i = ship_item("s", **kw)
+                i["ship"] = dict(i["ship"] or {}, checks_at=self.at(600))
+                self.assertFalse(fl.ship_checks_expired(i, NOW))
+    def test_not_part_of_staleness(self):
+        i = ship_item("s", stage="checks", started_min=3)
+        i["ship"]["checks_at"] = self.at(600)
+        self.assertEqual(decide([i]), {"do": "ship", "item": "s"})
+
+
+class ShippingRecovery(unittest.TestCase):
+    def test_before_the_push_back_to_ready(self):
+        for kw in ({}, {"stage": "start"}, {"stage": "checks"}):
+            for attempts in (0, None, 2):
+                with self.subTest(attempts=attempts, **kw):
+                    self.assertEqual(fl.recover_status(ship_item("s", started_min=40, attempts=attempts, **kw)),
+                                     ("ready", attempts or 0))
+    def test_after_the_push_and_every_undo_stays_and_goes_on(self):
+        for kw in ({"stage": "deploying"}, {"stage": "watching"}, {"undo": ""}, {"undo": "deploying"},
+                   {"undo": "watching"}, {"stage": "checks", "undo": ""}):
+            for attempts in (0, None, 2):
+                with self.subTest(attempts=attempts, **kw):
+                    self.assertEqual(fl.recover_status(ship_item("s", started_min=40, attempts=attempts, **kw)),
+                                     ("shipping", attempts or 0))
+
+
+class AfterPlanAutoShip(unittest.TestCase):
+    def test_a_clean_auto_plan_is_queued(self):
+        self.assertEqual(fl.after_plan(good_plan(member_visible=False), auto_ship=True), ("queued", "auto"))
+        self.assertEqual(fl.after_plan(good_plan(member_visible=False), True), ("queued", "auto"))
+    def test_switch_off_is_todays_result(self):
+        self.assertEqual(fl.after_plan(good_plan(member_visible=False), auto_ship=False), ("planned", "auto"))
+        self.assertEqual(fl.after_plan(good_plan(member_visible=False)), ("planned", "auto"))
+    def test_member_visible_waits_for_the_owner(self):
+        self.assertEqual(fl.after_plan(good_plan(), auto_ship=True), ("planned", "auto"))
+    def test_each_risk_still_needs_approval(self):
+        for over in ({"needs_sql": True}, {"needs_function_deploy": True}, {"touches_native": True},
+                     {"questions": ["Which screen?"]}):
+            with self.subTest(over=over):
+                self.assertEqual(fl.after_plan(good_plan(member_visible=False, **over), auto_ship=True),
+                                 ("planned", "approval"))
+    def test_other_lanes_unchanged(self):
+        self.assertEqual(fl.after_plan(good_plan(lane="approval", member_visible=False), auto_ship=True),
+                         ("planned", "approval"))
+        self.assertEqual(fl.after_plan(good_plan(lane="never", member_visible=False), auto_ship=True),
+                         ("dropped", "never"))
+        self.assertEqual(fl.after_plan(good_plan(lane="fast", member_visible=False), auto_ship=True),
+                         ("planned", "approval"))
+
+
+WEEK_LIMIT = "The weekly limit of 10 self-shipped changes is reached; tap Ship to put this live."
+
+
+def shipped(days_ago=1, **over):
+    s = {"auto": True, "stage": "watching", "at": iso(NOW - timedelta(days=days_ago))}
+    s.update(over)
+    return s
+
+
+class MaySelfShip(unittest.TestCase):
+    def item(self, **over):
+        i = item("s", "reviewing")
+        i.update(lane="auto", plan=good_plan(member_visible=False),
+                 review=fl.trim_review(good_review(member_visible=False)))
+        i.update(over)
+        return i
+    STATE = {"paused": False, "auto_ship": True, "backoff_until": None}
+    def may(self, item=None, state=None, ships=(), now=NOW):
+        return fl.may_self_ship(item or self.item(), dict(self.STATE, **(state or {})), list(ships), now)
+
+    def test_constant(self):
+        self.assertEqual(fl.AUTO_SHIPS_A_WEEK, 10)
+    def test_all_conditions_hold(self):
+        self.assertEqual(self.may(), (True, ""))
+        self.assertEqual(self.may(ships=[shipped()] * 9), (True, ""))
+    def test_the_weekly_limit_says_why(self):
+        self.assertEqual(self.may(ships=[shipped()] * 10), (False, WEEK_LIMIT))
+        self.assertEqual(self.may(ships=[shipped(d) for d in (0.01, 1, 2, 3, 4, 5, 6, 6.9, 6.99, 0.5, 3)]),
+                         (False, WEEK_LIMIT))
+    def test_only_the_last_7_days_count(self):
+        self.assertEqual(self.may(ships=[shipped()] * 9 + [shipped(days_ago=7.01)] * 5), (True, ""))
+        self.assertEqual(self.may(ships=[shipped()] * 9 + [shipped(days_ago=6.99)]), (False, WEEK_LIMIT))
+    def test_a_ship_with_no_readable_time_does_not_count(self):
+        bad = [shipped(at=None), shipped(at=""), shipped(at="last week"), shipped(at=5), {"auto": True}]
+        self.assertEqual(self.may(ships=[shipped()] * 9 + bad), (True, ""))
+        self.assertEqual(self.may(ships=[shipped()] * 9 + bad + ["x", None]), (True, ""))
+    def test_only_self_shipped_entries_count(self):
+        self.assertEqual(self.may(ships=[shipped()] * 9 + [shipped(auto=False), shipped(auto=None)]), (True, ""))
+    def test_each_condition_alone_stops_it(self):
+        cases = (
+            ({"state": {"auto_ship": False}}), ({"state": {"auto_ship": None}}), ({"state": {"auto_ship": "true"}}),
+            ({"state": {"paused": True}}),
+            ({"item": self.item(lane="approval")}), ({"item": self.item(lane="never")}), ({"item": self.item(lane=None)}),
+            ({"item": self.item(plan=good_plan(member_visible=True))}),
+            ({"item": self.item(review=fl.trim_review(good_review(member_visible=True)))}),
+            ({"item": self.item(plan=None)}), ({"item": self.item(review=None)}), ({"item": self.item(review="pass")}),
+        )
+        for kw in cases:
+            with self.subTest(kw=kw):
+                self.assertEqual(self.may(**kw), (False, ""))
+                # The limit's sentence only when nothing but the limit says no.
+                self.assertEqual(self.may(ships=[shipped()] * 10, **kw), (False, ""))
+    def test_switch_missing_is_off(self):
+        self.assertEqual(fl.may_self_ship(self.item(), {"paused": False}, [], NOW), (False, ""))
+
+
+class NeedsSwStamp(unittest.TestCase):
+    def test_table(self):
+        for paths, want in (
+                ([], False),
+                (["tests/x.test.js", "e2e/a.spec.js", "docs/a.txt", "scripts/x.py", "sql/a.sql",
+                  "supabase/functions/x/index.ts", "android/app/x.kt", "ios/W/x.swift", "infra/x.ts",
+                  "audit-results/x.json", "wrotate_test.js", "package.json", "package-lock.json",
+                  "README.md", "w/notes.md"], False),
+                (["index.html"], True), (["sw.js"], True), (["design-system.css"], True), (["w/index.html"], True),
+                (["tests/x.test.js", "index.html"], True), (["model-page.js"], True),
+                (["Tests/x.test.js"], True), (["docs"], True), (["testsx/a.js"], True), (["README.MD"], True),
+                (["sub/package.json"], True), (["sub/wrotate_test.js"], True),
+                (["docs/../index.html"], True), (["./docs/a.md"], True), (["/docs/a.md"], True),
+                ([""], True), ([None], True)):
+            with self.subTest(paths=paths):
+                self.assertIs(fl.needs_sw_stamp(paths), want)
+
+
+SW = "// The service worker.\nconst CACHE = 'wristlog-v1649';\nconst PRECACHE = ['/'];\ncaches.open(CACHE);\n"
+
+
+def sw(n=1649, extra=""):
+    return SW.replace("1649", str(n)) + extra
+
+
+class StampSw(unittest.TestCase):
+    def test_version(self):
+        self.assertEqual(fl.sw_version(sw()), "wristlog-v1649")
+        self.assertEqual(fl.sw_version(sw(7)), "wristlog-v7")
+    def test_main_plus_one(self):
+        self.assertEqual(fl.stamp_sw(sw(), sw()), sw(1650))
+    def test_main_moved_on(self):
+        self.assertEqual(fl.stamp_sw(sw(), sw(1653)), sw(1654))
+    def test_a_builder_who_edits_the_line_still_gets_main_plus_one(self):
+        # Review Focus 5: whatever number the change carries.
+        for n in (1650, 1700, 1, 1649, 99999):
+            with self.subTest(n=n):
+                self.assertEqual(fl.stamp_sw(sw(n), sw()), sw(1650))
+    def test_the_rest_of_the_file_is_kept(self):
+        changed = sw(extra="self.addEventListener('fetch', () => {});\n")
+        self.assertEqual(fl.stamp_sw(changed, sw(12)), sw(13, "self.addEventListener('fetch', () => {});\n"))
+    def test_not_exactly_one_line_is_refused(self):
+        two = sw(extra="const CACHE = 'wristlog-v1650';\n")
+        loose = sw(extra="const CACHE='wristlog-v1650';\n")               # a second one, spaced otherwise
+        loose2 = sw(extra="const  CACHE = 'other';\n")
+        none = "const PRECACHE = [];\n"
+        other_name = "const CACHE = 'wrotate-v3';\n"
+        for text, base in ((two, sw()), (sw(), two), (none, sw()), (sw(), none), (other_name, sw()),
+                           (loose, sw()), (loose2, sw()), (sw(), loose), ("", sw()), (sw(), "")):
+            with self.subTest(text=text, base=base):
+                with self.assertRaises(ValueError) as cm:
+                    fl.stamp_sw(text, base)
+                msg = str(cm.exception)
+                self.assertTrue(msg.endswith(".") and "\n" not in msg and "wristlog" not in msg, msg)
+        for text in (two, none, loose, ""):
+            with self.subTest(version_of=text), self.assertRaises(ValueError):
+                fl.sw_version(text)
+    def test_a_number_in_another_script_still_counts(self):
+        arabic = sw(extra="const CACHE = 'wristlog-v\u0661\u0662';\n")
+        with self.assertRaises(ValueError):
+            fl.stamp_sw(arabic, sw())
+    def test_the_stamp_is_plain_digits(self):
+        out = fl.stamp_sw(sw(), "const CACHE = 'wristlog-v\u0661\u0662';\n")
+        self.assertIn("const CACHE = 'wristlog-v13';", out)
+        self.assertTrue(out.isascii())
+
+
+PAGE = "<script>\nconst APP_VERSION = '19.19.58';\nconsole.log(APP_VERSION);\n</script>\n"
+
+
+class StampAppVersion(unittest.TestCase):
+    def test_pacific_day_hour_minute(self):
+        self.assertEqual(fl.stamp_app_version(PAGE, NOW), PAGE.replace("19.19.58", "18.10.00"))
+        utc = datetime(2026, 12, 18, 7, 5, tzinfo=timezone.utc)                # 23:05 Pacific on the 17th
+        self.assertEqual(fl.stamp_app_version(PAGE, utc), PAGE.replace("19.19.58", "17.23.05"))
+        summer = datetime(2026, 7, 4, 16, 9, tzinfo=timezone.utc)              # 09:09 Pacific daylight time
+        self.assertEqual(fl.stamp_app_version(PAGE, summer), PAGE.replace("19.19.58", "04.09.09"))
+    def test_whatever_the_change_wrote(self):
+        for v in ("", "x", "99.99.99", "1.2"):
+            with self.subTest(v=v):
+                self.assertEqual(fl.stamp_app_version(PAGE.replace("19.19.58", v), NOW),
+                                 PAGE.replace("19.19.58", "18.10.00"))
+    def test_not_exactly_one_line_is_refused(self):
+        for text in ("<p>no script</p>", PAGE + "const APP_VERSION = '1';\n", PAGE + "const APP_VERSION='1';\n",
+                     PAGE + "let x; const  APP_VERSION = 2;\n", PAGE.replace("'19.19.58'", "'1' + '2'"), ""):
+            with self.subTest(text=text):
+                with self.assertRaises(ValueError) as cm:
+                    fl.stamp_app_version(text, NOW)
+                msg = str(cm.exception)
+                self.assertTrue(msg.endswith(".") and "\n" not in msg, msg)
+    def test_other_uses_are_fine(self):
+        page = PAGE + "<script>window.v = APP_VERSION; const x = { app_version: APP_VERSION };</script>\n"
+        self.assertIn("const APP_VERSION = '18.10.00';", fl.stamp_app_version(page, NOW))
+
+
+class UndoMessage(unittest.TestCase):
+    def test_message(self):
+        self.assertEqual(fl.undo_message(good_plan(), ITEM_ID),
+                         f"Undo: Factory: Show the wear count on the watch card.\n\nItem {ITEM_ID}")
+    def test_first_line_is_the_ship_commits(self):
+        plan = good_plan(summary="[skip ci] Fix #12 for @someone\nsecond line")
+        self.assertEqual(fl.undo_message(plan, ITEM_ID).split("\n")[0],
+                         "Undo: " + fl.commit_message(plan, ITEM_ID).split("\n")[0])
+        self.assertNotIn("skip ci", fl.undo_message(plan, ITEM_ID))
+        self.assertEqual(fl.undo_message({}, ITEM_ID), f"Undo: Factory change\n\nItem {ITEM_ID}")
+    def test_a_bad_id_is_refused(self):
+        for bad in ("abc", None, ITEM_ID.upper()):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                fl.undo_message(good_plan(), bad)
+
+
+class LiveCheckResult(unittest.TestCase):
+    def test_good_lines(self):
+        self.assertEqual(fl.live_check_result('{"ok": true, "failures": []}\n'), {"ok": True, "failures": []})
+        self.assertEqual(fl.live_check_result('\n  {"ok": false, "failures": ["The feed did not show."]}  \n\n'),
+                         {"ok": False, "failures": ["The feed did not show."]})
+    def test_cut_and_cleaned(self):
+        out = fl.live_check_result(json.dumps({"ok": False, "failures": ["x" * 400] + ["a\x00b"] * 6, "extra": 1}))
+        self.assertEqual(out, {"ok": False, "failures": ["x" * 300] + ["ab"] * 4})
+    def test_anything_else_is_none(self):
+        for out in ("", "   \n", "not json", "[]", '"ok"', "null", '{"failures": []}', '{"ok": true}',
+                    '{"ok": "true", "failures": []}', '{"ok": 1, "failures": []}', '{"ok": null, "failures": []}',
+                    '{"ok": true, "failures": "none"}', '{"ok": false, "failures": [3]}',
+                    '{"ok": false, "failures": [null]}', '{"ok": false, "failures": {"a": "b"}}',
+                    'starting\n{"ok": true, "failures": []}', '{"ok": true, "failures": []}\n{"ok": true, "failures": []}',
+                    '{"ok": true, "failures": []} trailing', None, b'{"ok": true, "failures": []}', 5):
+            with self.subTest(out=out):
+                self.assertIsNone(fl.live_check_result(out))
+
+
 class AgentArgv(unittest.TestCase):
     def test_planner_exact_list(self):
         self.assertEqual(fl.agent_argv("planner", "/opt/homebrew/bin/claude", "/x/planner-settings.json"),
