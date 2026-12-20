@@ -1,10 +1,10 @@
 // Admin → Factory tab (AI factory, Phase 1): the status line and the three lists.
 // Both helpers are VERBATIM mirrors of index.html (tests/mirror-drift.test.js).
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import { factoryStatusLine, factoryGroups, factoryWorking, factoryClock, factoryStatusLabel, factoryPrUrl, factoryItemNote, factoryPlanSteps, FACTORY_STATUS_LABELS } from '../wrotate_test.js';
+import { factoryStatusLine, factoryGroups, factoryWorking, factoryClock, factoryStatusLabel, factoryPrUrl, factoryItemNote, factoryPlanSteps, FACTORY_STATUS_LABELS, _adminTimeAgo } from '../wrotate_test.js';
 
 const NOW = Date.parse('2026-12-19T12:00:00Z');
 const ago = mins => new Date(NOW - mins * 60000).toISOString();
@@ -379,6 +379,41 @@ describe('factoryGroups', () => {
   });
 });
 
+describe('_adminTimeAgo (the age text on a Factory item)', () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(NOW); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('says "just now" under one minute', () => {
+    expect(_adminTimeAgo(ago(0))).toBe('just now');
+    expect(_adminTimeAgo(new Date(NOW - 59000).toISOString())).toBe('just now');
+  });
+
+  it('counts minutes up to 59', () => {
+    expect(_adminTimeAgo(ago(1))).toBe('1m ago');
+    expect(_adminTimeAgo(ago(5))).toBe('5m ago');
+    expect(_adminTimeAgo(ago(59))).toBe('59m ago');
+  });
+
+  it('counts hours from 60 minutes to just under a day', () => {
+    expect(_adminTimeAgo(ago(60))).toBe('1h ago');
+    expect(_adminTimeAgo(ago(24 * 60 - 1))).toBe('23h ago');
+  });
+
+  it('counts days from one day to 29 days', () => {
+    expect(_adminTimeAgo(ago(24 * 60))).toBe('1d ago');
+    expect(_adminTimeAgo(ago(29 * 24 * 60))).toBe('29d ago');
+  });
+
+  it('counts months from 30 days', () => {
+    expect(_adminTimeAgo(ago(30 * 24 * 60))).toBe('1mo ago');
+    expect(_adminTimeAgo(ago(60 * 24 * 60))).toBe('2mo ago');
+  });
+
+  it('reads a time slightly ahead of the device clock as "just now"', () => {
+    expect(_adminTimeAgo(new Date(NOW + 90000).toISOString())).toBe('just now');
+  });
+});
+
 describe('Factory tab wiring in index.html', () => {
   const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'index.html'), 'utf8');
 
@@ -416,6 +451,18 @@ describe('Factory tab wiring in index.html', () => {
     expect(row).toContain("const steps = it.status === 'planned' ? factoryPlanSteps(plan) : [];");
     expect(row).toContain('const note = factoryItemNote(it);');
     expect(row).not.toContain("it.status === 'stuck' && it.last_error");
+  });
+
+  it('shows how long ago an item last changed, in a small secondary line under the status', () => {
+    const body = name => { const i = html.indexOf('function ' + name); return html.slice(i, html.indexOf('\n}\n', i)); };
+    const row = body('_factoryItemHtml');
+    // A missing or unreadable time gives no age text, so no line.
+    expect(row).toContain("const updated = typeof it.updated_at === 'string' && !isNaN(Date.parse(it.updated_at)) ? _adminTimeAgo(it.updated_at) : '';");
+    expect(row).toContain('${updated ? `<div class="text-meta" data-factory-updated>Updated ${text(updated)}</div>` : \'\'}');
+    // Directly under the status line, whose own text is unchanged.
+    const status = "<div class=\"text-meta\">${text(factoryStatusLabel(it))}${lane ? ' · ' + lane : ''}</div>";
+    expect(row).toContain(status);
+    expect(row.slice(row.indexOf(status) + status.length).trimStart().startsWith('${updated ?')).toBe(true);
   });
 
   it("names the planner's refusal lane", () => {
