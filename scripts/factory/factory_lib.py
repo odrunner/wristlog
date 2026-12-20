@@ -1006,19 +1006,25 @@ _SW_LINE = re.compile(r"const CACHE = 'wristlog-v(\d+)';")
 _SW_ANY = re.compile(r"\b(?:const|let|var)\s+CACHE\b")
 _APP_LINE = re.compile(r"const APP_VERSION = '[^'\n]*';")
 _APP_ANY = re.compile(r"\b(?:const|let|var)\s+APP_VERSION\b")
+# Any assignment to the name, so a second declaration in a list
+# (`const A = 1, CACHE = 'x';`, `let a, APP_VERSION = 'x'`) is counted too.
+# Not a property (`x.CACHE =`), not a longer name, not a comparison.
+_SW_ASSIGN = re.compile(r"(?<![\w$.])CACHE\s*=(?!=)")
+_APP_ASSIGN = re.compile(r"(?<![\w$.])APP_VERSION\s*=(?!=)")
 
 
-def _one_line_match(text, line, loose, sentence):
+def _one_line_match(text, line, loose, assign, sentence):
     """The one match of `line` in `text`; ValueError(sentence) unless there is
-    exactly one and no other declaration of the same name."""
+    exactly one, no other declaration of the same name and no other
+    assignment to it."""
     found = list(line.finditer(text)) if isinstance(text, str) else []
-    if len(found) != 1 or len(loose.findall(text)) != 1:
+    if len(found) != 1 or len(loose.findall(text)) != 1 or len(assign.findall(text)) != 1:
         raise ValueError(sentence)
     return found[0]
 
 
 def _sw_match(text, where):
-    return _one_line_match(text, _SW_LINE, _SW_ANY,
+    return _one_line_match(text, _SW_LINE, _SW_ANY, _SW_ASSIGN,
                            f"The service worker file{where} does not have exactly one cache version line.")
 
 
@@ -1039,7 +1045,8 @@ def stamp_sw(text: str, base_text: str) -> str:
 def stamp_app_version(text: str, now: datetime) -> str:
     """`text` (index.html) with its one APP_VERSION line set to DD.HH.MM in
     Pacific time, as the commit hook stamps it. ValueError unless exactly one."""
-    m = _one_line_match(text, _APP_LINE, _APP_ANY, "The page does not have exactly one app version line.")
+    m = _one_line_match(text, _APP_LINE, _APP_ANY, _APP_ASSIGN,
+                        "The page does not have exactly one app version line.")
     stamp = now.astimezone(PACIFIC).strftime("%d.%H.%M")
     return f"{text[:m.start()]}const APP_VERSION = '{stamp}';{text[m.end():]}"
 

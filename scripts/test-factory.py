@@ -1567,6 +1567,22 @@ class StampSw(unittest.TestCase):
         for text in (two, none, loose, ""):
             with self.subTest(version_of=text), self.assertRaises(ValueError):
                 fl.sw_version(text)
+    def test_a_second_declaration_in_a_list_is_refused(self):
+        # A name declared after a comma slipped the declaration count (Task 1 review).
+        for extra in ("const A = 1, CACHE = 'wristlog-v1';\n", "let a, CACHE = 'x';\n", "var b = 2,CACHE='y';\n",
+                      "const A = 1,\n  CACHE = 'z';\n", "CACHE = 'w';\n"):
+            with self.subTest(extra=extra):
+                with self.assertRaises(ValueError):
+                    fl.stamp_sw(sw(extra=extra), sw())
+                with self.assertRaises(ValueError):
+                    fl.stamp_sw(sw(), sw(extra=extra))
+                with self.assertRaises(ValueError):
+                    fl.sw_version(sw(extra=extra))
+    def test_other_uses_of_the_name_are_fine(self):
+        for extra in ("if (CACHE === k) {}\n", "if (CACHE == k) {}\n", "self.CACHE = 1;\n", "x.CACHE=2;\n",
+                      "const CACHE_NAME = 'a';\n", "MY_CACHE = 3;\n", "$CACHE = 4;\n", "caches.delete(CACHE);\n"):
+            with self.subTest(extra=extra):
+                self.assertEqual(fl.stamp_sw(sw(extra=extra), sw()), sw(1650, extra))
     def test_a_number_in_another_script_still_counts(self):
         arabic = sw(extra="const CACHE = 'wristlog-v\u0661\u0662';\n")
         with self.assertRaises(ValueError):
@@ -1603,6 +1619,14 @@ class StampAppVersion(unittest.TestCase):
     def test_other_uses_are_fine(self):
         page = PAGE + "<script>window.v = APP_VERSION; const x = { app_version: APP_VERSION };</script>\n"
         self.assertIn("const APP_VERSION = '18.10.00';", fl.stamp_app_version(page, NOW))
+        for extra in ("if (APP_VERSION === v) {}\n", "w.APP_VERSION = APP_VERSION;\n", "const APP_VERSION_X = 1;\n"):
+            with self.subTest(extra=extra):
+                self.assertIn("const APP_VERSION = '18.10.00';", fl.stamp_app_version(PAGE + extra, NOW))
+    def test_a_second_declaration_in_a_list_is_refused(self):
+        for extra in ("let a, APP_VERSION = 'x';\n", "const A = 1, APP_VERSION = '2';\n", "var b,APP_VERSION='3'\n",
+                      "APP_VERSION = '4';\n"):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                fl.stamp_app_version(PAGE + extra, NOW)
 
 
 class UndoMessage(unittest.TestCase):
