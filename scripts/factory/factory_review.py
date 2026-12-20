@@ -71,8 +71,6 @@ NOT_CHECKED_YET = "Could not check the change again yet; trying again."
 BAD_TITLE = "The pull request's title could not be used; it needs a look."
 BAD_PR_URL = "The pull request link is not one of this app's; it needs a look."
 NOTHING_TO_MERGE = "There is no pull request to put live; it needs a look."
-# R29: an Undo tap leaves the change live and says so (the tab hides the button).
-UNDO_LATER = "Undo is not built yet."
 REVIEW_STUCK = "The Mac could not check this change six times today; it needs a look."
 NOT_CLOSED = "The pull request could not be closed; close it on GitHub."
 CHECKS_RED = "The tests on GitHub failed: "
@@ -939,7 +937,6 @@ SIGNED_OUT_RE = re.compile(r"gh auth login|not logged in|HTTP 401|Bad credential
 MAIN_KEPT_MOVING = "Main kept changing while this waited to go live; tap Ship to try again."
 NEEDS_TAP = "This change now needs your tap to go live."
 LOST_TRACK = "This went live but the factory lost track of it; it needs a look."
-NOT_PUBLISHED = "It went live but the site was not published: {}. Undo is not built yet."
 CHECK_DID_NOT_RUN = "the live check could not run"
 CHECK_FAILED = "the live check failed"
 RUN_FAILED = "the publishing run did not succeed"
@@ -1003,10 +1000,9 @@ def _hold(t, item: dict, now, note, key: str, detail: str, ship=None, stage: str
                                     f"ship {item['id']}: held at {stage}, {fb._note(detail, t)[:300]}"))
 
 
-def _ship_stuck(t, item: dict, note: str, detail: str, drop: bool = True) -> str:
+def _ship_stuck(t, item: dict, note: str, detail: str) -> str:
     saved = _ship_patch(t, item["id"], {"status": "stuck", "step_started_at": None, "last_error": note})
-    if drop:                                    # nothing reached main: its commits go
-        fb._drop_ref(item["id"], t)
+    fb._drop_ref(item["id"], t)                 # ruling 7: an item at its end keeps no commit
     if not saved:
         return f"ship {item['id']}: not set stuck, its status changed meanwhile"
     return f"ship {item['id']}: shipping -> stuck, {detail}: {note[:120]}"
@@ -1023,17 +1019,15 @@ def do_ship(item: dict, now, t, others=(), cache=None) -> str:
         return f"ship {item_id!r}: not started, the item id is not a UUID"
     stage = fl.ship_stage(item)
     if stage.startswith("undo-"):
-        # R29: the change stays live and says so (Task 5 builds the undo).
-        _ship_patch(t, item_id, {"status": "live", "step_started_at": None, "last_error": UNDO_LATER})
-        return f"ship {item_id}: shipping -> live, undo is not built yet"
+        return _undo_step(item, stage, now, t)
     ship = _ship_of(item)
     if stage in ("deploying", "watching"):
         if not (isinstance(ship.get("sha"), str) and SHA_RE.fullmatch(ship["sha"])):
-            return _ship_stuck(t, item, LOST_TRACK, "its ship record names no commit on main", drop=False)
+            return _ship_stuck(t, item, LOST_TRACK, "its ship record names no commit on main")
         return (_ship_deploying if stage == "deploying" else _ship_watching)(item, ship, now, t)
     url, sha = item.get("pr_url"), item.get("commit_sha")
     if not (isinstance(url, str) and PR_URL_RE.fullmatch(url) and isinstance(sha, str) and SHA_RE.fullmatch(sha)):
-        return _ship_stuck(t, item, NOTHING_TO_MERGE, "no pull request or commit to put live", drop=False)
+        return _ship_stuck(t, item, NOTHING_TO_MERGE, "no pull request or commit to put live")
     if stage == "checks":
         return _ship_checks(item, ship, now, t)
     return _ship_start(item, ship, now, t, others, cache)
@@ -1272,6 +1266,7 @@ def _merged(t, item: dict, ship: dict, now, oid: str, how: str, who: str = "ship
     record.pop("auto", None)                     # merged by hand: not a self-shipped change
     saved = _ship_patch(t, item_id, {"status": "live", "commit_sha": oid, "ship": record, "step_started_at": None,
                                      "last_error": None})
+    fb._drop_ref(item_id, t)                     # ruling 7: live is its end
     return (f"{who} {item_id}: " + ("shipping -> live" if saved else "status changed meanwhile")
             + f", its pull request was merged on GitHub (merge commit {oid[:12]})")
 
@@ -1347,56 +1342,59 @@ def _ship_checks(item: dict, ship: dict, now, t) -> str:
     return _hold(t, item, now, None, "checks", "waiting for GitHub's checks", stage="checks")
 
 
-def _start_undo(t, item: dict, now, reason: str, automatic: bool = True) -> str:
-    """The seam for an undo of a change that reached main (D6, Task 5). Until
-    it is built: stuck, saying what failed; the change stays on main."""
-    note = NOT_PUBLISHED.format(fb._note(reason, t).rstrip(". "))
-    saved = _ship_patch(t, item["id"], {"status": "stuck", "step_started_at": None, "last_error": note})
-    if not saved:
-        return f"ship {item['id']}: not set stuck, its status changed meanwhile"
-    return f"ship {item['id']}: shipping -> stuck, {fb._note(reason, t)[:200]}; undo is not built yet"
-
-
 def _ship_done(t, item: dict, ship: dict, how: str, check=None) -> str:
     record = dict(ship, stage="done")
     if check is not None:
         record["check"] = check
     saved = _ship_patch(t, item["id"], {"status": "live", "ship": record, "step_started_at": None,
                                         "last_error": None})
+    fb._drop_ref(item["id"], t)                  # ruling 7: live confirmed is its end
     return f"ship {item['id']}: " + (f"shipping -> live, {how}" if saved else "status changed meanwhile")
 
 
 def _ship_deploying(item: dict, ship: dict, now, t) -> str:
     """D3 deploying: the Deploy site run of S. A success -> watching (or live
-    when nothing served changed). Undo at once only when every run of S has
-    finished, one failed or timed out and none succeeded (a cancelled or
-    skipped run did not finish: a newer push to main cancels it). 30 minutes
-    after S reached main with no success for S, a later successful publish
-    of main also published S; with none -> undo."""
-    sha = ship["sha"]
+    when nothing served changed); a failed run, or none in 30 minutes, ->
+    the automatic undo (_publish says which)."""
+    verdict, how = _publish(t, ship["sha"], ship.get("at"), now)
+    if verdict == "published":
+        return _published(t, item, ship, now, how)
+    if verdict == "failed":
+        return _start_undo(t, item, now, RUN_FAILED) + f" (it ended as {how})"
+    if verdict == "missing":
+        return _start_undo(t, item, now, RUN_MISSING)
+    return _hold(t, item, now, None, "deploy", how, stage="deploying")
+
+
+def _publish(t, sha: str, at_value, now) -> tuple:
+    """How the Deploy site runs of `sha` stand, `at_value` the time it reached
+    main: ("published", how), ("failed", the conclusion), ("missing", "")
+    or, to wait, ("wait" | "unreadable", what for the log). Failed only when
+    every run of it has finished, one failed or timed out and none succeeded
+    (a cancelled or skipped run did not finish: a newer push to main cancels
+    it). 30 minutes after it reached main with no success of its own, a later
+    successful publish of main also published it; with none it is missing.
+    GitHub's own trouble is never taken for a failed publish."""
     r = gh(t, ["run", "list", "--repo", REPO_SLUG, "--workflow", "pages.yml", "--commit", _value(sha),
                "--json", "status,conclusion"], t.factory_dir())
     runs = _json(r["out"]) if r["rc"] == 0 else None
     if not isinstance(runs, list):
-        # GitHub's own trouble is never taken for a failed publish.
-        return _hold(t, item, now, None, "deploy", "gh could not read the publishing runs: " + _said(r, t),
-                     stage="deploying")
+        return "unreadable", "gh could not read the publishing runs: " + _said(r, t)
     runs = [x for x in runs if isinstance(x, dict)]
     if any(x.get("status") == "completed" and x.get("conclusion") == "success" for x in runs):
-        return _published(t, item, ship, now, "published")
+        return "published", "published"
     failed = [x for x in runs if x.get("conclusion") in RUN_FAILED_AS]
     if failed and all(x.get("status") == "completed" for x in runs):
-        said = fl.clean_text(str(failed[0].get("conclusion")))[:40]
-        return _start_undo(t, item, now, RUN_FAILED) + f" (it ended as {said})"
-    at = fl._readable_time(ship.get("at"))
+        return "failed", fl.clean_text(str(failed[0].get("conclusion")))[:40]
+    at = fl._readable_time(at_value)
     if at is None or now - at > timedelta(minutes=DEPLOY_WAIT_MIN):
         later = _later_publish(t, at)
         if later is None:
-            return _hold(t, item, now, None, "deploy", "gh could not read main's publishing runs", stage="deploying")
+            return "unreadable", "gh could not read main's publishing runs"
         if later:
-            return _published(t, item, ship, now, "published by a later run of main")
-        return _start_undo(t, item, now, RUN_MISSING)
-    return _hold(t, item, now, None, "deploy", "waiting for the publishing run", stage="deploying")
+            return "published", "published by a later run of main"
+        return "missing", ""
+    return "wait", "waiting for the publishing run"
 
 
 def _later_publish(t, at):
@@ -1452,6 +1450,442 @@ def _ship_watching(item: dict, ship: dict, now, t) -> str:
                                   if saved else "the live check failed, but its status changed meanwhile")
 
 
+# ── Undo (Phase 3, D6) ────────────────────────────────────────────────────────
+# What the owner reads.
+UNDO_CONFLICT = "This could not be undone by itself: main changed on top of it."
+UNDO_FAILED = "This could not be undone by itself: {}."
+UNDO_NOT_YET = "GitHub could not be reached to undo this; trying again."
+UNDO_MACHINE = "The Mac could not make the undo yet; trying again."
+UNDO_KEPT_MOVING = "Main kept changing just before the undo; trying again."
+UNDONE = "Undone on {}."
+UNDONE_BUT = "Undone on {}: {}"
+AUTO_UNDONE = "Put live and undone by itself: {}."
+UNDO_NOT_REPUBLISHED = "The site was not published again after the undo."
+UNDO_CHECK_DID_NOT_RUN = "The live check could not run after the undo."
+# Why it could not be made (the end of UNDO_FAILED).
+UNDO_NO_COMMIT = "the factory does not know which change went live"
+UNDO_NO_PARENT = "the change has no commit before it"
+# The two emails (S3), one an item; a marker file in the factory folder says it went.
+UNDO_MAIL_AUTO = "WRotate factory: a change was undone by itself"
+UNDO_MAIL_FAILED = "WRotate factory: a change could not be undone"
+# An undo whose push was claimed by a tick that stopped is looked for this
+# far down main when main has moved on since.
+UNDO_LOOK_BACK = 50
+# How often the undo is made again in one tick when main moves just before its push.
+UNDO_TRIES_A_TICK = 2
+
+
+def _undone(item: dict) -> bool:
+    """Is (or was) this item being undone? Then it is never put live again."""
+    plan = item.get("plan") if isinstance(item.get("plan"), dict) else {}
+    return plan.get("undo") is True or isinstance(_ship_of(item).get("undo"), dict)
+
+
+def _sha(value) -> bool:
+    return isinstance(value, str) and bool(SHA_RE.fullmatch(value))
+
+
+def _plan_done(item: dict) -> dict:
+    """The item's plan with plan.undo read and cleared (D6)."""
+    plan = dict(item["plan"]) if isinstance(item.get("plan"), dict) else {}
+    plan.pop("undo", None)
+    return plan
+
+
+def _plain_reason(text) -> str:
+    """A failure sentence as the end of another sentence: no closing stop, a
+    first capital lowered ("The feed did not show." -> "the feed did not show")."""
+    text = " ".join(str(text or "").split()).rstrip(". ") or CHECK_FAILED
+    return text[0].lower() + text[1:] if len(text) > 1 and text[0].isupper() and text[1].islower() else text
+
+
+def _start_undo(t, item: dict, now, reason: str, automatic: bool = True) -> str:
+    """D6, automatic: the change on main failed its publish or its live check.
+    The undo is recorded (plan.undo, ship.undo with what failed) and started
+    in the same tick: a broken page should not stay up five minutes longer."""
+    item_id = item["id"]
+    plan = dict(item["plan"]) if isinstance(item.get("plan"), dict) else {}
+    plan["undo"] = True
+    ship = _ship_of(item)
+    ship["undo"] = {"auto": bool(automatic), "reason": fb._note(reason, t)[:fl.LIVE_FAILURE_LEN]}
+    if not _ship_patch(t, item_id, {"plan": plan, "ship": ship, "step_started_at": t._iso(now)}):
+        return f"ship {item_id}: not undone, its status changed meanwhile"
+    line = _undo_step(dict(item, plan=plan, ship=ship), "undo-start", now, t)
+    return f"ship {item_id}: undoing by itself ({fb._note(reason, t)[:200]})" + (f"; {line}" if line else "")
+
+
+def _undo_step(item: dict, stage: str, now, t) -> str:
+    """One stage of an undo (D6): start (make R, push it to main), deploying
+    (its publish run), watching (the live check, recorded, never acted on).
+    It goes on while paused and needs no tap: it only removes."""
+    ship = _ship_of(item)
+    undo = dict(ship["undo"]) if isinstance(ship.get("undo"), dict) else {}
+    if stage == "undo-start":
+        return _undo_start(item, ship, undo, now, t)
+    if not _sha(undo.get("sha")):
+        return _undo_failed(t, item, ship, undo, now, UNDO_FAILED.format(UNDO_NO_COMMIT),
+                            "its undo record names no commit on main")
+    if stage == "undo-deploying":
+        return _undo_deploying(item, ship, undo, now, t)
+    return _undo_watching(item, ship, undo, now, t)
+
+
+def _undo_start(item: dict, ship: dict, undo: dict, now, t) -> str:
+    """R on main's tip, pushed with no force. A push claimed by a tick that
+    stopped is looked for first: it lands at most once."""
+    item_id = item["id"]
+    sha = ship.get("sha") if _sha(ship.get("sha")) else item.get("commit_sha")
+    if not _sha(sha):
+        return _undo_failed(t, item, ship, undo, now, UNDO_FAILED.format(UNDO_NO_COMMIT),
+                            "no commit on record to undo")
+    clone, env = fp.clone_dir(t), fp._git_env(t)
+    if undo.get("pushing"):
+        landed = _undo_landed(t, clone, env, undo)
+        if landed is None:
+            # Never made again while it may be on main: the next tick looks again.
+            return _claimed(_hold(t, item, now, UNDO_NOT_YET, "undo", "could not tell whether an earlier push of the "
+                                                                       "undo reached main", stage="undo-start"))
+        if landed:
+            return _undo_pushed(t, item, ship, undo, now, "an earlier push of the undo had reached main")
+        undo = _unclaimed(undo)
+    for _ in range(UNDO_TRIES_A_TICK):
+        held = dict(ship, undo=undo)
+        try:
+            made = make_undo_commit(t, item, sha, ship.get("prev"), now)
+        except MainUnreadable as e:
+            return _hold(t, item, now, UNDO_NOT_YET, "undo", str(e), ship=held, stage="undo-start")
+        except RuntimeError as e:
+            return _hold(t, item, now, UNDO_MACHINE, "undo-machine", f"the undo could not be made: {e}", ship=held,
+                         stage="undo-start")
+        if made[0] == "conflict":
+            return _undo_failed(t, item, ship, undo, now, UNDO_CONFLICT, "main changed on top of it")
+        if made[0] == "stuck":
+            return _undo_failed(t, item, ship, undo, now, UNDO_FAILED.format(_plain_reason(made[1])), made[1])
+        if made[0] == "nothing":
+            return _undo_end(t, item, ship, dict(undo, at=t._iso(now)), now, "main already holds none of it")
+        _, new, main, stamped = made
+        claim = dict(undo, prev=main, sha=new, stamped=stamped, pushing=True)
+        if not _ship_patch(t, item_id, {"ship": dict(ship, undo=claim), "step_started_at": t._iso(now)}):
+            return f"ship {item_id}: undo not pushed, its status changed meanwhile"
+        item = dict(item, ship=dict(ship, undo=claim))   # as the row now stands
+        try:
+            _push(t, clone, [], f"{new}:refs/heads/main")
+        except RuntimeError as e:
+            try:
+                tip = fetch_main(t, clone, env)
+            except RuntimeError:
+                tip = ""
+            if tip == new:
+                return _undo_pushed(t, item, ship, claim, now, "pushed to main, although git reported a failure")
+            if not tip:                     # it may have landed: the mark stays
+                return _claimed(_hold(t, item, now, UNDO_NOT_YET, "undo", f"the push of the undo failed and main "
+                                                                          f"could not be read: {e}", stage="undo-start"))
+            undo = _unclaimed(claim)
+            if tip == main:                 # GitHub, or its login: main is as it was
+                note = NOT_SIGNED_IN if SIGNED_OUT_RE.search(str(e)) else UNDO_NOT_YET
+                return _claimed(_hold(t, item, now, note, "undo-push", f"the push of the undo failed: {e}",
+                                      ship=dict(ship, undo=undo), stage="undo-start"))
+            continue                        # refused: main moved just then; made again on its new tip
+        return _undo_pushed(t, item, ship, claim, now, "pushed to main")
+    return _claimed(_hold(t, item, now, UNDO_KEPT_MOVING, "undo-moved", "main moved just before each push of the undo",
+                          ship=dict(ship, undo=undo), stage="undo-start"))
+
+
+def _undo_landed(t, clone: str, env: dict, undo: dict):
+    """Did the claimed push of R (undo.sha) reach main? True when main's tip is
+    R or has R in its last UNDO_LOOK_BACK commits, False when it is not there
+    (main still at undo.prev, or moved on without it), None when it cannot be
+    told (main, or R itself, cannot be read)."""
+    if not (_sha(undo.get("sha")) and _sha(undo.get("prev"))):
+        return None
+    try:
+        tip = fetch_main(t, clone, env)
+    except RuntimeError:
+        return None
+    if tip == undo["sha"]:
+        return True
+    if tip == undo["prev"]:
+        return False
+    run = t.run_process
+    try:
+        fb._git_out(run, ["-C", clone, "fetch", "--quiet", "--no-tags", "--depth", str(UNDO_LOOK_BACK), PUSH_URL,
+                          "main"], env, clone)
+        rc = fb._git_raw(run, ["-C", clone, "merge-base", "--is-ancestor", undo["sha"], "FETCH_HEAD"], env, clone,
+                         ok=(0, 1))[0]
+    except RuntimeError:
+        return None
+    return rc == 0
+
+
+def _have(t, clone: str, env: dict, shas: list) -> None:
+    """Every commit of `shas` in the trusted clone, fetched from GitHub by its
+    SHA when it is not there (its ref was dropped and git pruned it).
+    MainUnreadable when one cannot be had."""
+    missing = [s for s in shas if not _rev(t, clone, env, s)]
+    if not missing:
+        return
+    try:
+        fb._git_out(t.run_process, ["-C", clone, "fetch", "--quiet", "--no-tags", "--depth", "1", PUSH_URL]
+                    + [_value(s) for s in missing], env, clone)
+    except fb.MachineError:
+        raise
+    except RuntimeError as e:
+        raise MainUnreadable(f"the change could not be fetched: {e}") from None
+    if any(not _rev(t, clone, env, s) for s in missing):
+        raise MainUnreadable("the change could not be fetched: GitHub did not send it")
+
+
+def _first_parent(t, clone: str, env: dict, sha: str) -> str:
+    """The first parent named in the commit object itself ("" when none): it
+    reads even where the clone is shallow at that commit, as rev-parse
+    <sha>^1 does not."""
+    raw = fb._git_raw(t.run_process, ["-C", clone, "cat-file", "commit", sha], env, clone)[1]
+    for line in raw.split("\n"):
+        if not line:
+            break
+        if line.startswith("parent ") and SHA_RE.fullmatch(line[len("parent "):]):
+            return line[len("parent "):]
+    return ""
+
+
+# The stamp line of each stamped file, found exactly once or ValueError.
+_STAMP_LINES = (("sw.js", lambda text: fl._sw_match(text, "")),
+                ("index.html", lambda text: fl._one_line_match(text, fl._APP_LINE, fl._APP_ANY, fl._APP_ASSIGN,
+                                                               NO_APP_LINE)))
+
+
+def _lines_from(t, clone: str, env: dict, item_id: str, rev: str, source: str):
+    """The tree of `rev` with each stamp line (the cache version in sw.js,
+    APP_VERSION in index.html) as `source` has it, where both have exactly
+    one; None when that changes nothing."""
+    edits = []
+    for path, line_of in _STAMP_LINES:
+        mine, theirs = _entry(t, clone, env, rev, path), _entry(t, clone, env, source, path)
+        if not (mine and theirs):
+            continue
+        try:
+            text = read_blob(t, clone, env, mine[1])
+            old, new = line_of(text), line_of(read_blob(t, clone, env, theirs[1]))
+        except ValueError:
+            continue                        # left as it is: the merge decides
+        if old.group(0) != new.group(0):
+            edits.append((path, mine[0], text[:old.start()] + new.group(0) + text[old.end():]))
+    return _write_in(t, clone, env, item_id, rev, edits) if edits else None
+
+
+def _side(t, clone: str, env: dict, item_id: str, rev: str, sha: str, now) -> str:
+    """`rev` as a side of the undo's merge: its stamp lines as S has them, so
+    the merge never fights over a stamp (a later commit on main moves them
+    on); a commit of the runner's that is never pushed, or `rev` itself when
+    nothing needs changing."""
+    tree = _lines_from(t, clone, env, item_id, rev, sha)
+    return fb._commit(t, clone, env, tree, rev, "Factory undo: a side of the merge", now) if tree else rev
+
+
+def make_undo_commit(t, item: dict, sha: str, prev, now) -> tuple:
+    """D6: the undo commit R on main's tip M', fetched just now: the tree of
+    `merge-tree --merge-base=S M' <prev>`, S the change on main (`sha`) and
+    prev the commit before it (ship.prev, recorded when S was pushed; after a
+    depth-1 fetch S^1 does not resolve, so for a change put live without a
+    record it is the first parent named in S itself). It takes back exactly
+    what S changed and keeps every later commit on main. Stamped as D1 does
+    (sw.js: M''s cache version + 1 when R touches a served file; index.html:
+    APP_VERSION = now when R touches it), as the runner's commit on M' with
+    the message "Undo: <first line>".
+    Returns ("ok", R, M', the "wristlog-vN" stamped or None), ("conflict",
+    sentence) when main changed on top of it, ("nothing",) when main already
+    holds none of the change, or ("stuck", sentence). MainUnreadable when
+    main or the change cannot be fetched; RuntimeError when git fails."""
+    item_id = item.get("id")
+    if not _uuid(item_id):
+        raise RuntimeError("the item id is not a UUID")
+    clone, env, run = fp.clone_dir(t), fp._git_env(t), t.run_process
+    _have(t, clone, env, [sha] + ([prev] if _sha(prev) else []))
+    if not _sha(prev):
+        prev = _first_parent(t, clone, env, sha)
+        if not prev:
+            return "stuck", UNDO_NO_PARENT
+        _have(t, clone, env, [prev])
+    main = fetch_main(t, clone, env)
+    plan = item.get("plan") if isinstance(item.get("plan"), dict) else {}
+    ours, back = (_side(t, clone, env, item_id, rev, sha, now) for rev in (main, prev))
+    rc, out = fb._git_raw(run, ["-C", clone, "merge-tree", "--write-tree", "--merge-base=" + sha, ours, back],
+                          env, clone, ok=(0, 1))
+    if rc == 1:
+        return "conflict", UNDO_CONFLICT
+    tree = (out.splitlines() or [""])[0].strip()
+    if not SHA_RE.fullmatch(tree):
+        raise RuntimeError("git merge-tree gave no tree")
+    tree = _lines_from(t, clone, env, item_id, tree, main) or tree     # main's own stamp lines back
+    if tree == _rev_tree(t, clone, env, main):
+        return ("nothing",)
+    raw = fb._git_out(run, ["-C", clone, "diff-tree", "-r", "-z", "--raw", "--no-renames", main, tree], env, clone)
+    try:
+        changed = [e["path"] for e in fl.parse_raw_diff(raw)]
+    except ValueError as e:
+        return "stuck", f"The undo could not be read ({e})."
+    try:
+        edits, stamped = [], None
+        if fl.needs_sw_stamp(changed):
+            mine, theirs = _entry(t, clone, env, tree, "sw.js"), _text_at(t, clone, env, main, "sw.js")
+            if theirs is None:
+                return "stuck", NO_SW_LINE_ON_MAIN
+            if mine is None:
+                return "stuck", NO_SW_LINE
+            text = fl.stamp_sw(read_blob(t, clone, env, mine[1]), theirs)
+            edits.append(("sw.js", mine[0], text))
+            stamped = fl.sw_version(text)
+        if "index.html" in changed:
+            page = _entry(t, clone, env, tree, "index.html")
+            if page is None:
+                return "stuck", NO_APP_LINE
+            edits.append(("index.html", page[0], fl.stamp_app_version(read_blob(t, clone, env, page[1]), now)))
+        final = _write_in(t, clone, env, item_id, tree, edits) if edits else tree
+    except ValueError as e:
+        return "stuck", str(e)
+    undo = fb._commit(t, clone, env, final, main, fl.undo_message(plan, item_id), now)
+    return "ok", undo, main, stamped
+
+
+def _rev_tree(t, clone: str, env: dict, rev: str) -> str:
+    return fb._git_out(t.run_process, ["-C", clone, "rev-parse", "--verify", "-q", rev + "^{tree}"], env, clone)
+
+
+def _undo_pushed(t, item: dict, ship: dict, undo: dict, now, how: str) -> str:
+    """R is on main: wait for its publish run. undo.at is when it got there."""
+    item_id = item["id"]
+    record = {k: v for k, v in undo.items() if k != "pushing"}
+    record.update(stage="deploying", at=t._iso(now))
+    saved = _ship_patch(t, item_id, {"ship": dict(ship, undo=record), "step_started_at": t._iso(now),
+                                     "last_error": None})
+    if not saved:
+        return f"ship {item_id}: undo {how} ({record['sha'][:12]}), but its status changed meanwhile"
+    return f"ship {item_id}: undo start -> deploying, {how} ({record['sha'][:12]})"
+
+
+def _undo_deploying(item: dict, ship: dict, undo: dict, now, t) -> str:
+    """The Deploy site run of R (the same rules as for S). Published -> the
+    live check, or the end when nothing served changed. A failed or missing
+    publish is recorded and ends it: an undo is never undone."""
+    verdict, how = _publish(t, undo["sha"], undo.get("at"), now)
+    if verdict == "published":
+        if undo.get("stamped") is None:
+            return _undo_end(t, item, ship, undo, now, how + " (nothing served changed)")
+        record = dict(undo, stage="watching", deployed_at=t._iso(now))
+        saved = _ship_patch(t, item["id"], {"ship": dict(ship, undo=record), "step_started_at": t._iso(now)})
+        return f"ship {item['id']}: " + (f"undo deploying -> watching, {how}" if saved
+                                         else f"undo {how}, but its status changed meanwhile")
+    if verdict in ("failed", "missing"):
+        check = {"ok": False, "at": t._iso(now), "failures": [UNDO_NOT_REPUBLISHED]}
+        return _undo_end(t, item, ship, undo, now, "its publishing run did not succeed", check=check)
+    return _hold(t, item, now, None, "undo-deploy", how, stage="undo-deploying")
+
+
+def _undo_watching(item: dict, ship: dict, undo: dict, now, t) -> str:
+    """The live check after the undo, told the undo's own version. Its result
+    is recorded and the undo ends; it is never acted on again. A version not
+    served yet is waited out for 15 minutes, as for a ship."""
+    result = t.live_check(undo.get("stamped"))
+    at = t._iso(now)
+    if isinstance(result, dict) and result.get("ok") is True:
+        return _undo_end(t, item, ship, undo, now, "the live check passed", check={"ok": True, "at": at, "failures": []})
+    said = result.get("failures") if isinstance(result, dict) and isinstance(result.get("failures"), list) else []
+    failures = [" ".join(fb._note(f, t).split())[:fl.LIVE_FAILURE_LEN]
+                for f in said if isinstance(f, str)][:fl.LIVE_FAILURES_CAP]
+    if failures and all(f.startswith(NOT_SERVED_YET) for f in failures):
+        deployed = fl._readable_time(undo.get("deployed_at"))
+        if deployed is not None and now - deployed <= timedelta(minutes=SERVE_WAIT_MIN):
+            return _hold(t, item, now, None, "undo-serve", "the undo's version is not served yet", stage="undo-watching")
+    if not failures:
+        failures = [fl.LIVE_NO_REASON if isinstance(result, dict) else UNDO_CHECK_DID_NOT_RUN]
+    return _undo_end(t, item, ship, undo, now, "the live check after it failed",
+                     check={"ok": False, "at": at, "failures": failures})
+
+
+def _undo_day(now) -> str:
+    day = now.astimezone(fl.PACIFIC)
+    return f"{day:%b} {day.day}"
+
+
+def _undo_end(t, item: dict, ship: dict, undo: dict, now, how: str, check=None) -> str:
+    """D6 end states. The owner's Undo -> dropped, "Undone on <date>." (and,
+    when the check after it failed, that sentence after the date: ruling 8);
+    an automatic one -> stuck, "Put live and undone by itself: <what failed>.",
+    and one email. Either way the link goes, plan.undo is cleared and the
+    kept commits are dropped."""
+    item_id = item["id"]
+    automatic = undo.get("auto") is True
+    record = {k: v for k, v in undo.items() if k != "pushing"}
+    record["stage"] = "done"
+    if check is not None:
+        record["check"] = check
+    if automatic:
+        status, note = "stuck", AUTO_UNDONE.format(_plain_reason(undo.get("reason")))
+    else:
+        failed = check is not None and check.get("ok") is False and check.get("failures")
+        day = _undo_day(now)
+        status, note = "dropped", (UNDONE_BUT.format(day, check["failures"][0]) if failed else UNDONE.format(day))
+    note = fb._note(note, t)
+    saved = _ship_patch(t, item_id, {"status": status, "plan": _plan_done(item), "ship": dict(ship, undo=record),
+                                     "pr_url": None, "step_started_at": None, "last_error": note})
+    fb._drop_ref(item_id, t)
+    if not saved:
+        return f"ship {item_id}: undo done ({how}), but its status changed meanwhile"
+    if automatic:
+        if not _sha(undo.get("sha")):
+            after = "Main already held none of it, so nothing was pushed."
+        elif check is None:
+            after = "The undo changed nothing the site serves, so the site was not checked again."
+        elif check.get("ok") is True:
+            after = "The live site passed its check after the undo."
+        else:
+            after = "After the undo: " + _plain_reason((check.get("failures") or [CHECK_FAILED])[0]) + "."
+        _mail_undo(t, item, UNDO_MAIL_AUTO,
+                   ["A change the factory put live failed its check and was taken back off the site by itself.",
+                    "What failed: " + (" ".join(str(undo.get("reason") or CHECK_FAILED).split()).rstrip(". ")) + ".",
+                    after, "It is marked stuck in the Factory tab of Admin."])
+    return f"ship {item_id}: shipping -> {status}, undone ({how})"
+
+
+def _undo_failed(t, item: dict, ship: dict, undo: dict, now, note: str, detail: str) -> str:
+    """The undo could not be made: stuck, saying why, and one email (S3). The
+    change stays on main; nothing was pushed."""
+    item_id = item["id"]
+    record = dict(_unclaimed(undo), stage="failed", failed_at=t._iso(now))
+    note = fb._note(note, t)
+    saved = _ship_patch(t, item_id, {"status": "stuck", "plan": _plan_done(item), "ship": dict(ship, undo=record),
+                                     "pr_url": None, "step_started_at": None, "last_error": note})
+    fb._drop_ref(item_id, t)
+    if not saved:
+        return f"ship {item_id}: undo not made, and its status changed meanwhile"
+    lines = [note, "The change is still on the live site; it needs a look."]
+    if undo.get("auto") is True:
+        lines.insert(1, "It was being undone because " + _plain_reason(undo.get("reason")) + ".")
+    _mail_undo(t, item, UNDO_MAIL_FAILED, lines)
+    return f"ship {item_id}: shipping -> stuck, the undo could not be made ({fb._note(detail, t)[:200]})"
+
+
+def _mail_undo(t, item: dict, subject: str, lines: list) -> None:
+    """One email an item (S3), through send-agent-email.py as the sign-in
+    email goes. The marker is made before sending: a send that fails is not
+    tried again every 5 minutes. Plain lines; the idea's own words first."""
+    marker = os.path.join(t.factory_dir(), f"undo-mail-{item['id']}")
+    if os.path.lexists(marker):
+        return
+    try:
+        open(marker, "w").close()
+    except OSError:
+        return
+    idea = " ".join(str(item.get("text") or "").split())[:200].rstrip(". ")
+    lines = (["The idea: " + idea + "."] if idea else []) + list(lines)
+    body = "".join(fb._note(line, t) + "\n" for line in lines)      # no secret in any line
+    try:
+        t.run_process(["python3", t._p("mailer"), subject, "-"], {"HOME": t._home(), "PATH": fl.AGENT_PATH},
+                      t.factory_dir(), body, 60)
+    except OSError as e:
+        t.log_line(f"undo email for {item['id']} not sent: {type(e).__name__}")
+
+
 def recover_ship(item: dict, now, t):
     """For the tick's recovery of a stale shipping item before its push
     (start or checks): when its pull request reads merged, or its claimed
@@ -1493,6 +1927,12 @@ def do_close(item: dict, now, t) -> str:
     if not _uuid(item_id):
         return f"close {item_id!r}: not started, the item id is not a UUID"
     url = item.get("pr_url")
+    if _undone(item):
+        # Its pull request was merged when it went live and the undo took it
+        # back off main: there is nothing to close, and it is never live again.
+        _patch(t, item_id, {"status": "eq.dropped", "pr_url": "not.is.null"}, {"pr_url": None})
+        fb._drop_ref(item_id, t)
+        return f"close {item_id}: undone, its link cleared"
     done, said = False, "its link is not this repository's pull request"
     if isinstance(url, str) and PR_URL_RE.fullmatch(url):
         r = gh(t, ["pr", "close", url, "--repo", REPO_SLUG, "--delete-branch"], t.factory_dir())

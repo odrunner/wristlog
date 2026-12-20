@@ -1658,6 +1658,15 @@ class LiveCheckResult(unittest.TestCase):
     def test_cut_and_cleaned(self):
         out = fl.live_check_result(json.dumps({"ok": False, "failures": ["x" * 400] + ["a\x00b"] * 6, "extra": 1}))
         self.assertEqual(out, {"ok": False, "failures": ["x" * 300] + ["ab"] * 4})
+    def test_a_failure_that_gives_no_reason_says_so(self):
+        # Task 5 ruling 4: ok false with no failures (missing, empty or blank) is a failed check.
+        for out in ('{"ok": false}', '{"ok": false, "failures": []}', '{"ok": false, "failures": ["  ", "\\u0000"]}'):
+            with self.subTest(out=out):
+                self.assertEqual(fl.live_check_result(out),
+                                 {"ok": False, "failures": ["The live check failed without saying why."]})
+        self.assertEqual(fl.LIVE_NO_REASON, "The live check failed without saying why.")
+        self.assertEqual(fl.live_check_result('{"ok": false, "failures": [" ", "The feed did not show."]}'),
+                         {"ok": False, "failures": ["The feed did not show."]})
     def test_anything_else_is_none(self):
         for out in ("", "   \n", "not json", "[]", '"ok"', "null", '{"failures": []}', '{"ok": true}',
                     '{"ok": "true", "failures": []}', '{"ok": 1, "failures": []}', '{"ok": null, "failures": []}',
@@ -2781,6 +2790,197 @@ class Auth(TickBase):
         self.assertNotIn(TOKEN, self.log_text())
         self.assertTrue(self.log_text())                  # the bad row did write a line
         self.assertEqual([c["env"]["CLAUDE_CODE_OAUTH_TOKEN"] for c in self.procs.claude_calls()], [TOKEN, TOKEN])
+
+
+PASS = 'fake-"test"-pass-for-tests-9Kd'     # plainly fake; a quote, so it is escaped in JSON
+LIVE_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "factory", "live-check.mjs")
+REAL_LIVE_CHECK_SCRIPT = ft.LIVE_CHECK_SCRIPT     # before any test replaces it
+REAL_LIVE_CHECK = ft.live_check
+
+
+class LiveCheck(TickBase):
+    """D5, the runner's side: the test account file, node in the tools folder
+    with exactly its environment, 180 s, a pass, a failure, could not run, and
+    the password never written anywhere."""
+    def setUp(self):
+        super().setUp()
+        self.script = self.write("bin/live-check.mjs", "// the check\n")
+        p = mock.patch.object(ft, "LIVE_CHECK_SCRIPT", self.script)
+        p.start(); self.addCleanup(p.stop)
+        self.tools = self.path(".local/share/wrotate-factory/tools")
+        os.makedirs(self.tools)
+        self.write(".config/wrotate/test-account.env", "WROTATE_TEST_PASS=%s\n" % PASS)
+
+    def check(self, *procs, expect=None):
+        self.use(self.db, FakePopen(*procs))
+        return ft.live_check(expect)
+
+    def env(self, **more):
+        return dict({"HOME": self.home, "PATH": fl.AGENT_PATH, "WROTATE_TEST_EMAIL": "test@wrotate.com",
+                     "WROTATE_TEST_PASS": PASS}, **more)
+
+    def test_a_pass_runs_node_in_the_tools_folder_with_exactly_its_environment(self):
+        with mock.patch.object(ft, "run_process", wraps=ft.run_process) as run:
+            out = self.check(FakeProc(out='{"ok": true, "failures": []}\n'))
+        self.assertEqual(out, {"ok": True, "failures": []})
+        (call,) = self.procs.calls
+        self.assertEqual(call, {"argv": [ft.NODE, self.script], "env": self.env(), "cwd": self.tools})
+        self.assertEqual(run.call_args.args[4], 180)
+        self.assertEqual((ft.NODE, ft.LIVE_CHECK_TIMEOUT_S), ("/opt/homebrew/bin/node", 180))
+        self.assertEqual(os.path.realpath(REAL_LIVE_CHECK_SCRIPT), os.path.realpath(LIVE_SCRIPT))  # beside the runner
+        # The version a ship should serve, when there is one.
+        self.check(FakeProc(out='{"ok": true, "failures": []}'), expect="wristlog-v101")
+        self.assertEqual(self.procs.calls[0]["env"], self.env(LIVE_SW="wristlog-v101"))
+    def test_the_test_account_file_forms(self):
+        for text, email in (("WROTATE_TEST_PASS=%s\n" % PASS, "test@wrotate.com"),
+                            ("# note\nexport WROTATE_TEST_PASS='%s'\nWROTATE_TEST_EMAIL=test2@wrotate.com\n" % PASS,
+                             "test2@wrotate.com"),
+                            ('WROTATE_TEST_EMAIL=""\nWROTATE_TEST_PASS=%s\n' % PASS, "test@wrotate.com")):
+            with self.subTest(text=text):
+                self.write(".config/wrotate/test-account.env", text)
+                self.assertEqual(ft.read_test_account(), (email, PASS))
+                self.assertIn(PASS, ft._SECRETS)
+    def test_a_failure_is_its_sentences_scrubbed(self):
+        said = {"ok": False, "failures": ["The feed did not show.", "Signed in as test@wrotate.com with " + PASS + "."]}
+        out = self.check(FakeProc(out=json.dumps(said)))
+        self.assertEqual(out, {"ok": False, "failures": ["The feed did not show.",
+                                                         "Signed in as [hidden] with [hidden]."]})
+        self.assertEqual(self.check(FakeProc(out='{"ok": false, "failures": []}')),
+                         {"ok": False, "failures": [fl.LIVE_NO_REASON]})                  # ruling 4
+    def test_no_test_account_or_tools_is_could_not_run_and_starts_nothing(self):
+        cases = (("no file", lambda: os.remove(self.path(".config/wrotate/test-account.env"))),
+                 ("no password", lambda: self.write(".config/wrotate/test-account.env", "WROTATE_TEST_EMAIL=a@b.c\n")),
+                 ("empty password", lambda: self.write(".config/wrotate/test-account.env", "WROTATE_TEST_PASS=\n")),
+                 ("no tools", lambda: shutil.rmtree(self.tools)),
+                 ("no script", lambda: os.remove(self.script)))
+        for name, breaks in cases:
+            with self.subTest(case=name):
+                self.write(".config/wrotate/test-account.env", "WROTATE_TEST_PASS=%s\n" % PASS)
+                os.makedirs(self.tools, exist_ok=True)
+                self.write("bin/live-check.mjs", "// the check\n")
+                breaks()
+                self.assertIsNone(self.check(FakeProc(out='{"ok": true, "failures": []}')))
+                self.assertEqual(self.procs.calls, [])
+        self.assertIn("test-account.env", self.log_text())
+        self.assertIn("tools", self.log_text())
+    def test_anything_but_one_json_line_with_exit_0_could_not_run(self):
+        good = '{"ok": true, "failures": []}'
+        for name, proc in (("out of time", FakeProc(out=good, hang=True)),
+                           ("exit 2", FakeProc(out=good, rc=2, err="boom " + PASS + " test@wrotate.com\nmore")),
+                           ("not json", FakeProc(out="Error: browser closed")),
+                           ("two lines", FakeProc(out=good + "\n" + good)),
+                           ("nothing", FakeProc(out=""))):
+            with self.subTest(case=name):
+                self.assertIsNone(self.check(proc))
+        def no_node(argv, env, cwd):
+            raise FileNotFoundError(2, "No such file", " ".join(argv) + " " + json.dumps(env))
+        p = mock.patch.object(ft, "popen", no_node)
+        p.start(); self.addCleanup(p.stop)
+        self.assertIsNone(ft.live_check(None))
+        log = self.log_text()
+        self.assertIn("exit 2", log); self.assertIn("node did not start", log)
+        self.assertNotIn(PASS, log); self.assertNotIn("test@wrotate.com", log)
+    def test_a_version_that_is_not_one_is_never_handed_to_node(self):
+        for bad in ("v101", "wristlog-v1; rm", 101, ""):
+            with self.subTest(bad=bad):
+                self.assertIsNone(self.check(FakeProc(out='{"ok": true, "failures": []}'), expect=bad))
+                self.assertEqual(self.procs.calls, [])
+    def test_the_password_is_written_nowhere(self):
+        # A tick that runs a ship's baseline check through the real live_check, and fails on a row.
+        said = {"ok": False, "failures": ["The live site said " + PASS]}
+        self.use(FakeDB(items=[dict(item(UID2, "building", started_min=200), attempts="x " + PASS)]),
+                 FakePopen(FakeProc(out=json.dumps(said))))
+        ft.live_check(None)
+        ft.main()
+        self.assertNotIn(PASS, json.dumps([c[2:] for c in self.db.calls], default=str))
+        self.assertNotIn(PASS, json.dumps([c["argv"] for c in self.procs.calls]))
+        self.assertNotIn(PASS, self.log_text())
+
+
+@unittest.skipUnless(os.path.exists(ft.NODE) or shutil.which("node"), "node is not installed")
+class LiveCheckScript(unittest.TestCase):
+    """live-check.mjs itself, run by node in --self-test mode: no network, no
+    browser, no playwright (it runs in a folder with no node_modules)."""
+    NODE = ft.NODE if os.path.exists(ft.NODE) else shutil.which("node")
+
+    def run_it(self, fixture=None, args=("--self-test",), **env):
+        cwd = tempfile.mkdtemp(prefix="live-check-")
+        self.addCleanup(shutil.rmtree, cwd, True)
+        r = subprocess.run([self.NODE, LIVE_SCRIPT] + list(args), cwd=cwd, capture_output=True, text=True, timeout=60,
+                           input="" if fixture is None else json.dumps(fixture),
+                           env=dict({"PATH": fl.AGENT_PATH, "HOME": cwd}, **env))
+        return r
+
+    def judge(self, fixture=None, **env):
+        r = self.run_it(fixture, **env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(len(r.stdout.splitlines()), 1, r.stdout)              # one line, nothing else
+        self.assertTrue(r.stdout.endswith("\n"))
+        out = json.loads(r.stdout)
+        self.assertEqual(fl.live_check_result(r.stdout), out)                    # the runner reads it as printed
+        return out
+
+    PAGE = {"root": 200, "sw": {"status": 200, "text": "self.x=1;\nconst CACHE = 'wristlog-v101';\n"},
+            "signIn": "ok", "pages": {"feed": True, "collection": True, "stats": True}, "errors": []}
+
+    def test_the_canned_page_passes(self):
+        self.assertEqual(self.judge(), {"ok": True, "failures": []})
+        self.assertEqual(self.judge(self.PAGE), {"ok": True, "failures": []})
+    def test_the_version_served_may_be_the_one_stamped_or_later(self):
+        # Ruling 1: a later ship may already be out; only a lower version is not served yet.
+        for want, ok in (("wristlog-v101", True), ("wristlog-v99", True), ("wristlog-v102", False)):
+            with self.subTest(want=want):
+                out = self.judge(self.PAGE, LIVE_SW=want)
+                self.assertEqual(out["ok"], ok)
+                if not ok:
+                    # Ruling 2: the runner tells it from a real failure by its first words.
+                    self.assertEqual(out["failures"], ["The live site still serves wristlog-v101, not wristlog-v102 yet."])
+                    self.assertTrue(out["failures"][0].startswith(fr.NOT_SERVED_YET))
+        no_line = dict(self.PAGE, sw={"status": 200, "text": "nothing here"})
+        self.assertEqual(self.judge(no_line, LIVE_SW="wristlog-v101")["failures"],
+                         ["The live service worker file has no cache version line."])
+        self.assertTrue(self.judge(no_line)["ok"])                                # no version asked for
+    def test_each_failure_is_a_plain_sentence_and_at_most_five(self):
+        bad = {"root": 503, "sw": {"status": None}, "signIn": "ok",
+               "pages": {"feed": False, "collection": False, "stats": False},
+               "errors": ["TypeError", "TypeError", "<img src=x>", "ReferenceError"]}
+        out = self.judge(bad)
+        self.assertEqual(out, {"ok": False, "failures": [
+            "The home page answered with status 503.", "The service worker file could not be reached.",
+            "The feed did not show.", "The collection did not show.", "The stats page did not show."]})
+        out = self.judge(dict(self.PAGE, errors=["TypeError", "TypeError", "<img src=x>"]))
+        self.assertEqual(out["failures"], ["The page hit an uncaught TypeError.", "The page hit an uncaught error."])
+        self.assertEqual(self.judge(dict(self.PAGE, signIn="failed", pages={}))["failures"],
+                         ["The test account could not sign in."])
+    def test_scrub_takes_out_what_must_never_be_printed(self):
+        js = ("import {scrub} from %s; let s = ''; for await (const c of process.stdin) s += c;"
+              " process.stdout.write(JSON.stringify(scrub(s, [%s])));" % (json.dumps("file://" + LIVE_SCRIPT), json.dumps(PASS)))
+        text = ("pass " + PASS + " mail test@wrotate.com at https://wrotate.com/a?token=abc#x "
+                "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4ifQ "
+                "Cookie: sb-access=1 Authorization: Bearer abc\nnext\x00line")
+        r = subprocess.run([self.NODE, "--input-type=module", "-e", js], input=text, capture_output=True, text=True,
+                           timeout=60, env={"PATH": fl.AGENT_PATH})
+        out = json.loads(r.stdout)
+        for gone in (PASS, "test@wrotate.com", "token=abc", "eyJ", "sb-access", "Bearer abc", "\n", "\x00"):
+            self.assertNotIn(gone, out)
+        self.assertIn("https://wrotate.com/a", out)
+        self.assertEqual(r.stderr, "")                                           # imported: it ran nothing
+    def test_without_the_self_test_it_needs_the_account_and_prints_nothing_else(self):
+        r = self.run_it(args=())
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(r.stdout, "")
+        self.assertIn("could not run", r.stderr)
+    def test_the_script_reads_only_wrotate_com_and_loads_playwright_only_to_look(self):
+        with open(LIVE_SCRIPT) as fh:
+            src = fh.read()
+        self.assertEqual(set(re.findall(r"https?://[A-Za-z0-9.-]+", src)), {"https://wrotate.com"})
+        self.assertEqual(re.findall(r"^import .*$", src, re.M),
+                         ["import { createRequire } from 'node:module';", "import { realpathSync } from 'node:fs';",
+                          "import { join } from 'node:path';", "import { pathToFileURL } from 'node:url';"])
+        self.assertEqual(src.count("require('playwright')"), 1)
+        self.assertLess(src.index("async function observe"), src.index("require('playwright')"))
+        for verb in ("method:", "POST", "insert(", "update(", "delete(", "upsert(", ".rpc("):
+            self.assertNotIn(verb, src)
 
 
 class AuthUnknown(TickBase):
@@ -6418,10 +6618,9 @@ LIVE_OK = {"ok": True, "failures": []}
 BRANCH = "refs/heads/factory/11111111"
 
 
-class Ship(ReviewBase):
-    """Phase 3 D2-D3: a ship is a fast-forward push of S to main (no gh pr
-    merge, no force), then the publish run and the live check, one stage a
-    tick. git pushes run for real against the origin on disk."""
+class ShipBase(ReviewBase):
+    """The ship tests' fixtures: S made and on the factory's branch, git
+    pushes run for real against the origin on disk, the live check faked."""
     def setUp(self):
         super().setUp()
         self.live, self.live_asked = [], []        # the live check's answers in turn (then a pass)
@@ -6492,6 +6691,11 @@ class Ship(ReviewBase):
     def never_ready(self):
         self.assertNotIn("ready", [c[3].get("status") for c in self.item_patches()])
 
+
+class Ship(ShipBase):
+    """Phase 3 D2-D3: a ship is a fast-forward push of S to main (no gh pr
+    merge, no force), then the publish run and the live check, one stage a
+    tick."""
     # start: the push to main (D2)
     def test_a_tapped_ship_fast_forwards_main_to_exactly_s(self):
         line = self.go_ship(self.built())
@@ -6537,7 +6741,7 @@ class Ship(ReviewBase):
         self.assertEqual(it["ship"]["check"], {"ok": True, "at": iso(NOW + timedelta(minutes=15)), "failures": []})
         self.assertEqual(self.live_asked, [None, "wristlog-v101"])
         self.assertNotIn("auto", it["ship"])
-        self.assertIsNotNone(self.ref()); self.assertEqual(self.ship_ref(), self.s)   # kept for a later undo
+        self.assertEqual((self.ref(), self.ship_ref()), (None, None))        # ruling 7: live is its end
     def test_a_change_nothing_served_sees_is_live_once_published(self):
         self.go_ship(self.built({"docs/n.md": "note\n"}))
         self.assertEqual((self.it()["ship"]["stage"], self.it()["ship"]["stamped"]), ("deploying", None))
@@ -7190,10 +7394,11 @@ class Ship(ReviewBase):
                 self.assertEqual(undo.call_args.args[3], fr.RUN_FAILED)
                 self.assertIs(undo.call_args.kwargs.get("automatic", True), True)
                 it = self.it()
-                self.assertEqual((it["status"], it["last_error"]),
-                                 ("stuck", "It went live but the site was not published: the publishing run did not "
-                                           "succeed. Undo is not built yet."))
-                self.assertEqual(self.main(), self.s); self.assertIsNotNone(self.ref())
+                # Task 5: undone by itself at once, in the same tick (D6).
+                self.assertEqual((it["status"], it["plan"]["undo"], it["ship"]["undo"]["auto"],
+                                  it["ship"]["undo"]["reason"], it["ship"]["undo"]["stage"]),
+                                 ("shipping", True, True, fr.RUN_FAILED, "deploying"))
+                self.assertEqual(self.main(), it["ship"]["undo"]["sha"])
                 self.assertIn(conclusion, self.line)
     def test_a_run_that_did_not_finish_is_waited_for(self):
         # Fix round 1, I4: cancelled or skipped did not finish; one failed while another runs.
@@ -7224,7 +7429,7 @@ class Ship(ReviewBase):
         self.reset_origin()
         earlier = [dict(later[0], createdAt=iso(NOW - timedelta(minutes=40)))]
         self.go_ship(self.at("deploying", minutes_ago=31), gh={"list": self.main_runs(cancelled, earlier)})
-        self.assertEqual((self.it()["status"], self.it()["last_error"]), ("stuck", fr.NOT_PUBLISHED.format(fr.RUN_MISSING)))
+        self.assertEqual((self.it()["status"], self.it()["ship"]["undo"]["reason"]), ("shipping", fr.RUN_MISSING))
     def test_main_runs_that_cannot_be_read_hold_the_undo(self):
         def answer(argv):
             return gh_json([]) if "--commit" in argv else FakeProc(rc=1, err="HTTP 502")
@@ -7232,14 +7437,14 @@ class Ship(ReviewBase):
         self.assertEqual((self.it()["status"], self.it()["ship"]["stage"]), ("shipping", "deploying"))
     def test_no_publish_run_after_30_minutes_starts_the_undo(self):
         for minutes, runs, status in ((20, [], "shipping"), (20, [{"status": "in_progress", "conclusion": ""}], "shipping"),
-                                      (31, [{"status": "in_progress", "conclusion": ""}], "stuck"), (31, [], "stuck")):
+                                      (31, [{"status": "in_progress", "conclusion": ""}], "undo"), (31, [], "undo")):
             with self.subTest(minutes=minutes, runs=runs):
                 self.reset_origin()
-                self.go_ship(self.at("deploying", minutes_ago=minutes), gh={"list": gh_json(runs)})
+                self.go_ship(self.at("deploying", minutes_ago=minutes), gh={"list": self.main_runs(runs, [])})
                 it = self.it()
-                self.assertEqual(it["status"], status)
-                if status == "stuck":
-                    self.assertEqual(it["last_error"], fr.NOT_PUBLISHED.format(fr.RUN_MISSING))
+                self.assertEqual(it["status"], "shipping")
+                if status == "undo":
+                    self.assertEqual((fl.ship_stage(it), it["ship"]["undo"]["reason"]), ("undo-deploying", fr.RUN_MISSING))
                 else:
                     self.assertEqual((it["ship"]["stage"], it["step_started_at"]), ("deploying", iso(NOW)))
     def test_github_that_cannot_be_read_is_never_taken_for_a_failed_publish(self):
@@ -7264,12 +7469,18 @@ class Ship(ReviewBase):
                 it = self.it()
                 self.assertEqual((it["status"], it["ship"]["check"]),
                                  ("shipping", {"ok": False, "at": iso(NOW), "failures": bad["failures"]}))
+                # Ruling 8: the tab prints ship.check.failures[0]; last_error would show it twice.
+                self.assertIsNone(it["last_error"])
                 self.again(5)
                 it = self.it()
+                if status == "stuck":                                          # undone, then its end
+                    self.assertEqual(it["ship"]["undo"]["reason"], "The feed did not render.")
+                    self.again(10, gh={"list": gh_json(RUN_OK)})
+                    self.again(15)
+                    it = self.it()
                 self.assertEqual(it["status"], status)
                 if status == "stuck":
-                    self.assertEqual(it["last_error"], "It went live but the site was not published: The feed did "
-                                                       "not render. Undo is not built yet.")
+                    self.assertEqual(it["last_error"], "Put live and undone by itself: the feed did not render.")
     def test_the_new_version_not_served_yet_is_waited_out_for_15_minutes(self):
         old = {"ok": False, "failures": ["The live site still serves wristlog-v100."]}
         for minutes, recorded in ((5, False), (16, True)):
@@ -7285,7 +7496,10 @@ class Ship(ReviewBase):
         self.go_ship(self.at("watching"))
         self.assertEqual(self.it()["ship"]["check"], {"ok": False, "at": iso(NOW), "failures": []})
         self.again(5)
-        self.assertEqual(self.it()["last_error"], fr.NOT_PUBLISHED.format(fr.CHECK_DID_NOT_RUN))
+        self.assertEqual(self.it()["ship"]["undo"]["reason"], fr.CHECK_DID_NOT_RUN)
+        self.again(10, gh={"list": gh_json(RUN_OK)})
+        self.again(15)
+        self.assertEqual(self.it()["last_error"], "Put live and undone by itself: the live check could not run.")
 
     # kept from Phase 2
     def test_ship_and_close_go_on_while_no_agent_may_start(self):
@@ -7308,13 +7522,14 @@ class Ship(ReviewBase):
                 finally:
                     if case == "no token":
                         os.rename(self.path("token-away"), self.path(".config/wrotate/claude-agent.env"))
-    def test_undo_goes_back_to_live(self):
-        # Final wave, I3 (R29): the change is merged and live; Undo is not built yet (Task 5).
+    def test_an_undo_of_a_change_github_cannot_send_waits_uncounted(self):
+        # Task 5 replaced R29's "Undo is not built yet": the undo is real (class Undo).
         self.go(dict(review_item("a" * 40, pr_url=PR_URL), status="shipping", plan=dict(good_plan(), undo=True)))
         it = self.it()
-        self.assertEqual((it["status"], it["last_error"], it["step_started_at"]), ("live", "Undo is not built yet.", None))
-        self.assertEqual(fr.UNDO_LATER, "Undo is not built yet.")
-        self.assertEqual(self.procs.gh_calls(), [])
+        self.assertEqual((it["status"], it["last_error"], fl.ship_stage(it)), ("shipping", fr.UNDO_NOT_YET, "undo-start"))
+        self.assertEqual(it["attempts"], 0)
+        self.assertEqual(self.procs.gh_calls(), []); self.assertEqual(self.procs.pushes(), [])
+        self.assertFalse(hasattr(fr, "UNDO_LATER"))
     def test_no_pull_request_or_commit_to_put_live_is_stuck(self):
         for it in (dict(review_item("a" * 40), status="shipping"),
                    dict(review_item("a" * 40, pr_url="https://github.com/evil/x/pull/2"), status="shipping"),
@@ -7325,7 +7540,341 @@ class Ship(ReviewBase):
     def test_a_ship_past_its_push_with_no_commit_on_record_is_stuck(self):
         self.go(dict(review_item("a" * 40, pr_url=PR_URL), status="shipping", ship={"stage": "deploying"}))
         self.assertEqual((self.it()["status"], self.it()["last_error"]), ("stuck", fr.LOST_TRACK))
-        self.assertEqual(self.procs.calls, [])
+        self.assertEqual(self.procs.gh_calls(), []); self.assertEqual(self.procs.pushes(), [])
+
+
+BAD = {"ok": False, "failures": ["The feed did not render.", "The stats page did not render."]}
+PAGE_AT_M0 = "<p>wear count</p>\n"
+
+
+class Undo(ShipBase):
+    """D6: the undo commit R on main's tip, made from ship.prev, pushed
+    straight to main (no force, no pull request), then its publish run and
+    the live check; the owner's Undo ends dropped, an automatic one stuck
+    with one email; a conflict is stuck with an email. git pushes run for
+    real against the origin on disk."""
+    def live_item(self, **ship):
+        """An item that went live by the ship step (S on main), then the owner
+        tapped Undo (factory_decide: live -> shipping, plan.undo = true)."""
+        it = self.built()
+        self.landed()
+        record = dict({"stage": "done", "at": iso(NOW - timedelta(hours=2)), "sha": self.s, "prev": self.m0,
+                       "stamped": "wristlog-v101", "check": {"ok": True, "at": iso(NOW), "failures": []}}, **ship)
+        return dict(it, status="shipping", plan=dict(it["plan"], undo=True), ship=record, step_started_at=None)
+
+    def failing(self, **rec):
+        """A ship being watched whose first live check failed: the next failure undoes it."""
+        return self.at("watching", check={"ok": False, "at": iso(NOW - timedelta(minutes=5)),
+                                          "failures": BAD["failures"]}, **rec)
+
+    def show(self, rev, path):
+        return self.git("show", "%s:%s" % (rev, path), cwd=self.origin)
+
+    def undo_record(self):
+        return self.it()["ship"]["undo"]
+
+    def assert_reverted(self, r, parent, sw_n, stamp):
+        """R on main: the change gone, R's own stamps, on `parent`."""
+        self.assertEqual(self.main(), r)
+        self.assertEqual(self.git("rev-parse", r + "^", cwd=self.origin), parent)
+        self.assertEqual(self.show(r, "index.html"),
+                         (PAGE_AT_M0 + "<script>const APP_VERSION = '%s';</script>" % stamp).strip())
+        self.assertEqual(self.show(r, "sw.js"), sw(sw_n).strip())
+        self.assertEqual(self.git("log", "-1", "--format=%B", r, cwd=self.origin), fl.undo_message(good_plan(), UID))
+
+    def assert_pushed_plainly(self):
+        for push in self.procs.pushes():
+            self.assertFalse(any("force" in a or a == "-f" or a.startswith("+") for a in push["argv"]), push["argv"])
+
+    # the owner's Undo
+    def test_an_owner_undo_lands_a_reverse_commit_and_ends_dropped(self):
+        self.go_ship(self.live_item())
+        undo = self.undo_record()
+        r = undo["sha"]
+        self.assert_reverted(r, self.s, 102, "18.10.00")
+        (push,) = self.procs.pushes(":refs/heads/main")
+        self.assertEqual(push["argv"], GIT_SAFE + ["-C", self.clone] + PUSH_ARGS[:-1] + [fr.PUSH_URL, r + ":refs/heads/main"])
+        self.assert_pushed_plainly()
+        self.assertEqual(self.procs.gh_calls(), [])                            # no pull request, no wait for checks
+        self.assertEqual(undo, {"stage": "deploying", "at": iso(NOW), "sha": r, "prev": self.s, "stamped": "wristlog-v102"})
+        it = self.it()
+        self.assertEqual((it["status"], it["step_started_at"], it["last_error"], it["plan"]["undo"]),
+                         ("shipping", iso(NOW), None, True))
+        self.assertEqual(it["ship"]["sha"], self.s)                            # the ship's own record is kept
+        # Ruling 6: S^1 does not resolve in the clone after the depth-1 fetch; ship.prev was used.
+        self.assertEqual(subprocess.run(["git", "rev-parse", "--verify", "-q", self.s + "^1"], cwd=self.clone,
+                                        env=self.git_env, capture_output=True).returncode, 1)
+        # Its publish run, then the live check on the undo's version.
+        self.again(5, gh={"list": gh_json(RUN_OK)})
+        self.assertEqual((self.undo_record()["stage"], self.undo_record()["deployed_at"]),
+                         ("watching", iso(NOW + timedelta(minutes=5))))
+        (run,) = self.procs.gh_calls("list")
+        self.assertIn(r, run["argv"])
+        self.again(10)
+        self.assertEqual(self.live_asked, ["wristlog-v102"])
+        it = self.it()
+        self.assertEqual((it["status"], it["pr_url"], it["last_error"], it["step_started_at"]),
+                         ("dropped", None, "Undone on Dec 18.", None))
+        self.assertNotIn("undo", it["plan"])                                   # read and cleared
+        self.assertEqual(it["ship"]["undo"]["stage"], "done")
+        self.assertEqual(it["ship"]["undo"]["check"], {"ok": True, "at": iso(NOW + timedelta(minutes=10)), "failures": []})
+        self.assertEqual((self.ref(), self.ship_ref()), (None, None))          # ruling 7
+        self.assertEqual(self.procs.email_calls(), [])                         # the owner asked for it: no email
+        self.assertEqual(self.main(), r)
+    def test_an_owner_undo_of_an_item_with_no_ship_record_uses_the_commit_before_it(self):
+        # Put live before Phase 3 (or merged on GitHub): commit_sha and no ship.prev.
+        it = self.live_item()
+        it["ship"] = None
+        self.go_ship(it)
+        self.assert_reverted(self.undo_record()["sha"], self.s, 102, "18.10.00")
+    def test_an_owner_undo_whose_publish_failed_says_so_after_the_date(self):
+        # Ruling 8: an undone item's last_error starts "Undone on <date>: ".
+        self.go_ship(self.live_item())
+        self.again(10, gh={"list": gh_json([{"status": "completed", "conclusion": "failure"}])})
+        it = self.it()
+        self.assertEqual((it["status"], it["last_error"]),
+                         ("dropped", "Undone on Dec 18: The site was not published again after the undo."))
+        self.assertEqual(it["ship"]["undo"]["check"]["ok"], False)
+        self.assertEqual(self.main(), self.undo_record()["sha"])               # recorded, never acted on again
+    def test_an_undo_whose_own_check_fails_records_it_and_acts_no_more(self):
+        for minutes, end in ((5, False), (20, True)):
+            with self.subTest(minutes=minutes):
+                self.reset_origin()
+                self.go_ship(self.live_item())
+                self.again(1, gh={"list": gh_json(RUN_OK)})
+                self.live = [{"ok": False, "failures": ["The live site still serves wristlog-v101, not wristlog-v102 yet."]}]
+                self.again(1 + minutes)
+                it = self.it()
+                if not end:                                                    # not served yet: waited out
+                    self.assertEqual((it["status"], self.undo_record()["stage"]), ("shipping", "watching"))
+                    continue
+                self.assertEqual((it["status"], it["last_error"]),
+                                 ("dropped", "Undone on Dec 18: The live site still serves wristlog-v101, not "
+                                             "wristlog-v102 yet."))
+                self.assertEqual(len(self.procs.pushes(":refs/heads/main")), 0)
+    def test_a_cancelled_run_of_the_undo_is_waited_for(self):
+        # Ruling 5 holds for the undo's own run too.
+        self.go_ship(self.live_item())
+        self.again(10, gh={"list": gh_json([{"status": "completed", "conclusion": "cancelled"}])})
+        self.assertEqual((self.it()["status"], self.undo_record()["stage"]), ("shipping", "deploying"))
+    def test_an_undo_with_nothing_left_to_take_back_pushes_nothing(self):
+        # The owner already put main back by hand: nothing to push, the undo is done.
+        it = self.live_item()
+        back = self.move_main({"index.html": PAGE_AT_M0 + APP_LINE})
+        self.go_ship(it)
+        self.assertEqual((self.main(), self.procs.pushes(":refs/heads/main")), (back, []))
+        self.assertEqual((self.it()["status"], self.it()["last_error"]), ("dropped", "Undone on Dec 18."))
+
+    # the automatic undo
+    def test_a_second_failed_check_undoes_it_by_itself_with_one_email(self):
+        self.live = [dict(BAD)]
+        self.go_ship(self.failing())
+        undo = self.undo_record()
+        self.assertEqual((undo["auto"], undo["reason"], undo["stage"]), (True, "The feed did not render.", "deploying"))
+        self.assert_reverted(undo["sha"], self.s, 102, "18.10.00")
+        it = self.it()
+        self.assertEqual((it["status"], it["plan"]["undo"], it["last_error"]), ("shipping", True, None))
+        self.assertIn("undo", self.line)
+        self.again(5, gh={"list": gh_json(RUN_OK)})
+        self.again(10)
+        it = self.it()
+        self.assertEqual((it["status"], it["pr_url"], it["last_error"]),
+                         ("stuck", None, "Put live and undone by itself: the feed did not render."))
+        self.assertNotIn("undo", it["plan"])
+        (mail,) = self.procs.email_calls()
+        self.assertEqual(mail["argv"][:2], ["python3", self.path(".local/share/wrotate-agents/send-agent-email.py")])
+        self.assertEqual((mail["argv"][2], mail["argv"][3]), (fr.UNDO_MAIL_AUTO, "-"))
+        self.assertEqual(mail["env"], {"HOME": self.home, "PATH": fl.AGENT_PATH})
+        self.assertEqual((self.ref(), self.ship_ref()), (None, None))
+        # One email an item, whatever happens next.
+        fr._mail_undo(ft, self.it(), fr.UNDO_MAIL_AUTO, ["again"])
+        self.assertEqual(len(self.procs.email_calls()), 1)
+    def test_the_email_says_what_failed_in_plain_lines(self):
+        self.live = [dict(BAD)]
+        self.go_ship(self.failing())
+        self.again(5, gh={"list": gh_json(RUN_OK)})
+        seen = []
+        real = ft.run_process
+        def run(argv, env, cwd, input_text, timeout_s):
+            if argv[0] == "python3":
+                seen.append(input_text)
+            return real(argv, env, cwd, input_text, timeout_s)
+        with mock.patch.object(ft, "run_process", run):
+            self.again(10)
+        (body,) = seen
+        self.assertIn("The feed did not render.", body)
+        self.assertIn(ITEM_TEXT[:20], body)
+        for line in body.splitlines():
+            self.assertNotIn("\u2014", line)
+        self.assertNotIn(PASS, body)
+    def test_a_failed_publish_run_undoes_it_by_itself(self):
+        runs = [{"status": "completed", "conclusion": "failure"}]
+        self.go_ship(self.at("deploying"), gh={"list": gh_json(runs)})
+        self.assertEqual(self.main(), self.undo_record()["sha"])
+        self.assertEqual(self.undo_record()["reason"], fr.RUN_FAILED)
+        self.assertIn("it ended as failure", self.line)
+
+    # Review Focus 4: the owner pushes to main while an automatic undo is due
+    def test_an_owner_push_on_top_is_kept_and_the_undo_lands_on_it(self):
+        it = self.failing()
+        on_top = self.move_main({"README.md": "two\n", "sw.js": sw(105)})
+        self.live = [dict(BAD)]
+        self.go_ship(it)
+        r = self.undo_record()["sha"]
+        self.assert_reverted(r, on_top, 106, "18.10.00")
+        self.assertEqual(self.show(r, "README.md"), "two")
+        self.assert_pushed_plainly()
+    def test_a_conflict_is_stuck_with_a_plain_sentence_and_an_email_and_never_forced(self):
+        for who in ("automatic", "owner"):
+            with self.subTest(who=who):
+                self.reset_origin()
+                for name in os.listdir(self.path(".local/share/wrotate-factory")):
+                    if name.startswith("undo-mail-"):                          # one email an item: a new item here
+                        os.remove(self.path(".local/share/wrotate-factory/" + name))
+                it = self.failing() if who == "automatic" else self.live_item()
+                on_top = self.move_main({"index.html": "<p>wear count: 4</p>\n" + APP_LINE})
+                self.live = [dict(BAD)]
+                self.go_ship(it)
+                it = self.it()
+                self.assertEqual((it["status"], it["last_error"], it["pr_url"]),
+                                 ("stuck", "This could not be undone by itself: main changed on top of it.", None))
+                self.assertEqual(fr.UNDO_CONFLICT, "This could not be undone by itself: main changed on top of it.")
+                self.assertEqual((self.main(), self.procs.pushes(":refs/heads/main")), (on_top, []))
+                self.assert_pushed_plainly()
+                (mail,) = self.procs.email_calls()
+                self.assertEqual(mail["argv"][2], fr.UNDO_MAIL_FAILED)
+                self.assertNotIn("undo", it["plan"])
+    def test_main_moving_just_before_the_undo_push_makes_it_again_on_the_new_tip(self):
+        moved = []
+        def on_push(argv):
+            if argv[-1].endswith(":refs/heads/main") and not moved:
+                moved.append(self.move_main({"README.md": "two\n"}))           # the owner, just then
+        self.go_ship(self.live_item(), on_push=on_push)
+        self.assertEqual(len(self.procs.pushes(":refs/heads/main")), 2)
+        self.assert_reverted(self.undo_record()["sha"], moved[0], 102, "18.10.00")
+        self.assert_pushed_plainly()
+
+    # never pushed twice
+    def test_an_undo_found_already_pushed_after_a_dead_tick_is_never_pushed_twice(self):
+        for case in ("tip is R", "owner pushed on top of R", "never landed"):
+            with self.subTest(case=case):
+                self.reset_origin()
+                it = self.live_item()
+                self.use(FakeDB(items=[it]), ReviewRouter())
+                made = fr.make_undo_commit(ft, it, self.s, self.m0, NOW)
+                self.assertEqual(made[0], "ok", made)
+                r = made[1]
+                it["ship"] = dict(it["ship"], undo={"pushing": True, "sha": r, "prev": self.s, "stamped": made[3]})
+                if case != "never landed":
+                    self.git("fetch", "-q", self.clone, r, cwd=self.origin)
+                    self.git("merge", "-q", "--ff-only", "FETCH_HEAD", cwd=self.origin)
+                if case == "owner pushed on top of R":
+                    self.move_main({"README.md": "two\n"})
+                self.go_ship(it)
+                pushes = self.procs.pushes(":refs/heads/main")
+                self.assertEqual(len(pushes), 1 if case == "never landed" else 0)
+                undo = self.undo_record()
+                self.assertEqual((undo["stage"], undo["sha"], "pushing" in undo), ("deploying", r, False))
+                self.assertEqual(self.it()["status"], "shipping")
+    def test_an_undo_push_that_cannot_be_told_either_way_waits_with_its_mark(self):
+        it = self.live_item()
+        it["ship"] = dict(it["ship"], undo={"pushing": True, "sha": "d" * 40, "prev": self.s, "stamped": None})
+        with mock.patch.object(fr, "PUSH_URL", "file://" + self.path("no-such-origin")):
+            self.go_ship(it)
+        it = self.it()
+        self.assertEqual((it["status"], it["last_error"], it["ship"]["undo"]["pushing"]),
+                         ("shipping", fr.UNDO_NOT_YET, True))
+        self.assertEqual(self.procs.pushes(), [])
+    def test_a_push_github_refused_waits_and_says_why(self):
+        for err, note in (("HTTP 500", fr.UNDO_NOT_YET), ("fatal: could not read Username", fr.NOT_SIGNED_IN)):
+            with self.subTest(err=err):
+                self.reset_origin()
+                self.go_ship(self.live_item(), fail_push={":refs/heads/main": FakeProc(rc=1, err=err)})
+                it = self.it()
+                self.assertEqual((it["status"], it["last_error"], fl.ship_stage(it)), ("shipping", note, "undo-start"))
+                self.assertNotIn("pushing", it["ship"]["undo"])
+                self.assertEqual(self.main(), self.s)
+                self.again(5)                                                  # GitHub is back: it lands
+                self.assertEqual(self.main(), self.undo_record()["sha"])
+    def test_a_stale_undo_carries_on_and_never_goes_back_to_ready(self):
+        it = dict(self.live_item(), step_started_at=iso(NOW - timedelta(minutes=45)))
+        it["ship"] = dict(it["ship"], undo={"pushing": True, "sha": "d" * 40, "prev": self.s})
+        self.go_ship(it)
+        it = self.it()
+        self.assertEqual((it["status"], it["last_error"], it["ship"]["undo"]["pushing"]),
+                         ("shipping", ft.SHIP_CARRYING_ON, True))
+        self.never_ready()
+
+    # Pause (S2): every undo goes on
+    def test_an_undo_runs_while_paused(self):
+        self.go_ship(self.live_item(), state={"paused": True})
+        r = self.undo_record()["sha"]
+        self.assertEqual(self.main(), r)
+        self.again(5, gh={"list": gh_json(RUN_OK)})
+        self.again(10)
+        self.assertEqual(self.it()["status"], "dropped")
+        self.assertTrue(self.db.state["paused"])
+    def test_an_automatic_undo_runs_while_paused(self):
+        self.live = [dict(BAD)]
+        self.go_ship(self.failing(), state={"paused": True})
+        self.assertEqual(self.main(), self.undo_record()["sha"])
+
+    # one ship at a time: no new ship starts while an undo is under way
+    def test_a_ship_waits_while_an_undo_is_under_way(self):
+        other = dict(item(UID2, "shipping", age_min=60 * 48), plan=good_plan(undo=True), pr_url=None,
+                     ship={"undo": {"stage": "deploying", "sha": "d" * 40, "at": iso(NOW)}})
+        self.go_ship(self.built(), more=[other], gh={"list": gh_json([])})
+        self.assertEqual((self.it()["last_error"], self.main()), (fr.OTHER_IN_FLIGHT, self.m0))
+
+
+class LiveCheckInTheTick(ShipBase):
+    """The ship step with the real live_check (node faked): ruling 12 and
+    Review Focus 3, a failing site before a ship starts nothing and blames
+    nothing on the item; after the push the check is told the version."""
+    def setUp(self):
+        super().setUp()
+        p = mock.patch.object(ft, "live_check", REAL_LIVE_CHECK)
+        p.start(); self.addCleanup(p.stop)
+        self.script = self.write("bin/live-check.mjs", "// the check\n")
+        p = mock.patch.object(ft, "LIVE_CHECK_SCRIPT", self.script)
+        p.start(); self.addCleanup(p.stop)
+        os.makedirs(self.path(".local/share/wrotate-factory/tools"))
+        self.write(".config/wrotate/test-account.env", "WROTATE_TEST_PASS=%s\n" % PASS)
+
+    def tick_with(self, it, node, gh=None):
+        self.use(FakeDB(items=[it]), ReviewRouter(node, gh=self.answers(gh), real_push=True))
+        self.line = ft.tick()
+        return [c for c in self.procs.calls if c["argv"][0] == ft.NODE]
+
+    def test_a_failing_site_before_the_ship_starts_nothing(self):
+        (node,) = self.tick_with(self.built(attempts=1), FakeProc(out=json.dumps(BAD)))
+        self.assertNotIn("LIVE_SW", node["env"])
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["ship"], it["last_error"]),
+                         ("shipping", 1, None, fr.LIVE_FAILED_BEFORE))
+        self.assertEqual((self.procs.pushes(), self.main()), ([], self.m0))
+        self.assertNotIn(PASS, self.log_text() + json.dumps([c[2:] for c in self.db.calls], default=str))
+    def test_a_check_that_cannot_run_before_the_ship_starts_nothing(self):
+        for name, proc in (("no tools", None), ("crash", FakeProc(rc=1, err="Error: browserType.launch")),
+                           ("no line", FakeProc(out=""))):
+            with self.subTest(case=name):
+                self.reset_origin()
+                tools = self.path(".local/share/wrotate-factory/tools")
+                if name == "no tools":
+                    shutil.rmtree(tools)
+                else:
+                    os.makedirs(tools, exist_ok=True)
+                calls = self.tick_with(self.built(), proc or FakeProc(out='{"ok": true, "failures": []}'))
+                self.assertEqual(len(calls), 0 if name == "no tools" else 1)
+                self.assertEqual((self.it()["last_error"], self.procs.pushes()), (fr.LIVE_DID_NOT_RUN, []))
+    def test_a_passing_site_lets_the_ship_go_and_the_watch_asks_for_its_version(self):
+        self.tick_with(self.built(), FakeProc(out='{"ok": true, "failures": []}'))
+        self.assertEqual(self.main(), self.s)
+        it = self.it()
+        it["ship"] = dict(it["ship"], stage="watching", deployed_at=iso(NOW))
+        (node,) = self.tick_with(it, FakeProc(out='{"ok": true, "failures": []}'))
+        self.assertEqual(node["env"]["LIVE_SW"], "wristlog-v101")
+        self.assertEqual(self.it()["status"], "live")
 
 
 class ClosePr(ReviewBase):
@@ -7358,6 +7907,17 @@ class ClosePr(ReviewBase):
                           "This was dropped after its pull request had already been merged; it is live."))
         self.assertEqual(self.item_patches()[-1][2], {"id": "eq." + UID, "status": "eq.dropped", "pr_url": "not.is.null"})
         self.assertNotIn("closed", self.line.split(":", 1)[1])
+    def test_an_undone_item_is_never_turned_live_again(self):
+        # D6: its pull request was merged when it went live; the undo took it back.
+        for undo in ({"plan": dict(good_plan(), undo=True)}, {"ship": {"stage": "done", "undo": {"stage": "done"}}}):
+            with self.subTest(undo=undo):
+                self.go(self.dropped(last_error="Undone on Dec 18.", **undo),
+                        gh={"close": FakeProc(rc=1, err="can't be closed"),
+                            "view": gh_json({"state": "MERGED", "mergeCommit": {"oid": MERGE_OID}})})
+                it = self.it()
+                self.assertEqual((it["status"], it["pr_url"], it["last_error"], it["commit_sha"]),
+                                 ("dropped", None, "Undone on Dec 18.", "a" * 40))
+                self.assertEqual(self.procs.gh_calls(), [])
     def test_a_close_that_fails_still_frees_the_queue(self):
         self.go(self.dropped(), gh={"close": FakeProc(rc=1, err="HTTP 502"), "view": FakeProc(rc=1, err="HTTP 502")})
         it = self.it()

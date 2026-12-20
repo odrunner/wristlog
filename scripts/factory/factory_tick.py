@@ -10,9 +10,10 @@ that holds or polls) hands the tick on to the next one. Most ticks are idle
 and start no agent at all.
 
 Deployed copy: ~/.local/bin/wrotate-factory-tick.py with factory_lib.py,
-factory_plan.py, factory_build.py, factory_review.py, planner-settings.json
-and builder-settings.json beside it (launchd/TCC cannot read ~/Documents). After
-editing, copy them all.
+factory_plan.py, factory_build.py, factory_review.py, planner-settings.json,
+builder-settings.json and live-check.mjs beside it (launchd/TCC cannot read
+~/Documents). After editing, copy them all. The live check runs in
+~/.local/share/wrotate-factory/tools (its own node_modules with playwright).
 Agents run on the Claude plan token (~/.config/wrotate/claude-agent.env) only;
 their environment is built from nothing, so no API key can reach them.
 Tests: scripts/test-factory.py"""
@@ -67,7 +68,12 @@ AUTH_RETRY_MIN = 60
 MAX_RUNS_A_DAY = 6
 STUCK_TOO_MANY = "Tried 6 times in a day without a result; needs a look."
 ERROR_NOTE = "The last tick stopped on an error; factory.log on the Mac Mini has the details."
-_SECRETS = set()   # values never to be written anywhere (token, service key)
+_SECRETS = set()   # values never to be written anywhere (token, service key, test account password)
+# D5: the live check, deployed beside this file, run by node in tools_dir().
+NODE = "/opt/homebrew/bin/node"
+LIVE_CHECK_SCRIPT = os.path.join(SETTINGS_DIR, "live-check.mjs")
+LIVE_CHECK_TIMEOUT_S = 180
+TEST_EMAIL = "test@wrotate.com"
 
 
 # ── paths: from HOME at call time ─────────────────────────────────────────────
@@ -87,6 +93,12 @@ def logs_dir() -> str:
     return os.path.join(_home(), ".local/share/wrotate-logs")
 
 
+def tools_dir() -> str:
+    """The live check's own folder: node_modules with a pinned playwright,
+    installed once by hand, never by a tick (D5)."""
+    return os.path.join(factory_dir(), "tools")
+
+
 def _p(name: str) -> str:
     return {"lock": os.path.join(factory_dir(), "tick.lock"),
             "prompts": os.path.join(factory_dir(), "prompts"),
@@ -95,6 +107,7 @@ def _p(name: str) -> str:
             "heartbeat": os.path.join(logs_dir(), "factory.heartbeat"),
             "token": os.path.join(_home(), ".config/wrotate/claude-agent.env"),
             "supabase": os.path.join(_home(), ".config/wrotate/supabase.env"),
+            "test_account": os.path.join(_home(), ".config/wrotate/test-account.env"),
             "mailer": os.path.join(_home(), ".local/share/wrotate-agents/send-agent-email.py")}[name]
 
 
@@ -673,12 +686,82 @@ def poll_checks(items, now: datetime, state=None, auto_ships=None) -> None:
             log_line(line)
 
 
+def read_test_account():
+    """(email, password) of the test account the live check signs in as, from
+    ~/.config/wrotate/test-account.env (WROTATE_TEST_PASS=…, optional
+    WROTATE_TEST_EMAIL=…, else test@wrotate.com; optional `export`, optional
+    quotes); None when there is no password. The password joins the values
+    never written anywhere."""
+    try:
+        with open(_p("test_account")) as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return None
+    vals = {}
+    for line in lines:
+        line = line.strip()
+        if line.startswith("export "):
+            line = line[len("export "):].strip()
+        key, eq, v = line.partition("=")
+        if not eq or key.strip() not in ("WROTATE_TEST_PASS", "WROTATE_TEST_EMAIL"):
+            continue
+        v = v.strip()
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+            v = v[1:-1].strip()
+        vals[key.strip()] = v
+    password = vals.get("WROTATE_TEST_PASS")
+    if not password:
+        return None
+    _SECRETS.add(password)
+    return vals.get("WROTATE_TEST_EMAIL") or TEST_EMAIL, password
+
+
+def _live_not_run(reason: str, line: str):
+    """The live check could not run: None, the reason in the log once an hour."""
+    said = once_an_hour("live-" + reason, "live check: could not run, " + line)
+    if said:
+        log_line(said)
+    return None
+
+
 def live_check(expect_sw=None):
     """D5: the live site's check, {"ok": bool, "failures": [plain sentences]},
-    or None when it could not run. `expect_sw` is the "wristlog-vN" sw.js
-    must serve (None: any). Not built yet (Task 5): it could not run, so no
-    ship starts and none past its push is called good."""
-    return None
+    or None when it could not run (no test account, no tools folder, node
+    missing, out of time, a non-zero exit, not exactly one JSON line).
+    `expect_sw` is the "wristlog-vN" sw.js must serve, or a later one (None:
+    any). node runs live-check.mjs in the tools folder (its own playwright)
+    with HOME, PATH, the test account and LIVE_SW only. Nothing it prints is
+    logged; its sentences are scrubbed of the password and the email."""
+    account = read_test_account()
+    if account is None:
+        return _live_not_run("account", "no test account password in ~/.config/wrotate/test-account.env")
+    tools = tools_dir()
+    if not os.path.isdir(tools) or os.path.islink(tools):
+        return _live_not_run("tools", "the tools folder ~/.local/share/wrotate-factory/tools is missing")
+    if not os.path.isfile(LIVE_CHECK_SCRIPT):
+        return _live_not_run("script", f"{LIVE_CHECK_SCRIPT} is missing")
+    email, password = account
+    env = {"HOME": _home(), "PATH": fl.AGENT_PATH, "WROTATE_TEST_EMAIL": email, "WROTATE_TEST_PASS": password}
+    if expect_sw is not None:
+        if not isinstance(expect_sw, str) or not re.fullmatch(r"wristlog-v\d+", expect_sw):
+            return _live_not_run("version", "the version to look for is not wristlog-v<number>")
+        env["LIVE_SW"] = expect_sw
+    try:
+        r = run_process([NODE, LIVE_CHECK_SCRIPT], env, tools, "", LIVE_CHECK_TIMEOUT_S)
+    except OSError as e:
+        # Never the exception's own words: they may hold the command line.
+        return _live_not_run("start", f"node did not start ({type(e).__name__})")
+    if r["timed_out"]:
+        return _live_not_run("time", f"it took longer than {LIVE_CHECK_TIMEOUT_S} s")
+    if r["rc"] != 0:
+        said = fb._note(((r["err"] or "").strip().splitlines() or [""])[0].replace(email, "[hidden]"),
+                        sys.modules[__name__])[:200]
+        return _live_not_run("exit", f"node ended with exit {r['rc']}: {said}")
+    result = fl.live_check_result(r["out"])
+    if result is None:
+        return _live_not_run("output", "its output was not one JSON line")
+    result["failures"] = [_scrub(f).replace(email, "[hidden]") for f in result["failures"]]
+    return result
 
 
 def auto_ships_this_week(state: dict, now: datetime):

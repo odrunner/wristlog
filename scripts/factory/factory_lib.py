@@ -1058,12 +1058,15 @@ def stamp_app_version(text: str, now: datetime) -> str:
 # D5: what live-check.mjs prints.
 LIVE_FAILURES_CAP = 5
 LIVE_FAILURE_LEN = 300
+LIVE_NO_REASON = "The live check failed without saying why."
 
 
 def live_check_result(stdout: str) -> dict | None:
     """The live check's one JSON line, {"ok": bool, "failures": [at most 5
     sentences of at most 300 characters]}; None for anything else (no line,
-    more than one, not that shape): the check could not run."""
+    more than one, not that shape): the check could not run. A failure that
+    gives no reason (no list, an empty one, only blank lines) is a failed
+    check that says so, never a pass."""
     if not isinstance(stdout, str):
         return None
     lines = [line for line in stdout.splitlines() if line.strip()]
@@ -1076,7 +1079,12 @@ def live_check_result(stdout: str) -> dict | None:
     if not isinstance(data, dict) or not isinstance(data.get("ok"), bool):
         return None
     failures = data.get("failures")
+    if failures is None and "failures" not in data and data["ok"] is False:
+        failures = []
     if not isinstance(failures, list) or not all(isinstance(f, str) for f in failures):
         return None
-    return {"ok": data["ok"],
-            "failures": [" ".join(clean_text(f).split())[:LIVE_FAILURE_LEN] for f in failures[:LIVE_FAILURES_CAP]]}
+    said = [" ".join(clean_text(f).split())[:LIVE_FAILURE_LEN] for f in failures]
+    said = [f for f in said if f][:LIVE_FAILURES_CAP]
+    if data["ok"] is False and not said:
+        said = [LIVE_NO_REASON]
+    return {"ok": data["ok"], "failures": said}
