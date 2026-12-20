@@ -82,6 +82,11 @@ MACHINE_COUNTS = "machine-failures.json"
 # Fix round 3 (R25): the count itself could not be written (a full disk).
 MACHINE_UNRECORDED = "The Mac could not record a failed set-up; it needs a look."
 CHMOD = "/bin/chmod"
+# Fix round 2 of Task 2.4, item 2: no build starts with less than this free
+# on the volume of the factory folder (a build installs node_modules).
+MIN_FREE_BYTES = 5 * 1024 ** 3
+LOW_DISK = "The Mac is low on disk space; building waits."
+LOW_DISK_MARKER = "low-disk.marker"
 # A round's folder name: <item-id>.<12 hex>.
 SUFFIX_RE = re.compile(r"[0-9a-f]{12}")
 
@@ -503,53 +508,87 @@ def _acl_libc():
     return _libc
 
 
-def _clear_acl(full: str) -> None:
-    """Remove every ACL entry of `full` itself (R25): a builder may set
+def _clear_acl(name: str) -> None:
+    """Remove every ACL entry of `name` itself (R25): a builder may set
     `deny delete` or `deny delete_child` (or deny listing) on its own files
     and folders, which binds the owner too and which neither chmod nor
-    chflags clears. Never follows a link and never opens the entry:
+    chflags clears. `name` is a full path, or a name in the current folder
+    (see _at). Never follows a link and never opens the entry:
     - a link: /bin/chmod -h -N, an argv list (no shell); it opens the link
-      itself, never its target, and a full path always starts with "/";
+      itself, never its target; a bare name is given as ./<name>, so it can
+      never be read as an option;
     - anything else: libc's acl_set_link_np with an empty list, a call that
       opens nothing. /bin/chmod -h -N is not used there because it opens
       the entry: measured on this Mac, it never returns on a pipe, and fails
       on a file or folder whose ACL denies reading or listing it.
     Errors are left to the retry."""
     try:
-        if stat.S_ISLNK(os.lstat(full).st_mode):
-            subprocess.run([CHMOD, "-h", "-N", full], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL, env={}, timeout=30, check=False)
+        if stat.S_ISLNK(os.lstat(name).st_mode):
+            subprocess.run([CHMOD, "-h", "-N", name if name.startswith("/") else "./" + name],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           env={}, timeout=30, check=False)
             return
         lib = _acl_libc()
         empty = lib.acl_init(1)
         if empty:
             try:
-                lib.acl_set_link_np(os.fsencode(full), _ACL_TYPE_EXTENDED, empty)
+                lib.acl_set_link_np(os.fsencode(name), _ACL_TYPE_EXTENDED, empty)
             finally:
                 lib.acl_free(empty)
     except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
         pass
 
 
-def _unlock(full: str) -> None:
-    """Clear the lock flags and the ACL of `full` itself, never following a link."""
+def _at(fd, fn):
+    """fn() with the process's current folder moved to the open folder `fd`
+    (None: left as it is), put back after. chflags and the ACL calls take no
+    dir_fd, so this is how they reach an entry by its bare name, however far
+    below the path limit (1,024 bytes) it is (fix round 2 of Task 2.4, item
+    1). The tick is single-threaded: nothing else runs while the current
+    folder is moved. If the current folder cannot be opened to come back to,
+    the tick goes on from "/" (it uses full paths everywhere)."""
+    if fd is None:
+        return fn()
     try:
-        os.chflags(full, 0, follow_symlinks=False)
+        back = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
+    except OSError:
+        back = None
+    try:
+        os.fchdir(fd)
+        return fn()
+    finally:
+        if back is None:
+            os.chdir("/")
+        else:
+            os.fchdir(back)
+            os.close(back)
+
+
+def _unlock(name: str, fd=None) -> None:
+    """Clear the lock flags and the ACL of `name` itself (in the open folder
+    `fd`, or a full path), never following a link."""
+    def clear():
+        try:
+            os.chflags(name, 0, follow_symlinks=False)
+        except OSError:
+            pass
+        _clear_acl(name)
+    try:
+        _at(fd, clear)
     except OSError:
         pass
-    _clear_acl(full)
 
 
-def _retry(do, *full) -> None:
-    """do(); when refused, unlock every path in `full` and try once more.
-    Something already gone counts as done."""
+def _retry(do, *targets) -> None:
+    """do(); when refused, unlock every (fd, name) in `targets` and try once
+    more. Something already gone counts as done."""
     try:
         do()
     except FileNotFoundError:
         return
     except PermissionError:
-        for f in full:
-            _unlock(f)
+        for fd, name in targets:
+            _unlock(name, fd)
         try:
             do()
         except FileNotFoundError:
@@ -574,47 +613,46 @@ def _move(src: str, dst: str) -> None:
 
 
 def _remove_path(full: str, remove) -> None:
-    _retry(lambda: remove(full), full, os.path.dirname(full))
+    _retry(lambda: remove(full), (None, full), (None, os.path.dirname(full)))
 
 
-def _open_up(path: str, dir_fd=None, full=None) -> None:
+def _open_up(name: str, dir_fd=None) -> None:
     """Give the owner read, write and search permission on a folder (a
     builder can chmod its own folders shut) and clear the lock flags it can
     set (chflags uchg), never following a link. lchmod, not open + fchmod: a
-    folder with mode 000 cannot be opened. Errors other than the chmod's are
-    left to the removal that follows. `full` is the folder's whole path when
-    `path` is a name in dir_fd (chflags takes no dir_fd; a path too long for
-    it keeps its flags)."""
+    folder with mode 000 cannot be opened. `name` is a full path, or a name
+    in the open folder dir_fd. Errors other than the chmod's are left to
+    what follows."""
     try:
-        os.chflags(full or path, 0, follow_symlinks=False)
+        _at(dir_fd, lambda: os.chflags(name, 0, follow_symlinks=False))
     except OSError:
         pass
-    os.chmod(path, stat.S_IRWXU, dir_fd=dir_fd, follow_symlinks=False)
+    os.chmod(name, stat.S_IRWXU, dir_fd=dir_fd, follow_symlinks=False)
 
 
 # A folder is only ever opened like this: no link followed, never a pipe.
 _DIR_OPEN = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY | os.O_NONBLOCK
 
 
-def _remove_at(fd: int, name: str, full: str, remove) -> None:
+def _remove_at(fd: int, name: str, remove) -> None:
     """remove(name, dir_fd=fd); once more after clearing the lock flags and
-    ACLs of the entry and of its folder (by their full paths, which may be too
-    long to use: then the error stands). Already gone counts as removed."""
-    _retry(lambda: remove(name, dir_fd=fd), full, os.path.dirname(full))
+    ACLs of the entry and of its folder, both reached through `fd`. Already
+    gone counts as removed."""
+    _retry(lambda: remove(name, dir_fd=fd), (fd, name), (fd, "."))
 
 
-def _open_dir(name: str, dir_fd, full: str) -> int:
+def _open_dir(name: str, dir_fd) -> int:
     """Open a folder with _DIR_OPEN (after opening it up); once more after
     clearing its ACL, which can deny listing it whatever its mode."""
     try:
-        _open_up(name, dir_fd=dir_fd, full=full)
+        _open_up(name, dir_fd=dir_fd)
     except OSError:
         pass                                # the open says whether it matters
     try:
         return os.open(name, _DIR_OPEN, dir_fd=dir_fd)
     except PermissionError:
-        _unlock(full)
-        _open_up(name, dir_fd=dir_fd, full=full)
+        _unlock(name, dir_fd)
+        _open_up(name, dir_fd=dir_fd)
         return os.open(name, _DIR_OPEN, dir_fd=dir_fd)
 
 
@@ -624,29 +662,34 @@ def _rmtree(path: str) -> None:
     and removed. Folders are opened with _DIR_OPEN only after an lstat says
     they are folders, one at a time (any depth, any path length, a few open
     files), each listed once, and opened up to the owner first (a builder may
-    have made one read-only or shut). Meant for places no box may write
-    (sealed/, or a folder no agent has touched): nothing changes under it
-    while it runs. Lock flags and ACLs are cleared on an entry that refuses
-    (R25: per entry, only when refused; a spawn of /bin/chmod for each of the
-    tens of thousands of files of node_modules would take minutes). OSError
-    when something cannot be removed."""
+    have made one read-only or shut). Every call below the top is made
+    relative to the open folder, so no full path is ever needed. Meant for
+    places no box may write (sealed/, or a folder no agent has touched):
+    nothing changes under it while it runs. Lock flags and ACLs are cleared
+    on an entry that refuses (R25: per entry, only when refused; a spawn of
+    /bin/chmod for each of the tens of thousands of files of node_modules
+    would take minutes). An entry that still cannot be removed is passed
+    over and everything else is removed; then OSError (the first such
+    error), and only that entry and the folders holding it remain."""
     if not stat.S_ISDIR(os.lstat(path).st_mode):
         _remove_path(path, os.unlink)
         return
-    fd = _open_dir(path, None, path)
-    names, pending = [], []                 # the folders below path, and what is left in each level
+    fd = _open_dir(path, None)
+    names, pending, failed = [], [], []      # the folders below path, what is left in each level, errors
 
     def empty_files() -> list:
         """Unlink every entry of the open folder that is not a folder; its folders' names."""
-        here = os.path.join(path, *names)
         folders = []
         with os.scandir(fd) as it:
             entries = list(it)
         for e in entries:
             if e.is_dir(follow_symlinks=False):
                 folders.append(e.name)
-            else:
-                _remove_at(fd, e.name, os.path.join(here, e.name), os.unlink)
+                continue
+            try:
+                _remove_at(fd, e.name, os.unlink)
+            except OSError as err:
+                failed.append(err)
         return folders
 
     try:
@@ -654,7 +697,11 @@ def _rmtree(path: str) -> None:
         while pending:
             if pending[-1]:
                 child = pending[-1].pop()
-                child_fd = _open_dir(child, fd, os.path.join(path, *names, child))
+                try:
+                    child_fd = _open_dir(child, fd)
+                except OSError as err:
+                    failed.append(err)
+                    continue
                 os.close(fd)
                 fd = child_fd
                 names.append(child)
@@ -667,10 +714,18 @@ def _rmtree(path: str) -> None:
             os.close(fd)
             fd = parent
             child = names.pop()
-            _remove_at(fd, child, os.path.join(path, *names, child), os.rmdir)
+            try:
+                _remove_at(fd, child, os.rmdir)
+            except OSError as err:
+                failed.append(err)
     finally:
         os.close(fd)
-    _remove_path(path, os.rmdir)
+    try:
+        _remove_path(path, os.rmdir)
+    except OSError:
+        if failed:
+            raise failed[0] from None
+        raise
 
 
 # ── the build step ────────────────────────────────────────────────────────────
@@ -745,7 +800,7 @@ def forget_build(item_id: str, t) -> str:
     _drop_ref(item_id, t)
     if why:
         return why
-    return "removed, left under sealed/: " + "; ".join(left) if left else "removed"
+    return ("removed, left under sealed/: " + "; ".join(left))[:600] if left else "removed"
 
 
 def added_text(diff: str) -> str:
@@ -764,12 +819,49 @@ def added_text(diff: str) -> str:
     return "\n".join(out)
 
 
-def _machine_count(t, item_id: str) -> int:
+def _free_bytes(path: str) -> int:
+    """Free bytes on the volume holding `path` (its nearest folder that exists)."""
+    while not os.path.isdir(path) and os.path.dirname(path) != path:
+        path = os.path.dirname(path)
+    return shutil.disk_usage(path).free
+
+
+def _low_disk(t, item_id: str):
+    """Item 2: the "not started" line (or "") when the disk is too full to
+    start a build, else None. Nothing is opened, claimed or counted; the
+    Admin tab's note says why building waits, and the next build start
+    with room clears it (only if it is still this note)."""
+    marker = os.path.join(t.factory_dir(), LOW_DISK_MARKER)
+    try:
+        free = _free_bytes(t.factory_dir())
+    except OSError:
+        return None                                   # cannot tell: the build's own errors will say
+    if free >= MIN_FREE_BYTES:
+        if os.path.lexists(marker):
+            t.rest("PATCH", "factory_state", {"id": "eq.1", "note": "eq." + LOW_DISK}, {"note": None})
+            try:
+                os.unlink(marker)
+            except OSError:
+                pass
+        return None
+    if not os.path.lexists(marker):
+        t._set_state({"note": LOW_DISK})
+        try:
+            os.makedirs(t.factory_dir(), exist_ok=True)
+            open(marker, "w").close()
+        except OSError:
+            pass                                      # a full disk: the note is set again next time
+    return t.once_an_hour("build-disk", f"build {item_id}: not started, {LOW_DISK} "
+                                        f"({free / 1024 ** 3:.1f} GB free, {MIN_FREE_BYTES >> 30} GB needed)")
+
+
+def _machine_count(t, item_id: str, kind: str = "build") -> int:
     """How many machine failures this item has had today (Pacific), this one
     included. Kept in a small file of the runner's (MACHINE_COUNTS, in the
     factory folder, where no box may write); a file that cannot be read
     starts the count again. None when it cannot be written (a full disk):
-    the caller then sets the item stuck at once (R25)."""
+    the caller then sets the item stuck at once (R25). `kind` keeps GitHub's
+    refusals ("github") in a count of their own, apart from the build's."""
     path = os.path.join(t.factory_dir(), MACHINE_COUNTS)
     day = t._now().astimezone(fl.PACIFIC).date().isoformat()
     try:
@@ -779,14 +871,15 @@ def _machine_count(t, item_id: str) -> int:
         data = {}
     counts = data.get("counts") if isinstance(data, dict) and data.get("day") == day else None
     counts = {k: v for k, v in counts.items() if fl._is_int(v)} if isinstance(counts, dict) else {}
-    counts[item_id] = counts.get(item_id, 0) + 1
+    key = item_id if kind == "build" else f"{kind}:{item_id}"
+    counts[key] = counts.get(key, 0) + 1
     try:
         with open(path + ".tmp", "w") as fh:
             json.dump({"day": day, "counts": counts}, fh)
         os.replace(path + ".tmp", path)
     except OSError:
         return None
-    return counts[item_id]
+    return counts[key]
 
 
 def _machine(t, item_id: str, claimed: bool, plain: str, detail: str) -> str:
@@ -829,6 +922,9 @@ def do_build(item: dict, now, t) -> str:
         why, reason = str(e), "folder"
     if why:
         return t.once_an_hour("build-" + reason, f"build {item_id}: not started, {why}")
+    low = _low_disk(t, item_id)
+    if low is not None:
+        return low
     why = fp.refresh_clone(t)
     if why:
         return t.once_an_hour("build-clone", f"build {item_id}: not started, could not refresh the clone: {t._scrub(why)}")

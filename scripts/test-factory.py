@@ -4071,6 +4071,36 @@ class BuildStep(TickBase):
         with open(os.path.join(t.factory_dir(), "machine-failures.json"), "w") as fh:
             fh.write("not json")
         self.assertEqual(fb._machine_count(t, UID), 1)
+    def test_a_low_disk_waits_with_nothing_opened_claimed_or_counted(self):
+        # Task 2.4 fix round 2, item 2.
+        db = FakeDB(items=[build_item()])
+        for _ in range(2):
+            with mock.patch.object(fb, "_free_bytes", return_value=4 * 1024 ** 3):
+                self.use(db, BuildRouter(BuilderProc(work=writes({"index.html": "x\n"}))))
+                ft.main()
+            self.assertEqual(self.procs.calls, [])                    # no git, no npm, no agent
+        it = db.item(UID)
+        self.assertEqual((it["status"], it["attempts"], it.get("last_error")), ("queued", 0, None))
+        self.assertEqual(db.patches("factory_items"), [])
+        self.assertEqual(db.state["note"], "The Mac is low on disk space; building waits.")
+        self.assertIsNone(db.state["backoff_until"])
+        self.assertFalse(os.path.exists(self.path(BUILD_REL)))
+        self.assertFalse(os.path.exists(self.path(".local/share/wrotate-factory/machine-failures.json")))
+        self.assertEqual(len([l for l in self.log_text().splitlines() if "low on disk" in l]), 1)
+        # Room again: the build starts and the note goes.
+        with mock.patch.object(fb, "_free_bytes", return_value=50 * 1024 ** 3):
+            self.use(db, BuildRouter(BuilderProc(work=writes({"index.html": "<p>wear count, now 2</p>\n"}))))
+            ft.main()
+        self.assertEqual(db.item(UID)["status"], "reviewing"); self.assertIsNone(db.state["note"])
+    def test_the_disk_check_leaves_another_note_alone(self):
+        db = FakeDB(items=[build_item()], state={"note": "Another note of the runner."})
+        self.write(".local/share/wrotate-factory/low-disk.marker", "")
+        with mock.patch.object(fb, "_free_bytes", return_value=50 * 1024 ** 3):
+            self.use(db, BuildRouter(BuilderProc(work=writes({"index.html": "<p>wear count, now 2</p>\n"}))))
+            ft.main()
+        self.assertEqual(db.state["note"], "Another note of the runner.")
+    def test_the_free_space_is_read_from_the_nearest_folder_that_exists(self):
+        self.assertGreater(fb._free_bytes(self.path("no/such/folder")), 0)
     def test_a_machine_failure_that_cannot_be_counted_is_stuck_at_once(self):
         # Fix round 3, R25: a full disk must not make the count lose every failure.
         os.makedirs(self.path(".local/share/wrotate-factory/machine-failures.json.tmp"))
@@ -4299,6 +4329,14 @@ class SafeRemoval(BuildRepos):
             self.assertIn(fn(), ("removed", ""))
             self.assertEqual(os.listdir(self.root), []); self.assertEqual(os.listdir(self.sealed_root), [])
 
+    def test_the_recovery_line_is_capped(self):
+        # Item 3: a long list of leftovers stays a readable log line.
+        for i in range(40):
+            writes({"x": "x"})(os.path.join(self.root, "%s.%012x" % (UID, i)))
+        with mock.patch.object(fb, "_rmtree", side_effect=PermissionError(1, "Operation not permitted")), \
+                mock.patch.object(fb, "_suffix", REAL_SUFFIX):
+            line = fb.forget_build(UID, self.t)
+        self.assertTrue(line.startswith("removed, left under sealed/: ")); self.assertLessEqual(len(line), 600)
     def test_a_removal_that_still_fails_is_reported_not_raised(self):
         # R25: what cannot be removed is left under sealed/ and blocks nothing.
         writes({"x": "x"})(os.path.join(self.root, NAME))
@@ -4343,6 +4381,58 @@ class SafeRemoval(BuildRepos):
                 self.assertEqual(_returns_soon(self, fb.clear_build, self.t), ("", []))
                 self.assert_outside_untouched()
                 self.assertEqual(os.listdir(self.root), []); self.assertEqual(os.listdir(self.sealed_root), [])
+
+    def deep_chain(self, top, files=50):
+        """top/big/ with `files` files, and top/<60 x d>/... deeper than the path
+        limit (made through open folders) with a file f at the bottom; the
+        bottom folder's fd is returned open."""
+        writes({"big/%02d.txt" % i: "x" for i in range(files)})(top)
+        fd = os.open(top, os.O_RDONLY)
+        for _ in range(20):                                     # about 1,220 characters below top
+            os.mkdir("d" * 60, dir_fd=fd)
+            child = os.open("d" * 60, os.O_RDONLY, dir_fd=fd)
+            os.close(fd); fd = child
+        with open(os.open("f", os.O_WRONLY | os.O_CREAT, dir_fd=fd), "w") as fh:
+            fh.write("x")
+        return fd
+
+    def test_an_acl_below_the_path_limit_is_cleared_too(self):
+        # Task 2.4 fix round 2, item 1: flags and ACLs are cleared through the open folder.
+        self.addCleanup(self.drop_acls)
+        path = os.path.join(self.sealed_root, NAME)
+        fd = self.deep_chain(path)
+        back = os.open(".", os.O_RDONLY)
+        try:
+            os.fchdir(fd)                                       # chmod by a relative name, as a builder can
+            subprocess.run(["/bin/chmod", "+a", "everyone deny delete", "f"], check=True)
+            subprocess.run(["/bin/chmod", "+a", "everyone deny delete_child", "."], check=True)
+        finally:
+            os.fchdir(back); os.close(back); os.close(fd)
+        self.assertEqual(_returns_soon(self, fb.clear_build, self.t), ("", []))
+        self.assertEqual(os.listdir(self.sealed_root), [])
+        self.assertEqual(os.getcwd(), os.path.realpath(os.getcwd()))           # the current folder came back
+
+    def test_an_entry_that_cannot_be_removed_leaves_only_itself(self):
+        # Item 1: the walk goes on past it; only it and the folders holding it remain.
+        path = os.path.join(self.sealed_root, NAME)
+        os.close(self.deep_chain(path))
+        real = fb._remove_at
+        def refuse(fd, name, remove):
+            if name == "f":
+                raise PermissionError(1, "Operation not permitted")
+            return real(fd, name, remove)
+        here = os.getcwd()
+        with mock.patch.object(fb, "_remove_at", refuse):
+            why, left = fb.clear_build(self.t)
+        self.assertEqual(why, ""); self.assertEqual(len(left), 1); self.assertIn("PermissionError", left[0])
+        self.assertEqual(os.listdir(path), ["d" * 60])                         # big/ and its 50 files are gone
+        fd = os.open(path, os.O_RDONLY)
+        for _ in range(20):
+            self.assertEqual(os.listdir(fd), ["d" * 60])
+            child = os.open("d" * 60, os.O_RDONLY, dir_fd=fd)
+            os.close(fd); fd = child
+        self.assertEqual(os.listdir(fd), ["f"]); os.close(fd)
+        self.assertEqual(os.getcwd(), here)
 
     def test_a_folder_with_an_acl_is_still_sealed(self):
         self.addCleanup(self.drop_acls)
@@ -4715,7 +4805,7 @@ class ReviewStep(ReviewBase):
         self.go(review_item(sha), ReviewerProc(good_review()), gh={"create": exists, "view": view})
         (v,) = self.procs.gh_calls("view")
         self.assertEqual(v["argv"], [fr.GH, "pr", "view", "factory/11111111", "--repo", "odrunner/wristlog",
-                                     "--json", "url,state,headRefOid,isCrossRepository,baseRefName"])
+                                     "--json", "url,state,headRefOid,isCrossRepository,baseRefName,mergeCommit"])
         self.assertEqual(self.it()["pr_url"], PR_URL)
     def test_a_pull_request_that_is_not_the_built_change_is_not_adopted(self):
         # M1+M2: another commit, closed, from a fork, or into another branch.
@@ -4727,7 +4817,7 @@ class ReviewStep(ReviewBase):
                 self.go(review_item(sha), ReviewerProc(good_review()),
                         gh={"create": FakeProc(rc=1, err="already exists"), "view": gh_json(ours(sha, url=PR_URL, **over))})
                 it = self.it()
-                self.assertEqual((it["status"], it["pr_url"], it["last_error"]), ("stuck", None, fr.NOT_OURS))
+                self.assertEqual((it["status"], it["pr_url"], it["last_error"]), ("stuck", None, fr.NOT_OURS_FOUND))
                 self.assertIsNone(self.ref())
     def test_a_link_that_is_not_this_repositorys_pull_request_is_refused(self):
         sha = self.change({"index.html": "x\n"})
@@ -4763,11 +4853,20 @@ class ReviewStep(ReviewBase):
         it = self.it()
         self.assertEqual((it["status"], it["attempts"], it["pr_url"], it["last_error"]), ("reviewing", 0, None, fr.NO_PR_YET))
         self.assertEqual(len(self.procs.pushes()), 1)
-    def test_github_refusing_six_times_in_a_day_is_stuck(self):
-        # R26: a refusal that never ends cannot hold the queue.
+    def github_marker(self):
+        return self.path(".local/share/wrotate-factory/not-started-review-github-%s.marker" % UID)
+    def counts(self):
+        with open(self.path(".local/share/wrotate-factory/machine-failures.json")) as fh:
+            return json.load(fh)["counts"]
+    def test_github_refusing_in_six_separate_hours_of_a_day_is_stuck(self):
+        # R26: a refusal that never ends cannot hold the queue. Fix round 2, item 4:
+        # one count an hour at most, so six means six separate hours.
         sha = self.change({"index.html": "x\n"})
         db = FakeDB(items=[review_item(sha, review=fl.trim_review(good_review()))])
         for n in range(1, 7):
+            if os.path.exists(self.github_marker()):
+                old = time.time() - 3700                      # the hour since the last count has passed
+                os.utime(self.github_marker(), (old, old))
             self.use(db, ReviewRouter(push_rc=1, push_err="! [remote rejected] (protected branch hook declined)"))
             ft.main()
             self.assertEqual(db.item(UID)["status"], "reviewing" if n < 6 else "stuck", n)
@@ -4775,6 +4874,27 @@ class ReviewStep(ReviewBase):
         self.assertEqual((it["attempts"], it["last_error"], it["pr_url"]),
                          (0, "GitHub would not take this change six times today; it needs a look.", None))
         self.assertIsNone(self.ref())
+    def test_a_github_outage_of_an_hour_counts_once(self):
+        # Item 4: twelve failing ticks five minutes apart are one hour of outage.
+        sha = self.change({"index.html": "x\n"})
+        db = FakeDB(items=[review_item(sha, review=fl.trim_review(good_review()))])
+        for _ in range(12):
+            self.use(db, ReviewRouter(push_rc=128, push_err="fatal: Could not resolve host: github.com"))
+            ft.main()
+        self.assertEqual((db.item(UID)["status"], db.item(UID)["last_error"]), ("reviewing", fr.NO_PR_YET))
+        self.assertEqual(self.counts(), {"github:" + UID: 1})
+    def test_an_hourly_marker_that_cannot_be_written_still_lets_the_line_through(self):
+        # A full disk must not turn every GitHub failure into an error that counts nothing.
+        with mock.patch.object(ft, "open", side_effect=OSError(28, "No space left on device"), create=True):
+            self.assertEqual(ft.once_an_hour("review-github-x", "line"), "line")
+            self.assertEqual(ft.once_an_hour("review-github-x", "line"), "line")
+    def test_github_failures_are_counted_apart_from_the_builds(self):
+        sha = self.change({"index.html": "x\n"})
+        self.write(".local/share/wrotate-factory/machine-failures.json",
+                   json.dumps({"day": NOW.astimezone(fl.PACIFIC).date().isoformat(), "counts": {UID: 5}}))
+        self.go(review_item(sha, review=fl.trim_review(good_review())), push_rc=128, push_err="fatal: network down")
+        self.assertEqual(self.it()["status"], "reviewing")
+        self.assertEqual(self.counts(), {UID: 5, "github:" + UID: 1})
     def test_a_failed_pull_request_counts_too_and_an_unwritable_count_is_stuck_at_once(self):
         sha = self.change({"index.html": "x\n"})
         os.makedirs(self.path(".local/share/wrotate-factory/machine-failures.json.tmp"))
@@ -5006,13 +5126,26 @@ class Checks(ReviewBase):
         self.assertIn("ready", self.log_text())
         (view,) = self.procs.gh_calls("view")
         self.assertEqual(view["argv"], [fr.GH, "pr", "view", PR_URL, "--repo", "odrunner/wristlog", "--json",
-                                        "url,state,headRefOid,isCrossRepository,baseRefName"])
+                                        "url,state,headRefOid,isCrossRepository,baseRefName,mergeCommit"])
     def test_green_on_a_pull_request_that_is_not_the_built_change_is_stuck(self):
         # M1: checks run on the pull request's head now; it must still be the commit built.
         for over in ({"headRefOid": "d" * 40}, {"state": "CLOSED"}, {"isCrossRepository": True}, {"baseRefName": "dev"}):
             with self.subTest(over=over):
                 self.poll_green(gh_json(ours("a" * 40, **over)))
                 self.assertEqual((self.it()["status"], self.it()["last_error"]), ("stuck", fr.NOT_OURS))
+    def test_a_pull_request_merged_on_github_is_live_not_stuck(self):
+        # Item 5 (N2): whatever its checks say.
+        merged = gh_json(ours("a" * 40, state="MERGED", mergeCommit={"oid": MERGE_OID}))
+        for checks in ([check("test", "pass")], [check("test", "fail")]):
+            with self.subTest(checks=checks):
+                self.use(FakeDB(items=[self.waiting()]), ReviewRouter(gh={"checks": gh_json(checks), "view": merged}))
+                ft.tick()
+                it = self.it()
+                self.assertEqual((it["status"], it["commit_sha"], it["last_error"], it["step_started_at"]),
+                                 ("live", MERGE_OID, None, None))
+    def test_every_stuck_message_about_an_open_pull_request_says_how_to_close_it(self):
+        for text in (fr.NOT_OURS, fr.UNDO_LATER, fr.CHECKS_RED + "e2e." + fr.DROP_TO_CLOSE, ft.CHECKS_DID_NOT_FINISH):
+            self.assertTrue(text.endswith("Drop this item to close its pull request."), text)
     def test_green_waits_when_the_pull_request_cannot_be_read(self):
         self.poll_green(FakeProc(rc=1, err="HTTP 502"))
         self.assertEqual(self.item_patches(), []); self.assertIn("502", self.log_text())
@@ -5133,7 +5266,8 @@ class Ship(ReviewBase):
         self.assertEqual((self.it()["status"], self.it()["commit_sha"]), ("live", MERGE_OID))
     def test_undo_is_stuck(self):
         self.go(self.shipping(plan=dict(good_plan(), undo=True)))
-        self.assertEqual((self.it()["status"], self.it()["last_error"]), ("stuck", "Undo is not built yet (Phase 3)."))
+        self.assertEqual((self.it()["status"], self.it()["last_error"]),
+                         ("stuck", "Undo is not built yet (Phase 3). Drop this item to close its pull request."))
         self.assertEqual(self.procs.gh_calls(), [])
     def test_no_pull_request_or_commit_to_merge_is_stuck(self):
         for it in (self.shipping(pr_url=None), self.shipping(pr_url="https://github.com/evil/x/pull/2"),

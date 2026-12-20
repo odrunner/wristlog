@@ -22,7 +22,13 @@
 //   sides: a change that only shows once a script runs is not seen);
 // - pseudo-elements (::before / ::after) and their content, other computed
 //   properties (borders, shadows, transforms, fonts' families), images' pixels;
-// - other screen sizes, dark mode, hover and focus states;
+// - three kinds of CSS by name, which a change could use to restyle the real
+//   sign-in screen while the one compared here stays the same:
+//   - CSS that applies only with scripting on (`@media (scripting: enabled)`;
+//     with scripts off Chromium matches `scripting: none` instead);
+//   - dark mode (`@media (prefers-color-scheme: dark)`; both sides render light);
+//   - other widths (any `@media` width rule that does not match 390 px);
+// - hover and focus states;
 // - anything outside #auth-screen.
 // So it fails on any edit inside #auth-screen, even a comment or a space: a
 // landing change the owner asked for goes to main without the factory.

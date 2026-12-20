@@ -590,14 +590,21 @@ def release_lock() -> None:
 
 
 def _hourly(marker: str, every_s: int = 3600) -> bool:
-    """True at most once an hour (every_s) per marker file (and touches it then)."""
+    """True at most once an hour (every_s) per marker file (and touches it then).
+    True as well when the marker cannot be written (a full disk): a line too
+    many beats a step that fails on every tick, and a GitHub failure is then
+    counted, which sets the item stuck at once when the count cannot be
+    written either (R25)."""
     try:
         # Wall clock, as the file's own time is.
         if datetime.now(timezone.utc).timestamp() - os.path.getmtime(marker) < every_s:
             return False
     except OSError:
         pass
-    open(marker, "w").close()
+    try:
+        open(marker, "w").close()
+    except OSError:
+        pass
     return True
 
 

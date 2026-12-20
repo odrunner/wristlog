@@ -64,18 +64,22 @@ NOT_CHECKED_YET = "Could not check the change again yet; trying again."
 BAD_TITLE = "The pull request's title could not be used; it needs a look."
 BAD_PR_URL = "The pull request link is not one of this app's; it needs a look."
 NOTHING_TO_MERGE = "There is no pull request to merge; it needs a look."
-UNDO_LATER = "Undo is not built yet (Phase 3)."
+UNDO_LATER = "Undo is not built yet (Phase 3). Drop this item to close its pull request."
 NOT_MERGED = ("Could not merge the pull request: GitHub refused it. Open it on GitHub to see why, "
               "then tap Ship again.")
 NOT_CLOSED = "The pull request could not be closed; close it on GitHub."
 CHECKS_RED = "The tests on GitHub failed: "
 DROP_TO_CLOSE = " Drop this item to close its pull request."
-NOT_OURS = "The pull request on GitHub is not the change the factory built."
+# Stuck with its pull request still open on GitHub: the close step closes it on a drop.
+NOT_OURS = "The pull request on GitHub is not the change the factory built." + DROP_TO_CLOSE
+# Found on the factory's branch before the link was saved: the item has no
+# link, so a drop does not close it (and one from a fork is not ours to close).
+NOT_OURS_FOUND = "The pull request on GitHub is not the change the factory built."
 GITHUB_STUCK = "GitHub would not take this change six times today; it needs a look."
 NOT_SIGNED_IN = "The Mac is not signed in to GitHub."
 MERGED_WHEN_DROPPED = "This was dropped after its pull request had already been merged; it is live."
 # What gh pr view must show of a pull request before it is adopted or called ready.
-PR_FIELDS = "url,state,headRefOid,isCrossRepository,baseRefName"
+PR_FIELDS = "url,state,headRefOid,isCrossRepository,baseRefName,mergeCommit"
 # gh's words when its login is missing or refused.
 SIGNED_OUT_RE = re.compile(r"gh auth login|not logged in|HTTP 401|Bad credentials|authentication", re.I)
 REVIEWER_DID_NOT_START = "the reviewer could not be started"
@@ -430,18 +434,23 @@ def _not_yet(t, item: dict, note: str, key: str, detail: str) -> str:
     return t.once_an_hour(f"{key}-{item['id']}", f"review {item['id']}: {fb._note(detail, t)[:400]}")
 
 
-def _github_failed(t, item: dict, key: str, detail: str) -> str:
+def _github_failed(t, item: dict, detail: str) -> str:
     """R26: GitHub would not take the push or the pull request. Not the
-    change's fault, so no round is counted, but it is counted with the
-    build's machine failures (per item, per Pacific day): the sixth, or a
-    count that cannot be written, sets the item stuck, so a refusal that
-    never ends cannot hold the queue."""
-    count = fb._machine_count(t, item["id"])
+    change's fault, so no round is counted. At most one such failure an hour
+    is counted per item (when its once-an-hour log line fires), in a count of
+    GitHub failures kept apart from the build's machine failures (per item,
+    per Pacific day): the sixth (six separate hours of refusal), or a count
+    that cannot be written, sets the item stuck, so a refusal that never ends
+    cannot hold the queue, while an outage of an hour or two costs nothing."""
+    line = _not_yet(t, item, NO_PR_YET, "review-github", detail)
+    if not line:                          # this hour's failure is already counted
+        return ""
+    count = fb._machine_count(t, item["id"], kind="github")
     if count is None:
         return _stuck(t, item["id"], fb.MACHINE_UNRECORDED, fb._note(detail, t)[:300])
     if count >= fb.MACHINE_LIMIT:
         return _stuck(t, item["id"], GITHUB_STUCK, fb._note(detail, t)[:300])
-    return _not_yet(t, item, NO_PR_YET, key, detail)
+    return line
 
 
 def _open_pr(item, now, t, sha: str, lane: str, review: dict, work: str) -> str:
@@ -462,7 +471,7 @@ def _open_pr(item, now, t, sha: str, lane: str, review: dict, work: str) -> str:
         fb._git_out(t.run_process, ["-C", clone, "-c", "credential.helper=", "-c", CREDENTIAL, "push", PUSH_URL,
                                     f"{sha}:refs/heads/{branch}"], fp._git_env(t), clone)
     except RuntimeError as e:
-        return _github_failed(t, item, "review-push", f"the push failed: {e}")
+        return _github_failed(t, item, f"the push failed: {e}")
     body_file = os.path.join(work, "pull-request.md")
     with open(body_file, "w") as fh:
         fh.write(body)
@@ -476,10 +485,10 @@ def _open_pr(item, now, t, sha: str, lane: str, review: dict, work: str) -> str:
         seen = _pr_view(t, branch, PR_FIELDS, work)
         if seen:
             if not (is_ours(seen, sha) and isinstance(seen.get("url"), str) and PR_URL_RE.fullmatch(seen["url"])):
-                return _stuck(t, item_id, NOT_OURS, "the pull request on its branch is not the change built")
+                return _stuck(t, item_id, NOT_OURS_FOUND, "the pull request on its branch is not the change built")
             url = seen["url"]
     if url is None:
-        return _github_failed(t, item, "review-pr", "the pull request was not opened: " + _said(r, t))
+        return _github_failed(t, item, "the pull request was not opened: " + _said(r, t))
     saved = _patch(t, item_id, {"status": "eq.reviewing", "pr_url": "is.null"},
                    {"pr_url": url, "step_started_at": t._iso(now), "lane": lane, "last_error": None})
     if not saved:
@@ -513,10 +522,18 @@ def do_checks(item: dict, now, t) -> str:
     if verdict == "wait":
         return ""
     filters = {"status": "eq.reviewing", "pr_url": f"eq.{url}"}
+    # M1: the checks ran on the pull request's head now; it must still be the
+    # commit built, open, from this repository, into main. N2: one the owner
+    # merged on GitHub meanwhile is live, whatever its checks say.
+    seen, r = _pr_read(t, url, PR_FIELDS, t.factory_dir())
+    oid = merge_commit(seen)
+    if oid:
+        saved = _patch(t, item_id, filters, {"status": "live", "commit_sha": oid, "step_started_at": None,
+                                             "last_error": None})
+        fb._drop_ref(item_id, t)
+        return (f"checks {item_id}: " + ("reviewing -> live" if saved else "status changed meanwhile")
+                + f", its pull request was merged on GitHub (merge commit {oid[:12]})")
     if verdict == "pass":
-        # M1: the checks ran on the pull request's head now; it must still be
-        # the commit built, open, from this repository, into main.
-        seen, r = _pr_read(t, url, PR_FIELDS, t.factory_dir())
         if not seen:
             return t.once_an_hour("checks-" + item_id, f"checks {item_id}: green, but gh could not read the "
                                                        f"pull request: {_said(r, t)}")
