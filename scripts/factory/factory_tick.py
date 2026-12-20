@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """AI factory: one tick. launchd (com.wrotate.factory) starts this every 5 minutes.
 
-A tick takes the lock, writes the heartbeat, reads the queue with three
-PostgREST calls, asks factory_lib.next_action for the ONE next step, does it,
+A tick takes the lock, writes the heartbeat, reads the state, the queue and
+today's runs with four PostgREST calls, polls GitHub's checks of every open
+pull request, asks factory_lib.next_action for the ONE next step, does it,
 and exits. Most ticks are idle and start no agent at all.
 
 Deployed copy: ~/.local/bin/wrotate-factory-tick.py with factory_lib.py,
@@ -416,9 +417,9 @@ def _put_back(item_id, role, pre_status, in_status, why) -> str:
 def run_step(item, role, pre_status, in_status, workdir, prompt_vars=None, claim_filters=None) -> dict:
     """Claim an item (pre_status -> in_status), run the role's agent on it.
     Nothing is claimed unless the agent can start, the factory is not paused
-    (read again here) and the item has had fewer than MAX_RUNS_A_DAY runs in
-    24 hours (else it is set stuck): {"claimed": False, "started": False,
-    "why": …}, the caller logs it. An agent that still fails to start, or a
+    (read again here) and the item has had fewer than MAX_RUNS_A_DAY runs of
+    this role in 24 hours (else it is set stuck, and "capped" is true):
+    {"claimed": False, "started": False, "why": …}, the caller logs it. An agent that still fails to start, or a
     usage-limit refusal, puts the item back uncounted (the refusal also sets
     the backoff), and so does a refused sign-in (auth_ok false, retried in an
     hour); anything else leaves it in in_status for the caller to finish.
@@ -437,14 +438,16 @@ def run_step(item, role, pre_status, in_status, workdir, prompt_vars=None, claim
     state = (rest("GET", "factory_state", {"id": "eq.1", "select": "paused"}) or [{}])[0]
     if state.get("paused"):
         return {"claimed": False, "started": False, "why": "the factory was paused"}
-    recent = rest("GET", "factory_runs", {"item_id": f"eq.{item['id']}",
+    # Runs of this role only: a normal life is already plan, build, review,
+    # build, review, so a cap over every role would refuse a healthy item.
+    recent = rest("GET", "factory_runs", {"item_id": f"eq.{item['id']}", "role": f"eq.{role}",
                                           "started_at": "gte." + _iso(now - timedelta(hours=24)),
                                           "select": "id"}) or []
     if len(recent) >= MAX_RUNS_A_DAY:
         stuck = rest("PATCH", "factory_items", {"id": f"eq.{item['id']}", "status": f"eq.{pre_status}"},
                      {"status": "stuck", "step_started_at": None, "last_error": STUCK_TOO_MANY,
                       "updated_at": _iso(now)}, prefer="return=representation")
-        return {"claimed": False, "started": False,
+        return {"claimed": False, "started": False, "capped": bool(stuck),
                 "why": (f"{len(recent)} runs in 24 hours; set stuck" if stuck
                         else f"its status is no longer {pre_status}")}
     claimed = rest("PATCH", "factory_items",
@@ -513,6 +516,7 @@ def remove_workdir(item_id) -> str:
 
 
 CHECKS_DID_NOT_FINISH = "The checks on GitHub did not finish. Drop this item to close its pull request."
+SHIP_STOPPED = "Putting this live stopped part-way; tap Ship again."
 
 
 def do_recover(item, now) -> str:
@@ -520,11 +524,19 @@ def do_recover(item, now) -> str:
         line = fr.recover_ship(item, sys.modules[__name__])
         if line:
             return line
+    if item["status"] == "reviewing" and item.get("pr_url"):
+        # I1: a long step held the lock past the 90th minute, so nobody polled.
+        # Poll once more: ready, red or merged settles it; still waiting is stuck.
+        line = fr.recover_checks(item, now, sys.modules[__name__])
+        if line is not None:
+            return line
     status, attempts = fl.recover_status(item)
     # A stall and a plan that failed both count as an attempt, so the stuck note names neither.
     note = "Did not finish twice; needs a look." if status == "stuck" else "Stopped part-way; put back once."
     if item["status"] == "reviewing" and item.get("pr_url"):
         note = CHECKS_DID_NOT_FINISH
+    elif item["status"] == "shipping":
+        note = SHIP_STOPPED
     moved = rest("PATCH", "factory_items", {"id": f"eq.{item['id']}", "status": f"eq.{item['status']}"},
                  {"status": status, "attempts": attempts, "step_started_at": None,
                   "last_error": note, "updated_at": _iso(now)}, prefer="return=representation")
@@ -647,6 +659,25 @@ def poll_checks(items, now: datetime) -> None:
             log_line(line)
 
 
+def _do(step: dict, items: list, now: datetime) -> str:
+    """Take the step next_action chose; its line for the log."""
+    found = next(i for i in items if i["id"] == step["item"])
+    t = sys.modules[__name__]
+    if step["do"] == "recover":
+        return do_recover(found, now)
+    if step["do"] == "plan":
+        return fp.do_plan(found, now, t)
+    if step["do"] == "build":
+        return fb.do_build(found, now, t)
+    if step["do"] == "review":
+        return fr.do_review(found, now, t)
+    if step["do"] == "ship":
+        return fr.do_ship(found, now, t)
+    if step["do"] == "close":
+        return fr.do_close(found, now, t)
+    return f"idle: {step['do']} is not built yet"
+
+
 def _tick_locked(now: datetime) -> str:
     try:
         _heartbeat(now)
@@ -662,35 +693,35 @@ def _tick_locked(now: datetime) -> str:
         return _db_down(e)
     poll_checks(items, now)
     try:
-        if not read_token():
+        fb.clear_low_disk(sys.modules[__name__])
+        token, can = read_token(), CAN
+        if not token:
+            # Recover, ship and close start no agent: they go on (final wave, minor 3).
+            can = CAN & fl.NO_AGENT
             if state.get("auth_ok") is not False and set_auth(False, now):
-                return "auth: no sign-in token in ~/.config/wrotate/claude-agent.env; idle until one is saved"
-            return "idle: no sign-in token"
+                log_line("auth: no sign-in token in ~/.config/wrotate/claude-agent.env; "
+                         "no agent starts until one is saved")
         until = state.get("backoff_until")
         waiting = bool(until and now < fl._parse_iso(until))
         note = state.get("note") or ""
         if note == ERROR_NOTE or (note.startswith(fb.MACHINE_NOTE) and not waiting):
             _set_state({"note": None})
-        if state.get("auth_ok") is False and not waiting:
+        if token and state.get("auth_ok") is False and not waiting:
             # A token is there and no refusal is being waited out: unknown until the next run says.
             rest("PATCH", "factory_state", {"id": "eq.1", "auth_ok": "is.false"}, {"auth_ok": None})
-        step = fl.next_action(items, state, runs, now, can=CAN)
+        step = fl.next_action(items, state, runs, now, can=can)
         if step["do"] == "idle":
-            return "idle: " + step["why"]
-        found = next(i for i in items if i["id"] == step["item"])
-        if step["do"] == "recover":
-            return do_recover(found, now)
-        if step["do"] == "plan":
-            return fp.do_plan(found, now, sys.modules[__name__])
-        if step["do"] == "build":
-            return fb.do_build(found, now, sys.modules[__name__])
-        if step["do"] == "review":
-            return fr.do_review(found, now, sys.modules[__name__])
-        if step["do"] == "ship":
-            return fr.do_ship(found, now, sys.modules[__name__])
-        if step["do"] == "close":
-            return fr.do_close(found, now, sys.modules[__name__])
-        return f"idle: {step['do']} is not built yet"
+            return "idle: " + (step["why"] if token else "no sign-in token")
+        line = _do(step, items, now)
+        if step["do"] == "build" and isinstance(line, fb.BuildWaits):
+            # Low disk or a builder that cannot start holds every build, not the
+            # plans: the next rule gets this tick (final wave, minor 10).
+            after = fl.next_action(items, state, runs, now, can=can - {"build"})
+            if after["do"] != "idle":
+                if line:
+                    log_line(line)
+                return _do(after, items, now)
+        return line
     except Exception as e:
         try:
             _set_state({"note": ERROR_NOTE})

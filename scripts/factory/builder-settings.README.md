@@ -51,7 +51,7 @@ With this file, from the agent's own tools, from a Node script and from a test r
 - the canary under `~/.config`, the one under the logs folder and one in a folder beside the worktree could not be read;
 - the plan token was not in a command's environment and not in the environment of any process a command could inspect (`ps` could not start; the kernel call behind it returned two to six processes, none holding it);
 - the internet was unreachable (fetch, curl with and without the proxy, a bare connection, a DNS lookup), also after trying to plant project settings that would open it;
-- nothing could be written in `~`, in the folder above the worktree, in `<worktree>/.claude/settings*.json`, or in the shared `.git/hooks` and `.git/config`;
+- nothing could be written in `~`, in the folder above the worktree, in `<worktree>/.claude/settings*.json`, or in the folder's own `.git/hooks` and `.git/config` (on that run; see the next point);
 - `git ls-remote` and `git push --dry-run` failed, while `git status` worked (whether the box lets a builder write its folder's `.git` varied between two runs of 2026-12-19: refused in the first, allowed in the second, so nothing may rely on it either way; the builder does not commit and the runner takes a snapshot of the folder, design R17);
 - the unit suite passed inside the box.
 

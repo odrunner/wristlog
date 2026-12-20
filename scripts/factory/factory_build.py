@@ -40,6 +40,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import stat
 import subprocess
 import tempfile
@@ -398,14 +399,15 @@ def _children(t, keep):
 
 def close_worktree(item_id: str, t) -> str:
     """Delete every folder of the item's rounds, build/<item-id>.* and
-    sealed/<item-id>.* (and a bare <item-id>): "removed" (one was there),
-    "none", "refused: why" (then nothing is touched) or "removed, left under
-    sealed/: ..." (R25: what could not be removed blocks nothing). Safe to
-    call twice. No git command runs (the folders are untrusted); a link is
-    unlinked, never followed."""
+    sealed/<item-id>.*: "removed" (one was there), "none", "refused: why"
+    (then nothing is touched) or "removed, left under sealed/: ..." (R25:
+    what could not be removed blocks nothing). Safe to call twice. No git
+    command runs (the folders are untrusted); a link is unlinked, never
+    followed. A bare <item-id> is no round's name (R20); the next build
+    start's clear_build removes whatever else is there."""
     if not isinstance(item_id, str) or not t.UUID_RE.fullmatch(item_id):
         return "refused: the item id is not a UUID"
-    found, why = _children(t, lambda n: n == item_id or n.startswith(item_id + "."))
+    found, why = _children(t, lambda n: n.startswith(item_id + "."))
     if why:
         return "refused: " + why
     left = _discard_all(found, t)
@@ -792,10 +794,26 @@ def _drop_ref(item_id: str, t) -> None:
         pass                    # the next round of the item deletes it again
 
 
+def _stop_leftovers(t) -> int:
+    """SIGKILL every process of this account whose current folder is under
+    build/ or sealed/ (a builder whose tick was killed mid-build keeps
+    running). Never this process or its parent. How many were found."""
+    spare = {0, 1, os.getpid(), os.getppid()}
+    pids = (t._pids_in(build_root(t)) | t._pids_in(sealed_root(t))) - spare
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+    return len(pids)
+
+
 def forget_build(item_id: str, t) -> str:
-    """What a stopped build leaves: every child of build/ and sealed/ (R20)
-    and the round's commit ref. For do_recover: "removed", "removed, left
-    under sealed/: ..." (R25: recovery goes on) or why not."""
+    """What a stopped build leaves: any process still working in a build
+    folder, every child of build/ and sealed/ (R20) and the round's commit
+    ref. For do_recover: "removed", "removed, left under sealed/: ..." (R25:
+    recovery goes on) or why not."""
+    _stop_leftovers(t)
     why, left = clear_build(t)
     _drop_ref(item_id, t)
     if why:
@@ -826,11 +844,41 @@ def _free_bytes(path: str) -> int:
     return shutil.disk_usage(path).free
 
 
+class BuildWaits(str):
+    """do_build's line when no build can start for a reason that holds every
+    build, not the item (low disk, a builder that cannot start): the tick
+    gives the rest of its turn to the next rule (planning)."""
+
+
+def _note_gone(t, marker: str) -> None:
+    """Clear the low-disk note (only if it is still that note) and its marker."""
+    t.rest("PATCH", "factory_state", {"id": "eq.1", "note": "eq." + LOW_DISK}, {"note": None})
+    try:
+        os.unlink(marker)
+    except OSError:
+        pass
+
+
+def clear_low_disk(t) -> None:
+    """Called by every tick: once the disk has room again, the low-disk note
+    goes, whether or not a build is waiting to start. Nothing is read while
+    no low-disk note was set (no marker)."""
+    marker = os.path.join(t.factory_dir(), LOW_DISK_MARKER)
+    if not os.path.lexists(marker):
+        return
+    try:
+        free = _free_bytes(t.factory_dir())
+    except OSError:
+        return
+    if free >= MIN_FREE_BYTES:
+        _note_gone(t, marker)
+
+
 def _low_disk(t, item_id: str):
     """Item 2: the "not started" line (or "") when the disk is too full to
     start a build, else None. Nothing is opened, claimed or counted; the
-    Admin tab's note says why building waits, and the next build start
-    with room clears it (only if it is still this note)."""
+    Admin tab's note says why building waits, and the first tick that finds
+    room clears it (clear_low_disk; only if it is still this note)."""
     marker = os.path.join(t.factory_dir(), LOW_DISK_MARKER)
     try:
         free = _free_bytes(t.factory_dir())
@@ -838,11 +886,7 @@ def _low_disk(t, item_id: str):
         return None                                   # cannot tell: the build's own errors will say
     if free >= MIN_FREE_BYTES:
         if os.path.lexists(marker):
-            t.rest("PATCH", "factory_state", {"id": "eq.1", "note": "eq." + LOW_DISK}, {"note": None})
-            try:
-                os.unlink(marker)
-            except OSError:
-                pass
+            _note_gone(t, marker)
         return None
     if not os.path.lexists(marker):
         t._set_state({"note": LOW_DISK})
@@ -921,10 +965,10 @@ def do_build(item: dict, now, t) -> str:
     except ValueError as e:
         why, reason = str(e), "folder"
     if why:
-        return t.once_an_hour("build-" + reason, f"build {item_id}: not started, {why}")
+        return BuildWaits(t.once_an_hour("build-" + reason, f"build {item_id}: not started, {why}"))
     low = _low_disk(t, item_id)
     if low is not None:
-        return low
+        return BuildWaits(low)
     why = fp.refresh_clone(t)
     if why:
         return t.once_an_hour("build-clone", f"build {item_id}: not started, could not refresh the clone: {t._scrub(why)}")

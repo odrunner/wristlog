@@ -9295,7 +9295,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '19.15.14';
+const APP_VERSION = '19.19.58';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -26827,13 +26827,16 @@ function _factoryItemHtml(it) {
   else if (it.status === 'planned') buttons = `<button type="button" class="btn btn-primary btn-sm" data-id="${id}" onclick="factoryDecide(this.dataset.id, 'approve')">Approve</button>`
     + `<button type="button" class="btn btn-ghost btn-sm" data-id="${id}" onclick="factoryOpenChange(this.dataset.id)">Change</button>` + drop;
   else if (it.status === 'ready') buttons = `<button type="button" class="btn btn-primary btn-sm" data-id="${id}" onclick="factoryDecide(this.dataset.id, 'ship')">Ship</button>` + drop;
-  else if (it.status === 'live') buttons = `<button type="button" class="btn btn-ghost btn-sm" data-id="${id}" onclick="factoryDecide(this.dataset.id, 'undo')">Undo</button>`;
+  // A live item has no button: taking a change back out is not built yet.
   const waiting = it.status === 'planned' || it.status === 'ready';
   const laneKey = it.lane || plan.lane;
   // An idea the planner would not take on: its summary says why.
   const refused = it.status === 'dropped' && laneKey === 'never';
-  const lane = (waiting || refused) && typeof laneKey === 'string' && Object.prototype.hasOwnProperty.call(FACTORY_LANES, laneKey) ? FACTORY_LANES[laneKey] : '';
+  // The lane is what the plan asks the owner to approve, so it shows only before approval.
+  const lane = (it.status === 'planned' || refused) && typeof laneKey === 'string' && Object.prototype.hasOwnProperty.call(FACTORY_LANES, laneKey) ? FACTORY_LANES[laneKey] : '';
   const questions = Array.isArray(plan.questions) ? plan.questions.filter(q => typeof q === 'string' && q.trim()) : [];
+  const steps = it.status === 'planned' ? factoryPlanSteps(plan) : [];
+  const note = factoryItemNote(it);
   const prUrl = factoryPrUrl(it);
   const pr = prUrl ? `<a class="text-gold" href="${escAttr(prUrl)}" target="_blank" rel="noopener">Pull request</a>` : '';
   const change = it.status === 'planned' && _factoryChangeId === it.id ? `<div class="row u-w-100pct u-fw--wrap">
@@ -26844,9 +26847,10 @@ function _factoryItemHtml(it) {
   return `<div class="list-row u-fd-column u-items-flex-start u-bdb-1px-solid-border" data-factory-id="${id}">
     <div class="u-fw-semibold u-ws-pre-wrap u-wb-break-word">${text(it.text || '')}</div>
     ${plan.summary && (waiting || refused) ? `<div class="u-ws-pre-wrap u-wb-break-word">${text(plan.summary)}</div>` : ''}
+    ${steps.map(s => `<div class="u-ws-pre-wrap u-wb-break-word">${text(s)}</div>`).join('')}
     <div class="text-meta">${text(factoryStatusLabel(it))}${lane ? ' · ' + lane : ''}</div>
     ${waiting ? questions.map(q => `<div class="u-ws-pre-wrap u-wb-break-word">Question: ${text(q)}</div>`).join('') : ''}
-    ${it.status === 'stuck' && it.last_error ? `<div class="text-danger u-ws-pre-wrap u-wb-break-word">${text(it.last_error)}</div>` : ''}
+    ${note ? `<div class="${it.status === 'stuck' ? 'text-danger' : 'text-meta'} u-ws-pre-wrap u-wb-break-word">${text(note)}</div>` : ''}
     ${pr}
     ${buttons ? `<div class="row-tight u-fw--wrap">${buttons}</div>` : ''}
     ${change}
@@ -26883,7 +26887,6 @@ async function factorySubmit() {
 
 async function factoryDecide(id, decision) {
   if (decision === 'drop' && !await showConfirm('Nothing more is done with this idea.', { title: 'Drop this idea?', confirmLabel: 'Drop' })) return;
-  if (decision === 'undo' && !await showConfirm('The factory takes this change back out of the live app.', { title: 'Undo this change?', confirmLabel: 'Undo' })) return;
   const buttons = _factoryRowButtons(id);
   _factoryHold(buttons, true);
   const ok = await _factoryCall('factory_decide', { p_id: id, p_decision: decision }, decision);
@@ -26950,11 +26953,13 @@ function _factoryTick() {
 // Mini last checked in (or, while `working`, which step is running: see factoryWorking),
 // the pause switch, a wait for the plan limit (its end on the viewer's clock: `clock`,
 // factoryClock when not given), whether it is signed in to Claude (null = not known yet,
-// so nothing is said; refused = say so, and the wait is when it tries again), today's
-// builds against the cap, and the runner's own note (written by the runner: the caller
-// shows the line as text). `warn` = show it in the danger colour (no check-in for more
-// than 15 minutes or never while no plan runs, a wait, a refused sign-in, paused, or a
-// note). `nowMs` is the current time.
+// so nothing is said; false = it could not sign in, and the wait is when it tries again),
+// today's builds against the cap, and the runner's own note (written by the runner: the
+// caller shows the line as text). A wait the runner set for the Mac itself (its note
+// starts "Waiting 15 minutes") is said by that note alone, never as the plan limit.
+// `warn` = show it in the danger colour (no check-in for more than 15 minutes, or none
+// yet, while no step is running; a wait; a failed sign-in; paused; or a note). `nowMs`
+// is the current time.
 function factoryStatusLine(data, nowMs, working, clock) {
   const state = (data && data.state) || {};
   const today = (data && data.today) || {};
@@ -26974,18 +26979,18 @@ function factoryStatusLine(data, nowMs, working, clock) {
   const until = state.backoff_until ? Date.parse(state.backoff_until) : NaN;
   const waiting = until > nowMs;
   const at = waiting ? (clock || factoryClock)(until) : '';
-  // A refused sign-in also sets a wait: then it is the next try, not the plan limit.
+  const note = typeof state.note === 'string' ? state.note.trim() : '';
+  // A failed sign-in also sets a wait: then it is the next try, not the plan limit.
   if (state.auth_ok === false) {
     parts.push('The factory could not sign in to Claude.');
     if (waiting) parts.push('Trying again at ' + at + '.');
   } else {
-    if (waiting) parts.push('Waiting for the plan limit until ' + at + '.');
+    if (waiting && !note.startsWith('Waiting 15 minutes')) parts.push('Waiting for the plan limit until ' + at + '.');
     if (state.auth_ok === true) parts.push('Signed in.');
   }
   const builds = Number(today.builds) || 0;
   const max = today.max_builds != null ? today.max_builds : state.max_builds;
   parts.push('Today: ' + (max != null ? builds + ' of ' + n(Number(max), 'build') : n(builds, 'build')) + '.');
-  const note = typeof state.note === 'string' ? state.note.trim() : '';
   if (note) parts.push(note);
   const stale = !working && (Number.isNaN(hb) || nowMs - hb > 15 * 60000);
   const warn = stale || waiting || state.auth_ok === false || !!state.paused || !!note;
@@ -27022,6 +27027,25 @@ function factoryStatusLabel(it) {
 function factoryPrUrl(it) {
   const shows = ['reviewing', 'ready', 'shipping', 'live', 'stuck'];
   return !!it && shows.includes(it.status) && typeof it.pr_url === 'string' && it.pr_url.startsWith('https://github.com/') ? it.pr_url : '';
+}
+
+// VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
+// The runner's sentence under an item (its last_error), or '': why a stuck item stopped,
+// and on a ready, reviewing, dropped or live item what the owner should know (GitHub
+// refused a Ship, a pull request not opened yet, one that could not be closed, a change
+// that stays live). On any other status it is an old sentence a later step has answered.
+function factoryItemNote(it) {
+  const shows = ['stuck', 'ready', 'reviewing', 'dropped', 'live'];
+  return !!it && shows.includes(it.status) && typeof it.last_error === 'string' ? it.last_error.trim() : '';
+}
+
+// VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
+// A plan's steps as its pull request will number them ("1. ..."), so the owner approves
+// exactly what is published: text steps only, each on one line, blank ones left out.
+function factoryPlanSteps(plan) {
+  const steps = plan && Array.isArray(plan.steps) ? plan.steps : [];
+  return steps.filter(s => typeof s === 'string').map(s => s.split(/\s+/).filter(Boolean).join(' '))
+    .filter(Boolean).map((s, i) => (i + 1) + '. ' + s);
 }
 
 // VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).

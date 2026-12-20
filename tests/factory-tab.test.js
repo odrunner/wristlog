@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import { factoryStatusLine, factoryGroups, factoryWorking, factoryClock, factoryStatusLabel, factoryPrUrl, FACTORY_STATUS_LABELS } from '../wrotate_test.js';
+import { factoryStatusLine, factoryGroups, factoryWorking, factoryClock, factoryStatusLabel, factoryPrUrl, factoryItemNote, factoryPlanSteps, FACTORY_STATUS_LABELS } from '../wrotate_test.js';
 
 const NOW = Date.parse('2026-12-19T12:00:00Z');
 const ago = mins => new Date(NOW - mins * 60000).toISOString();
@@ -131,7 +131,7 @@ describe('factoryStatusLine: plan-limit wait, runner note, unknown sign-in, a pl
   });
 });
 
-describe('factoryStatusLine: a refused sign-in (Phase 2)', () => {
+describe('factoryStatusLine: a failed sign-in (Phase 2)', () => {
   it('says the factory could not sign in and when it tries again, never "plan limit"', () => {
     const s = factoryStatusLine(list({ auth_ok: false, backoff_until: ahead(40) }), NOW, false, clock);
     expect(s).toEqual({ text: 'Factory checked in 3 minutes ago. The factory could not sign in to Claude. Trying again at T12:40. Today: 2 builds.', warn: true });
@@ -155,7 +155,7 @@ describe('factoryStatusLine: a refused sign-in (Phase 2)', () => {
       const s = factoryStatusLine(list({ auth_ok, backoff_until: ahead(40) }), NOW, false, clock);
       expect(s.text).toContain('Waiting for the plan limit until T12:40.');
       expect(s.text).not.toContain('Trying again');
-      expect(s.text).not.toContain('refused');
+      expect(s.text).not.toContain('could not sign in');
       expect(s.warn).toBe(true);
     }
   });
@@ -163,6 +163,54 @@ describe('factoryStatusLine: a refused sign-in (Phase 2)', () => {
   it('while a plan runs, a refused sign-in still shows and warns', () => {
     expect(factoryStatusLine(list({ auth_ok: false, backoff_until: ahead(5) }), NOW, 'planning', clock)).toEqual({
       text: 'Working on a plan. The factory could not sign in to Claude. Trying again at T12:05. Today: 2 builds.', warn: true });
+  });
+});
+
+describe('factoryStatusLine: a machine wait is not the plan limit', () => {
+  it('says no plan-limit sentence when the note starts with "Waiting 15 minutes", and still warns', () => {
+    const note = 'Waiting 15 minutes: the build folder could not be made.';
+    expect(factoryStatusLine(list({ backoff_until: ahead(15), note }), NOW, false, clock)).toEqual({
+      text: 'Factory checked in 3 minutes ago. Signed in. Today: 2 builds. ' + note, warn: true });
+  });
+
+  it('keeps the plan-limit sentence beside any other note', () => {
+    const s = factoryStatusLine(list({ backoff_until: ahead(15), note: 'Disk full.' }), NOW, false, clock);
+    expect(s.text).toBe('Factory checked in 3 minutes ago. Waiting for the plan limit until T12:15. Signed in. Today: 2 builds. Disk full.');
+  });
+});
+
+describe('factoryItemNote', () => {
+  it("shows the runner's sentence on stuck, ready, reviewing, dropped and live items", () => {
+    for (const status of ['stuck', 'ready', 'reviewing', 'dropped', 'live']) {
+      expect(factoryItemNote({ status, last_error: '  GitHub would not merge it.  ' })).toBe('GitHub would not merge it.');
+    }
+  });
+
+  it('shows nothing on the other statuses, where an old sentence has been answered', () => {
+    for (const status of ['idea', 'planning', 'planned', 'queued', 'building', 'shipping', 'undo', 'nonsense', undefined]) {
+      expect(factoryItemNote({ status, last_error: 'Old.' })).toBe('');
+    }
+  });
+
+  it('shows nothing for a missing item or a sentence that is not text', () => {
+    expect(factoryItemNote(null)).toBe('');
+    expect(factoryItemNote(undefined)).toBe('');
+    for (const last_error of [null, undefined, 5, { a: 1 }]) expect(factoryItemNote({ status: 'stuck', last_error })).toBe('');
+    expect(factoryItemNote({ status: 'stuck', last_error: '   ' })).toBe('');
+  });
+});
+
+describe('factoryPlanSteps', () => {
+  it('numbers the steps as the pull request does, one line each', () => {
+    expect(factoryPlanSteps({ steps: ['Add the button.', '  Test\n it   twice. '] })).toEqual(['1. Add the button.', '2. Test it twice.']);
+  });
+
+  it('leaves out blank steps and steps that are not text, and numbers what is left', () => {
+    expect(factoryPlanSteps({ steps: ['', 'One.', 5, null, '  \n ', { a: 1 }, 'Two.'] })).toEqual(['1. One.', '2. Two.']);
+  });
+
+  it('gives no steps for a missing plan or a plan without a list', () => {
+    for (const plan of [null, undefined, {}, { steps: 'one' }, { steps: null }]) expect(factoryPlanSteps(plan)).toEqual([]);
   });
 });
 
@@ -353,6 +401,21 @@ describe('Factory tab wiring in index.html', () => {
 
   it('prints a lane only when it is one of the known ones', () => {
     expect(html).toContain('Object.prototype.hasOwnProperty.call(FACTORY_LANES, laneKey)');
+  });
+
+  it('offers no Undo: taking a change back out is not built yet', () => {
+    const body = name => { const i = html.indexOf('function ' + name); return html.slice(i, html.indexOf('\n}\n', i)); };
+    expect(body('_factoryItemHtml')).not.toContain("'undo'");
+    expect(body('factoryDecide')).not.toContain("'undo'");
+  });
+
+  it('shows the lane only on a planned or refused item, and the steps only on a planned one', () => {
+    const body = name => { const i = html.indexOf('function ' + name); return html.slice(i, html.indexOf('\n}\n', i)); };
+    const row = body('_factoryItemHtml');
+    expect(row).toContain("const lane = (it.status === 'planned' || refused) &&");
+    expect(row).toContain("const steps = it.status === 'planned' ? factoryPlanSteps(plan) : [];");
+    expect(row).toContain('const note = factoryItemNote(it);');
+    expect(row).not.toContain("it.status === 'stuck' && it.last_error");
   });
 
   it("names the planner's refusal lane", () => {

@@ -219,22 +219,36 @@ class NextAction(unittest.TestCase):
         return [item("idea1", "idea"), item("q1", "queued"), item("rev1", "reviewing"),
                 item("ship1", "shipping", started_min=5), item("build1", "building", started_min=10)]
 
-    # paused -> idle
-    def test_paused_is_idle(self):
-        out = decide(self.busy() + [item("stale", "building", started_min=500)], {"paused": True})
+    # paused -> only recover and close (final wave, minor 3: neither starts an agent; Ship waits)
+    def test_paused_starts_nothing_new_and_ships_nothing(self):
+        out = decide(self.busy(), {"paused": True})
         self.assertEqual(out["do"], "idle"); self.assertIn("paused", out["why"])
+    def test_paused_still_recovers_and_closes(self):
+        stale = item("stale", "building", started_min=500)
+        self.assertEqual(decide(self.busy() + [stale], {"paused": True}), {"do": "recover", "item": "stale"})
+        self.assertEqual(decide(self.busy() + [pr_item("d1", "dropped")], {"paused": True}),
+                         {"do": "close", "item": "d1"})
 
-    # backoff not over -> idle
-    def test_backoff_not_over_is_idle(self):
+    # backoff not over -> only recover, ship and close (final wave, minor 3: none starts an agent)
+    def test_backoff_not_over_starts_no_agent(self):
         later = iso(NOW + timedelta(minutes=10))
-        out = decide(self.busy(), {"backoff_until": later})
+        out = decide([item("idea1", "idea"), item("q1", "queued"), item("rev1", "reviewing")], {"backoff_until": later})
         self.assertEqual(out["do"], "idle"); self.assertIn(later, out["why"])
+    def test_backoff_not_over_still_recovers_ships_and_closes(self):
+        later = {"backoff_until": iso(NOW + timedelta(minutes=10))}
+        self.assertEqual(decide(self.busy(), later), {"do": "ship", "item": "ship1"})
+        self.assertEqual(decide(self.busy() + [item("stale", "building", started_min=500)], later),
+                         {"do": "recover", "item": "stale"})
+        self.assertEqual(decide([item("q1", "queued"), pr_item("d1", "dropped")], later), {"do": "close", "item": "d1"})
     def test_backoff_over_goes_on(self):
         out = decide(self.busy(), {"backoff_until": iso(NOW - timedelta(minutes=1))})
         self.assertNotEqual(out["do"], "idle")
     def test_backoff_with_a_short_fraction_parses(self):
-        out = decide(self.busy(), {"backoff_until": "2026-12-18T18:30:00.1234+00:00"})   # 10:30 Pacific
+        out = decide([item("q1", "queued")], {"backoff_until": "2026-12-18T18:30:00.1234+00:00"})   # 10:30 Pacific
         self.assertEqual(out["do"], "idle")
+    def test_the_steps_that_start_no_agent(self):
+        self.assertEqual(fl.NO_AGENT, frozenset({"recover", "ship", "close"}))
+        self.assertEqual(fl.WHILE_PAUSED, frozenset({"recover", "close"}))
 
     # a stale in-step item -> recover (before everything else)
     def test_stale_item_is_recovered_first(self):
@@ -334,8 +348,7 @@ class NextAction(unittest.TestCase):
 
 class RecoverStatus(unittest.TestCase):
     def test_first_time_goes_back_one_step(self):
-        for status, back in (("planning", "idea"), ("building", "queued"),
-                             ("reviewing", "queued"), ("shipping", "ready")):
+        for status, back in (("planning", "idea"), ("building", "queued"), ("reviewing", "queued")):
             with self.subTest(status=status):
                 self.assertEqual(fl.recover_status(item("x", status, attempts=0)), (back, 1))
     def test_attempts_none_counts_as_zero(self):
@@ -343,7 +356,13 @@ class RecoverStatus(unittest.TestCase):
     def test_stale_building_with_one_attempt_is_stuck(self):
         self.assertEqual(fl.recover_status(item("x", "building", started_min=100, attempts=1)), ("stuck", 1))
     def test_more_attempts_stay_stuck(self):
-        self.assertEqual(fl.recover_status(item("x", "shipping", attempts=3)), ("stuck", 3))
+        self.assertEqual(fl.recover_status(item("x", "building", attempts=3)), ("stuck", 3))
+    def test_a_stale_shipping_item_always_goes_back_to_ready(self):
+        # Final wave, minor 5: attempts are the build's counter; a ship that stopped
+        # part-way is the owner's to tap again, never stuck by an earlier build round.
+        for attempts in (0, None, 1, 3):
+            with self.subTest(attempts=attempts):
+                self.assertEqual(fl.recover_status(item("x", "shipping", attempts=attempts)), ("ready", attempts or 0))
     def test_other_status_is_an_error(self):
         for status in ("idea", "queued", "stuck", "live"):
             with self.subTest(status=status), self.assertRaises(ValueError):
@@ -1056,6 +1075,15 @@ class PrText(unittest.TestCase):
             # a cut link with no number left is no reference
             self.assertIsNone(re.search(r"#\d|(?i:gh)-\d|github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d", bare), text)
         self.assertTrue(title.startswith("Factory: Fixes `odrunner/wrotate-feedback#3`"))
+    def test_a_stray_backtick_lets_no_mention_through(self):
+        # Final wave, minor 12: "`@octocat" once stayed live (the quote pattern skips a name after a backtick).
+        plan = good_plan(summary="Ask `@octocat and fix `#12 now", steps=["Ping `@org/team` and ``@other"])
+        title, body = fl.pr_text(plan, good_review(), ITEM_ID)
+        for text in (title, body, fl.commit_message(plan, ITEM_ID)):
+            bare = re.sub(r"`[^`]*`", "", text)
+            self.assertNotIn("@", bare, text); self.assertIsNone(re.search(r"#\d", bare), text)
+        for quoted in ("`@octocat`", "`#12`", "`@org/team`", "`@other`"):
+            self.assertIn(quoted, body)
     def test_empty_summary_falls_back(self):
         title, _ = fl.pr_text(good_plan(summary=""), good_review(), ITEM_ID)
         self.assertEqual(title, "Factory change")
@@ -1069,20 +1097,79 @@ def check(name, bucket):
     return {"name": name, "bucket": bucket}
 
 
+def green(*more):
+    """Every required job passed (plus any other checks given)."""
+    return [check(n, "pass") for n in fl.REQUIRED_CHECKS] + list(more)
+
+
+def workflow_pr_jobs():
+    """The check names of the jobs .github/workflows/test.yml runs on a pull
+    request: a job's `name:` when it has one, else its key (what GitHub names
+    the check run, and `gh pr checks` shows). Read with the standard library:
+    a job is a key two spaces in under `jobs:`; its `if:` and `name:` four in."""
+    here = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".github", "workflows", "test.yml")
+    with open(here) as fh:
+        lines = fh.read().splitlines()
+    def block(top):                              # the lines under a top-level key
+        start = lines.index(top) + 1
+        end = next((i for i in range(start, len(lines)) if re.match(r"[A-Za-z]", lines[i])), len(lines))
+        return lines[start:end]
+    assert any(l.strip().startswith("pull_request") for l in block("on:")), "the workflow does not run on pull requests"
+    jobs, key = {}, None
+    for line in block("jobs:"):
+        m = re.match(r"  ([A-Za-z0-9_-]+):\s*$", line)
+        if m:
+            key = m.group(1)
+            jobs[key] = {"name": key, "if": None}
+            continue
+        m = re.match(r"    (name|if):\s*(.+?)\s*$", line)
+        if key and m:
+            value = m.group(2)
+            jobs[key][m.group(1)] = value.strip("'\"") if m.group(1) == "name" else value
+    on_pr = []
+    for job in jobs.values():
+        cond = job["if"]
+        # No condition, or one that holds on a pull request.
+        if cond is None or cond.replace('"', "'") == "github.event_name == 'pull_request'":
+            on_pr.append(job["name"])
+        else:
+            raise AssertionError("a job condition this test cannot read: " + cond)
+    return on_pr
+
+
 class ChecksVerdict(unittest.TestCase):
+    def test_the_required_checks_are_the_workflows_pull_request_jobs(self):
+        # Final wave, minor 1: a job renamed, added or removed in the workflow fails here.
+        self.assertEqual(sorted(fl.REQUIRED_CHECKS), sorted(workflow_pr_jobs()))
+        self.assertEqual(sorted(fl.REQUIRED_CHECKS), ["e2e", "landing-fence", "test"])
     def test_no_checks_yet_waits(self):
         self.assertEqual(fl.checks_verdict([]), ("wait", []))
     def test_pending_waits(self):
-        self.assertEqual(fl.checks_verdict([check("unit", "pass"), check("e2e", "pending")]), ("wait", []))
+        self.assertEqual(fl.checks_verdict([check("test", "pass"), check("landing-fence", "pass"),
+                                            check("e2e", "pending")]), ("wait", []))
     def test_unknown_bucket_counts_as_pending(self):
-        for bad in ("queued", None, ""):
+        for bad in ("queued", None, "", "skipping", "neutral"):
             with self.subTest(bad=bad):
-                self.assertEqual(fl.checks_verdict([check("unit", "pass"), check("e2e", bad)]), ("wait", []))
-        self.assertEqual(fl.checks_verdict([check("unit", "pass"), "odd"]), ("wait", []))
+                self.assertEqual(fl.checks_verdict([check("test", "pass"), check("landing-fence", "pass"),
+                                                    check("e2e", bad)]), ("wait", []))
+        self.assertEqual(fl.checks_verdict(green("odd")), ("pass", []))
     def test_all_green(self):
-        self.assertEqual(fl.checks_verdict([check("unit", "pass"), check("e2e", "skipping")]), ("pass", []))
+        self.assertEqual(fl.checks_verdict(green()), ("pass", []))
+        # Checks the factory does not require do not hold it up, pending or skipped.
+        self.assertEqual(fl.checks_verdict(green(check("Vercel", "pending"), check("x", "skipping"))), ("pass", []))
+    def test_a_required_job_missing_waits(self):
+        self.assertEqual(fl.checks_verdict([check("Vercel", "pass")]), ("wait", []))
+        self.assertEqual(fl.checks_verdict([check("test", "pass"), check("e2e", "pass")]), ("wait", []))
+        self.assertEqual(fl.checks_verdict([check("Test", "pass"), check("e2e", "pass"),
+                                            check("landing-fence", "pass")]), ("wait", []))
+    def test_a_required_job_listed_twice_must_pass_both_times(self):
+        self.assertEqual(fl.checks_verdict(green(check("e2e", "pending"))), ("wait", []))
+        self.assertEqual(fl.checks_verdict(green(check("e2e", "pass"))), ("pass", []))
     def test_only_skipped_is_not_a_pass(self):
         self.assertEqual(fl.checks_verdict([check("e2e", "skipping")]), ("wait", []))
+        self.assertEqual(fl.checks_verdict([check(n, "skipping") for n in fl.REQUIRED_CHECKS]), ("wait", []))
+    def test_a_red_check_the_factory_does_not_require_is_still_red(self):
+        self.assertEqual(fl.checks_verdict(green(check("Vercel", "fail"))), ("fail", ["Vercel"]))
     def test_red_names_the_checks_even_while_others_run(self):
         out = fl.checks_verdict([check("unit", "fail"), check("e2e", "pending"), check("lint", "cancel"),
                                  check("deploy", "pass")])
@@ -1783,7 +1870,7 @@ class RunStepGuards(TickBase):
         db = FakeDB(items=[plan_item()], runs=self.runs(6))
         self.use(db, FakePopen(FakeProc(out=OK_OUT)))
         out = ft.run_step(plan_item(), "planner", "idea", "planning", self.workdir())
-        self.assertEqual((out["claimed"], out["started"]), (False, False))
+        self.assertEqual((out["claimed"], out["started"], out["capped"]), (False, False, True))
         it = db.item(UID)
         self.assertEqual(it["status"], "stuck")
         self.assertEqual(it["last_error"], "Tried 6 times in a day without a result; needs a look.")
@@ -1795,6 +1882,23 @@ class RunStepGuards(TickBase):
         gets = [c[2] for c in db.calls if c[0] == "GET" and c[1] == "factory_runs"]
         self.assertEqual(gets[0]["item_id"], "eq." + UID)
         self.assertEqual(fl._parse_iso(gets[0]["started_at"][len("gte."):]), NOW - timedelta(hours=24))
+
+    def test_runs_of_another_role_do_not_count(self):
+        # Final wave, I4: plan, build, review, build, review is a normal life; two
+        # Change taps must not make the second review the seventh run.
+        runs = [dict(r, role=role) for r, role in zip(self.runs(6), ("planner", "planner", "planner",
+                                                                     "builder", "builder", "reviewer"))]
+        db = FakeDB(items=[plan_item()], runs=runs)
+        self.use(db, FakePopen(FakeProc(out=OK_OUT)))
+        out = ft.run_step(plan_item(), "planner", "idea", "planning", self.workdir())
+        self.assertTrue(out["claimed"]); self.assertEqual(db.item(UID)["status"], "planning")
+        gets = [c[2] for c in db.calls if c[0] == "GET" and c[1] == "factory_runs"]
+        self.assertEqual(gets[0]["role"], "eq.planner")
+        db = FakeDB(items=[plan_item()], runs=runs + self.runs(3))           # now six of the planner's own
+        self.use(db, FakePopen(FakeProc(out=OK_OUT)))
+        out = ft.run_step(plan_item(), "planner", "idea", "planning", self.workdir())
+        self.assertFalse(out["claimed"]); self.assertTrue(out["capped"])
+        self.assertEqual(db.item(UID)["status"], "stuck")
 
     def test_five_runs_old_runs_and_other_items_do_not_count(self):
         runs = self.runs(5) + self.runs(4, hours_ago=25) + self.runs(4, item_id=UID2)
@@ -1808,7 +1912,7 @@ class RunStepGuards(TickBase):
         db = FakeDB(items=[plan_item(status="dropped")], runs=self.runs(7))
         self.use(db, FakePopen())
         out = ft.run_step(plan_item(), "planner", "idea", "planning", self.workdir())
-        self.assertFalse(out["claimed"])
+        self.assertFalse(out["claimed"]); self.assertFalse(out.get("capped"))
         self.assertEqual(db.item(UID)["status"], "dropped"); self.assertIsNone(db.item(UID)["last_error"])
 
     def test_an_hourly_refused_sign_in_stops_at_six(self):
@@ -2205,12 +2309,21 @@ class Auth(TickBase):
                 self.assertEqual(ft.read_token(), "abc")
     def test_missing_token_file_sets_auth_false_and_starts_no_agent(self):
         os.remove(self.path(".config/wrotate/claude-agent.env"))
-        self.use(FakeDB(items=[dict(item(UID, "building", started_min=200))]), FakePopen())
+        self.use(FakeDB(items=[plan_item(id=UID2, status="idea")]), FakePopen())
         line = ft.tick()
         self.assertIs(self.db.state["auth_ok"], False)
         self.assertEqual(self.procs.claude_calls(), [])
-        self.assertEqual(self.db.item(UID)["status"], "building")     # nothing done this tick
+        self.assertEqual(self.db.item(UID2)["status"], "idea")        # nothing planned without a token
         self.assertIn("token", line)
+    def test_without_a_token_a_stale_item_is_still_recovered(self):
+        # Final wave, minor 3: recovering starts no agent.
+        os.remove(self.path(".config/wrotate/claude-agent.env"))
+        self.use(FakeDB(items=[dict(item(UID, "building", started_min=200)), plan_item(id=UID2)]), FakePopen())
+        line = ft.tick()
+        self.assertIs(self.db.state["auth_ok"], False)
+        self.assertEqual(self.procs.claude_calls(), [])
+        self.assertEqual((self.db.item(UID)["status"], self.db.item(UID2)["status"]), ("queued", "idea"))
+        self.assertIn("recover", line); self.assertIn("token", self.log_text())
     def test_empty_token_value_counts_as_missing(self):
         self.write(".config/wrotate/claude-agent.env", "CLAUDE_CODE_OAUTH_TOKEN=\n")
         ft.tick()
@@ -2848,7 +2961,8 @@ class BuildRepos(unittest.TestCase):
         self.factory = os.path.join(self.home, ".local/share/wrotate-factory")
         self.npm_calls, self.npm_result = [], {"rc": 0, "out": "", "err": "", "timed_out": False, "pid": 1}
         self.t = types.SimpleNamespace(factory_dir=lambda: self.factory, _home=lambda: self.home,
-                                       UUID_RE=ft.UUID_RE, run_process=self.run_process)
+                                       UUID_RE=ft.UUID_RE, run_process=self.run_process,
+                                       _pids_in=lambda folder: set())     # SafeRemoval uses the real one
         p = mock.patch.object(fp, "CLONE_URL", "file://" + self.origin)
         p.start(); self.addCleanup(p.stop)
         self.assertIsNone(fp.refresh_clone(self.t))
@@ -2916,6 +3030,12 @@ class BuildFolders(BuildRepos):
             fb.open_worktree(UID, self.t)
         self.assertTrue(os.path.isfile(os.path.join(folder, "work.txt")))  # the first one is left alone
         self.assertEqual(len(self.npm_calls), 1)
+    def test_close_does_not_take_a_bare_item_id_as_a_round_folder(self):
+        # Final wave, minor 17: every round's folder is <item-id>.<12 hex> (R20).
+        bare = os.path.join(fb.build_root(self.t), UID)
+        writes({"a.txt": "x"})(bare)
+        self.assertEqual(fb.close_worktree(UID, self.t), "none")
+        self.assertTrue(os.path.isfile(os.path.join(bare, "a.txt")))
     def test_close_twice_is_not(self):
         fb.open_worktree(UID, self.t)
         self.assertEqual(fb.close_worktree(UID, self.t), "removed")
@@ -3000,7 +3120,8 @@ class BuildFolders(BuildRepos):
             os.symlink(victim, os.path.join(r, UID + ".ffffffffffff"))
         fb.open_worktree(UID, self.t)
         self.assertEqual(fb.close_worktree(UID, self.t), "removed")
-        self.assertEqual(os.listdir(root), [other]); self.assertEqual(os.listdir(sealed), [other])
+        # A bare item id is no round's name (final wave, minor 17): left for clear_build.
+        self.assertEqual(sorted(os.listdir(root)), [UID, other]); self.assertEqual(sorted(os.listdir(sealed)), [UID, other])
         self.assertEqual(os.listdir(victim), ["keep.txt"])
     def test_clear_removes_every_child_and_follows_no_link(self):
         root, sealed = fb.build_root(self.t), fb.sealed_root(self.t)
@@ -4099,6 +4220,54 @@ class BuildStep(TickBase):
             self.use(db, BuildRouter(BuilderProc(work=writes({"index.html": "<p>wear count, now 2</p>\n"}))))
             ft.main()
         self.assertEqual(db.state["note"], "Another note of the runner.")
+    def planned_meanwhile(self, db):
+        """Run one tick with the planner step recorded instead of run."""
+        planned = []
+        with mock.patch.object(fp, "do_plan", lambda it, now, t: planned.append(it["id"]) or "plan " + it["id"]):
+            self.line = ft.tick()
+        return planned
+    def test_a_low_disk_lets_the_tick_plan_instead(self):
+        # Final wave, minor 10: the build rule yields to the next rule that tick.
+        db = FakeDB(items=[build_item(), plan_item(id=UID2)])
+        self.use(db, BuildRouter())
+        with mock.patch.object(fb, "_free_bytes", return_value=4 * 1024 ** 3):
+            self.assertEqual(self.planned_meanwhile(db), [UID2])
+        self.assertEqual(self.line, "plan " + UID2)
+        self.assertIn("low on disk", self.log_text())
+        self.assertEqual(db.item(UID)["status"], "queued"); self.assertEqual(self.procs.claude_calls(), [])
+    def test_a_builder_that_cannot_start_lets_the_tick_plan_instead(self):
+        os.remove(self.prompt)
+        db = FakeDB(items=[build_item(), plan_item(id=UID2)])
+        self.use(db, BuildRouter())
+        self.assertEqual(self.planned_meanwhile(db), [UID2])
+        self.assertIn("prompt file missing", self.log_text())
+        self.assertEqual(db.item(UID)["status"], "queued")
+    def test_a_build_that_waits_with_nothing_to_plan_is_still_logged(self):
+        os.remove(self.prompt)
+        self.use(FakeDB(items=[build_item()]), BuildRouter())
+        self.assertEqual(self.planned_meanwhile(self.db), [])
+        self.assertIn("prompt file missing", self.line)
+    def test_a_build_that_ran_does_not_plan_too(self):
+        db = FakeDB(items=[build_item(), plan_item(id=UID2)])
+        self.use(db, BuildRouter(BuilderProc(work=writes({"index.html": "<p>wear count, now 2</p>\n"}))))
+        self.assertEqual(self.planned_meanwhile(db), [])
+        self.assertEqual(db.item(UID)["status"], "reviewing")
+    def test_the_low_disk_note_goes_with_the_first_tick_that_finds_room(self):
+        # Final wave, minor 10: not only at the next build start.
+        db = FakeDB(state={"note": fb.LOW_DISK})
+        self.write(".local/share/wrotate-factory/low-disk.marker", "")
+        self.use(db, BuildRouter())
+        with mock.patch.object(fb, "_free_bytes", return_value=50 * 1024 ** 3):
+            ft.tick()
+        self.assertIsNone(db.state["note"])
+        self.assertFalse(os.path.exists(self.path(".local/share/wrotate-factory/low-disk.marker")))
+        # Still low: the note stays.
+        db = FakeDB(state={"note": fb.LOW_DISK})
+        self.write(".local/share/wrotate-factory/low-disk.marker", "")
+        self.use(db, BuildRouter())
+        with mock.patch.object(fb, "_free_bytes", return_value=4 * 1024 ** 3):
+            ft.tick()
+        self.assertEqual(db.state["note"], fb.LOW_DISK)
     def test_the_free_space_is_read_from_the_nearest_folder_that_exists(self):
         self.assertGreater(fb._free_bytes(self.path("no/such/folder")), 0)
     def test_a_machine_failure_that_cannot_be_counted_is_stuck_at_once(self):
@@ -4329,6 +4498,23 @@ class SafeRemoval(BuildRepos):
             self.assertIn(fn(), ("removed", ""))
             self.assertEqual(os.listdir(self.root), []); self.assertEqual(os.listdir(self.sealed_root), [])
 
+    def test_forget_build_stops_a_process_left_in_a_build_folder(self):
+        # Final wave, minor 11: a tick killed mid-build leaves its agent running.
+        self.t._pids_in = ft._pids_in
+        procs = []
+        for root in (self.root, self.sealed_root):
+            folder = os.path.join(root, "%s.%012x" % (UID, len(procs)), "src")
+            os.makedirs(folder)
+            procs.append(subprocess.Popen(["/bin/sleep", "60"], cwd=folder))
+        self.addCleanup(lambda: [p.kill() for p in procs if p.poll() is None])
+        stranger = subprocess.Popen(["/bin/sleep", "60"], cwd=self.home)          # not in a build folder
+        self.addCleanup(stranger.kill)
+        self.assertEqual(fb.forget_build(UID, self.t), "removed")
+        for p in procs:
+            self.assertEqual(p.wait(timeout=10), -signal.SIGKILL)
+        self.assertIsNone(stranger.poll())
+        self.assertEqual(os.listdir(self.root), []); self.assertEqual(os.listdir(self.sealed_root), [])
+
     def test_the_recovery_line_is_capped(self):
         # Item 3: a long list of leftovers stays a readable log line.
         for i in range(40):
@@ -4543,6 +4729,14 @@ class PlannerSettings(unittest.TestCase):
             perms = json.load(fh)["permissions"]
         self.assertIn("Edit(~/.local/share/wrotate-factory/repo/**)", perms["deny"])
         self.assertEqual(perms["allow"], ["Edit(~/.local/share/wrotate-factory/work/**)"])
+    def test_the_reviewers_tree_has_the_same_second_lock(self):
+        # Final wave, minor 15: the reviewer is started in review/<id> with these settings.
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "factory", "planner-settings.json")
+        with open(here) as fh:
+            deny = json.load(fh)["permissions"]["deny"]
+        self.assertIn("Edit(~/.local/share/wrotate-factory/review/**)", deny)
+        self.assertEqual(deny.index("Edit(~/.local/share/wrotate-factory/review/**)"),
+                         deny.index("Edit(~/.local/share/wrotate-factory/repo/**)") + 1)
 
 
 class BuilderSettings(unittest.TestCase):
@@ -4735,7 +4929,11 @@ class ReviewStep(ReviewBase):
         body_file = create["argv"][-1]
         self.assertEqual(create["argv"], [fr.GH, "pr", "create", "--repo", "odrunner/wristlog", "--base", "main",
                                           "--head", "factory/11111111", "--title", title, "--body-file", body_file])
-        self.assertEqual(os.path.dirname(body_file), self.workdir())
+        # Final wave, minor 2: written in, and run from, a folder no agent wrote.
+        factory = self.path(".local/share/wrotate-factory")
+        self.assertEqual(os.path.dirname(body_file), factory)
+        self.assertEqual(create["cwd"], factory)
+        self.assertFalse(os.path.lexists(body_file))                  # gone again
         self.assertEqual(self.procs.files_to_gh, [body])
         self.assertEqual(create["env"], {"HOME": self.home, "PATH": fl.AGENT_PATH})
         it = self.it()
@@ -4909,6 +5107,55 @@ class ReviewStep(ReviewBase):
             ft.main()
         self.assertEqual(len([l for l in self.log_text().splitlines() if "network down" in l]), 1)
         self.assertEqual(db.item(UID)["attempts"], 0)
+    def six_hours_of(self, marker_key, sha):
+        """Six ticks, an hour apart for the once-an-hour count; the status after each."""
+        db = FakeDB(items=[review_item(sha)])
+        marker = self.path(".local/share/wrotate-factory/not-started-%s-%s.marker" % (marker_key, UID))
+        seen = []
+        for _ in range(6):
+            if os.path.exists(marker):
+                old = time.time() - 3700
+                os.utime(marker, (old, old))
+            self.use(db, ReviewRouter(ReviewerProc(good_review())))
+            ft.main()
+            seen.append((db.item(UID)["status"], db.item(UID)["last_error"]))
+        return seen, db
+    def test_a_change_that_cannot_be_checked_again_is_counted_hourly(self):
+        # Final wave, minor 6: no endless retry that outranks build and plan.
+        sha = self.change({"index.html": "x\n"})
+        with mock.patch.object(fb, "check_change", side_effect=RuntimeError("git timed out")):
+            seen, db = self.six_hours_of("review-check", sha)
+        self.assertEqual(seen[:5], [("reviewing", fr.NOT_CHECKED_YET)] * 5)
+        self.assertEqual(seen[5], ("stuck", fr.REVIEW_STUCK))
+        self.assertEqual(db.item(UID)["attempts"], 0); self.assertIsNone(self.ref())
+        self.assertEqual(self.procs.claude_calls(), [])
+        self.assertEqual(self.counts(), {"review:" + UID: 6})
+    def test_a_review_tree_that_cannot_be_made_is_counted_hourly(self):
+        sha = self.change({"index.html": "x\n"})
+        with mock.patch.object(fr, "open_review_tree", side_effect=RuntimeError("disk full")):
+            seen, db = self.six_hours_of("review-tree", sha)
+        self.assertEqual(seen[:5], [("reviewing", fr.NOT_CHECKED_YET)] * 5)
+        self.assertEqual(seen[5], ("stuck", fr.REVIEW_STUCK))
+        self.assertIsNone(self.ref()); self.assert_no_trace()
+        self.assertEqual(self.procs.claude_calls(), [])
+    def test_within_the_hour_a_failure_is_counted_once(self):
+        sha = self.change({"index.html": "x\n"})
+        db = FakeDB(items=[review_item(sha)])
+        with mock.patch.object(fb, "check_change", side_effect=RuntimeError("git timed out")):
+            for _ in range(8):
+                self.use(db, ReviewRouter())
+                ft.main()
+        self.assertEqual(db.item(UID)["status"], "reviewing"); self.assertEqual(self.counts(), {"review:" + UID: 1})
+    def test_a_reviewer_refused_by_the_daily_cap_leaves_no_ref_and_no_tree(self):
+        # Final wave, I4: six reviewer runs today; its commit ref and tree go with it.
+        sha = self.change({"index.html": "x\n"})
+        runs = [{"item_id": UID, "role": "reviewer", "started_at": iso(NOW - timedelta(hours=1, minutes=i)),
+                 "ok": False, "limit_hit": False, "cost_usd": 0} for i in range(6)]
+        self.use(FakeDB(items=[review_item(sha)], runs=runs), ReviewRouter(ReviewerProc(good_review())))
+        line = ft.tick()
+        self.assertEqual((self.it()["status"], self.it()["last_error"]), ("stuck", ft.STUCK_TOO_MANY))
+        self.assertIsNone(self.ref()); self.assert_no_trace(); self.assert_nothing_pushed()
+        self.assertEqual(self.procs.claude_calls(), []); self.assertIn("6 runs", line)
     # the change at review time
     def test_no_push_when_the_ref_is_not_the_built_commit(self):
         sha = self.change({"index.html": "x\n"})
@@ -5116,7 +5363,7 @@ class Checks(ReviewBase):
         self.assertEqual(len(self.log_text().splitlines()), 1); self.assertIn("Bad credentials", self.log_text())
     def poll_green(self, view, it=None):
         self.use(FakeDB(items=[it or self.waiting()]),
-                 ReviewRouter(gh={"checks": gh_json([check("test", "pass"), check("e2e", "pass"), check("x", "skipping")]),
+                 ReviewRouter(gh={"checks": gh_json(green(check("x", "skipping"))),
                                   "view": view}))
         self.line = ft.tick()
     def test_green_is_ready(self):
@@ -5136,7 +5383,7 @@ class Checks(ReviewBase):
     def test_a_pull_request_merged_on_github_is_live_not_stuck(self):
         # Item 5 (N2): whatever its checks say.
         merged = gh_json(ours("a" * 40, state="MERGED", mergeCommit={"oid": MERGE_OID}))
-        for checks in ([check("test", "pass")], [check("test", "fail")]):
+        for checks in (green(), [check("test", "fail")]):
             with self.subTest(checks=checks):
                 self.use(FakeDB(items=[self.waiting()]), ReviewRouter(gh={"checks": gh_json(checks), "view": merged}))
                 ft.tick()
@@ -5144,7 +5391,7 @@ class Checks(ReviewBase):
                 self.assertEqual((it["status"], it["commit_sha"], it["last_error"], it["step_started_at"]),
                                  ("live", MERGE_OID, None, None))
     def test_every_stuck_message_about_an_open_pull_request_says_how_to_close_it(self):
-        for text in (fr.NOT_OURS, fr.UNDO_LATER, fr.CHECKS_RED + "e2e." + fr.DROP_TO_CLOSE, ft.CHECKS_DID_NOT_FINISH):
+        for text in (fr.NOT_OURS, fr.CHECKS_RED + "e2e." + fr.DROP_TO_CLOSE, ft.CHECKS_DID_NOT_FINISH):
             self.assertTrue(text.endswith("Drop this item to close its pull request."), text)
     def test_green_waits_when_the_pull_request_cannot_be_read(self):
         self.poll_green(FakeProc(rc=1, err="HTTP 502"))
@@ -5164,14 +5411,14 @@ class Checks(ReviewBase):
         for state in ({"paused": True}, {"backoff_until": iso(NOW + timedelta(minutes=30))}):
             with self.subTest(state=state):
                 self.use(FakeDB(items=[self.waiting()], state=state),
-                         ReviewRouter(gh={"checks": gh_json([check("test", "pass")]), "view": gh_json(ours("a" * 40))}))
+                         ReviewRouter(gh={"checks": gh_json(green()), "view": gh_json(ours("a" * 40))}))
                 ft.tick()
                 self.assertEqual(self.it()["status"], "ready")
     def test_every_open_pull_request_is_polled_and_the_tick_still_takes_its_step(self):
         other = dict(self.waiting(), id=UID2)
         queued = plan_item(id=UID3, status="planned")
         self.use(FakeDB(items=[self.waiting(), other, queued]),
-                 ReviewRouter(gh={"checks": [gh_json([check("t", "pass")]), gh_json([check("t", "fail")])],
+                 ReviewRouter(gh={"checks": [gh_json(green()), gh_json([check("t", "fail")])],
                                   "view": gh_json(ours("a" * 40))}))
         ft.tick()
         self.assertEqual((self.db.item(UID)["status"], self.db.item(UID2)["status"]), ("ready", "stuck"))
@@ -5188,16 +5435,49 @@ class Checks(ReviewBase):
             line = ft.tick()
         self.assertEqual(calls, [UID, UID2]); self.assertIn("broken poll", self.log_text())
         self.assertTrue(line.startswith("idle"), line)
-    def test_a_stale_wait_is_stuck_with_its_reason_and_its_tree_gone(self):
+    def stale(self):
+        return self.waiting(step_started_at=iso(NOW - timedelta(minutes=95)))
+    def test_a_stale_wait_whose_checks_still_run_is_stuck_with_its_reason_and_its_tree_gone(self):
         writes({"x": "x"})(self.tree)
         os.makedirs(self.workdir())
-        stale = self.waiting(step_started_at=iso(NOW - timedelta(minutes=95)))
-        self.use(FakeDB(items=[stale]), ReviewRouter())
+        self.use(FakeDB(items=[self.stale()]), ReviewRouter(gh={"checks": gh_json([check("test", "pending")], rc=8),
+                                                                "view": gh_json(ours("a" * 40))}))
         ft.tick()
         it = self.it()
         self.assertEqual((it["status"], it["last_error"]),
                          ("stuck", "The checks on GitHub did not finish. Drop this item to close its pull request."))
-        self.assertEqual(self.procs.gh_calls(), []); self.assert_no_trace()
+        self.assertEqual(len(self.procs.gh_calls("checks")), 1)            # polled once, at the recovery
+        self.assert_no_trace()
+    def test_a_stale_wait_whose_checks_went_green_meanwhile_is_ready(self):
+        # Final wave, I1: a long build held the lock past the 90th minute.
+        self.git("update-ref", "refs/factory/" + UID, self.base, cwd=self.clone)
+        self.use(FakeDB(items=[self.stale()]), ReviewRouter(gh={"checks": gh_json(green()),
+                                                                "view": gh_json(ours("a" * 40))}))
+        line = ft.tick()
+        it = self.it()
+        self.assertEqual((it["status"], it["last_error"], it["pr_url"], it["step_started_at"]), ("ready", None, PR_URL, None))
+        self.assertEqual(self.ref(), self.base)                                # kept until it ships
+        self.assertIn("ready", line)
+    def test_a_stale_wait_that_went_red_meanwhile_names_the_red_checks(self):
+        self.use(FakeDB(items=[self.stale()]), ReviewRouter(gh={"checks": gh_json(green(check("e2e", "fail"))),
+                                                                "view": gh_json(ours("a" * 40))}))
+        ft.tick()
+        self.assertEqual((self.it()["status"], self.it()["last_error"]),
+                         ("stuck", "The tests on GitHub failed: e2e. Drop this item to close its pull request."))
+    def test_a_stale_wait_merged_on_github_is_live_whatever_its_checks_say(self):
+        # Final wave, minor 4: merged by hand, and its checks never reported.
+        merged = gh_json(ours("a" * 40, state="MERGED", mergeCommit={"oid": MERGE_OID}))
+        for checks in (FakeProc(rc=1, err="no checks reported on the 'factory/11111111' branch"),
+                       gh_json([check("test", "pending")], rc=8), FakeProc(rc=1, err="HTTP 502")):
+            with self.subTest(checks=checks.err or checks.out):
+                self.use(FakeDB(items=[self.stale()]), ReviewRouter(gh={"checks": checks, "view": merged}))
+                ft.tick()
+                it = self.it()
+                self.assertEqual((it["status"], it["commit_sha"], it["last_error"]), ("live", MERGE_OID, None))
+    def test_a_wait_that_is_not_stale_is_not_set_live_by_a_poll_while_its_checks_run(self):
+        # The every-tick poll reads only the checks while they run: no gh pr view each tick.
+        self.poll(gh_json([check("test", "pending")], rc=8))
+        self.assertEqual(self.procs.gh_calls("view"), []); self.assertEqual(self.item_patches(), [])
     def test_a_stale_reviewer_run_goes_back_to_the_builder(self):
         sha = self.change({"index.html": "x\n"})
         writes({"x": "x"})(self.tree)
@@ -5241,10 +5521,45 @@ class Ship(ReviewBase):
         it = self.it()
         self.assertEqual((it["status"], it["commit_sha"], it["step_started_at"]), ("live", MERGE_OID, None))
         self.assertEqual(self.procs.gh_calls("merge"), [])
-    def test_a_stale_ship_that_was_not_merged_is_recovered_as_before(self):
-        stale = self.shipping(step_started_at=iso(NOW - timedelta(minutes=40)))
-        self.go(stale, gh={"view": gh_json({"state": "OPEN", "mergeCommit": None})})
-        self.assertEqual((self.it()["status"], self.it()["attempts"]), ("ready", 1))
+    def test_a_stale_ship_that_was_not_merged_goes_back_to_ready(self):
+        # Final wave, minor 5: whatever the build's attempts were.
+        for attempts in (0, 1):
+            with self.subTest(attempts=attempts):
+                stale = self.shipping(step_started_at=iso(NOW - timedelta(minutes=40)), attempts=attempts)
+                self.go(stale, gh={"view": gh_json({"state": "OPEN", "mergeCommit": None})})
+                it = self.it()
+                self.assertEqual((it["status"], it["attempts"], it["step_started_at"], it["last_error"]),
+                                 ("ready", attempts, None, ft.SHIP_STOPPED))
+                self.assertEqual(self.procs.gh_calls("merge"), [])
+    def test_ship_and_close_go_on_while_no_agent_may_start(self):
+        # Final wave, minor 3: a plan-limit wait, no Claude token, a refused sign-in.
+        for case in ("backoff", "no token", "auth refused"):
+            with self.subTest(case=case):
+                state = {"backoff_until": iso(NOW + timedelta(hours=5))} if case != "no token" else {}
+                if case == "auth refused":
+                    state["auth_ok"] = False
+                if case == "no token":
+                    os.rename(self.path(".config/wrotate/claude-agent.env"), self.path("token-away"))
+                try:
+                    self.go(self.shipping(), state=state,
+                            gh={"merge": FakeProc(out="merged"),
+                                "view": [gh_json({"state": "OPEN", "mergeCommit": None}),
+                                         gh_json({"state": "MERGED", "mergeCommit": {"oid": MERGE_OID}})]})
+                    self.assertEqual(self.it()["status"], "live")
+                    self.go(dict(review_item("a" * 40, pr_url=PR_URL), status="dropped"), state=state,
+                            gh={"close": FakeProc(out="closed")})
+                    self.assertEqual((self.it()["status"], self.it()["pr_url"]), ("dropped", None))
+                    self.assertEqual(self.procs.claude_calls(), [])
+                finally:
+                    if case == "no token":
+                        os.rename(self.path("token-away"), self.path(".config/wrotate/claude-agent.env"))
+    def test_a_paused_factory_closes_but_does_not_ship(self):
+        self.go(self.shipping(), state={"paused": True}, gh={"merge": FakeProc(out="merged")})
+        self.assertEqual(self.it()["status"], "shipping"); self.assertEqual(self.procs.gh_calls(), [])
+        self.assertTrue(self.line.startswith("idle"), self.line)
+        self.go(dict(review_item("a" * 40, pr_url=PR_URL), status="dropped"), state={"paused": True},
+                gh={"close": FakeProc(out="closed")})
+        self.assertEqual((self.it()["status"], self.it()["pr_url"]), ("dropped", None))
     def test_a_merge_refused_for_the_sign_in_says_so(self):
         # M7
         for err in ("To get started with GitHub CLI, please run:  gh auth login", "HTTP 401: Bad credentials"):
@@ -5264,10 +5579,12 @@ class Ship(ReviewBase):
                                      "view": [gh_json({"state": "OPEN", "mergeCommit": None}),
                                               gh_json({"state": "MERGED", "mergeCommit": {"oid": MERGE_OID}})]})
         self.assertEqual((self.it()["status"], self.it()["commit_sha"]), ("live", MERGE_OID))
-    def test_undo_is_stuck(self):
+    def test_undo_goes_back_to_live(self):
+        # Final wave, I3 (R29): the change is merged and live; Undo is not built yet.
         self.go(self.shipping(plan=dict(good_plan(), undo=True)))
-        self.assertEqual((self.it()["status"], self.it()["last_error"]),
-                         ("stuck", "Undo is not built yet (Phase 3). Drop this item to close its pull request."))
+        it = self.it()
+        self.assertEqual((it["status"], it["last_error"], it["step_started_at"]), ("live", "Undo is not built yet.", None))
+        self.assertEqual(fr.UNDO_LATER, "Undo is not built yet.")
         self.assertEqual(self.procs.gh_calls(), [])
     def test_no_pull_request_or_commit_to_merge_is_stuck(self):
         for it in (self.shipping(pr_url=None), self.shipping(pr_url="https://github.com/evil/x/pull/2"),
@@ -5293,6 +5610,10 @@ class ClosePr(ReviewBase):
         self.assertIsNone(self.ref())
         gets = [c[2] for c in self.db.calls if c[0] == "GET" and c[1] == "factory_items"]
         self.assertIn({"status": "eq.dropped", "pr_url": "not.is.null", "order": "created_at"}, gets)
+    def test_a_closed_pull_request_takes_its_stuck_sentence_with_it(self):
+        # Final wave, I2: the tab shows a dropped item's last_error; "drop this item" is done.
+        self.go(self.dropped(last_error=fr.CHECKS_RED + "e2e." + fr.DROP_TO_CLOSE), gh={"close": FakeProc(out="closed")})
+        self.assertEqual((self.it()["status"], self.it()["pr_url"], self.it()["last_error"]), ("dropped", None, None))
     def test_an_already_closed_one_counts_as_closed(self):
         self.go(self.dropped(), gh={"close": FakeProc(rc=1, err="can't be closed"), "view": gh_json({"state": "CLOSED"})})
         self.assertEqual((self.it()["status"], self.it()["pr_url"], self.it()["last_error"]), ("dropped", None, None))

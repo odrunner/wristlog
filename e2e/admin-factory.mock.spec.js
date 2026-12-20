@@ -106,11 +106,14 @@ test.describe('Admin Factory tab (mocked)', () => {
     await expect(waiting.locator('[data-factory-id]')).toHaveCount(2);
     await expect(page.locator('#factory-progress')).toContainText('Being built');
     await expect(page.locator('#factory-done')).toContainText('tests failed three times');
-    await expect(page.locator('#factory-done [data-factory-id="' + LIVE.id + '"]').getByRole('button', { name: 'Undo' })).toBeVisible();
+    // Undo is not built yet, so a live item offers no button.
+    await expect(page.locator('#factory-done [data-factory-id="' + LIVE.id + '"]').getByRole('button')).toHaveCount(0);
 
     // The ready item: Ship / Drop and the pull-request link.
     const ready = page.locator(`[data-factory-id="${READY.id}"]`);
     await expect(ready.getByRole('button')).toHaveText(['Ship', 'Drop']);
+    // The lane belongs to the plan the owner approved; a ready item does not repeat it.
+    await expect(ready).not.toContainText('Needs your approval at each step');
     const pr = ready.locator('a[href="https://github.com/odrunner/wristlog/pull/7"]');
     await expect(pr).toHaveAttribute('rel', /noopener/);
 
@@ -131,6 +134,7 @@ test.describe('Admin Factory tab (mocked)', () => {
     await expect(item).toContainText('Add a small <i>count</i> under the watch name.');
     await expect(item.locator('b, i')).toHaveCount(0);
     await expect(item).toContainText('Ships by itself');
+    await expect(item).toContainText('1. one');
     await expect(item).toContainText('Count this year or all time?');
     await expect(item.getByRole('button')).toHaveText(['Approve', 'Change', 'Drop']);
 

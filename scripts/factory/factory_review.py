@@ -64,7 +64,9 @@ NOT_CHECKED_YET = "Could not check the change again yet; trying again."
 BAD_TITLE = "The pull request's title could not be used; it needs a look."
 BAD_PR_URL = "The pull request link is not one of this app's; it needs a look."
 NOTHING_TO_MERGE = "There is no pull request to merge; it needs a look."
-UNDO_LATER = "Undo is not built yet (Phase 3). Drop this item to close its pull request."
+# R29: an Undo tap leaves the change live and says so (the tab hides the button).
+UNDO_LATER = "Undo is not built yet."
+REVIEW_STUCK = "The Mac could not check this change six times today; it needs a look."
 NOT_MERGED = ("Could not merge the pull request: GitHub refused it. Open it on GitHub to see why, "
               "then tap Ship again.")
 NOT_CLOSED = "The pull request could not be closed; close it on GitHub."
@@ -307,19 +309,14 @@ def do_review(item: dict, now, t) -> str:
             return _stuck(t, item_id, MISSING_CHANGE, "the built commit is not at " + fb._ref(item_id))
         verdict = fb.check_change(t, item, base, sha)    # the gates again, before anything is made from it
     except RuntimeError as e:
-        return _not_yet(t, item, NOT_CHECKED_YET, "review-check", f"could not check the change: {e}")
+        return _counted(t, item, NOT_CHECKED_YET, "review-check", "review", REVIEW_STUCK,
+                        f"could not check the change: {e}")
     if verdict[0] != "ok":
         return _stuck(t, item_id, fb._note(verdict[1], t), "the gates stopped it")
     lane, paths = verdict[1], verdict[2]
     review = item.get("review")
     if isinstance(review, dict) and not fl.validate_review(review) and fl.review_outcome(review) == "pass":
-        work = _fresh_work(t, item_id)                   # a push or pull request failed on an earlier tick
-        if not work.startswith("/"):
-            return f"review {item_id}: not started, work folder {work}"
-        try:
-            return _open_pr(item, now, t, sha, lane, review, work)
-        finally:
-            t.remove_workdir(item_id)
+        return _open_pr(item, now, t, sha, lane, review)  # a push or pull request failed on an earlier tick
     work = _fresh_work(t, item_id)
     if not work.startswith("/"):
         return f"review {item_id}: not started, work folder {work}"
@@ -362,7 +359,8 @@ def _review(item, now, t, clone, base, sha, lane, paths, work) -> str:
             fh.write("".join(p + "\n" for p in paths))
         tree = open_review_tree(item_id, sha, t)
     except (RuntimeError, OSError) as e:
-        return t.once_an_hour("review-tree-" + item_id, f"review {item_id}: not started, {t._scrub(str(e))[:300]}")
+        return _counted(t, item, NOT_CHECKED_YET, "review-tree", "review", REVIEW_STUCK,
+                        f"not started, the diff or the review tree could not be made: {t._scrub(str(e))[:300]}")
     found = [rel for rel in fp.CLONE_SETTINGS if os.path.lexists(os.path.join(tree, rel))]
     if found:                       # never in a commit that passed the gates; checked as for the planner
         return t.once_an_hour("review-settings", f"review {item_id}: not started, the commit holds "
@@ -373,6 +371,8 @@ def _review(item, now, t, clone, base, sha, lane, paths, work) -> str:
                                   "__FILES__": os.path.join(work, "files.txt")},
                      claim_filters={"step_started_at": "is.null", "pr_url": "is.null"})
     if not res.get("claimed"):
+        if res.get("capped"):                           # set stuck by the daily cap: its commit goes too
+            fb._drop_ref(item_id, t)
         return f"review {item_id}: not started, {res['why']}" if res.get("why") else ""
     if res.get("started") is False:
         # Put back and logged by run_step. Making the tree and the diff again
@@ -399,7 +399,7 @@ def _review(item, now, t, clone, base, sha, lane, paths, work) -> str:
         if not saved:
             fb._drop_ref(item_id, t)
             return f"review {item_id}: result not saved, its status changed meanwhile"
-        return _open_pr(item, now, t, sha, lane, stored, work)
+        return _open_pr(item, now, t, sha, lane, stored)
     if outcome == "reject":
         status, attempts = "stuck", item.get("attempts") or 0
         note = fb._note("The reviewer rejected this change: " + findings_text(stored), t)
@@ -434,28 +434,46 @@ def _not_yet(t, item: dict, note: str, key: str, detail: str) -> str:
     return t.once_an_hour(f"{key}-{item['id']}", f"review {item['id']}: {fb._note(detail, t)[:400]}")
 
 
-def _github_failed(t, item: dict, detail: str) -> str:
-    """R26: GitHub would not take the push or the pull request. Not the
-    change's fault, so no round is counted. At most one such failure an hour
-    is counted per item (when its once-an-hour log line fires), in a count of
-    GitHub failures kept apart from the build's machine failures (per item,
-    per Pacific day): the sixth (six separate hours of refusal), or a count
-    that cannot be written, sets the item stuck, so a refusal that never ends
-    cannot hold the queue, while an outage of an hour or two costs nothing."""
-    line = _not_yet(t, item, NO_PR_YET, "review-github", detail)
+def _counted(t, item: dict, note: str, key: str, kind: str, stuck_note: str, detail: str) -> str:
+    """A failure that is not the change's fault (_not_yet), retried on the
+    next tick, but not for ever: at most one is counted an hour per item
+    (when its once-an-hour log line fires), in a count of its own `kind` kept
+    apart from the build's machine failures (per item, per Pacific day). The
+    sixth (six separate hours), or a count that cannot be written, sets the
+    item stuck with `stuck_note`, so a failure that never ends cannot hold
+    the queue (the review rule outranks build and plan), while an outage of
+    an hour or two costs nothing."""
+    line = _not_yet(t, item, note, key, detail)
     if not line:                          # this hour's failure is already counted
         return ""
-    count = fb._machine_count(t, item["id"], kind="github")
+    count = fb._machine_count(t, item["id"], kind=kind)
     if count is None:
         return _stuck(t, item["id"], fb.MACHINE_UNRECORDED, fb._note(detail, t)[:300])
     if count >= fb.MACHINE_LIMIT:
-        return _stuck(t, item["id"], GITHUB_STUCK, fb._note(detail, t)[:300])
+        return _stuck(t, item["id"], stuck_note, fb._note(detail, t)[:300])
     return line
 
 
-def _open_pr(item, now, t, sha: str, lane: str, review: dict, work: str) -> str:
+def _github_failed(t, item: dict, detail: str) -> str:
+    """R26: GitHub would not take the push or the pull request (_counted, in
+    a count of GitHub failures)."""
+    return _counted(t, item, NO_PR_YET, "review-github", "github", GITHUB_STUCK, detail)
+
+
+def _body_file(t, item_id: str, body: str) -> str:
+    """Write the pull request's text in the factory folder, which no agent
+    may write (minor 2: never in a folder the reviewer wrote). Its path."""
+    path = os.path.join(t.factory_dir(), f"pull-request-{item_id}.md")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        fh.write(body)
+    return path
+
+
+def _open_pr(item, now, t, sha: str, lane: str, review: dict) -> str:
     """Push the runner's commit and open (or adopt) its pull request; on
-    success the item waits for GitHub's checks."""
+    success the item waits for GitHub's checks. gh runs in the factory
+    folder, which no agent may write and which is no repository."""
     item_id = item["id"]
     branch = fl.branch_name(item_id)
     plan = item.get("plan") if isinstance(item.get("plan"), dict) else {}
@@ -472,17 +490,22 @@ def _open_pr(item, now, t, sha: str, lane: str, review: dict, work: str) -> str:
                                     f"{sha}:refs/heads/{branch}"], fp._git_env(t), clone)
     except RuntimeError as e:
         return _github_failed(t, item, f"the push failed: {e}")
-    body_file = os.path.join(work, "pull-request.md")
-    with open(body_file, "w") as fh:
-        fh.write(body)
-    r = gh(t, ["pr", "create", "--repo", REPO_SLUG, "--base", "main", "--head", branch,
-               "--title", title, "--body-file", body_file], work)
+    cwd = t.factory_dir()
+    body_file = _body_file(t, item_id, body)
+    try:
+        r = gh(t, ["pr", "create", "--repo", REPO_SLUG, "--base", "main", "--head", branch,
+                   "--title", title, "--body-file", body_file], cwd)
+    finally:
+        try:
+            os.unlink(body_file)
+        except OSError:
+            pass
     lines = [ln.strip() for ln in r["out"].splitlines() if ln.strip()]
     url = lines[-1] if r["rc"] == 0 and lines and PR_URL_RE.fullmatch(lines[-1]) else None
     if url is None:
         # A pull request opened by an earlier tick that stopped before saving
         # it is adopted only when it is the change built (M2).
-        seen = _pr_view(t, branch, PR_FIELDS, work)
+        seen = _pr_view(t, branch, PR_FIELDS, cwd)
         if seen:
             if not (is_ours(seen, sha) and isinstance(seen.get("url"), str) and PR_URL_RE.fullmatch(seen["url"])):
                 return _stuck(t, item_id, NOT_OURS_FOUND, "the pull request on its branch is not the change built")
@@ -503,24 +526,46 @@ def _open_pr(item, now, t, sha: str, lane: str, review: dict, work: str) -> str:
 def do_checks(item: dict, now, t) -> str:
     """Poll the checks of one pull request: "" while they run (every 5
     minutes; nothing written, nothing logged), else the log line."""
+    return _checks(item, now, t)[1]
+
+
+def recover_checks(item: dict, now, t):
+    """I1, for the tick's recovery of a wait for GitHub's checks that went
+    stale (a long step held the lock, so no tick polled it): poll once more.
+    Ready, red, not the change built, or merged on GitHub (minor 4: live
+    whatever its checks say, even ones that never reported or cannot be
+    read) settles it: the log line. None while the checks still wait (or
+    cannot be read): the caller sets it stuck."""
+    settled, line = _checks(item, now, t, final=True)
+    return line if settled else None
+
+
+def _checks(item: dict, now, t, final: bool = False) -> tuple:
+    """(settled, log line): settled = the item's status was written (or had
+    changed meanwhile). `final`: the recovery's last poll, which also reads
+    the pull request while its checks wait or cannot be read."""
     item_id = item.get("id")
     if not _uuid(item_id):
-        return f"checks {item_id!r}: not polled, the item id is not a UUID"
+        return False, f"checks {item_id!r}: not polled, the item id is not a UUID"
     url = item.get("pr_url")
     if not isinstance(url, str) or not PR_URL_RE.fullmatch(url):
         saved = _patch(t, item_id, {"status": "eq.reviewing"},
                        {"status": "stuck", "step_started_at": None, "last_error": BAD_PR_URL})
-        return f"checks {item_id}: " + ("reviewing -> stuck, " if saved else "") + "its pull request link is not this repository's"
+        return True, (f"checks {item_id}: " + ("reviewing -> stuck, " if saved else "")
+                      + "its pull request link is not this repository's")
     r = gh(t, ["pr", "checks", url, "--repo", REPO_SLUG, "--json", "name,bucket"], t.factory_dir())
     # gh exits 8 while checks are pending and 1 while none is reported yet.
     checks = _json(r["out"]) if r["out"].strip() else None
-    if not isinstance(checks, list):
-        if r["rc"] in (0, 8) or "no checks reported" in r["err"]:
-            return ""
-        return t.once_an_hour("checks-" + item_id, f"checks {item_id}: gh could not read them: {_said(r, t)}")
-    verdict, names = fl.checks_verdict(checks)
-    if verdict == "wait":
-        return ""
+    if isinstance(checks, list):
+        verdict, names = fl.checks_verdict(checks)
+    elif final:
+        verdict, names = "wait", []
+    elif r["rc"] in (0, 8) or "no checks reported" in r["err"]:
+        return False, ""
+    else:
+        return False, t.once_an_hour("checks-" + item_id, f"checks {item_id}: gh could not read them: {_said(r, t)}")
+    if verdict == "wait" and not final:
+        return False, ""
     filters = {"status": "eq.reviewing", "pr_url": f"eq.{url}"}
     # M1: the checks ran on the pull request's head now; it must still be the
     # commit built, open, from this repository, into main. N2: one the owner
@@ -531,22 +576,25 @@ def do_checks(item: dict, now, t) -> str:
         saved = _patch(t, item_id, filters, {"status": "live", "commit_sha": oid, "step_started_at": None,
                                              "last_error": None})
         fb._drop_ref(item_id, t)
-        return (f"checks {item_id}: " + ("reviewing -> live" if saved else "status changed meanwhile")
-                + f", its pull request was merged on GitHub (merge commit {oid[:12]})")
+        return True, (f"checks {item_id}: " + ("reviewing -> live" if saved else "status changed meanwhile")
+                      + f", its pull request was merged on GitHub (merge commit {oid[:12]})")
+    if verdict == "wait":
+        return False, ""
     if verdict == "pass":
         if not seen:
-            return t.once_an_hour("checks-" + item_id, f"checks {item_id}: green, but gh could not read the "
-                                                       f"pull request: {_said(r, t)}")
+            return False, t.once_an_hour("checks-" + item_id, f"checks {item_id}: green, but gh could not read "
+                                                              f"the pull request: {_said(r, t)}")
         if not is_ours(seen, item.get("commit_sha")):
             saved = _patch(t, item_id, filters, {"status": "stuck", "step_started_at": None, "last_error": NOT_OURS})
             fb._drop_ref(item_id, t)
-            return f"checks {item_id}: green, " + ("reviewing -> stuck: " if saved else "status changed meanwhile: ") + NOT_OURS
+            return True, (f"checks {item_id}: green, " + ("reviewing -> stuck: " if saved
+                                                         else "status changed meanwhile: ") + NOT_OURS)
         saved = _patch(t, item_id, filters, {"status": "ready", "step_started_at": None, "last_error": None})
-        return f"checks {item_id}: " + ("green, ready to ship" if saved else "green, but its status changed meanwhile")
+        return True, f"checks {item_id}: " + ("green, ready to ship" if saved else "green, but its status changed meanwhile")
     note = fb._note(CHECKS_RED + ", ".join(names) + "." + DROP_TO_CLOSE, t)
     saved = _patch(t, item_id, filters, {"status": "stuck", "step_started_at": None, "last_error": note})
     fb._drop_ref(item_id, t)
-    return f"checks {item_id}: " + ("red, reviewing -> stuck: " if saved else "red, status changed meanwhile: ") + note
+    return True, f"checks {item_id}: " + ("red, reviewing -> stuck: " if saved else "red, status changed meanwhile: ") + note
 
 
 # ── Ship and close ────────────────────────────────────────────────────────────
@@ -563,8 +611,9 @@ def do_ship(item: dict, now, t) -> str:
     shipping = {"status": "eq.shipping"}
     plan = item.get("plan")
     if isinstance(plan, dict) and plan.get("undo") is True:
-        _patch(t, item_id, shipping, {"status": "stuck", "step_started_at": None, "last_error": UNDO_LATER})
-        return f"ship {item_id}: shipping -> stuck, undo is not built yet"
+        # R29: the change was merged and stays live; nothing to close or drop.
+        _patch(t, item_id, shipping, {"status": "live", "step_started_at": None, "last_error": UNDO_LATER})
+        return f"ship {item_id}: shipping -> live, undo is not built yet"
     url, sha = item.get("pr_url"), item.get("commit_sha")
     if not (isinstance(url, str) and PR_URL_RE.fullmatch(url) and isinstance(sha, str) and SHA_RE.fullmatch(sha)):
         _patch(t, item_id, shipping, {"status": "stuck", "step_started_at": None, "last_error": NOTHING_TO_MERGE})
@@ -634,7 +683,8 @@ def do_close(item: dict, now, t) -> str:
                 return (f"close {item_id}: dropped -> live, its pull request {url} was already merged "
                         f"(merge commit {oid[:12]})" if saved else f"close {item_id}: merged, but its status changed meanwhile")
             done = seen.get("state") == "CLOSED"
-    fields = {"pr_url": None} if done else {"pr_url": None, "last_error": NOT_CLOSED}
+    # Closed: a stuck sentence that said to drop it to close it is done with.
+    fields = {"pr_url": None, "last_error": None} if done else {"pr_url": None, "last_error": NOT_CLOSED}
     _patch(t, item_id, {"status": "eq.dropped", "pr_url": "not.is.null"}, fields)
     fb._drop_ref(item_id, t)
     if done:

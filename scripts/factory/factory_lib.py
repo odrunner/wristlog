@@ -205,6 +205,12 @@ CHECKS_TIMEOUT_MIN = 90
 # Where a stale item goes back to on its first recovery.
 PRE_STEP_STATUS = {"planning": "idea", "building": "queued", "reviewing": "queued", "shipping": "ready"}
 ACTIONS = frozenset({"recover", "plan", "build", "review", "ship", "close"})
+# The steps that start no agent: they go on while a plan-limit or machine wait
+# runs, without a Claude token and while sign-in is refused. A paused factory
+# still recovers and closes, but ships nothing (Pause keeps its Phase 1 meaning:
+# nothing new is started, and a merge is a new start of something live).
+NO_AGENT = frozenset({"recover", "ship", "close"})
+WHILE_PAUSED = frozenset({"recover", "close"})
 LANES = ("auto", "approval", "never")
 PLAN_FLAGS = ("member_visible", "needs_sql", "needs_function_deploy", "touches_native")
 PLAN_LISTS = ("files_expected", "questions", "tests")
@@ -235,16 +241,19 @@ def _oldest(items: list[dict], keep) -> dict | None:
 
 def next_action(items: list[dict], state: dict, runs_today: list[dict], now: datetime,
                 can=None) -> dict:
-    """The ONE next step, first match wins: paused, backoff, recover a stale
-    item, ship, close, review, build (if the build limit allows), plan, else idle.
+    """The ONE next step, first match wins: recover a stale item, ship, close,
+    review, build (if the build limit allows), plan, else idle. Paused: only
+    recover and close (WHILE_PAUSED); a wait not over yet (backoff_until):
+    only the steps that start no agent (NO_AGENT).
     `can` = the actions the caller may start now (None = all); an action not
     in it is skipped and the search goes on down the list."""
     allowed = ACTIONS if can is None else frozenset(can)
-    if state.get("paused"):
-        return {"do": "idle", "why": "paused"}
+    held = ""
     until = state.get("backoff_until")
-    if until and now < _parse_iso(until):
-        return {"do": "idle", "why": f"waiting out the plan limit until {until}"}
+    if state.get("paused"):
+        allowed, held = allowed & WHILE_PAUSED, "paused"
+    elif until and now < _parse_iso(until):
+        allowed, held = allowed & NO_AGENT, f"waiting out the plan limit until {until}"
 
     build_ok, build_why = budget_ok(runs_today, now, state.get("max_builds"))
     rules = (
@@ -264,6 +273,8 @@ def next_action(items: list[dict], state: dict, runs_today: list[dict], now: dat
         found = _oldest(items, keep) if do in allowed else None
         if found:
             return {"do": do, "item": found["id"]}
+    if held:
+        return {"do": "idle", "why": held}
     if not build_ok and "build" in allowed and any(i.get("status") == "queued" for i in items):
         return {"do": "idle", "why": build_why}
     return {"do": "idle", "why": "nothing to do"}
@@ -281,11 +292,15 @@ def checks_due(items: list[dict], now: datetime) -> list[dict]:
 
 def recover_status(item: dict) -> tuple[str, int]:
     """Where a stale item goes and its new attempts count: back one step the
-    first time, stuck after that."""
+    first time, stuck after that. A ship that stopped part-way always goes
+    back to ready, its attempts untouched: they count the build's rounds, and
+    the owner may tap Ship again."""
     status = item.get("status")
     if status not in PRE_STEP_STATUS:
         raise ValueError(f"{status!r} is not a step that can be recovered")
     attempts = item.get("attempts") or 0
+    if status == "shipping":
+        return "ready", attempts
     # A pull request whose checks never finished is not built again by itself.
     if attempts >= 1 or (status == "reviewing" and item.get("pr_url")):
         return "stuck", attempts
@@ -756,9 +771,16 @@ def _quote_refs(text: str) -> str:
     return _GITHUB_REF.sub(lambda m: f"`{m.group(0)}`", text)
 
 
+def _no_backticks(text: str) -> str:
+    """A stray backtick would open a code quote of its own and leave the next
+    @name outside every quote ("`@octocat" stays live), so the quoting starts
+    from text with none."""
+    return text.replace("`", "")
+
+
 def _public(text) -> str:
     """Agent-written text as it may go into a commit or a pull request."""
-    return _quote_refs(strip_ci_markers(text if isinstance(text, str) else ""))
+    return _quote_refs(_no_backticks(strip_ci_markers(text if isinstance(text, str) else "")))
 
 
 def _one_line(text: str) -> str:
@@ -770,7 +792,7 @@ TITLE_CAP = 72
 
 def _first_line(plan: dict) -> str:
     summary = plan.get("summary")
-    summary = strip_ci_markers(summary if isinstance(summary, str) else "")
+    summary = _no_backticks(strip_ci_markers(summary if isinstance(summary, str) else ""))
     first = next((_one_line(line) for line in summary.splitlines() if _one_line(line)), "")
     # Cut first, quote after: a cut inside a code quote would leave it open.
     first = _quote_refs(first[:TITLE_CAP].rstrip())
@@ -799,20 +821,26 @@ def pr_text(plan: dict, review: dict, item_id: str) -> tuple[str, str]:
 
 
 RED_BUCKETS = ("fail", "cancel")
-GREEN_BUCKETS = ("pass", "skipping")
+# The jobs of .github/workflows/test.yml that run on a pull request, by the
+# name GitHub gives their check (a job's `name:` when it has one, else its
+# key; none of these has one). A test reads the workflow and fails when the
+# two drift apart.
+REQUIRED_CHECKS = ("test", "e2e", "landing-fence")
 
 
 def checks_verdict(checks: list) -> tuple[str, list[str]]:
     """GitHub's checks on a pull request (`gh pr checks --json name,bucket`):
-    ("fail", names of the red ones) as soon as one is red; ("wait", []) while
-    none is listed or any is pending or unknown; ("pass", []) when all passed
-    or were skipped and at least one passed."""
-    checks = checks if isinstance(checks, list) else []
-    buckets = [c.get("bucket") if isinstance(c, dict) else None for c in checks]
+    ("fail", names of the red ones) as soon as any check is red; ("pass", [])
+    only when every one of REQUIRED_CHECKS is listed and passed (each time it
+    is listed); else ("wait", []): one missing, pending, skipped or unknown.
+    A check the factory does not require holds nothing up unless it is red."""
+    checks = [c for c in checks if isinstance(c, dict)] if isinstance(checks, list) else []
     red = [clean_text(str(c.get("name") or "")).strip() or "a check with no name"
-           for c, b in zip(checks, buckets) if b in RED_BUCKETS]
+           for c in checks if c.get("bucket") in RED_BUCKETS]
     if red:
         return "fail", red[:MAX_REASONS]
-    if not checks or any(b not in GREEN_BUCKETS for b in buckets) or "pass" not in buckets:
-        return "wait", []
+    for name in REQUIRED_CHECKS:
+        buckets = [c.get("bucket") for c in checks if c.get("name") == name]
+        if not buckets or any(b != "pass" for b in buckets):
+            return "wait", []
     return "pass", []

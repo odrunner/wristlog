@@ -31,10 +31,11 @@ CLONE_SETTINGS = (".claude/settings.json", ".claude/settings.local.json", ".mcp.
 
 
 # ── the clone the planner reads ───────────────────────────────────────────────
-# Phase 1: nothing in the clone is writable by an agent (the planner may write
-# only under work/, see planner-settings.json), and the tick resets it to main
-# of CLONE_URL before every planner run. Phase 2 builders will write in
-# worktrees; revisit this reset (and `clean -fdx`) then.
+# Nothing in the clone is writable by an agent: the planner and the reviewer
+# may write only under work/ (planner-settings.json), and a builder works in a
+# standalone clone of its own under build/ (factory_build.py), never in this
+# one. The tick resets it to main of CLONE_URL before every planner run and
+# every build.
 def clone_dir(t) -> str:
     return os.path.join(t.factory_dir(), "repo")
 

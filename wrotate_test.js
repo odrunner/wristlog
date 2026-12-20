@@ -2308,11 +2308,13 @@ export function googleCostSummary(rows, today) {
 // Mini last checked in (or, while `working`, which step is running: see factoryWorking),
 // the pause switch, a wait for the plan limit (its end on the viewer's clock: `clock`,
 // factoryClock when not given), whether it is signed in to Claude (null = not known yet,
-// so nothing is said; refused = say so, and the wait is when it tries again), today's
-// builds against the cap, and the runner's own note (written by the runner: the caller
-// shows the line as text). `warn` = show it in the danger colour (no check-in for more
-// than 15 minutes or never while no plan runs, a wait, a refused sign-in, paused, or a
-// note). `nowMs` is the current time.
+// so nothing is said; false = it could not sign in, and the wait is when it tries again),
+// today's builds against the cap, and the runner's own note (written by the runner: the
+// caller shows the line as text). A wait the runner set for the Mac itself (its note
+// starts "Waiting 15 minutes") is said by that note alone, never as the plan limit.
+// `warn` = show it in the danger colour (no check-in for more than 15 minutes, or none
+// yet, while no step is running; a wait; a failed sign-in; paused; or a note). `nowMs`
+// is the current time.
 export function factoryStatusLine(data, nowMs, working, clock) {
   const state = (data && data.state) || {};
   const today = (data && data.today) || {};
@@ -2332,18 +2334,18 @@ export function factoryStatusLine(data, nowMs, working, clock) {
   const until = state.backoff_until ? Date.parse(state.backoff_until) : NaN;
   const waiting = until > nowMs;
   const at = waiting ? (clock || factoryClock)(until) : '';
-  // A refused sign-in also sets a wait: then it is the next try, not the plan limit.
+  const note = typeof state.note === 'string' ? state.note.trim() : '';
+  // A failed sign-in also sets a wait: then it is the next try, not the plan limit.
   if (state.auth_ok === false) {
     parts.push('The factory could not sign in to Claude.');
     if (waiting) parts.push('Trying again at ' + at + '.');
   } else {
-    if (waiting) parts.push('Waiting for the plan limit until ' + at + '.');
+    if (waiting && !note.startsWith('Waiting 15 minutes')) parts.push('Waiting for the plan limit until ' + at + '.');
     if (state.auth_ok === true) parts.push('Signed in.');
   }
   const builds = Number(today.builds) || 0;
   const max = today.max_builds != null ? today.max_builds : state.max_builds;
   parts.push('Today: ' + (max != null ? builds + ' of ' + n(Number(max), 'build') : n(builds, 'build')) + '.');
-  const note = typeof state.note === 'string' ? state.note.trim() : '';
   if (note) parts.push(note);
   const stale = !working && (Number.isNaN(hb) || nowMs - hb > 15 * 60000);
   const warn = stale || waiting || state.auth_ok === false || !!state.paused || !!note;
@@ -2384,6 +2386,23 @@ export function factoryStatusLabel(it) {
 export function factoryPrUrl(it) {
   const shows = ['reviewing', 'ready', 'shipping', 'live', 'stuck'];
   return !!it && shows.includes(it.status) && typeof it.pr_url === 'string' && it.pr_url.startsWith('https://github.com/') ? it.pr_url : '';
+}
+
+// The runner's sentence under an item (its last_error), or '': why a stuck item stopped,
+// and on a ready, reviewing, dropped or live item what the owner should know (GitHub
+// refused a Ship, a pull request not opened yet, one that could not be closed, a change
+// that stays live). On any other status it is an old sentence a later step has answered.
+export function factoryItemNote(it) {
+  const shows = ['stuck', 'ready', 'reviewing', 'dropped', 'live'];
+  return !!it && shows.includes(it.status) && typeof it.last_error === 'string' ? it.last_error.trim() : '';
+}
+
+// A plan's steps as its pull request will number them ("1. ..."), so the owner approves
+// exactly what is published: text steps only, each on one line, blank ones left out.
+export function factoryPlanSteps(plan) {
+  const steps = plan && Array.isArray(plan.steps) ? plan.steps : [];
+  return steps.filter(s => typeof s === 'string').map(s => s.split(/\s+/).filter(Boolean).join(' '))
+    .filter(Boolean).map((s, i) => (i + 1) + '. ' + s);
 }
 
 // A time on the viewer's own clock, 24-hour: "07:05".
