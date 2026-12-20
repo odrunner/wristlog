@@ -13,11 +13,12 @@
 --                            Admin tab. Even when on, at most 10 items a week ship
 --                            this way.
 -- The runner reads and writes both columns with the service-role key. The table
--- grants of the Phase 2 file (service_role: SELECT, INSERT, UPDATE on both tables)
+-- grants of the Phase 1 file, sql/2026-12-19-factory.sql (service_role: SELECT, INSERT, UPDATE on both tables)
 -- already cover new columns, so this file adds no table grant.
 -- The Admin tab reaches them only through the RPCs below, each for the admin alone:
--- factory_list() is re-created to show the switch and this week's count, and
--- factory_set_auto_ship() is the switch.
+-- factory_list() is re-created to show the switch and this week's count,
+-- factory_set_auto_ship() is the switch, and factory_decide() is re-created so an
+-- item that may already be on main cannot be dropped.
 
 ALTER TABLE public.factory_items ADD COLUMN IF NOT EXISTS ship jsonb;
 ALTER TABLE public.factory_state ADD COLUMN IF NOT EXISTS auto_ship boolean NOT NULL DEFAULT false;
@@ -72,7 +73,7 @@ BEGIN
   FOR v_at IN
     SELECT i.ship->>'at'
       FROM factory_items i
-     WHERE i.ship->>'auto' = 'true'
+     WHERE i.ship->'auto' = 'true'::jsonb
        AND i.ship->>'at' ~ '^\d{4}-\d{2}-\d{2}'
   LOOP
     BEGIN
@@ -114,5 +115,65 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.factory_set_auto_ship(boolean) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.factory_set_auto_ship(boolean) TO authenticated;
+
+-- The owner's decision on an item, re-created for one new rule: an item whose change
+-- may already be on main cannot be dropped. Dropping it there would leave the change
+-- live with nothing watching it and no Undo. "May be on main" = the item is shipping
+-- and its ship record is past the `start` and `checks` stages, or carries the
+-- `pushing` mark the runner writes just before it pushes, or an undo is under way.
+-- Every other move is as in sql/2026-12-19-factory.sql.
+CREATE OR REPLACE FUNCTION public.factory_decide(p_id uuid, p_decision text, p_note text DEFAULT NULL)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_status text;
+  v_ship   jsonb;
+  v_plan   jsonb;
+  v_stage  text;
+BEGIN
+  IF NOT public.is_admin() THEN RAISE EXCEPTION 'admin only' USING ERRCODE = '42501'; END IF;
+
+  SELECT status, ship, plan INTO v_status, v_ship, v_plan
+    FROM factory_items WHERE id = p_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'no factory item %', p_id; END IF;
+
+  IF p_decision = 'drop' AND v_status = 'shipping' THEN
+    v_stage := CASE WHEN jsonb_typeof(v_ship) = 'object' THEN v_ship->>'stage' END;
+    IF (jsonb_typeof(v_ship) = 'object'
+          AND (v_ship ? 'pushing' OR v_ship ? 'undo'
+               OR (v_stage IS NOT NULL AND v_stage NOT IN ('start', 'checks'))))
+       OR (jsonb_typeof(v_plan) = 'object' AND v_plan->'undo' = 'true'::jsonb) THEN
+      RAISE EXCEPTION 'cannot drop an item that is going live or being undone';
+    END IF;
+  END IF;
+
+  IF p_decision = 'approve' AND v_status = 'planned' THEN
+    UPDATE factory_items SET status = 'queued', updated_at = now() WHERE id = p_id;
+  ELSIF p_decision = 'change' AND v_status = 'planned' THEN
+    UPDATE factory_items
+       SET status = 'idea', owner_note = p_note, plan = NULL, updated_at = now()
+     WHERE id = p_id;
+  ELSIF p_decision = 'drop' AND v_status <> 'live' THEN
+    UPDATE factory_items SET status = 'dropped', updated_at = now() WHERE id = p_id;
+  ELSIF p_decision = 'ship' AND v_status = 'ready' THEN
+    UPDATE factory_items SET status = 'shipping', updated_at = now() WHERE id = p_id;
+  ELSIF p_decision = 'undo' AND v_status = 'live' THEN
+    UPDATE factory_items
+       SET status = 'shipping',
+           -- A plan that is missing or not a JSON object starts over as {}.
+           plan = jsonb_set(CASE WHEN jsonb_typeof(plan) = 'object' THEN plan ELSE '{}'::jsonb END,
+                            '{undo}', 'true'::jsonb),
+           updated_at = now()
+     WHERE id = p_id;
+  ELSE
+    RAISE EXCEPTION 'cannot % an item that is %', p_decision, v_status;
+  END IF;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.factory_decide(uuid, text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.factory_decide(uuid, text, text) TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
