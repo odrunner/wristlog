@@ -25333,6 +25333,7 @@ function _shortAgo(ms) {
 }
 
 // ── Admin User Detail Modal ──────────────────────────────────────────────
+// VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
 function _adminTimeAgo(dateStr) {
   const diff = Date.now() - new Date(dateStr).getTime();
   const mins = Math.floor(diff / 60000);
@@ -26837,6 +26838,8 @@ function _factoryItemHtml(it) {
   const questions = Array.isArray(plan.questions) ? plan.questions.filter(q => typeof q === 'string' && q.trim()) : [];
   const steps = it.status === 'planned' ? factoryPlanSteps(plan) : [];
   const note = factoryItemNote(it);
+  // How long ago the item last changed; a missing or unreadable time shows nothing.
+  const updated = typeof it.updated_at === 'string' && !isNaN(Date.parse(it.updated_at)) ? _adminTimeAgo(it.updated_at) : '';
   const prUrl = factoryPrUrl(it);
   const pr = prUrl ? `<a class="text-gold" href="${escAttr(prUrl)}" target="_blank" rel="noopener">Pull request</a>` : '';
   const change = it.status === 'planned' && _factoryChangeId === it.id ? `<div class="row u-w-100pct u-fw--wrap">
@@ -26849,6 +26852,7 @@ function _factoryItemHtml(it) {
     ${plan.summary && (waiting || refused) ? `<div class="u-ws-pre-wrap u-wb-break-word">${text(plan.summary)}</div>` : ''}
     ${steps.map(s => `<div class="u-ws-pre-wrap u-wb-break-word">${text(s)}</div>`).join('')}
     <div class="text-meta">${text(factoryStatusLabel(it))}${lane ? ' · ' + lane : ''}</div>
+    ${updated ? `<div class="text-meta" data-factory-updated>Updated ${text(updated)}</div>` : ''}
     ${waiting ? questions.map(q => `<div class="u-ws-pre-wrap u-wb-break-word">Question: ${text(q)}</div>`).join('') : ''}
     ${note ? `<div class="${it.status === 'stuck' ? 'text-danger' : 'text-meta'} u-ws-pre-wrap u-wb-break-word">${text(note)}</div>` : ''}
     ${pr}

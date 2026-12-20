@@ -378,6 +378,24 @@ test.describe('Admin Factory tab (mocked)', () => {
     await expect(row(NOT_GITHUB).locator('a')).toHaveCount(0);
   });
 
+  test('an item shows how long ago it last changed, and no such line without a last-updated time', async ({ page }) => {
+    const UPDATED = { ...BUILDING, updated_at: minsAgo(5) };
+    const NO_TIME = { ...LIVE };
+    const BAD_TIME = { ...STUCK, updated_at: 'not a time' };
+    await openFactory(page, { list: listBody({ items: [UPDATED, NO_TIME, BAD_TIME] }) });
+    const row = it => page.locator(`[data-factory-id="${it.id}"]`);
+    const line = row(UPDATED).locator('[data-factory-updated]');
+    await expect(line).toHaveText(/^Updated \d+m ago$/);
+    await expect(line).toHaveClass('text-meta');
+    // The status line keeps its own text.
+    await expect(row(UPDATED).locator('.text-meta').first()).toHaveText('Being built');
+    await expect(row(NO_TIME)).toBeVisible();
+    await expect(row(NO_TIME).locator('[data-factory-updated]')).toHaveCount(0);
+    await expect(row(NO_TIME)).not.toContainText('Updated');
+    await expect(row(BAD_TIME).locator('[data-factory-updated]')).toHaveCount(0);
+    await expect(row(BAD_TIME)).not.toContainText(/NaN|Invalid/);
+  });
+
   test('final wave B1: an unknown sign-in says nothing about it and is no warning', async ({ page }) => {
     await openFactory(page, { list: listBody({ auth_ok: null }) });
     const status = page.locator('#factory-status');
