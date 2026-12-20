@@ -2,14 +2,18 @@
 """AI factory: one tick. launchd (com.wrotate.factory) starts this every 5 minutes.
 
 A tick takes the lock, writes the heartbeat, reads the state, the queue and
-today's runs with four PostgREST calls, polls GitHub's checks of every open
-pull request, asks factory_lib.next_action for the ONE next step, does it,
-and exits. Most ticks are idle and start no agent at all.
+today's runs with four PostgREST calls (a fifth, the week's ships with no
+tap, only while the self-ship switch is on), polls GitHub's checks of every
+open pull request, asks factory_lib.next_action for the ONE next step, does
+it, and exits. A step that only waits (a build that cannot start, a ship
+that holds or polls) hands the tick on to the next one. Most ticks are idle
+and start no agent at all.
 
 Deployed copy: ~/.local/bin/wrotate-factory-tick.py with factory_lib.py,
-factory_plan.py, factory_build.py, factory_review.py, planner-settings.json
-and builder-settings.json beside it (launchd/TCC cannot read ~/Documents). After
-editing, copy them all.
+factory_plan.py, factory_build.py, factory_review.py, planner-settings.json,
+builder-settings.json and live-check.mjs beside it (launchd/TCC cannot read
+~/Documents). After editing, copy them all. The live check runs in
+~/.local/share/wrotate-factory/tools (its own node_modules with playwright).
 Agents run on the Claude plan token (~/.config/wrotate/claude-agent.env) only;
 their environment is built from nothing, so no API key can reach them.
 Tests: scripts/test-factory.py"""
@@ -64,7 +68,12 @@ AUTH_RETRY_MIN = 60
 MAX_RUNS_A_DAY = 6
 STUCK_TOO_MANY = "Tried 6 times in a day without a result; needs a look."
 ERROR_NOTE = "The last tick stopped on an error; factory.log on the Mac Mini has the details."
-_SECRETS = set()   # values never to be written anywhere (token, service key)
+_SECRETS = set()   # values never to be written anywhere (token, service key, test account password)
+# D5: the live check, deployed beside this file, run by node in tools_dir().
+NODE = "/opt/homebrew/bin/node"
+LIVE_CHECK_SCRIPT = os.path.join(SETTINGS_DIR, "live-check.mjs")
+LIVE_CHECK_TIMEOUT_S = 180
+TEST_EMAIL = "test@wrotate.com"
 
 
 # ── paths: from HOME at call time ─────────────────────────────────────────────
@@ -84,6 +93,12 @@ def logs_dir() -> str:
     return os.path.join(_home(), ".local/share/wrotate-logs")
 
 
+def tools_dir() -> str:
+    """The live check's own folder: node_modules with a pinned playwright,
+    installed once by hand, never by a tick (D5)."""
+    return os.path.join(factory_dir(), "tools")
+
+
 def _p(name: str) -> str:
     return {"lock": os.path.join(factory_dir(), "tick.lock"),
             "prompts": os.path.join(factory_dir(), "prompts"),
@@ -92,6 +107,7 @@ def _p(name: str) -> str:
             "heartbeat": os.path.join(logs_dir(), "factory.heartbeat"),
             "token": os.path.join(_home(), ".config/wrotate/claude-agent.env"),
             "supabase": os.path.join(_home(), ".config/wrotate/supabase.env"),
+            "test_account": os.path.join(_home(), ".config/wrotate/test-account.env"),
             "mailer": os.path.join(_home(), ".local/share/wrotate-agents/send-agent-email.py")}[name]
 
 
@@ -300,7 +316,7 @@ def _mail_auth(now: datetime) -> None:
     marker = os.path.join(factory_dir(), f"auth-mail-{day}")
     if os.path.exists(marker):
         return
-    open(marker, "w").close()          # before sending: a failing send is not retried every 5 minutes
+    fb.write_private(marker)           # before sending: a failing send is not retried every 5 minutes
     body = ("The AI factory could not start an agent: headless claude has no working sign-in token.\n"
             "Run `claude setup-token` and save it as CLAUDE_CODE_OAUTH_TOKEN=... in "
             "~/.config/wrotate/claude-agent.env\nThe factory stays idle until then.\n")
@@ -517,29 +533,41 @@ def remove_workdir(item_id) -> str:
 
 CHECKS_DID_NOT_FINISH = "The checks on GitHub did not finish. Drop this item to close its pull request."
 SHIP_STOPPED = "Putting this live stopped part-way; tap Ship again."
+# A ship past its push to main (or one that may be) is never put back: it goes on.
+SHIP_CARRYING_ON = "Going live stopped part-way; carrying on."
+UNDO_CARRYING_ON = "The undo stopped part-way; carrying on."
 
 
-def do_recover(item, now) -> str:
-    if item["status"] == "shipping":            # M3: merged before the tick stopped is live
-        line = fr.recover_ship(item, sys.modules[__name__])
+def do_recover(item, now, state=None, auto_ships=None) -> str:
+    if item["status"] == "shipping":
+        # A push to main that went through before the tick stopped goes on to
+        # the publish run, never back to ready, never pushed twice.
+        line = fr.recover_ship(item, now, sys.modules[__name__])
         if line:
             return line
     if item["status"] == "reviewing" and item.get("pr_url"):
         # I1: a long step held the lock past the 90th minute, so nobody polled.
         # Poll once more: ready, red or merged settles it; still waiting is stuck.
-        line = fr.recover_checks(item, now, sys.modules[__name__])
+        line = fr.recover_checks(item, now, sys.modules[__name__], state=state, auto_ships=auto_ships)
         if line is not None:
             return line
     status, attempts = fl.recover_status(item)
     # A stall and a plan that failed both count as an attempt, so the stuck note names neither.
     note = "Did not finish twice; needs a look." if status == "stuck" else "Stopped part-way; put back once."
+    fields = {"status": status, "attempts": attempts, "step_started_at": None, "updated_at": _iso(now)}
     if item["status"] == "reviewing" and item.get("pr_url"):
         note = CHECKS_DID_NOT_FINISH
     elif item["status"] == "shipping":
-        note = SHIP_STOPPED
+        # At its start, no push claimed: back to ready for a tap, its ship record
+        # gone. Waiting for its checks, past the push or in an undo: it stays
+        # shipping and goes on with its stage (fl.recover_status).
+        note = SHIP_STOPPED if status == "ready" else (
+            UNDO_CARRYING_ON if fl.ship_stage(item).startswith("undo") else SHIP_CARRYING_ON)
+        if status == "ready" and item.get("ship") is not None:
+            fields["ship"] = None
+    fields["last_error"] = note
     moved = rest("PATCH", "factory_items", {"id": f"eq.{item['id']}", "status": f"eq.{item['status']}"},
-                 {"status": status, "attempts": attempts, "step_started_at": None,
-                  "last_error": note, "updated_at": _iso(now)}, prefer="return=representation")
+                 fields, prefer="return=representation")
     if not moved:
         return f"recover {item['id']}: skipped, its status changed meanwhile"
     line = f"recover {item['id']}: {item['status']} -> {status}; work folder {remove_workdir(item['id'])}"
@@ -614,7 +642,7 @@ def _hourly(marker: str, every_s: int = 3600) -> bool:
     except OSError:
         pass
     try:
-        open(marker, "w").close()
+        fb.write_private(marker)
     except OSError:
         pass
     return True
@@ -645,43 +673,173 @@ def _heartbeat(now: datetime) -> None:
     _set_state({"heartbeat_at": _iso(now)})
 
 
-def poll_checks(items, now: datetime) -> None:
+def poll_checks(items, now: datetime, state=None, auto_ships=None) -> None:
     """R14: GitHub's checks of every open pull request, polled at the start
     of every tick (paused, waiting or without a token too: no agent, no
     cost), before the tick's one step. Each poll's line is logged here; an
-    error in one is logged and the others still run."""
+    error in one is logged and the others still run. `state` and
+    `auto_ships` decide whether a green one ships with no tap (D4)."""
     for it in fl.checks_due(items, now):
         try:
-            line = fr.do_checks(it, now, sys.modules[__name__])
+            line = fr.do_checks(it, now, sys.modules[__name__], state=state, auto_ships=auto_ships)
         except Exception as e:
             line = f"checks {it.get('id')}: error: {type(e).__name__}: {_scrub(str(e))[:300]}"
         if line:
             log_line(line)
 
 
-def _do(step: dict, items: list, now: datetime) -> str:
+def read_test_account():
+    """(email, password) of the test account the live check signs in as, from
+    ~/.config/wrotate/test-account.env (WROTATE_TEST_PASS=…, optional
+    WROTATE_TEST_EMAIL=…, else test@wrotate.com; optional `export`, optional
+    quotes); None when there is no password. The password joins the values
+    never written anywhere."""
+    try:
+        with open(_p("test_account")) as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return None
+    vals = {}
+    for line in lines:
+        line = line.strip()
+        if line.startswith("export "):
+            line = line[len("export "):].strip()
+        key, eq, v = line.partition("=")
+        if not eq or key.strip() not in ("WROTATE_TEST_PASS", "WROTATE_TEST_EMAIL"):
+            continue
+        v = v.strip()
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+            v = v[1:-1].strip()
+        vals[key.strip()] = v
+    password = vals.get("WROTATE_TEST_PASS")
+    if not password:
+        return None
+    _SECRETS.add(password)
+    return vals.get("WROTATE_TEST_EMAIL") or TEST_EMAIL, password
+
+
+def _live_not_run(reason: str, line: str):
+    """The live check could not run: None, the reason in the log once an hour."""
+    said = once_an_hour("live-" + reason, "live check: could not run, " + line)
+    if said:
+        log_line(said)
+    return None
+
+
+def live_check(expect_sw=None):
+    """D5: the live site's check, {"ok": bool, "failures": [plain sentences]},
+    or None when it could not run (no test account, no tools folder, node
+    missing, out of time, a non-zero exit, not exactly one JSON line).
+    `expect_sw` is the "wristlog-vN" sw.js must serve, or a later one (None:
+    any). node runs live-check.mjs in the tools folder (its own playwright)
+    with HOME, PATH, the test account and LIVE_SW only. Nothing it prints is
+    logged; its sentences are scrubbed of the password and the email."""
+    account = read_test_account()
+    if account is None:
+        return _live_not_run("account", "no test account password in ~/.config/wrotate/test-account.env")
+    tools = tools_dir()
+    if not os.path.isdir(tools) or os.path.islink(tools):
+        return _live_not_run("tools", "the tools folder ~/.local/share/wrotate-factory/tools is missing")
+    if not os.path.isfile(LIVE_CHECK_SCRIPT):
+        return _live_not_run("script", f"{LIVE_CHECK_SCRIPT} is missing")
+    email, password = account
+    env = {"HOME": _home(), "PATH": fl.AGENT_PATH, "WROTATE_TEST_EMAIL": email, "WROTATE_TEST_PASS": password}
+    if expect_sw is not None:
+        if not isinstance(expect_sw, str) or not re.fullmatch(r"wristlog-v\d+", expect_sw):
+            return _live_not_run("version", "the version to look for is not wristlog-v<number>")
+        env["LIVE_SW"] = expect_sw
+    try:
+        r = run_process([NODE, LIVE_CHECK_SCRIPT], env, tools, "", LIVE_CHECK_TIMEOUT_S)
+    except OSError as e:
+        # Never the exception's own words: they may hold the command line.
+        return _live_not_run("start", f"node did not start ({type(e).__name__})")
+    if r["timed_out"]:
+        return _live_not_run("time", f"it took longer than {LIVE_CHECK_TIMEOUT_S} s")
+    if r["rc"] != 0:
+        said = fb._note(((r["err"] or "").strip().splitlines() or [""])[0].replace(email, "[hidden]"),
+                        sys.modules[__name__])[:200]
+        return _live_not_run("exit", f"node ended with exit {r['rc']}: {said}")
+    result = fl.live_check_result(r["out"])
+    if result is None:
+        return _live_not_run("output", "its output was not one JSON line")
+    result["failures"] = [_scrub(f).replace(email, "[hidden]") for f in result["failures"]]
+    return result
+
+
+def auto_ships_this_week(state: dict, now: datetime):
+    """D4: the ship records of items shipped with no tap (any status: live
+    ones too), for the weekly limit; [] while the switch is off (nothing to
+    decide). One still on its way that has not reached main yet (no `at`)
+    counts as this week's. None when they cannot be read: the limit then
+    counts as reached for this tick (fail closed), logged once an hour."""
+    if state.get("auto_ship") is not True:
+        return []
+    try:
+        rows = rest("GET", "factory_items", {"select": "status,ship", "ship->>auto": "eq.true"}) or []
+    except Exception as e:
+        line = once_an_hour("auto-ships", f"auto ships: this week's could not be read, so none ships with no tap "
+                                          f"this tick: {type(e).__name__}: {_scrub(str(e))[:300]}")
+        if line:
+            log_line(line)
+        return None
+    ships = []
+    for r in rows:
+        ship = r.get("ship") if isinstance(r, dict) else None
+        if isinstance(ship, dict) and r.get("status") == "shipping" and fl._readable_time(ship.get("at")) is None:
+            ship = dict(ship, at=_iso(now))
+        ships.append(ship)
+    return ships
+
+
+def _do(step: dict, items: list, now: datetime, state=None, auto_ships=None, cache=None) -> str:
     """Take the step next_action chose; its line for the log."""
     found = next(i for i in items if i["id"] == step["item"])
     t = sys.modules[__name__]
     if step["do"] == "recover":
-        return do_recover(found, now)
+        return do_recover(found, now, state=state, auto_ships=auto_ships)
     if step["do"] == "plan":
-        return fp.do_plan(found, now, t)
+        return fp.do_plan(found, now, t, state=state)
     if step["do"] == "build":
         return fb.do_build(found, now, t)
     if step["do"] == "review":
         return fr.do_review(found, now, t)
     if step["do"] == "ship":
-        return fr.do_ship(found, now, t)
+        return fr.do_ship(found, now, t, others=items, cache=cache)
     if step["do"] == "close":
         return fr.do_close(found, now, t)
     return f"idle: {step['do']} is not built yet"
 
 
+# What the tick reads when the factory's state row is missing or not readable:
+# paused, so nothing new starts; a ship that may be on main and every undo go
+# on (fl._goes_on_while_paused), as do recover and close (final wave R10).
+STATE_UNREAD = {"paused": True}
+
+
+def _read_state() -> dict:
+    """The factory_state row, or STATE_UNREAD (logged once an hour) when it is
+    missing, not an object, or cannot be read. The items are still read: a
+    database that is down is said by the items' read."""
+    try:
+        rows = rest("GET", "factory_state", {"id": "eq.1"})
+    except Exception as e:
+        rows, why = None, f"{type(e).__name__}: {_scrub(str(e))[:200]}"
+    else:
+        why = "no row came back" if not rows else "it is not a row"
+    row = rows[0] if isinstance(rows, list) and rows else None
+    if isinstance(row, dict) and row:
+        return row
+    line = once_an_hour("state-unread", f"state: the factory's state could not be read ({why}); "
+                                        f"nothing new starts this tick")
+    if line:
+        log_line(line)
+    return dict(STATE_UNREAD)
+
+
 def _tick_locked(now: datetime) -> str:
     try:
         _heartbeat(now)
-        state = (rest("GET", "factory_state", {"id": "eq.1"}) or [{}])[0]
+        state = _read_state()
         items = rest("GET", "factory_items", {"status": "not.in.(live,dropped,stuck)",
                                               "order": "created_at"}) or []
         # Dropped items whose pull request is still open, for the close step.
@@ -691,7 +849,11 @@ def _tick_locked(now: datetime) -> str:
                                             "select": "role,started_at,limit_hit"}) or []
     except Exception as e:
         return _db_down(e)
-    poll_checks(items, now)
+    auto_ships = auto_ships_this_week(state, now)
+    poll_checks(items, now, state, auto_ships)
+    mailed = fr.retry_mail(sys.modules[__name__], now)   # emails whose send failed, once an hour
+    if mailed:
+        log_line(mailed)
     try:
         fb.clear_low_disk(sys.modules[__name__])
         token, can = read_token(), CAN
@@ -712,16 +874,36 @@ def _tick_locked(now: datetime) -> str:
         step = fl.next_action(items, state, runs, now, can=can)
         if step["do"] == "idle":
             return "idle: " + (step["why"] if token else "no sign-in token")
-        line = _do(step, items, now)
-        if step["do"] == "build" and isinstance(line, fb.BuildWaits):
-            # Low disk or a builder that cannot start holds every build, not the
-            # plans: the next rule gets this tick (final wave, minor 10).
-            after = fl.next_action(items, state, runs, now, can=can - {"build"})
-            if after["do"] != "idle":
-                if line:
-                    log_line(line)
-                return _do(after, items, now)
-        return line
+        pool, cache = items, {}
+        while True:
+            line = _do(step, items, now, state, auto_ships, cache)
+            if step["do"] == "build" and isinstance(line, fb.BuildWaits):
+                # Low disk or a builder that cannot start holds every build, not the
+                # plans: the next rule gets this tick (final wave, minor 10).
+                can = can - {"build"}
+            elif step["do"] == "ship" and isinstance(line, fr.ShipWaits):
+                # A ship that holds or waits holds only itself: another ship (one
+                # past its push first of all) or the next rule gets this tick.
+                pool = [i for i in pool if i["id"] != step["item"]]
+                found = next(i for i in items if i["id"] == step["item"])
+                if line.claimed:
+                    # A push to main was claimed: the tick's snapshot of the
+                    # items no longer shows it, so no other ship goes on.
+                    can = (can & fl.NO_AGENT) - {"ship"}
+                elif fl.ship_stage(found) != "start" or fl.may_be_on_main(found):
+                    # Only a hold at the start hands the tick to an agent: a ship
+                    # waiting for its checks, its publish or the live check, or
+                    # one whose claimed push may be on main, is watched again
+                    # next tick, not after a long build.
+                    can = can & fl.NO_AGENT
+            else:
+                return line
+            after = fl.next_action(pool, state, runs, now, can=can)
+            if after["do"] == "idle":
+                return line
+            if line:
+                log_line(line)
+            step = after
     except Exception as e:
         try:
             _set_state({"note": ERROR_NOTE})

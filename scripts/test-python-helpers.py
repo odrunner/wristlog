@@ -12,7 +12,7 @@ import os
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -547,6 +547,258 @@ class JobsFreshness(unittest.TestCase):
         rows = self._fn()([("j", now + 3600, 30)], now)
         self.assertFalse(rows[0]["stale"])
         self.assertEqual(rows[0]["age_h"], 0.0)
+
+
+class CostReportSecrets(unittest.TestCase):
+    """No secret of cost-report.py reaches a command line, an exception's text,
+    its repr or a formatted traceback (cost.log and the failure email print
+    them). Fake values only; curl is never run."""
+
+    KEY = "fake-service-key-" + "a1b2c3d4"
+    PASS = "fake-test-pass-" + "e5f6g7"
+    TOKEN = "fake-access-token-" + "h8i9"
+
+    def _ns(self, mode):
+        import subprocess as real
+        import time as _time
+        import types
+        import urllib.parse
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append((list(cmd), kw.get("input") or ""))
+            if mode == "timeout":
+                # Worst case: an exception whose text holds the command AND the input.
+                raise real.TimeoutExpired(list(cmd) + [kw.get("input") or ""], kw.get("timeout"))
+            return real.CompletedProcess(cmd, 7, "", "curl: (7) failed")
+
+        fake = types.SimpleNamespace(
+            run=run, TimeoutExpired=real.TimeoutExpired, SubprocessError=real.SubprocessError,
+            CalledProcessError=real.CalledProcessError, CompletedProcess=real.CompletedProcess)
+        ns = {
+            "subprocess": fake, "json": json, "time": _time, "urllib": urllib,
+            "os": os, "datetime": datetime, "timedelta": timedelta, "timezone": timezone,
+            "TMP": tempfile.gettempdir(), "AUTH_PASS": self.PASS,
+            "AUTH_EMAIL": "test@example.com", "ANON_KEY": "anon", "BASE_URL": "https://api.example.com",
+            "REPORT_TO": "owner@example.com",
+        }
+        for a, b in (("def _curl_quote", "def admin_key"),
+                     ("def _event_count", "# ── Mac Mini scheduled jobs"),
+                     ("def factory_rows", "def factory_section("),
+                     ("def send_email", "def main(")):
+            exec(_extract("cost-report.py", a, b), ns)
+        ns["admin_key"] = lambda: "fake-admin-key-" + "zz99"
+        ns["supabase_creds"] = lambda: ("https://db.example.com", self.KEY)
+        ns["supabase_access_token"] = lambda: self.TOKEN
+        return ns, calls
+
+    def assertClean(self, text):
+        for bad in (self.KEY, self.PASS, self.TOKEN, "Authorization: Bearer", "fake-admin-key"):
+            self.assertNotIn(bad, text)
+
+    def _raises(self, fn):
+        import traceback
+        try:
+            fn()
+        except Exception as e:
+            self.assertClean(str(e))
+            self.assertClean(repr(e))
+            self.assertClean(traceback.format_exc())
+            self.assertIsNone(e.__cause__)
+            self.assertIsNone(e.__context__)
+            return e
+        self.fail("no exception")
+
+    def _quiet(self, fn):
+        import contextlib
+        import io
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            out = fn()
+        return out, buf.getvalue()
+
+    def test_curl_json_timeout_and_failure(self):
+        for mode in ("timeout", "exit"):
+            ns, calls = self._ns(mode)
+            e = self._raises(lambda: ns["curl_json"](
+                "https://db.example.com/rest/v1/x?select=id",
+                headers=[f"apikey: {self.KEY}", f"Authorization: Bearer {self.KEY}"],
+                method="POST", body=json.dumps({"password": self.PASS})))
+            self.assertIn("db.example.com/rest/v1/x", str(e))
+            self.assertNotIn("select=id", str(e))
+            argv, stdin = calls[0]
+            self.assertClean(" ".join(argv))            # nothing in the process list
+            self.assertIn(self.KEY, stdin)              # it went to curl on stdin
+            self.assertIn("-K", argv)
+
+    def test_send_email_password_never_on_a_command_line(self):
+        for mode in ("timeout", "exit"):
+            ns, calls = self._ns(mode)
+            self._raises(lambda: ns["send_email"]("subject", "<p>x</p>"))
+            self.assertClean(" ".join(calls[0][0]))
+            self.assertIn(self.PASS, calls[0][1])
+
+    def test_factory_rows(self):
+        for mode in ("timeout", "exit"):
+            ns, calls = self._ns(mode)
+            self._raises(ns["factory_rows"])
+            self.assertClean(" ".join(calls[0][0]))
+
+    def test_cron_and_email_health_print_nothing_secret(self):
+        for mode in ("timeout", "exit"):
+            ns, calls = self._ns(mode)
+            out, log = self._quiet(ns["cron_health"])
+            self.assertIn("check failed", out)
+            self.assertClean(out + log)
+            out, log = self._quiet(ns["email_health"])
+            self.assertIn("check failed", out)
+            self.assertClean(out + log)
+            for argv, _ in calls:
+                self.assertClean(" ".join(argv))
+
+    def test_err_and_scrub(self):
+        import subprocess
+        ns, _ = self._ns("exit")
+        e = subprocess.CalledProcessError(1, ["curl", "-H", f"apikey: {self.KEY}"])
+        self.assertEqual(ns["_err"](e), "CalledProcessError")
+        self.assertEqual(ns["_err"](subprocess.TimeoutExpired(["curl", self.KEY], 5)), "TimeoutExpired")
+        self.assertEqual(ns["_err"](RuntimeError(f"bad {self.KEY} and {self.PASS}")),
+                         "RuntimeError: bad [hidden] and [hidden]")
+        self.assertClean(ns["_scrub"](f"{self.TOKEN} fake-admin-key-zz99 {self.KEY}"))
+        # One unreadable secret source does not stop the others.
+        ns["admin_key"] = lambda: (_ for _ in ()).throw(OSError("no file"))
+        self.assertEqual(ns["_scrub"](self.KEY), "[hidden]")
+
+    def test_curl_config_quoting(self):
+        ns, _ = self._ns("exit")
+        cfg = ns["_curl_config"](['a: "q" \\ b'], 'x"\n\\\t\ry')
+        self.assertEqual(cfg, 'header = "a: \\"q\\" \\\\ b"\n'
+                              'data-raw = "x\\"\\n\\\\\\t\\ry"\n')
+        self.assertEqual(ns["_curl_config"](None, ""), "")
+
+
+class FactorySection(unittest.TestCase):
+    """The Factory lines in the daily cost email: what shipped, was undone and
+    built yesterday (Pacific), what waits for the owner, what is stuck."""
+
+    # 2026-12-20 09:15 Pacific = 17:15 UTC, so "yesterday" is 2026-12-19 Pacific.
+    NOW = datetime(2026, 12, 20, 17, 15, tzinfo=timezone.utc)
+    Y = "2026-12-19T18:00:00.12+00:00"          # yesterday, Pacific
+    OLD = "2026-12-18T12:00:00Z"                # the day before
+    LATE_UTC = "2026-12-20T07:30:00Z"           # 23:30 on the 19th, Pacific
+    TODAY = "2026-12-20T16:00:00Z"              # 08:00 today, Pacific
+
+    def _ns(self):
+        ns = {}
+        exec(_extract("cost-report.py", "FACTORY_READ_FAIL =", "def send_email("), ns)
+        return ns
+
+    def lines(self, items, builds=()):
+        return self._ns()["factory_lines"](items, list(builds), self.NOW)
+
+    def test_nothing_happened_and_nothing_waits_leaves_the_section_out(self):
+        self.assertEqual(self.lines([]), [])
+        self.assertEqual(self.lines(
+            [{"status": "live", "ship": {"auto": True, "at": self.OLD}},
+             {"status": "dropped", "ship": None}, {"status": "queued"}],
+            [self.OLD, self.TODAY]), [])
+
+    def test_full_section(self):
+        items = [
+            {"status": "live", "ship": {"auto": True, "at": self.Y}},
+            {"status": "live", "ship": {"auto": True, "at": self.LATE_UTC}},
+            {"status": "live", "ship": {"auto": False, "at": self.Y}},
+            {"status": "dropped", "ship": {"auto": False, "at": self.OLD,
+                                           "undo": {"at": self.Y}}},
+            {"status": "planned"}, {"status": "planned"}, {"status": "ready"},
+            {"status": "stuck", "ship": None},
+        ]
+        builds = [self.Y, self.LATE_UTC, self.Y, "2026-12-19T09:00:00Z", self.TODAY, self.OLD]
+        self.assertEqual(self.lines(items, builds), [
+            "Factory",
+            "  Shipped yesterday: 3 (2 by itself, 1 by your tap)",
+            "  Undone yesterday: 1",
+            "  Waiting for you: 2 plans to approve, 1 change ready to ship",
+            "  Stuck: 1",
+            "  Builds yesterday: 4",
+        ])
+
+    def test_singular_and_plural(self):
+        self.assertEqual(self.lines([{"status": "planned"}, {"status": "ready"},
+                                     {"status": "ready"}])[1],
+                         "  Waiting for you: 1 plan to approve, 2 changes ready to ship")
+        self.assertEqual(self.lines([{"status": "ready"}])[1],
+                         "  Waiting for you: 1 change ready to ship")
+
+    def test_waiting_and_stuck_lines_show_together(self):
+        self.assertEqual(self.lines([{"status": "stuck"}]),
+                         ["Factory", "  Waiting for you: nothing", "  Stuck: 1"])
+        self.assertEqual(self.lines([{"status": "planned"}]),
+                         ["Factory", "  Waiting for you: 1 plan to approve", "  Stuck: 0"])
+
+    def test_zero_lines_are_left_out(self):
+        self.assertEqual(self.lines([{"status": "live", "ship": {"auto": "true", "at": self.Y}}]),
+                         ["Factory", "  Shipped yesterday: 1 (1 by itself)"])
+        self.assertEqual(self.lines([{"status": "live", "ship": {"at": self.Y}}]),
+                         ["Factory", "  Shipped yesterday: 1 (1 by your tap)"])
+        self.assertEqual(self.lines([], [self.Y]), ["Factory", "  Builds yesterday: 1"])
+        # Undone yesterday, shipped the day before: only the undo line.
+        self.assertEqual(self.lines([{"status": "dropped", "ship": {"at": self.OLD,
+                                                                    "undo": {"at": self.Y}}}]),
+                         ["Factory", "  Undone yesterday: 1"])
+
+    def test_yesterday_is_the_pacific_day(self):
+        # 23:30 Pacific on the 19th counts; 08:00 Pacific on the 20th does not.
+        self.assertEqual(self.lines([], [self.LATE_UTC, self.TODAY]),
+                         ["Factory", "  Builds yesterday: 1"])
+        self.assertEqual(self.lines([], ["2026-12-19T07:30:00+00:00"]), [])  # 23:30 on the 18th, Pacific
+        self.assertEqual(self.lines([], ["2026-12-19 12:00:00"]),           # no zone = UTC
+                         ["Factory", "  Builds yesterday: 1"])
+
+    def test_bad_times_and_rows_are_skipped_not_raised(self):
+        items = [
+            {"status": "live", "ship": {"auto": True, "at": "not a time"}},
+            {"status": "live", "ship": {"auto": True, "at": None}},
+            {"status": "live", "ship": {"auto": True, "at": 12345}},
+            {"status": "live", "ship": {"auto": True}},
+            {"status": "dropped", "ship": {"at": self.Y, "undo": {"at": "2026-13-40"}}},
+            {"status": "dropped", "ship": {"at": self.OLD, "undo": "yes"}},
+            {"status": "live", "ship": "broken"},
+            "not a row", None,
+        ]
+        self.assertEqual(self.lines(items, [None, "", "garbage", 7]),
+                         ["Factory", "  Shipped yesterday: 1 (1 by your tap)"])
+
+    def test_failed_read_is_the_single_error_line(self):
+        f = self._ns()["factory_lines"]
+        self.assertEqual(f(None, [], self.NOW), ["Factory: could not be read today."])
+        self.assertEqual(f([], None, self.NOW), ["Factory: could not be read today."])
+
+    def test_section_html_and_a_failing_read_never_raises(self):
+        import contextlib
+        import io
+        ns = self._ns()
+        ns.update(datetime=datetime, timezone=timezone, _err=lambda e: type(e).__name__)
+
+        def broken():
+            raise RuntimeError("column factory_items.ship does not exist")
+        ns["factory_rows"] = broken
+        with contextlib.redirect_stdout(io.StringIO()):
+            out = ns["factory_section"]()
+        self.assertIn("Factory: could not be read today.", out)
+        self.assertNotIn("<h3", out)
+
+        ns["factory_rows"] = lambda: ([], [])
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(ns["factory_section"](), "")
+
+        ns["factory_rows"] = lambda: ([{"status": "stuck"}], [])
+        with contextlib.redirect_stdout(io.StringIO()):
+            out = ns["factory_section"]()
+        self.assertIn(">Factory</h3>", out)
+        self.assertIn("Waiting for you: nothing<br>Stuck: 1", out)
+        for bad in ("\u2014", "&mdash;"):
+            self.assertNotIn(bad, out)
 
 
 class AppleSecretCountdown(unittest.TestCase):
