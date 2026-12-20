@@ -64,6 +64,7 @@ TOO_LARGE = "The change is too large to check."
 WITHHELD = ("The change was stopped, and the reason is not shown here "
             "because it quotes text that looks like a secret.")
 NOT_READ = "The builder's work could not be read."
+NOT_SEALED = "The builder's folder could not be closed off when its run ended."
 REPLACED = "The builder's folder was replaced when its run ended; nothing in it was read."
 MISSING = "The builder's folder was missing when its run ended."
 # R23: a failure of the machine makes the factory wait this long; the note
@@ -72,6 +73,11 @@ MACHINE_WAIT_MIN = 15
 MACHINE_NOTE = "Waiting 15 minutes: "
 SET_UP = "the Mac Mini could not set up a builder's folder"
 READ_WORK = "the Mac Mini could not read the builder's work"
+# A failure of the machine is not counted as a round, but the same item may
+# not have more than this many of them in a Pacific day (then it is stuck).
+MACHINE_LIMIT = 6
+MACHINE_STUCK = "The Mac could not set up this build six times today; it needs a look."
+MACHINE_COUNTS = "machine-failures.json"
 # A round's folder name: <item-id>.<12 hex>.
 SUFFIX_RE = re.compile(r"[0-9a-f]{12}")
 
@@ -393,7 +399,10 @@ def close_worktree(item_id: str, t) -> str:
     if why:
         return "refused: " + why
     for path in found:
-        _discard(path, t)
+        try:
+            _discard(path, t)
+        except OSError as e:
+            return f"failed: could not remove {os.path.basename(path)}: {type(e).__name__}: {e.strerror or e}"
     return "removed" if found else "none"
 
 
@@ -405,25 +414,34 @@ def clear_build(t) -> str:
     if why:
         return why
     for path in found:
-        _discard(path, t)
+        try:
+            _discard(path, t)
+        except OSError as e:
+            return f"could not remove {os.path.basename(path)}: {type(e).__name__}: {e.strerror or e}"
     return ""
 
 
 def _discard(path: str, t) -> None:
     """Remove one child of build/ or sealed/. A folder in build/ is first
     moved under sealed/, where no box may write, so a process still writing
-    into it cannot keep the removal from finishing."""
-    if os.path.islink(path) or (os.path.lexists(path) and not os.path.isdir(path)):
-        os.unlink(path)
+    into it cannot keep the removal from finishing. What was moved is looked
+    at again after the move (a process may have swapped the path for a link
+    or a pipe meanwhile): only a real folder is walked, anything else is
+    unlinked. OSError when it cannot be done."""
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
         return
-    if not os.path.isdir(path):
+    if not stat.S_ISDIR(st.st_mode):
+        os.unlink(path)
         return
     if os.path.realpath(os.path.dirname(path)) != os.path.realpath(sealed_root(t)):
         os.makedirs(sealed_root(t), exist_ok=True)
         gone = os.path.join(os.path.realpath(sealed_root(t)), ".gone-" + _suffix())
+        _open_up(path)                     # moving a folder needs write permission on it
         os.rename(path, gone)
         path = gone
-    _rmtree(path)
+    _rmtree(path)                          # lstat's again: never opens what is not a folder
 
 
 def seal_folder(name: str, t) -> str:
@@ -435,7 +453,8 @@ def seal_folder(name: str, t) -> str:
     removed first. After the rename the sealed path must be a real folder
     (the check before the rename can be raced; nothing can write sealed/):
     anything else is unlinked, never followed, and TamperError is raised.
-    RuntimeError or OSError when it cannot be done."""
+    RuntimeError when the folder is not there to seal; OSError when it cannot
+    be moved (the builder's doing: its folder is its own)."""
     src, why = _folder(name, t, build_root(t))
     if why:
         raise RuntimeError(why)
@@ -449,6 +468,7 @@ def seal_folder(name: str, t) -> str:
     if why:
         raise RuntimeError(why)
     _discard(dst, t)
+    _open_up(src)                          # a builder may have made it read-only
     os.rename(src, dst)
     if not stat.S_ISDIR(os.lstat(dst).st_mode):
         _discard(dst, t)
@@ -456,25 +476,90 @@ def seal_folder(name: str, t) -> str:
     return dst
 
 
-def _rmtree(path: str) -> None:
-    """rmtree (never follows a link inside) that also gets through a folder
-    the builder made read-only or unreadable: the folder and its parent are
-    opened up to the owner, and what failed is removed again (once: a second
-    failure on the same path is raised)."""
-    tried = set()
+def _open_up(path: str, dir_fd=None, full=None) -> None:
+    """Give the owner read, write and search permission on a folder (a
+    builder can chmod its own folders shut) and clear the lock flags it can
+    set (chflags uchg), never following a link. lchmod, not open + fchmod: a
+    folder with mode 000 cannot be opened. Errors other than the chmod's are
+    left to the removal that follows. `full` is the folder's whole path when
+    `path` is a name in dir_fd (chflags takes no dir_fd; a path too long for
+    it keeps its flags)."""
+    try:
+        os.chflags(full or path, 0, follow_symlinks=False)
+    except OSError:
+        pass
+    os.chmod(path, stat.S_IRWXU, dir_fd=dir_fd, follow_symlinks=False)
 
-    def again(_func, p, exc):
-        if p in tried:
-            raise exc[1]
-        tried.add(p)
-        for d in (os.path.dirname(p), p):
-            if os.path.isdir(d) and not os.path.islink(d):
-                os.chmod(d, stat.S_IRWXU)
-        if os.path.isdir(p) and not os.path.islink(p):
-            shutil.rmtree(p, onerror=again)
-        elif os.path.lexists(p):
-            os.unlink(p)
-    shutil.rmtree(path, onerror=again)
+
+# A folder is only ever opened like this: no link followed, never a pipe.
+_DIR_OPEN = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY | os.O_NONBLOCK
+
+
+def _remove_at(fd: int, name: str, full: str, remove) -> None:
+    """remove(name, dir_fd=fd); once more after clearing a lock flag (by its
+    full path, which may be too long to use: then the first error stands)."""
+    try:
+        remove(name, dir_fd=fd)
+    except PermissionError:
+        try:
+            os.chflags(full, 0, follow_symlinks=False)
+        except OSError:
+            raise PermissionError(1, "Operation not permitted", full) from None
+        remove(name, dir_fd=fd)
+
+
+def _rmtree(path: str) -> None:
+    """Remove `path` without ever opening a file or following a link: a link,
+    pipe, socket, device or file is unlinked; a folder is emptied bottom-up
+    and removed. Folders are opened with _DIR_OPEN only after an lstat says
+    they are folders, one at a time (any depth, any path length, a few open
+    files), each listed once, and opened up to the owner first (a builder may
+    have made one read-only or shut). Meant for places no box may write
+    (sealed/, or a folder no agent has touched): nothing changes under it
+    while it runs. OSError when something cannot be removed."""
+    if not stat.S_ISDIR(os.lstat(path).st_mode):
+        os.unlink(path)
+        return
+    _open_up(path)
+    fd = os.open(path, _DIR_OPEN)
+    names, pending = [], []                 # the folders below path, and what is left in each level
+
+    def empty_files() -> list:
+        """Unlink every entry of the open folder that is not a folder; its folders' names."""
+        here = os.path.join(path, *names)
+        folders = []
+        with os.scandir(fd) as it:
+            entries = list(it)
+        for e in entries:
+            if e.is_dir(follow_symlinks=False):
+                folders.append(e.name)
+            else:
+                _remove_at(fd, e.name, os.path.join(here, e.name), os.unlink)
+        return folders
+
+    try:
+        pending.append(empty_files())
+        while pending:
+            if pending[-1]:
+                child = pending[-1].pop()
+                _open_up(child, dir_fd=fd, full=os.path.join(path, *names, child))
+                child_fd = os.open(child, _DIR_OPEN, dir_fd=fd)
+                os.close(fd)
+                fd = child_fd
+                names.append(child)
+                pending.append(empty_files())
+                continue
+            pending.pop()
+            if not names:
+                break
+            parent = os.open("..", _DIR_OPEN, dir_fd=fd)
+            os.close(fd)
+            fd = parent
+            child = names.pop()
+            _remove_at(fd, child, os.path.join(path, *names, child), os.rmdir)
+    finally:
+        os.close(fd)
+    os.rmdir(path)
 
 
 # ── the build step ────────────────────────────────────────────────────────────
@@ -564,14 +649,47 @@ def added_text(diff: str) -> str:
     return "\n".join(out)
 
 
+def _machine_count(t, item_id: str) -> int:
+    """How many machine failures this item has had today (Pacific), this one
+    included. Kept in a small file of the runner's (MACHINE_COUNTS, in the
+    factory folder, where no box may write); a file that cannot be read
+    starts the count again, one that cannot be written loses this one."""
+    path = os.path.join(t.factory_dir(), MACHINE_COUNTS)
+    day = t._now().astimezone(fl.PACIFIC).date().isoformat()
+    try:
+        with open(path) as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        data = {}
+    counts = data.get("counts") if isinstance(data, dict) and data.get("day") == day else None
+    counts = {k: v for k, v in counts.items() if fl._is_int(v)} if isinstance(counts, dict) else {}
+    counts[item_id] = counts.get(item_id, 0) + 1
+    try:
+        with open(path + ".tmp", "w") as fh:
+            json.dump({"day": day, "counts": counts}, fh)
+        os.replace(path + ".tmp", path)
+    except OSError:
+        pass
+    return counts[item_id]
+
+
 def _machine(t, item_id: str, claimed: bool, plain: str, detail: str) -> str:
     """R23: a failure of the machine. The item goes back uncounted (it was
     never claimed, or is put back), building waits MACHINE_WAIT_MIN minutes
     with a plain note in the Admin tab, and the detail goes to the log once
-    an hour."""
+    an hour. The MACHINE_LIMIT-th of one item in a Pacific day sets it stuck
+    instead (fix round 2, C: a full disk a leftover process keeps filling
+    would otherwise repeat for ever)."""
     until = t._now() + timedelta(minutes=MACHINE_WAIT_MIN)
     t._set_state({"backoff_until": t._iso(until), "note": MACHINE_NOTE + plain + " (factory.log has the details)."})
     why = f"{plain}: {_note(detail, t)}; waiting until {t._iso(until)}"
+    if _machine_count(t, item_id) >= MACHINE_LIMIT:
+        status = "building" if claimed else "queued"
+        stuck = t.rest("PATCH", "factory_items", {"id": f"eq.{item_id}", "status": f"eq.{status}"},
+                       {"status": "stuck", "step_started_at": None, "last_error": MACHINE_STUCK,
+                        "updated_at": t._iso(t._now())}, prefer="return=representation")
+        return (f"build {item_id}: {why}; the {MACHINE_LIMIT}th machine failure today, "
+                + (f"{status} -> stuck" if stuck else "not set stuck, its status changed meanwhile"))
     line = (t._put_back(item_id, "builder", "queued", "building", why) if claimed
             else f"build {item_id}: not started, {why}")
     return t.once_an_hour("build-machine-" + item_id, line)
@@ -670,6 +788,8 @@ def _judge(item: dict, now, t, folder: str, base: str, res: dict) -> tuple:
         return "failed", REPLACED, str(e)
     except RuntimeError as e:
         return "failed", MISSING, str(e)
+    except OSError as e:                              # it could not be moved: the builder's folder, its doing
+        return "failed", NOT_SEALED, f"{type(e).__name__}: {e}"
     what = inspect_folder(folder)                     # lock 3
     if what:
         return "failed", f"The builder left something the factory will not read: {what}."

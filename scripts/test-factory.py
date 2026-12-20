@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for scripts/factory/: the pure helpers (factory_lib.py) and the tick (factory_tick.py).
 Run: npm run test:scripts   (or: python3 scripts/test-factory.py)"""
-import json, os, re, shutil, signal, subprocess, sys, tempfile, time, types, unittest, urllib.error
+import json, os, re, shutil, signal, stat, subprocess, sys, tempfile, threading, time, types, unittest, urllib.error
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 from zoneinfo import ZoneInfo
@@ -4006,6 +4006,71 @@ class BuildStep(TickBase):
         self.assertEqual(os.listdir(self.path(BUILD_REL)), [])
         self.assertIsNone(self.ref()); self.assertEqual(self.procs.claude_calls(), [])
 
+    # Build step, fix round 2
+    def test_a_builder_that_makes_its_folder_read_only_is_still_read(self):
+        # B: a test under npm test can chmod 500 its own folder.
+        self.go(work=writes({"index.html": "x\n", "sub/a.txt": "a"}),
+                during=lambda: [os.chmod(os.path.join(self.folder, "sub"), 0o500), os.chmod(self.folder, 0o500)])
+        self.assertEqual(self.it()["status"], "reviewing", self.it().get("last_error"))
+        self.assertIsNone(self.db.state["backoff_until"])
+        self.assertEqual(os.listdir(self.path(BUILD_REL)), []); self.assertEqual(os.listdir(self.path(SEALED_REL)), [])
+    def test_a_folder_that_cannot_be_sealed_is_a_counted_round(self):
+        real = os.rename
+        def refuse(src, dst):
+            if os.path.basename(str(src)) == NAME and str(dst).endswith("/sealed/" + NAME):
+                raise PermissionError(1, "Operation not permitted")
+            return real(src, dst)
+        with mock.patch.object(fb.os, "rename", refuse):
+            self.go(work=writes({"index.html": "x\n"}))
+        self.assert_round("queued", 1)
+        self.assertEqual(self.it()["last_error"], fb.NOT_SEALED)
+        self.assertIsNone(self.db.state["backoff_until"])
+    def test_recovering_a_stale_build_gets_through_a_read_only_folder(self):
+        writes({"src/a.js": "x", "sub/b.js": "y"})(self.folder)
+        os.chmod(os.path.join(self.folder, "sub"), 0o000)
+        os.chmod(self.folder, 0o500)
+        stale = dict(build_item(status="building"), step_started_at=iso(NOW - timedelta(minutes=200)))
+        self.use(FakeDB(items=[stale]), BuildRouter())
+        line = ft.tick()
+        self.assertEqual((self.it()["status"], self.it()["attempts"]), ("queued", 1))
+        self.assertIn("build folders removed", line)
+        self.assertEqual(os.listdir(self.path(BUILD_REL)), []); self.assertEqual(os.listdir(self.path(SEALED_REL)), [])
+    def test_a_machine_failure_six_times_in_a_day_is_stuck(self):
+        # C: an uncounted failure cannot repeat for ever.
+        db = FakeDB(items=[build_item()])
+        self.use(db, BuildRouter(npm_rc=1))
+        for n in range(1, 7):
+            db.state["backoff_until"] = None
+            ft.main()
+            self.assertEqual(db.item(UID)["status"], "queued" if n < 6 else "stuck", n)
+        it = db.item(UID)
+        self.assertEqual((it["attempts"], it["last_error"]),
+                         (0, "The Mac could not set up this build six times today; it needs a look."))
+        self.assertEqual(db.patches("factory_items")[-1][2], {"id": "eq." + UID, "status": "eq.queued"})
+        self.assertIn("stuck", self.log_text().strip().splitlines()[-1])
+        counts = self.path(".local/share/wrotate-factory/machine-failures.json")
+        self.assertTrue(os.path.isfile(counts))
+    def test_the_machine_failure_count_starts_again_each_day_and_per_item(self):
+        t = types.SimpleNamespace(factory_dir=lambda: self.path(".local/share/wrotate-factory"),
+                                  _now=lambda: NOW.astimezone(timezone.utc))
+        os.makedirs(t.factory_dir(), exist_ok=True)
+        self.assertEqual([fb._machine_count(t, UID) for _ in range(3)], [1, 2, 3])
+        self.assertEqual(fb._machine_count(t, UID2), 1)
+        t._now = lambda: (NOW + timedelta(days=1)).astimezone(timezone.utc)
+        self.assertEqual(fb._machine_count(t, UID), 1)
+        with open(os.path.join(t.factory_dir(), "machine-failures.json"), "w") as fh:
+            fh.write("not json")
+        self.assertEqual(fb._machine_count(t, UID), 1)
+    def test_a_machine_failure_after_the_claim_counts_too(self):
+        db = FakeDB(items=[build_item()])
+        for n in range(1, 7):
+            db.item(UID)["status"] = "queued"
+            db.state["backoff_until"] = None
+            self.use(db, BuildRouter(BuilderProc(work=writes({"index.html": "x\n"})), boxed={"add": FakeProc(hang=True)}))
+            ft.main()
+        self.assertEqual((db.item(UID)["status"], db.item(UID)["attempts"]), ("stuck", 0))
+        self.assertEqual(db.patches("factory_items")[-1][2], {"id": "eq." + UID, "status": "eq.building"})
+
 
 class Seal(BuildRepos):
     """R19 lock 2: the folder is moved where no box may write."""
@@ -4089,6 +4154,133 @@ class Seal(BuildRepos):
                 fb.seal_folder(NAME, self.t)
         self.assertFalse(os.path.lexists(self.sealed()))                  # the link is taken away, not followed
         self.assertEqual(os.listdir(victim), ["keep.txt"])
+    def test_a_folder_the_builder_made_read_only_is_still_sealed(self):
+        # Fix round 2, B: on macOS a folder without write permission cannot be moved.
+        folder, _ = fb.open_worktree(UID, self.t)
+        os.chmod(folder, 0o500)
+        self.addCleanup(lambda: os.path.isdir(folder) and os.chmod(folder, 0o700))
+        self.assertEqual(fb.seal_folder(NAME, self.t), self.sealed())
+        self.assertTrue(os.path.isfile(os.path.join(self.sealed(), "b.txt")))
+
+
+def _returns_soon(test, fn, *args):
+    """Run fn in a thread; fail (and unblock it) when it has not returned in 5 s."""
+    out = {}
+    def run():
+        out["value"] = fn(*args)
+    th = threading.Thread(target=run, daemon=True)
+    th.start(); th.join(5)
+    if th.is_alive():
+        test.fail(f"{fn.__name__} did not return")
+    return out.get("value")
+
+
+class SafeRemoval(BuildRepos):
+    """Build step, fix round 2 (A, B): removing a child of build/ or sealed/
+    never opens a file, never follows a link and cannot be stopped by modes
+    the builder set."""
+    def setUp(self):
+        super().setUp()
+        self.root, self.sealed_root = fb.build_root(self.t), fb.sealed_root(self.t)
+        os.makedirs(self.root); os.makedirs(self.sealed_root)
+        self.outside = os.path.join(self.home, "outside")
+        writes({"keep.txt": "x"})(self.outside)
+        self.fifo = os.path.join(self.home, "outside-fifo")
+        os.mkfifo(self.fifo)
+        # Whatever happens, a reader blocked on the FIFO is let go.
+        self.addCleanup(lambda: os.close(os.open(self.fifo, os.O_RDWR | os.O_NONBLOCK)))
+
+    def assert_outside_untouched(self):
+        self.assertEqual(os.listdir(self.outside), ["keep.txt"])
+        self.assertTrue(stat.S_ISFIFO(os.lstat(self.fifo).st_mode))
+
+    def test_odd_things_at_a_folder_path_are_taken_away_at_once(self):
+        for root in (self.root, self.sealed_root):
+            for kind in ("fifo", "link to a fifo", "link to a folder", "folder holding a fifo"):
+                with self.subTest(root=os.path.basename(root), kind=kind):
+                    path = os.path.join(root, NAME)
+                    if kind == "fifo":
+                        os.mkfifo(path)
+                    elif kind == "link to a fifo":
+                        os.symlink(self.fifo, path)
+                    elif kind == "link to a folder":
+                        os.symlink(self.outside, path)
+                    else:
+                        os.makedirs(path); os.mkfifo(os.path.join(path, "pipe"))
+                        os.symlink(self.fifo, os.path.join(path, "to-pipe"))
+                    _returns_soon(self, fb._discard, path, self.t)
+                    self.assertFalse(os.path.lexists(path))
+                    self.assertEqual(os.listdir(self.root), []); self.assertEqual(os.listdir(self.sealed_root), [])
+                    self.assert_outside_untouched()
+
+    def test_a_link_to_a_fifo_swapped_in_at_the_move_is_never_opened(self):
+        # The leftover process swaps its old folder path between the check and the rename.
+        path = os.path.join(self.root, NAME)
+        os.makedirs(path)
+        real = os.rename
+        def swap(src, dst):
+            if src == path:
+                real(src, src + "-away")
+                os.symlink(self.fifo, src)
+            return real(src, dst)
+        with mock.patch.object(fb.os, "rename", swap):
+            _returns_soon(self, fb._discard, path, self.t)
+        self.assertEqual(os.listdir(self.sealed_root), [])
+        self.assert_outside_untouched()
+
+    def test_read_only_and_closed_folders_are_removed(self):
+        for root in (self.root, self.sealed_root):
+            with self.subTest(root=os.path.basename(root)):
+                path = os.path.join(root, NAME)
+                writes({"a/b/c.txt": "x", "d/e.txt": "y", "f.txt": "z"})(path)
+                for rel, mode in (("a/b", 0o500), ("a", 0o000), ("d", 0o300), ("", 0o500)):
+                    os.chmod(os.path.join(path, rel) if rel else path, mode)
+                _returns_soon(self, fb._discard, path, self.t)
+                self.assertFalse(os.path.lexists(path))
+                self.assertEqual(os.listdir(self.sealed_root), [])
+
+    def test_a_locked_file_does_not_stop_the_removal(self):
+        path = os.path.join(self.root, NAME)
+        writes({"locked.txt": "x", "sub/locked.txt": "y"})(path)
+        for rel in ("locked.txt", "sub/locked.txt", "sub"):
+            os.chflags(os.path.join(path, rel), stat.UF_IMMUTABLE)
+        def unlock():
+            for dirpath, dirs, files in os.walk(self.home):
+                for n in dirs + files:
+                    try:
+                        os.chflags(os.path.join(dirpath, n), 0, follow_symlinks=False)
+                    except OSError:
+                        pass
+        self.addCleanup(unlock)
+        self.assertEqual(fb.clear_build(self.t), "")
+        self.assertEqual(os.listdir(self.root), []); self.assertEqual(os.listdir(self.sealed_root), [])
+
+    def test_close_and_clear_get_through_a_read_only_folder(self):
+        for fn in (lambda: fb.close_worktree(UID, self.t), lambda: fb.clear_build(self.t)):
+            folder, _ = fb.open_worktree(UID, self.t)
+            os.chmod(folder, 0o500)
+            self.assertIn(fn(), ("removed", ""))
+            self.assertEqual(os.listdir(self.root), []); self.assertEqual(os.listdir(self.sealed_root), [])
+
+    def test_a_removal_that_still_fails_is_reported_not_raised(self):
+        writes({"x": "x"})(os.path.join(self.root, NAME))
+        with mock.patch.object(fb, "_rmtree", side_effect=PermissionError(1, "Operation not permitted")):
+            self.assertTrue(fb.close_worktree(UID, self.t).startswith("failed"))
+            self.assertIn("could not remove", fb.clear_build(self.t))
+
+    def test_a_very_deep_folder_is_removed(self):
+        path = os.path.join(self.sealed_root, NAME)
+        os.makedirs(path)
+        fd = os.open(path, os.O_RDONLY)
+        for _ in range(1200):              # deeper than the recursion limit, longer than a path may be
+            os.mkdir("d", dir_fd=fd)
+            with open(os.open("f", os.O_WRONLY | os.O_CREAT, dir_fd=fd), "w") as fh:
+                fh.write("x")
+            child = os.open("d", os.O_RDONLY, dir_fd=fd)
+            os.close(fd); fd = child
+        os.close(fd)
+        self.assertEqual(fb.clear_build(self.t), "")
+        self.assertEqual(os.listdir(self.sealed_root), [])
 
 
 class Inspect(unittest.TestCase):
