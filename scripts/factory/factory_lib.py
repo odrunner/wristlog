@@ -359,8 +359,12 @@ NEVER_PATHS = (".claude/", ".mcp.json", "scripts/factory/", "scripts/git-hooks/"
 NEVER_GLOBS = ("tests/design-system-*", "vitest.config.*", "vitest.workspace.*", "vite.config.*",
                "playwright*.config.*")
 # Never in any folder: a .gitattributes there can hide a file's changes from
-# the diff the reviewer and the secret check read.
-NEVER_NAMES = (".gitattributes", ".gitmodules")
+# the diff the reviewer and the secret check read; and agent instructions or
+# settings (R27), which an agent started in the change's folder (the reviewer)
+# would load as its own instructions, not as data.
+NEVER_NAMES = (".gitattributes", ".gitmodules", "claude.md", "claude.local.md", ".mcp.json")
+# Never as any segment of a path (R27): an agent's settings folder.
+NEVER_SEGMENTS = (".claude",)
 # Paths that need the owner's approval (checked after the never paths).
 APPROVAL_PATHS = ("sql/", "supabase/", "android/", "ios/", "infra/", "scripts/",
                   "privacy.html", "terms.html", "open.html", "package.json", "package-lock.json")
@@ -399,6 +403,7 @@ def _path_lane(path, files_expected) -> tuple[str, str]:
     low = path.lower()
     name = low.rsplit("/", 1)[-1]
     if (any(_matches(low, r) for r in NEVER_PATHS) or name in NEVER_NAMES
+            or any(seg in NEVER_SEGMENTS for seg in low.split("/"))
             or any(low.count("/") == g.count("/") and fnmatch.fnmatchcase(low, g) for g in NEVER_GLOBS)):
         return "never", f"It changes {_shown(path)}, which the factory may never change."
     if any(_matches(low, r) for r in APPROVAL_PATHS):

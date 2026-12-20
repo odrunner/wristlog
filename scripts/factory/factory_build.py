@@ -706,11 +706,12 @@ def read_build(path):
     return obj, None
 
 
-def _run_problem(result: dict) -> str:
+def _run_problem(result: dict) -> tuple:
+    """("failed", a plain sentence for the owner, the run's own words for the
+    log only): the agent's result text is model output, never stored."""
     if result.get("text") == "timed out":
-        return "The builder did not finish in time."
-    said = " ".join(str(result.get("text") or "").split())[:200]
-    return "The builder run failed: " + (said or "it gave no reason.")
+        return "failed", "The builder did not finish in time."
+    return "failed", "The builder run failed.", " ".join(str(result.get("text") or "").split())[:200]
 
 
 def _note(text: str, t) -> str:
@@ -905,7 +906,7 @@ def _judge(item: dict, now, t, folder: str, base: str, res: dict) -> tuple:
     from the folder and no git command with the folder as its repository."""
     item_id = item["id"]
     if not res.get("ok"):
-        return "failed", _run_problem(res)
+        return _run_problem(res)
     try:
         folder = seal_folder(os.path.basename(folder), t)  # R19 lock 2; lock 1 was the sweep
     except TamperError as e:

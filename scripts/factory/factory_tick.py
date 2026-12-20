@@ -512,10 +512,14 @@ def remove_workdir(item_id) -> str:
     return "removed"
 
 
-CHECKS_DID_NOT_FINISH = "The checks on GitHub did not finish."
+CHECKS_DID_NOT_FINISH = "The checks on GitHub did not finish. Drop this item to close its pull request."
 
 
 def do_recover(item, now) -> str:
+    if item["status"] == "shipping":            # M3: merged before the tick stopped is live
+        line = fr.recover_ship(item, sys.modules[__name__])
+        if line:
+            return line
     status, attempts = fl.recover_status(item)
     # A stall and a plan that failed both count as an attempt, so the stuck note names neither.
     note = "Did not finish twice; needs a look." if status == "stuck" else "Stopped part-way; put back once."

@@ -59,45 +59,56 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      # The landing (sign-in) screen never changes in a pull request: the AI
-      # factory may never touch it, and this is the check that holds when its
-      # reviewer misses one. Both sides render with scripts off, the base
-      # commit's files against the branch's. ds-landing.mjs is what
-      # `compare.sh landing` runs (every computed size; compare.sh itself needs
-      # zsh and the dev setup); it does not see changed words, so the screen's
-      # markup is compared too. The base SHA comes in through env, never into
-      # the script text; the repository is public, so the fetch needs no token.
-      - name: Landing screen unchanged
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      - run: npm run test:e2e
+
+  # The landing (sign-in) screen never changes in a pull request: the AI
+  # factory may never touch it, and this is the check that holds when its
+  # reviewer misses one. Its own job, so nothing the pull request carries runs
+  # here: the BASE commit is checked out and installed (--ignore-scripts, no
+  # cache), and the pull request's files are read as data with `git show`
+  # (its SHA comes in through env, never into the script text; the repository
+  # is public, so the fetch needs no token). What it compares, and what it
+  # does not, is in the header of scripts/design-system/landing-fence.mjs.
+  landing-fence:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      # The one pull request that adds the fence has a base without it, and
+      # passes with a notice. That cannot be used later to skip the fence:
+      # after it is merged every base has the script, and the factory may
+      # never change .github/ or scripts/design-system/ (never-paths).
+      - name: Fence script at the base
+        id: fence
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          if [ -f scripts/design-system/landing-fence.mjs ]; then
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::The base commit has no landing fence yet (this pull request adds it); nothing to compare with."
+            echo "run=no" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v5
+        if: steps.fence.outputs.run == 'yes'
+        with:
+          node-version: 20
+      - if: steps.fence.outputs.run == 'yes'
+        run: npm ci --ignore-scripts
+      - if: steps.fence.outputs.run == 'yes'
+        run: npx playwright install --with-deps chromium
+      - name: Landing screen unchanged
+        if: steps.fence.outputs.run == 'yes'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$HEAD_SHA"
           C="$RUNNER_TEMP/landing"
           for p in index.html p/index.html profile/index.html w/index.html model-page.js privacy.html terms.html icon.svg design-system.css; do
             mkdir -p "$C/old/$(dirname "$p")" "$C/new/$(dirname "$p")"
-            git show "$BASE_SHA:$p" > "$C/old/$p"
-            cp "$p" "$C/new/$p"
+            git show "HEAD:$p" > "$C/old/$p"
+            git show "$HEAD_SHA:$p" > "$C/new/$p"
           done
-          cp scripts/design-system/ds-landing.mjs .ds-landing.mjs
-          cat > .landing-markup.mjs <<'EOF'
-          import { chromium } from 'playwright'; import { readFileSync } from 'fs';
-          const C = process.argv[2]; const b = await chromium.launch(); const seen = {};
-          for (const side of ['old', 'new']) {
-            const ctx = await b.newContext({ javaScriptEnabled: false }); const p = await ctx.newPage();
-            await p.route('**', r => r.request().url() === 'http://ds.test/'
-              ? r.fulfill({ body: readFileSync(`${C}/${side}/index.html`), contentType: 'text/html' })
-              : r.fulfill({ status: 404, body: '' }));
-            await p.goto('http://ds.test/');
-            seen[side] = await p.evaluate(() => document.getElementById('auth-screen')?.outerHTML || '');
-            await ctx.close();
-          }
-          await b.close();
-          const same = seen.old !== '' && seen.old === seen.new;
-          console.log('landing markup:', same ? 'unchanged' : 'CHANGED');
-          process.exit(same ? 0 : 1);
-          EOF
-          node .ds-landing.mjs "$C" | tee "$C/styles.txt"
-          grep -Eq '^landing elements: [0-9]+ +property differences: 0$' "$C/styles.txt" || { echo "::error::The landing screen's styles differ from the base."; exit 1; }
-          node .landing-markup.mjs "$C" || { echo "::error::The landing screen's markup differs from the base."; exit 1; }
-          rm .ds-landing.mjs .landing-markup.mjs
-      - run: npm run test:e2e
+          node scripts/design-system/landing-fence.mjs "$C/old" "$C/new" || { echo "::error::The landing (sign-in) screen differs from the base."; exit 1; }

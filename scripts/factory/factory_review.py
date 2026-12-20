@@ -69,6 +69,15 @@ NOT_MERGED = ("Could not merge the pull request: GitHub refused it. Open it on G
               "then tap Ship again.")
 NOT_CLOSED = "The pull request could not be closed; close it on GitHub."
 CHECKS_RED = "The tests on GitHub failed: "
+DROP_TO_CLOSE = " Drop this item to close its pull request."
+NOT_OURS = "The pull request on GitHub is not the change the factory built."
+GITHUB_STUCK = "GitHub would not take this change six times today; it needs a look."
+NOT_SIGNED_IN = "The Mac is not signed in to GitHub."
+MERGED_WHEN_DROPPED = "This was dropped after its pull request had already been merged; it is live."
+# What gh pr view must show of a pull request before it is adopted or called ready.
+PR_FIELDS = "url,state,headRefOid,isCrossRepository,baseRefName"
+# gh's words when its login is missing or refused.
+SIGNED_OUT_RE = re.compile(r"gh auth login|not logged in|HTTP 401|Bad credentials|authentication", re.I)
 REVIEWER_DID_NOT_START = "the reviewer could not be started"
 
 
@@ -187,11 +196,12 @@ def read_review(path):
     return obj, None
 
 
-def _run_problem(result: dict) -> str:
+def _run_problem(result: dict) -> tuple:
+    """(a plain sentence for the owner, the run's own words for the log only):
+    the agent's result text is model output, never stored in last_error."""
     if result.get("text") == "timed out":
-        return "The reviewer did not finish in time."
-    said = " ".join(str(result.get("text") or "").split())[:200]
-    return "The reviewer run failed: " + (said or "it gave no reason.")
+        return "The reviewer did not finish in time.", ""
+    return "The reviewer run failed.", " ".join(str(result.get("text") or "").split())[:200]
 
 
 def findings_text(review: dict) -> str:
@@ -241,9 +251,28 @@ def _said(r: dict, t) -> str:
 
 def _pr_view(t, ref: str, fields: str, cwd: str) -> dict:
     """gh pr view <ref> --json <fields> as a dict ({} when it cannot be read)."""
+    return _pr_read(t, ref, fields, cwd)[0]
+
+
+def _pr_read(t, ref: str, fields: str, cwd: str) -> tuple:
+    """(gh pr view <ref> --json <fields> as a dict or {}, gh's answer)."""
     r = gh(t, ["pr", "view", _value(ref), "--repo", REPO_SLUG, "--json", fields], cwd)
     data = _json(r["out"]) if r["rc"] == 0 else None
-    return data if isinstance(data, dict) else {}
+    return (data if isinstance(data, dict) else {}), r
+
+
+def is_ours(seen: dict, sha) -> bool:
+    """M1/M2: the pull request is the change the factory built: open, from
+    this repository (not a fork), into main, its head the built commit."""
+    return (seen.get("state") == "OPEN" and seen.get("isCrossRepository") is False
+            and seen.get("baseRefName") == "main" and isinstance(sha, str) and seen.get("headRefOid") == sha)
+
+
+def merge_commit(seen: dict):
+    """The merge commit of a merged pull request (gh pr view), else None."""
+    commit = seen.get("mergeCommit") if isinstance(seen.get("mergeCommit"), dict) else {}
+    oid = commit.get("oid")
+    return oid if seen.get("state") == "MERGED" and isinstance(oid, str) and SHA_RE.fullmatch(oid) else None
 
 
 # ── the review step ───────────────────────────────────────────────────────────
@@ -350,7 +379,11 @@ def _review(item, now, t, clone, base, sha, lane, paths, work) -> str:
         return ""
     if res.get("limit_hit") or res.get("auth_refused"):
         return ""                                       # put back and logged by run_step
-    review, problem = read_review(out) if res.get("ok") else (None, _run_problem(res))
+    detail = ""
+    if res.get("ok"):
+        review, problem = read_review(out)
+    else:
+        review, (problem, detail) = None, _run_problem(res)
     if problem is None:
         stored = fl.trim_review(review)
         outcome = fl.review_outcome(review)
@@ -375,7 +408,8 @@ def _review(item, now, t, clone, base, sha, lane, paths, work) -> str:
     fb._drop_ref(item_id, t)
     if not saved:
         return f"review {item_id}: result not saved, its status changed meanwhile"
-    return f"review {item_id}: reviewing -> {status} ({outcome}), attempt {attempts}: {note[:120]}"
+    line = f"review {item_id}: reviewing -> {status} ({outcome}), attempt {attempts}: {note[:120]}"
+    return line + (f" ({fb._note(detail, t)[:300]})" if detail else "")
 
 
 def _stuck(t, item_id: str, note: str, detail: str) -> str:
@@ -396,6 +430,20 @@ def _not_yet(t, item: dict, note: str, key: str, detail: str) -> str:
     return t.once_an_hour(f"{key}-{item['id']}", f"review {item['id']}: {fb._note(detail, t)[:400]}")
 
 
+def _github_failed(t, item: dict, key: str, detail: str) -> str:
+    """R26: GitHub would not take the push or the pull request. Not the
+    change's fault, so no round is counted, but it is counted with the
+    build's machine failures (per item, per Pacific day): the sixth, or a
+    count that cannot be written, sets the item stuck, so a refusal that
+    never ends cannot hold the queue."""
+    count = fb._machine_count(t, item["id"])
+    if count is None:
+        return _stuck(t, item["id"], fb.MACHINE_UNRECORDED, fb._note(detail, t)[:300])
+    if count >= fb.MACHINE_LIMIT:
+        return _stuck(t, item["id"], GITHUB_STUCK, fb._note(detail, t)[:300])
+    return _not_yet(t, item, NO_PR_YET, key, detail)
+
+
 def _open_pr(item, now, t, sha: str, lane: str, review: dict, work: str) -> str:
     """Push the runner's commit and open (or adopt) its pull request; on
     success the item waits for GitHub's checks."""
@@ -414,7 +462,7 @@ def _open_pr(item, now, t, sha: str, lane: str, review: dict, work: str) -> str:
         fb._git_out(t.run_process, ["-C", clone, "-c", "credential.helper=", "-c", CREDENTIAL, "push", PUSH_URL,
                                     f"{sha}:refs/heads/{branch}"], fp._git_env(t), clone)
     except RuntimeError as e:
-        return _not_yet(t, item, NO_PR_YET, "review-push", f"the push failed: {e}")
+        return _github_failed(t, item, "review-push", f"the push failed: {e}")
     body_file = os.path.join(work, "pull-request.md")
     with open(body_file, "w") as fh:
         fh.write(body)
@@ -423,13 +471,15 @@ def _open_pr(item, now, t, sha: str, lane: str, review: dict, work: str) -> str:
     lines = [ln.strip() for ln in r["out"].splitlines() if ln.strip()]
     url = lines[-1] if r["rc"] == 0 and lines and PR_URL_RE.fullmatch(lines[-1]) else None
     if url is None:
-        # A pull request opened by an earlier tick that stopped before saving it.
-        seen = _pr_view(t, branch, "url,state,headRefOid", work)
-        if seen.get("state") == "OPEN" and seen.get("headRefOid") == sha and isinstance(seen.get("url"), str) \
-                and PR_URL_RE.fullmatch(seen["url"]):
+        # A pull request opened by an earlier tick that stopped before saving
+        # it is adopted only when it is the change built (M2).
+        seen = _pr_view(t, branch, PR_FIELDS, work)
+        if seen:
+            if not (is_ours(seen, sha) and isinstance(seen.get("url"), str) and PR_URL_RE.fullmatch(seen["url"])):
+                return _stuck(t, item_id, NOT_OURS, "the pull request on its branch is not the change built")
             url = seen["url"]
     if url is None:
-        return _not_yet(t, item, NO_PR_YET, "review-pr", "the pull request was not opened: " + _said(r, t))
+        return _github_failed(t, item, "review-pr", "the pull request was not opened: " + _said(r, t))
     saved = _patch(t, item_id, {"status": "eq.reviewing", "pr_url": "is.null"},
                    {"pr_url": url, "step_started_at": t._iso(now), "lane": lane, "last_error": None})
     if not saved:
@@ -464,9 +514,19 @@ def do_checks(item: dict, now, t) -> str:
         return ""
     filters = {"status": "eq.reviewing", "pr_url": f"eq.{url}"}
     if verdict == "pass":
+        # M1: the checks ran on the pull request's head now; it must still be
+        # the commit built, open, from this repository, into main.
+        seen, r = _pr_read(t, url, PR_FIELDS, t.factory_dir())
+        if not seen:
+            return t.once_an_hour("checks-" + item_id, f"checks {item_id}: green, but gh could not read the "
+                                                       f"pull request: {_said(r, t)}")
+        if not is_ours(seen, item.get("commit_sha")):
+            saved = _patch(t, item_id, filters, {"status": "stuck", "step_started_at": None, "last_error": NOT_OURS})
+            fb._drop_ref(item_id, t)
+            return f"checks {item_id}: green, " + ("reviewing -> stuck: " if saved else "status changed meanwhile: ") + NOT_OURS
         saved = _patch(t, item_id, filters, {"status": "ready", "step_started_at": None, "last_error": None})
         return f"checks {item_id}: " + ("green, ready to ship" if saved else "green, but its status changed meanwhile")
-    note = fb._note(CHECKS_RED + ", ".join(names), t)
+    note = fb._note(CHECKS_RED + ", ".join(names) + "." + DROP_TO_CLOSE, t)
     saved = _patch(t, item_id, filters, {"status": "stuck", "step_started_at": None, "last_error": note})
     fb._drop_ref(item_id, t)
     return f"checks {item_id}: " + ("red, reviewing -> stuck: " if saved else "red, status changed meanwhile: ") + note
@@ -493,18 +553,47 @@ def do_ship(item: dict, now, t) -> str:
         _patch(t, item_id, shipping, {"status": "stuck", "step_started_at": None, "last_error": NOTHING_TO_MERGE})
         return f"ship {item_id}: shipping -> stuck, no pull request or commit to merge"
     cwd = t.factory_dir()
+    # M3: a tick that stopped after an earlier merge and before saving it.
+    oid = merge_commit(_pr_view(t, url, "state,mergeCommit", cwd))
+    if oid:
+        return _live(t, item_id, oid, "already merged")
     merge = gh(t, ["pr", "merge", url, "--repo", REPO_SLUG, "--squash", "--delete-branch",
                    "--match-head-commit", sha], cwd)
     # Read back whatever gh said: a merge that went through while gh failed counts.
-    seen = _pr_view(t, url, "state,mergeCommit", cwd)
-    commit = seen.get("mergeCommit") if isinstance(seen.get("mergeCommit"), dict) else {}
-    oid = commit.get("oid")
-    if seen.get("state") == "MERGED" and isinstance(oid, str) and SHA_RE.fullmatch(oid):
-        _patch(t, item_id, shipping, {"status": "live", "commit_sha": oid, "step_started_at": None, "last_error": None})
-        fb._drop_ref(item_id, t)
-        return f"ship {item_id}: shipping -> live, merge commit {oid[:12]}"
-    _patch(t, item_id, shipping, {"status": "ready", "step_started_at": None, "last_error": NOT_MERGED})
-    return f"ship {item_id}: shipping -> ready, not merged: {_said(merge, t)}"
+    seen, view = _pr_read(t, url, "state,mergeCommit", cwd)
+    oid = merge_commit(seen)
+    if oid:
+        return _live(t, item_id, oid, "merged")
+    said = _said(merge, t)
+    signed_out = merge["rc"] != 0 and any(SIGNED_OUT_RE.search(r.get("err") or "") for r in (merge, view))
+    _patch(t, item_id, shipping, {"status": "ready", "step_started_at": None,
+                                  "last_error": NOT_SIGNED_IN if signed_out else NOT_MERGED})
+    return f"ship {item_id}: shipping -> ready, not merged: {said}"
+
+
+def _live(t, item_id: str, oid: str, how: str) -> str:
+    _patch(t, item_id, {"status": "eq.shipping"},
+           {"status": "live", "commit_sha": oid, "step_started_at": None, "last_error": None})
+    fb._drop_ref(item_id, t)
+    return f"ship {item_id}: shipping -> live ({how}), merge commit {oid[:12]}"
+
+
+def recover_ship(item: dict, t):
+    """M3, for the tick's recovery of a stale shipping item: when its pull
+    request was merged (a tick stopped after the merge), set it live with
+    the merge commit and return the log line; else None (recovered as any
+    stale item)."""
+    url = item.get("pr_url")
+    if not (_uuid(item.get("id")) and isinstance(url, str) and PR_URL_RE.fullmatch(url)):
+        return None
+    oid = merge_commit(_pr_view(t, url, "state,mergeCommit", t.factory_dir()))
+    if not oid:
+        return None
+    saved = _patch(t, item["id"], {"status": "eq.shipping"},
+                   {"status": "live", "commit_sha": oid, "step_started_at": None, "last_error": None})
+    fb._drop_ref(item["id"], t)
+    return (f"recover {item['id']}: shipping -> live, its pull request was merged (merge commit {oid[:12]})"
+            if saved else f"recover {item['id']}: merged, but its status changed meanwhile")
 
 
 def do_close(item: dict, now, t) -> str:
@@ -518,8 +607,16 @@ def do_close(item: dict, now, t) -> str:
     if isinstance(url, str) and PR_URL_RE.fullmatch(url):
         r = gh(t, ["pr", "close", url, "--repo", REPO_SLUG, "--delete-branch"], t.factory_dir())
         done, said = r["rc"] == 0, _said(r, t)
-        if not done:                                   # already closed or merged counts as done
-            done = _pr_view(t, url, "state", t.factory_dir()).get("state") in ("CLOSED", "MERGED")
+        if not done:                                   # already closed counts as done
+            seen = _pr_view(t, url, "state,mergeCommit", t.factory_dir())
+            oid = merge_commit(seen)
+            if oid:                                    # M4: merged is live, not closed
+                saved = _patch(t, item_id, {"status": "eq.dropped", "pr_url": "not.is.null"},
+                               {"status": "live", "commit_sha": oid, "last_error": MERGED_WHEN_DROPPED})
+                fb._drop_ref(item_id, t)
+                return (f"close {item_id}: dropped -> live, its pull request {url} was already merged "
+                        f"(merge commit {oid[:12]})" if saved else f"close {item_id}: merged, but its status changed meanwhile")
+            done = seen.get("state") == "CLOSED"
     fields = {"pr_url": None} if done else {"pr_url": None, "last_error": NOT_CLOSED}
     _patch(t, item_id, {"status": "eq.dropped", "pr_url": "not.is.null"}, fields)
     fb._drop_ref(item_id, t)
