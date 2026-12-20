@@ -62,6 +62,8 @@ DIFF_MAX_BYTES = 5 * 1024 * 1024
 ERROR_CAP = 600
 FACTORY_NAME, FACTORY_EMAIL = "WRotate factory", "admin@bereket.work"
 NEVER_TEXT = "This change touches something the factory never changes: "
+MIRROR_TEXT = ("It changes tests/mirror-drift.test.js by more than adding names to its VERBATIM list, "
+               "which the factory may never do.")
 TOO_LARGE = "The change is too large to check."
 WITHHELD = ("The change was stopped, and the reason is not shown here "
             "because it quotes text that looks like a secret.")
@@ -1092,7 +1094,8 @@ def check_change(t, item: dict, base: str, sha: str) -> tuple:
     clone, run after the build and again before anything is pushed (design,
     security model 7): ("ok", lane, every changed path, deleted ones too), or
     ("stuck", a plain sentence) for a change no round may fix: a file name or
-    type the factory refuses, a path it may never change, a change too large
+    type the factory refuses, a path it may never change (the mirror check
+    may gain names in its list, nothing else), a change too large
     to check, or what looks like a secret in what it adds (R22). RuntimeError
     (MachineError) when git fails. Reads only the trusted clone, by SHA."""
     clone, env, run = fp.clone_dir(t), fp._git_env(t), t.run_process
@@ -1106,7 +1109,16 @@ def check_change(t, item: dict, base: str, sha: str) -> tuple:
     problems = fl.tree_problems(entries)
     if problems:
         return "stuck", " ".join(problems)
-    lane, reasons = fl.lane_for_diff(paths, item.get("lane"), plan.get("files_expected"))
+    # The mirror check may gain names in its VERBATIM list and nothing else.
+    laned = paths
+    if fl.MIRROR_LIST in paths:
+        entry = next(e for e in entries if e["path"] == fl.MIRROR_LIST)
+        if entry["status"] != "M" or entry["old_mode"] != entry["new_mode"] or not fl.mirror_list_only_adds(
+                *(_git_out(run, ["-C", clone, "cat-file", "blob", f"{rev}:{fl.MIRROR_LIST}"], env, clone)
+                  for rev in (base, sha))):
+            return "stuck", NEVER_TEXT + MIRROR_TEXT
+        laned = [p for p in paths if p != fl.MIRROR_LIST]
+    lane, reasons = fl.lane_for_diff(laned, item.get("lane"), plan.get("files_expected"))
     if lane == "never":
         return "stuck", NEVER_TEXT + " ".join(reasons)
     if _new_bytes(run, clone, env, sha, entries) > DIFF_MAX_BYTES:
