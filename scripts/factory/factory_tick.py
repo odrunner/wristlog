@@ -2,9 +2,12 @@
 """AI factory: one tick. launchd (com.wrotate.factory) starts this every 5 minutes.
 
 A tick takes the lock, writes the heartbeat, reads the state, the queue and
-today's runs with four PostgREST calls, polls GitHub's checks of every open
-pull request, asks factory_lib.next_action for the ONE next step, does it,
-and exits. Most ticks are idle and start no agent at all.
+today's runs with four PostgREST calls (a fifth, the week's ships with no
+tap, only while the self-ship switch is on), polls GitHub's checks of every
+open pull request, asks factory_lib.next_action for the ONE next step, does
+it, and exits. A step that only waits (a build that cannot start, a ship
+that holds or polls) hands the tick on to the next one. Most ticks are idle
+and start no agent at all.
 
 Deployed copy: ~/.local/bin/wrotate-factory-tick.py with factory_lib.py,
 factory_plan.py, factory_build.py, factory_review.py, planner-settings.json
@@ -517,29 +520,38 @@ def remove_workdir(item_id) -> str:
 
 CHECKS_DID_NOT_FINISH = "The checks on GitHub did not finish. Drop this item to close its pull request."
 SHIP_STOPPED = "Putting this live stopped part-way; tap Ship again."
+# A ship past its push to main (or one that may be) is never put back: it goes on.
+SHIP_CARRYING_ON = "Going live stopped part-way; carrying on."
 
 
-def do_recover(item, now) -> str:
-    if item["status"] == "shipping":            # M3: merged before the tick stopped is live
-        line = fr.recover_ship(item, sys.modules[__name__])
+def do_recover(item, now, state=None, auto_ships=None) -> str:
+    if item["status"] == "shipping":
+        # A push to main that went through before the tick stopped goes on to
+        # the publish run, never back to ready, never pushed twice.
+        line = fr.recover_ship(item, now, sys.modules[__name__])
         if line:
             return line
     if item["status"] == "reviewing" and item.get("pr_url"):
         # I1: a long step held the lock past the 90th minute, so nobody polled.
         # Poll once more: ready, red or merged settles it; still waiting is stuck.
-        line = fr.recover_checks(item, now, sys.modules[__name__])
+        line = fr.recover_checks(item, now, sys.modules[__name__], state=state, auto_ships=auto_ships)
         if line is not None:
             return line
     status, attempts = fl.recover_status(item)
     # A stall and a plan that failed both count as an attempt, so the stuck note names neither.
     note = "Did not finish twice; needs a look." if status == "stuck" else "Stopped part-way; put back once."
+    fields = {"status": status, "attempts": attempts, "step_started_at": None, "updated_at": _iso(now)}
     if item["status"] == "reviewing" and item.get("pr_url"):
         note = CHECKS_DID_NOT_FINISH
     elif item["status"] == "shipping":
-        note = SHIP_STOPPED
+        # Before the push: back to ready for a tap, its ship record gone.
+        # After it (or in an undo): it stays shipping and goes on with its stage.
+        note = SHIP_STOPPED if status == "ready" else SHIP_CARRYING_ON
+        if status == "ready" and item.get("ship") is not None:
+            fields["ship"] = None
+    fields["last_error"] = note
     moved = rest("PATCH", "factory_items", {"id": f"eq.{item['id']}", "status": f"eq.{item['status']}"},
-                 {"status": status, "attempts": attempts, "step_started_at": None,
-                  "last_error": note, "updated_at": _iso(now)}, prefer="return=representation")
+                 fields, prefer="return=representation")
     if not moved:
         return f"recover {item['id']}: skipped, its status changed meanwhile"
     line = f"recover {item['id']}: {item['status']} -> {status}; work folder {remove_workdir(item['id'])}"
@@ -645,34 +657,61 @@ def _heartbeat(now: datetime) -> None:
     _set_state({"heartbeat_at": _iso(now)})
 
 
-def poll_checks(items, now: datetime) -> None:
+def poll_checks(items, now: datetime, state=None, auto_ships=None) -> None:
     """R14: GitHub's checks of every open pull request, polled at the start
     of every tick (paused, waiting or without a token too: no agent, no
     cost), before the tick's one step. Each poll's line is logged here; an
-    error in one is logged and the others still run."""
+    error in one is logged and the others still run. `state` and
+    `auto_ships` decide whether a green one ships with no tap (D4)."""
     for it in fl.checks_due(items, now):
         try:
-            line = fr.do_checks(it, now, sys.modules[__name__])
+            line = fr.do_checks(it, now, sys.modules[__name__], state=state, auto_ships=auto_ships)
         except Exception as e:
             line = f"checks {it.get('id')}: error: {type(e).__name__}: {_scrub(str(e))[:300]}"
         if line:
             log_line(line)
 
 
-def _do(step: dict, items: list, now: datetime) -> str:
+def live_check(expect_sw=None):
+    """D5: the live site's check, {"ok": bool, "failures": [plain sentences]},
+    or None when it could not run. `expect_sw` is the "wristlog-vN" sw.js
+    must serve (None: any). Not built yet (Task 5): it could not run, so no
+    ship starts and none past its push is called good."""
+    return None
+
+
+def auto_ships_this_week(state: dict):
+    """D4: the ship records of items shipped with no tap (any status: live
+    ones too), for the weekly limit; [] while the switch is off (nothing to
+    decide). None when they cannot be read: the limit then counts as
+    reached for this tick (fail closed), logged once an hour."""
+    if state.get("auto_ship") is not True:
+        return []
+    try:
+        rows = rest("GET", "factory_items", {"select": "ship", "ship->>auto": "eq.true"}) or []
+    except Exception as e:
+        line = once_an_hour("auto-ships", f"auto ships: this week's could not be read, so none ships with no tap "
+                                          f"this tick: {type(e).__name__}: {_scrub(str(e))[:300]}")
+        if line:
+            log_line(line)
+        return None
+    return [r.get("ship") for r in rows if isinstance(r, dict)]
+
+
+def _do(step: dict, items: list, now: datetime, state=None, auto_ships=None) -> str:
     """Take the step next_action chose; its line for the log."""
     found = next(i for i in items if i["id"] == step["item"])
     t = sys.modules[__name__]
     if step["do"] == "recover":
-        return do_recover(found, now)
+        return do_recover(found, now, state=state, auto_ships=auto_ships)
     if step["do"] == "plan":
-        return fp.do_plan(found, now, t)
+        return fp.do_plan(found, now, t, state=state)
     if step["do"] == "build":
         return fb.do_build(found, now, t)
     if step["do"] == "review":
         return fr.do_review(found, now, t)
     if step["do"] == "ship":
-        return fr.do_ship(found, now, t)
+        return fr.do_ship(found, now, t, others=items)
     if step["do"] == "close":
         return fr.do_close(found, now, t)
     return f"idle: {step['do']} is not built yet"
@@ -691,7 +730,8 @@ def _tick_locked(now: datetime) -> str:
                                             "select": "role,started_at,limit_hit"}) or []
     except Exception as e:
         return _db_down(e)
-    poll_checks(items, now)
+    auto_ships = auto_ships_this_week(state)
+    poll_checks(items, now, state, auto_ships)
     try:
         fb.clear_low_disk(sys.modules[__name__])
         token, can = read_token(), CAN
@@ -712,16 +752,25 @@ def _tick_locked(now: datetime) -> str:
         step = fl.next_action(items, state, runs, now, can=can)
         if step["do"] == "idle":
             return "idle: " + (step["why"] if token else "no sign-in token")
-        line = _do(step, items, now)
-        if step["do"] == "build" and isinstance(line, fb.BuildWaits):
-            # Low disk or a builder that cannot start holds every build, not the
-            # plans: the next rule gets this tick (final wave, minor 10).
-            after = fl.next_action(items, state, runs, now, can=can - {"build"})
-            if after["do"] != "idle":
-                if line:
-                    log_line(line)
-                return _do(after, items, now)
-        return line
+        pool = items
+        while True:
+            line = _do(step, items, now, state, auto_ships)
+            if step["do"] == "build" and isinstance(line, fb.BuildWaits):
+                # Low disk or a builder that cannot start holds every build, not the
+                # plans: the next rule gets this tick (final wave, minor 10).
+                can = can - {"build"}
+            elif step["do"] == "ship" and isinstance(line, fr.ShipWaits):
+                # A ship that holds or waits holds only itself: another ship (one
+                # past its push first of all) or the next rule gets this tick.
+                pool = [i for i in pool if i["id"] != step["item"]]
+            else:
+                return line
+            after = fl.next_action(pool, state, runs, now, can=can)
+            if after["do"] == "idle":
+                return line
+            if line:
+                log_line(line)
+            step = after
     except Exception as e:
         try:
             _set_state({"note": ERROR_NOTE})

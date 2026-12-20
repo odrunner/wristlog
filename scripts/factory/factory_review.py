@@ -23,8 +23,11 @@ refs/factory/<item-id> in the trusted clone. Its three stages (design,
 - waiting for GitHub's checks (pr_url): do_checks, called by the tick for
   every such item at the start of every tick (R14), with no agent.
 
-do_ship merges a pull request the owner tapped Ship on; do_close closes the
-pull request of an item the owner dropped.
+do_ship puts a change live (Phase 3, D2-D3), one stage a tick: the ship
+commit whose checks passed fast-forwards main (no gh pr merge, no force),
+then the publish run and the live check are watched. A green item reaches
+it by the owner's Ship tap or, for a safe change with the switch on, with
+no tap (D4). do_close closes the pull request of an item the owner dropped.
 
 Every gh and git push call is an argv list through the tick's process seam,
 with a timeout, never a shell string; values come after their option and a
@@ -67,12 +70,10 @@ NO_PR_YET = "Could not open the pull request yet; trying again."
 NOT_CHECKED_YET = "Could not check the change again yet; trying again."
 BAD_TITLE = "The pull request's title could not be used; it needs a look."
 BAD_PR_URL = "The pull request link is not one of this app's; it needs a look."
-NOTHING_TO_MERGE = "There is no pull request to merge; it needs a look."
+NOTHING_TO_MERGE = "There is no pull request to put live; it needs a look."
 # R29: an Undo tap leaves the change live and says so (the tab hides the button).
 UNDO_LATER = "Undo is not built yet."
 REVIEW_STUCK = "The Mac could not check this change six times today; it needs a look."
-NOT_MERGED = ("Could not merge the pull request: GitHub refused it. Open it on GitHub to see why, "
-              "then tap Ship again.")
 NOT_CLOSED = "The pull request could not be closed; close it on GitHub."
 CHECKS_RED = "The tests on GitHub failed: "
 DROP_TO_CLOSE = " Drop this item to close its pull request."
@@ -82,7 +83,6 @@ NOT_OURS = "The pull request on GitHub is not the change the factory built." + D
 # link, so a drop does not close it (and one from a fork is not ours to close).
 NOT_OURS_FOUND = "The pull request on GitHub is not the change the factory built."
 GITHUB_STUCK = "GitHub would not take this change six times today; it needs a look."
-NOT_SIGNED_IN = "The Mac is not signed in to GitHub."
 MERGED_WHEN_DROPPED = "This was dropped after its pull request had already been merged; it is live."
 # D1: the ship commit.
 MAIN_MOVED = "Main changed under this change and the two no longer fit together."
@@ -95,8 +95,6 @@ NO_APP_LINE = "The page does not have exactly one app version line."
 EPOCH = datetime(2000, 1, 1, tzinfo=timezone.utc)
 # What gh pr view must show of a pull request before it is adopted or called ready.
 PR_FIELDS = "url,state,headRefOid,isCrossRepository,baseRefName,mergeCommit"
-# gh's words when its login is missing or refused.
-SIGNED_OUT_RE = re.compile(r"gh auth login|not logged in|HTTP 401|Bad credentials|authentication", re.I)
 REVIEWER_DID_NOT_START = "the reviewer could not be started"
 
 
@@ -711,6 +709,31 @@ def _branch_head(t, clone: str, branch: str) -> str:
     return ""
 
 
+def _push(t, clone: str, options: list, refspec: str) -> None:
+    """One git push to PUSH_URL with the runner's GitHub login (no helper from
+    any config, then gh's own). Never a force flag but a lease the caller
+    names. RuntimeError (MachineError) when it fails."""
+    fb._git_out(t.run_process, ["-C", clone, "-c", "credential.helper=", "-c", CREDENTIAL, "push"] + options
+                + [PUSH_URL, refspec], fp._git_env(t), clone, sub="push")
+
+
+def _push_branch(t, clone: str, branch: str, sha: str):
+    """Push the ship commit `sha` to the factory's branch. A ship commit made
+    again (main moved after an earlier push) replaces the one on the branch,
+    and only the one seen there just now (a lease). None when done, else why
+    not (for the log)."""
+    try:
+        head = _branch_head(t, clone, branch)
+    except RuntimeError as e:
+        return f"the branch could not be read: {e}"
+    lease = [f"--force-with-lease=refs/heads/{branch}:{head}"] if head and head != sha else []
+    try:
+        _push(t, clone, lease, f"{sha}:refs/heads/{branch}")
+    except RuntimeError as e:
+        return f"the push failed: {e}"
+    return None
+
+
 def _open_pr(item, now, t, sha: str, lane: str, review: dict) -> str:
     """Make the ship commit S from the built commit `sha` (D1), push S and
     open (or adopt) its pull request; on success the item waits for GitHub's
@@ -739,18 +762,9 @@ def _open_pr(item, now, t, sha: str, lane: str, review: dict) -> str:
     if made[0] != "ok":
         return _stuck(t, item_id, fb._note(made[1], t), "the ship commit was refused")
     ship, lane = made[1], _tighter(lane, made[4])
-    # A ship commit made again (main moved after an earlier push) replaces
-    # the one on the branch, and only the one seen there just now.
-    try:
-        head = _branch_head(t, clone, branch)
-    except RuntimeError as e:
-        return _github_failed(t, item, f"the branch could not be read: {e}")
-    lease = [f"--force-with-lease=refs/heads/{branch}:{head}"] if head and head != ship else []
-    try:
-        fb._git_out(t.run_process, ["-C", clone, "-c", "credential.helper=", "-c", CREDENTIAL, "push"] + lease
-                    + [PUSH_URL, f"{ship}:refs/heads/{branch}"], fp._git_env(t), clone)
-    except RuntimeError as e:
-        return _github_failed(t, item, f"the push failed: {e}")
+    why = _push_branch(t, clone, branch, ship)
+    if why:
+        return _github_failed(t, item, why)
     cwd = t.factory_dir()
     body_file = _body_file(t, item_id, body)
     try:
@@ -785,24 +799,44 @@ def _open_pr(item, now, t, sha: str, lane: str, review: dict) -> str:
 
 
 # ── GitHub's checks (R14) ─────────────────────────────────────────────────────
-def do_checks(item: dict, now, t) -> str:
+def do_checks(item: dict, now, t, state=None, auto_ships=None) -> str:
     """Poll the checks of one pull request: "" while they run (every 5
-    minutes; nothing written, nothing logged), else the log line."""
-    return _checks(item, now, t)[1]
+    minutes; nothing written, nothing logged), else the log line. `state`
+    (factory_state) and `auto_ships` (the ship records of items shipped with
+    no tap; None when they could not be read) decide whether green checks
+    send the item on to ship with no tap (D4)."""
+    return _checks(item, now, t, state=state, auto_ships=auto_ships)[1]
 
 
-def recover_checks(item: dict, now, t):
+def recover_checks(item: dict, now, t, state=None, auto_ships=None):
     """I1, for the tick's recovery of a wait for GitHub's checks that went
     stale (a long step held the lock, so no tick polled it): poll once more.
-    Ready, red, not the change built, or merged on GitHub (minor 4: live
-    whatever its checks say, even ones that never reported or cannot be
-    read) settles it: the log line. None while the checks still wait (or
-    cannot be read): the caller sets it stuck."""
-    settled, line = _checks(item, now, t, final=True)
+    Ready (or shipping), red, not the change built, or merged on GitHub
+    (minor 4: live whatever its checks say, even ones that never reported or
+    cannot be read) settles it: the log line. None while the checks still
+    wait (or cannot be read): the caller sets it stuck."""
+    settled, line = _checks(item, now, t, final=True, state=state, auto_ships=auto_ships)
     return line if settled else None
 
 
-def _checks(item: dict, now, t, final: bool = False) -> tuple:
+def _read_checks(t, url: str) -> tuple:
+    """GitHub's checks on a pull request, as the wait for them and the ship's
+    checks stage both read them: (verdict, names of the red ones, gh's
+    answer). The verdict is fl.checks_verdict's ("pass", "fail", "wait"),
+    "wait" too while gh says they are pending or none is reported yet, or
+    "unreadable" when gh's answer is not a list of checks."""
+    r = gh(t, ["pr", "checks", url, "--repo", REPO_SLUG, "--json", "name,bucket"], t.factory_dir())
+    # gh exits 8 while checks are pending and 1 while none is reported yet.
+    checks = _json(r["out"]) if r["out"].strip() else None
+    if isinstance(checks, list):
+        verdict, names = fl.checks_verdict(checks)
+        return verdict, names, r
+    if r["rc"] in (0, 8) or "no checks reported" in r["err"]:
+        return "wait", [], r
+    return "unreadable", [], r
+
+
+def _checks(item: dict, now, t, final: bool = False, state=None, auto_ships=None) -> tuple:
     """(settled, log line): settled = the item's status was written (or had
     changed meanwhile). `final`: the recovery's last poll, which also reads
     the pull request while its checks wait or cannot be read."""
@@ -815,17 +849,11 @@ def _checks(item: dict, now, t, final: bool = False) -> tuple:
                        {"status": "stuck", "step_started_at": None, "last_error": BAD_PR_URL})
         return True, (f"checks {item_id}: " + ("reviewing -> stuck, " if saved else "")
                       + "its pull request link is not this repository's")
-    r = gh(t, ["pr", "checks", url, "--repo", REPO_SLUG, "--json", "name,bucket"], t.factory_dir())
-    # gh exits 8 while checks are pending and 1 while none is reported yet.
-    checks = _json(r["out"]) if r["out"].strip() else None
-    if isinstance(checks, list):
-        verdict, names = fl.checks_verdict(checks)
-    elif final:
-        verdict, names = "wait", []
-    elif r["rc"] in (0, 8) or "no checks reported" in r["err"]:
-        return False, ""
-    else:
-        return False, t.once_an_hour("checks-" + item_id, f"checks {item_id}: gh could not read them: {_said(r, t)}")
+    verdict, names, r = _read_checks(t, url)
+    if verdict == "unreadable":
+        if not final:
+            return False, t.once_an_hour("checks-" + item_id, f"checks {item_id}: gh could not read them: {_said(r, t)}")
+        verdict = "wait"
     if verdict == "wait" and not final:
         return False, ""
     filters = {"status": "eq.reviewing", "pr_url": f"eq.{url}"}
@@ -851,7 +879,15 @@ def _checks(item: dict, now, t, final: bool = False) -> tuple:
             fb._drop_ref(item_id, t)
             return True, (f"checks {item_id}: green, " + ("reviewing -> stuck: " if saved
                                                          else "status changed meanwhile: ") + NOT_OURS)
-        saved = _patch(t, item_id, filters, {"status": "ready", "step_started_at": None, "last_error": None})
+        # D4: a safe change ships with no tap. Ship records that could not be
+        # read count as the weekly limit reached (fail closed, no sentence).
+        may, note = (False, "") if auto_ships is None else fl.may_self_ship(item, state or {}, auto_ships, now)
+        if may:
+            saved = _patch(t, item_id, filters, {"status": "shipping", "ship": {"auto": True},
+                                                 "step_started_at": None, "last_error": None})
+            return True, f"checks {item_id}: " + ("green, reviewing -> shipping with no tap" if saved
+                                                  else "green, but its status changed meanwhile")
+        saved = _patch(t, item_id, filters, {"status": "ready", "step_started_at": None, "last_error": note or None})
         return True, f"checks {item_id}: " + ("green, ready to ship" if saved else "green, but its status changed meanwhile")
     note = fb._note(CHECKS_RED + ", ".join(names) + "." + DROP_TO_CLOSE, t)
     saved = _patch(t, item_id, filters, {"status": "stuck", "step_started_at": None, "last_error": note})
@@ -859,69 +895,419 @@ def _checks(item: dict, now, t, final: bool = False) -> tuple:
     return True, f"checks {item_id}: " + ("red, reviewing -> stuck: " if saved else "red, status changed meanwhile: ") + note
 
 
-# ── Ship and close ────────────────────────────────────────────────────────────
-def do_ship(item: dict, now, t) -> str:
-    """Merge the pull request of an item the owner tapped Ship on (design,
-    "Ship in Phase 2")."""
+# ── Ship (Phase 3, D2-D4) and close ───────────────────────────────────────────
+class ShipWaits(str):
+    """The log line of a ship step that changed nothing that matters this
+    tick: it holds before the push, or waits for GitHub or the live site. The
+    tick may then take its next step with the other items."""
+
+
+# A ship commit is made again at most this many times while main keeps moving.
+SHIP_TRIES = 6
+# How long after S reached main a successful publish run may take, and how
+# long after it the live site may still serve the old version.
+DEPLOY_WAIT_MIN = 30
+SERVE_WAIT_MIN = 15
+# How the live check words "the new version is not being served yet".
+NOT_SERVED_YET = "The live site still serves"
+LIVE_FAILED_BEFORE = "The live site did not pass its check before this went live; waiting."
+LIVE_DID_NOT_RUN = "The live check could not run; waiting."
+OTHER_IN_FLIGHT = "Waiting for another change to finish going live."
+NOT_LIVE_YET = "GitHub could not be reached to put this live; trying again."
+MAIN_KEPT_MOVING = "Main kept changing while this waited to go live; tap Ship to try again."
+NEEDS_TAP = "This change now needs your tap to go live."
+LOST_TRACK = "This went live but the factory lost track of it; it needs a look."
+NOT_PUBLISHED = "It went live but the site was not published: {}. Undo is not built yet."
+CHECK_DID_NOT_RUN = "the live check could not run"
+CHECK_FAILED = "the live check failed"
+RUN_FAILED = "the publishing run did not succeed"
+RUN_MISSING = f"no publishing run finished within {DEPLOY_WAIT_MIN} minutes"
+
+
+def _ship_of(item: dict) -> dict:
+    """A copy of the item's ship record ({} when there is none)."""
+    ship = item.get("ship")
+    return dict(ship) if isinstance(ship, dict) else {}
+
+
+def _unclaimed(ship: dict) -> dict:
+    """The record of a ship whose push to main did not happen: no marker and
+    no S, M or stamp of that attempt (ship.sha set means S may be on main)."""
+    return {k: v for k, v in ship.items() if k not in ("pushing", "sha", "prev", "stamped")}
+
+
+def _in_flight(item: dict) -> bool:
+    """Is this a ship on its way to main, or past it (one at a time: the live
+    check of one cannot tell its version from a later one's)?"""
+    return (item.get("status") == "shipping"
+            and (fl.ship_stage(item) in fl.PAST_THE_PUSH or _ship_of(item).get("pushing") is True))
+
+
+def _ship_patch(t, item_id: str, fields: dict):
+    return _patch(t, item_id, {"status": "eq.shipping"}, fields)
+
+
+def _not_paused(t) -> bool:
+    """Read again just before a push: a pause the owner set since the tick
+    began stops it (S2). An unreadable state raises: nothing is pushed."""
+    state = (t.rest("GET", "factory_state", {"id": "eq.1", "select": "paused"}) or [{}])[0]
+    return not state.get("paused")
+
+
+def _hold(t, item: dict, now, note, key: str, detail: str, ship=None, stage: str = "start") -> ShipWaits:
+    """R23 for a ship: GitHub, the Mac, the live site or another ship, not the
+    change. Nothing is counted and the item stays where it is; the owner
+    reads `note` (None: unchanged), the detail goes to the log once an hour.
+    At the start nothing is under way, so it keeps no start time (an item
+    with none is never stale); a stage after it records this poll."""
+    fields = {"step_started_at": None if stage == "start" else t._iso(now)}
+    if note is not None and item.get("last_error") != note:
+        fields["last_error"] = note
+    if ship is not None and ship != _ship_of(item):
+        fields["ship"] = ship
+    _ship_patch(t, item["id"], fields)
+    return ShipWaits(t.once_an_hour(f"ship-{key}-{item['id']}",
+                                    f"ship {item['id']}: held at {stage}, {fb._note(detail, t)[:300]}"))
+
+
+def _ship_stuck(t, item: dict, note: str, detail: str, drop: bool = True) -> str:
+    saved = _ship_patch(t, item["id"], {"status": "stuck", "step_started_at": None, "last_error": note})
+    if drop:                                    # nothing reached main: its commits go
+        fb._drop_ref(item["id"], t)
+    if not saved:
+        return f"ship {item['id']}: not set stuck, its status changed meanwhile"
+    return f"ship {item['id']}: shipping -> stuck, {detail}: {note[:120]}"
+
+
+def do_ship(item: dict, now, t, others=()) -> str:
+    """One stage of a ship (D3), for the oldest item whose turn it is: start
+    (the push to main), checks (a ship commit made again), deploying (the
+    publish run), watching (the live check). `others` are the tick's other
+    items: no ship pushes while another is on its way."""
     item_id = item.get("id")
     if not _uuid(item_id):
         return f"ship {item_id!r}: not started, the item id is not a UUID"
-    claimed = _patch(t, item_id, {"status": "eq.shipping", "step_started_at": "is.null"},
-                     {"step_started_at": t._iso(now)})
-    if not claimed:
-        return t.once_an_hour("ship-" + item_id, f"ship {item_id}: not started, already under way or changed meanwhile")
-    shipping = {"status": "eq.shipping"}
-    plan = item.get("plan")
-    if isinstance(plan, dict) and plan.get("undo") is True:
-        # R29: the change was merged and stays live; nothing to close or drop.
-        _patch(t, item_id, shipping, {"status": "live", "step_started_at": None, "last_error": UNDO_LATER})
+    stage = fl.ship_stage(item)
+    if stage.startswith("undo-"):
+        # R29: the change stays live and says so (Task 5 builds the undo).
+        _ship_patch(t, item_id, {"status": "live", "step_started_at": None, "last_error": UNDO_LATER})
         return f"ship {item_id}: shipping -> live, undo is not built yet"
+    ship = _ship_of(item)
+    if stage in ("deploying", "watching"):
+        if not (isinstance(ship.get("sha"), str) and SHA_RE.fullmatch(ship["sha"])):
+            return _ship_stuck(t, item, LOST_TRACK, "its ship record names no commit on main", drop=False)
+        return (_ship_deploying if stage == "deploying" else _ship_watching)(item, ship, now, t)
     url, sha = item.get("pr_url"), item.get("commit_sha")
     if not (isinstance(url, str) and PR_URL_RE.fullmatch(url) and isinstance(sha, str) and SHA_RE.fullmatch(sha)):
-        _patch(t, item_id, shipping, {"status": "stuck", "step_started_at": None, "last_error": NOTHING_TO_MERGE})
-        return f"ship {item_id}: shipping -> stuck, no pull request or commit to merge"
-    cwd = t.factory_dir()
-    # M3: a tick that stopped after an earlier merge and before saving it.
-    oid = merge_commit(_pr_view(t, url, "state,mergeCommit", cwd))
-    if oid:
-        return _live(t, item_id, oid, "already merged")
-    merge = gh(t, ["pr", "merge", url, "--repo", REPO_SLUG, "--squash", "--delete-branch",
-                   "--match-head-commit", sha], cwd)
-    # Read back whatever gh said: a merge that went through while gh failed counts.
-    seen, view = _pr_read(t, url, "state,mergeCommit", cwd)
+        return _ship_stuck(t, item, NOTHING_TO_MERGE, "no pull request or commit to put live", drop=False)
+    if stage == "checks":
+        return _ship_checks(item, ship, now, t)
+    return _ship_start(item, ship, now, t, others)
+
+
+def _ship_start(item: dict, ship: dict, now, t, others) -> str:
+    """D3 start: a push that went through while a tick died is found first;
+    then the live site must pass its check (a failing one blames nothing on
+    the item); then S is made (again) on main's tip: the S the checks passed
+    on is pushed to main, a new one goes back to the checks."""
+    item_id, url = item["id"], item["pr_url"]
+    seen, r = _pr_read(t, url, "state,mergeCommit", t.factory_dir())
     oid = merge_commit(seen)
     if oid:
-        return _live(t, item_id, oid, "merged")
-    said = _said(merge, t)
-    signed_out = merge["rc"] != 0 and any(SIGNED_OUT_RE.search(r.get("err") or "") for r in (merge, view))
-    _patch(t, item_id, shipping, {"status": "ready", "step_started_at": None,
-                                  "last_error": NOT_SIGNED_IN if signed_out else NOT_MERGED})
-    return f"ship {item_id}: shipping -> ready, not merged: {said}"
+        return _merged(t, item, ship, now, oid, "its pull request reads merged")
+    if ship.get("pushing"):
+        # A push to main was claimed by a tick that stopped: it lands at most once.
+        try:
+            tip = fetch_main(t, fp.clone_dir(t), fp._git_env(t))
+        except RuntimeError as e:
+            return _hold(t, item, now, NOT_LIVE_YET, "github", f"could not tell whether an earlier push to main "
+                                                               f"went through: {e}")
+        if tip == ship.get("sha"):
+            return _to_deploying(t, item, ship, now, "an earlier push to main had gone through")
+        if not seen:
+            return _hold(t, item, now, NOT_LIVE_YET, "github", "could not tell whether an earlier push to main went "
+                                                               "through: the pull request could not be read: "
+                                                               + _said(r, t))
+        ship = _unclaimed(ship)                  # main is not S and GitHub says not merged: it never landed
+    if any(_in_flight(o) for o in others if o.get("id") != item_id):
+        return _hold(t, item, now, OTHER_IN_FLIGHT, "flight", "another change is going live", ship=ship)
+    result = t.live_check(None)
+    if not (isinstance(result, dict) and result.get("ok") is True):
+        if isinstance(result, dict):
+            said = "; ".join(result.get("failures") or []) or "no reason given"
+            return _hold(t, item, now, LIVE_FAILED_BEFORE, "baseline", "the live site failed its check before the "
+                                                                       "push: " + said, ship=ship)
+        return _hold(t, item, now, LIVE_DID_NOT_RUN, "baseline", "the live check could not run", ship=ship)
+    return _make_and_go(t, item, ship, now, push=True)
 
 
-def _live(t, item_id: str, oid: str, how: str) -> str:
-    _patch(t, item_id, {"status": "eq.shipping"},
-           {"status": "live", "commit_sha": oid, "step_started_at": None, "last_error": None})
+def _make_and_go(t, item: dict, ship: dict, now, push: bool) -> str:
+    """Make S on main's tip (make_ship_commit reuses it while main has not
+    moved). The S whose checks passed (the item's commit_sha) is pushed to
+    main when `push`; any other goes to the branch and waits for its checks."""
+    item_id = item["id"]
+    try:
+        made = make_ship_commit(t, item, now)
+    except MainUnreadable as e:
+        return _hold(t, item, now, NOT_LIVE_YET, "github", str(e), ship=ship)
+    except RuntimeError as e:
+        return _hold(t, item, now, NOT_CHECKED_YET, "machine", f"the ship commit could not be made: {e}", ship=ship)
+    if made[0] == "conflict":
+        return _ship_failed_round(t, item, made[1])
+    if made[0] != "ok":
+        return _ship_stuck(t, item, fb._note(made[1], t), "the ship commit was refused")
+    _, new, main, stamped, lane = made[:5]
+    if ship.get("auto") and lane != "auto":
+        # The change made again no longer passes as safe: the owner decides.
+        saved = _ship_patch(t, item_id, {"status": "ready", "ship": None, "lane": lane, "step_started_at": None,
+                                         "last_error": NEEDS_TAP})
+        return f"ship {item_id}: " + (f"shipping -> ready, its lane is now {lane}" if saved
+                                      else "not sent back, its status changed meanwhile")
+    if not _not_paused(t):
+        return _hold(t, item, now, None, "paused", "the factory was paused", ship=ship)
+    if push and new == item.get("commit_sha"):
+        return _push_main(t, item, ship, now, new, main, stamped)
+    return _remake(t, item, ship, now, new, lane)
+
+
+def _push_main(t, item: dict, ship: dict, now, new: str, main: str, stamped) -> str:
+    """D2: S fast-forwards main, no force of any kind: GitHub refuses it when
+    main is no longer M, so what was tested is exactly what lands. S, M and
+    the stamp are saved before the push, with a marker, so a tick that stops
+    after it never pushes again and never goes back to ready."""
+    item_id = item["id"]
+    claimed = dict(ship, prev=main, sha=new, stamped=stamped, pushing=True)
+    if not _ship_patch(t, item_id, {"ship": claimed, "step_started_at": t._iso(now)}):
+        return f"ship {item_id}: not pushed, its status changed meanwhile"
+    item = dict(item, ship=claimed)             # as the row now stands
+    clone = fp.clone_dir(t)
+    try:
+        _push(t, clone, [], f"{new}:refs/heads/main")
+    except RuntimeError as e:
+        try:
+            tip = fetch_main(t, clone, fp._git_env(t))
+        except RuntimeError:
+            tip = ""
+        if tip == new:
+            return _to_deploying(t, item, claimed, now, "pushed to main, although git reported a failure")
+        if tip and tip != main:
+            # Refused: main moved between the fetch and the push. Nothing landed.
+            line = t.once_an_hour("ship-refused-" + item_id, f"ship {item_id}: main moved just before the push, "
+                                                             f"making the ship commit again ({fb._note(str(e), t)[:200]})")
+            if line:
+                t.log_line(line)
+            return _make_and_go(t, item, _unclaimed(claimed), now, push=False)
+        if tip:                                 # main is still M: the push did not land
+            return _hold(t, item, now, NOT_LIVE_YET, "github", f"the push to main failed: {e}",
+                         ship=_unclaimed(claimed))
+        # Main could not be read: the push may have landed, so the marker stays.
+        return _hold(t, item, now, NOT_LIVE_YET, "github", f"the push to main failed and main could not be read: {e}")
+    return _to_deploying(t, item, claimed, now, "pushed to main")
+
+
+def _to_deploying(t, item: dict, ship: dict, now, how: str, who: str = "ship") -> str:
+    """S is on main: wait for the publish run. The factory's branch goes
+    (GitHub keeps the merged pull request); a failure to delete it is no error."""
+    item_id = item["id"]
+    sha = ship.get("sha") or item.get("commit_sha")
+    record = {k: v for k, v in ship.items() if k != "pushing"}
+    record.update(stage="deploying", at=t._iso(now), sha=sha)
+    saved = _ship_patch(t, item_id, {"ship": record, "step_started_at": t._iso(now), "last_error": None})
+    try:
+        _push(t, fp.clone_dir(t), [], ":refs/heads/" + fl.branch_name(item_id))
+    except RuntimeError:
+        pass                                    # GitHub may have deleted it already
+    if not saved:
+        return f"{who} {item_id}: {how} ({sha[:12]}), but its status changed meanwhile"
+    return f"{who} {item_id}: shipping start -> deploying, {how} ({sha[:12]})"
+
+
+def _merged(t, item: dict, ship: dict, now, oid: str, how: str, who: str = "ship") -> str:
+    """The pull request reads merged. With S as its merge commit, S reached
+    main (a push whose tick stopped): wait for the publish run. With another
+    commit, the owner merged it on GitHub: it is live (as in Phase 2)."""
+    item_id = item["id"]
+    if oid == (ship.get("sha") or item.get("commit_sha")):
+        return _to_deploying(t, item, dict(ship, sha=oid), now, how, who=who)
+    record = dict(_unclaimed(ship), stage="done", at=t._iso(now), sha=oid)
+    saved = _ship_patch(t, item_id, {"status": "live", "commit_sha": oid, "ship": record, "step_started_at": None,
+                                     "last_error": None})
+    return (f"{who} {item_id}: " + ("shipping -> live" if saved else "status changed meanwhile")
+            + f", its pull request was merged on GitHub (merge commit {oid[:12]})")
+
+
+def _remake(t, item: dict, ship: dict, now, new: str, lane: str) -> str:
+    """D3 start, main moved: the new S goes to the factory's branch (the same
+    lease as at pull-request time) and waits for GitHub's checks again."""
+    item_id = item["id"]
+    tries = (ship.get("tries") if isinstance(ship.get("tries"), int) else 0) + 1
+    if tries > SHIP_TRIES:
+        saved = _ship_patch(t, item_id, {"status": "ready", "ship": None, "step_started_at": None,
+                                         "last_error": MAIN_KEPT_MOVING})
+        return f"ship {item_id}: " + (f"shipping -> ready, main moved {SHIP_TRIES} times" if saved
+                                      else "not sent back, its status changed meanwhile")
+    why = _push_branch(t, fp.clone_dir(t), fl.branch_name(item_id), new)
+    if why:
+        return _hold(t, item, now, NOT_LIVE_YET, "github", why, ship=ship)
+    record = dict(_unclaimed(ship), stage="checks", checks_at=t._iso(now), tries=tries)
+    saved = _ship_patch(t, item_id, {"commit_sha": new, "lane": lane, "ship": record,
+                                     "step_started_at": t._iso(now), "last_error": None})
+    if not saved:
+        return f"ship {item_id}: ship commit {new[:12]} pushed to its branch, but its status changed meanwhile"
+    return f"ship {item_id}: start -> checks, main moved; ship commit made again ({new[:12]}), try {tries}"
+
+
+def _ship_failed_round(t, item: dict, note: str) -> str:
+    """The change no longer fits main: the round failed (back to the builder
+    once, then stuck), as at pull-request time. The pull request stays open
+    and keeps its link: the next round's push takes it over, a drop closes it."""
+    item_id = item["id"]
+    status, attempts = fl.after_failed_round(item.get("attempts"))
+    note = fb._note(note, t) + (DROP_TO_CLOSE if status == "stuck" else "")
+    saved = _ship_patch(t, item_id, {"status": status, "attempts": attempts, "step_started_at": None,
+                                     "last_error": note, "ship": None})
     fb._drop_ref(item_id, t)
-    return f"ship {item_id}: shipping -> live ({how}), merge commit {oid[:12]}"
+    if not saved:
+        return f"ship {item_id}: result not saved, its status changed meanwhile"
+    return f"ship {item_id}: shipping -> {status}, attempt {attempts}: {note[:120]}"
 
 
-def recover_ship(item: dict, t):
-    """M3, for the tick's recovery of a stale shipping item: when its pull
-    request was merged (a tick stopped after the merge), set it live with
-    the merge commit and return the log line; else None (recovered as any
-    stale item)."""
-    url = item.get("pr_url")
-    if not (_uuid(item.get("id")) and isinstance(url, str) and PR_URL_RE.fullmatch(url)):
+def _ship_checks(item: dict, ship: dict, now, t) -> str:
+    """D3 checks: GitHub's checks on the ship commit made again. Green on S ->
+    start (the next tick pushes); red -> stuck (S4: never run again by
+    itself); still running after 90 minutes -> stuck."""
+    item_id, url = item["id"], item["pr_url"]
+    verdict, names, r = _read_checks(t, url)
+    if verdict == "fail":
+        note = fb._note(CHECKS_RED + ", ".join(names) + "." + DROP_TO_CLOSE, t)
+        return _ship_stuck(t, item, note, "its checks went red")
+    if verdict == "pass":
+        seen, r = _pr_read(t, url, PR_FIELDS, t.factory_dir())
+        oid = merge_commit(seen)
+        if oid:
+            return _merged(t, item, ship, now, oid, "its pull request reads merged")
+        if not seen:
+            return _hold(t, item, now, None, "checks", "green, but gh could not read the pull request: "
+                                                       + _said(r, t), stage="checks")
+        if not is_ours(seen, item.get("commit_sha")):
+            return _ship_stuck(t, item, NOT_OURS, "green, but not the change built")
+        # At the start nothing is under way: no start time, so a long step
+        # holding the lock until the next tick does not make it stale.
+        saved = _ship_patch(t, item_id, {"ship": dict(ship, stage="start"), "step_started_at": None})
+        return f"ship {item_id}: " + ("checks -> start, green on the ship commit" if saved
+                                      else "green, but its status changed meanwhile")
+    if fl.ship_checks_expired(item, now):
+        return _ship_stuck(t, item, t.CHECKS_DID_NOT_FINISH, "its checks did not finish in 90 minutes")
+    if verdict == "unreadable":
+        return _hold(t, item, now, None, "checks", "gh could not read the checks: " + _said(r, t), stage="checks")
+    return _hold(t, item, now, None, "checks", "waiting for GitHub's checks", stage="checks")
+
+
+def _start_undo(t, item: dict, now, reason: str, automatic: bool = True) -> str:
+    """The seam for an undo of a change that reached main (D6, Task 5). Until
+    it is built: stuck, saying what failed; the change stays on main."""
+    note = NOT_PUBLISHED.format(fb._note(reason, t).rstrip(". "))
+    saved = _ship_patch(t, item["id"], {"status": "stuck", "step_started_at": None, "last_error": note})
+    if not saved:
+        return f"ship {item['id']}: not set stuck, its status changed meanwhile"
+    return f"ship {item['id']}: shipping -> stuck, {fb._note(reason, t)[:200]}; undo is not built yet"
+
+
+def _ship_done(t, item: dict, ship: dict, how: str, check=None) -> str:
+    record = dict(ship, stage="done")
+    if check is not None:
+        record["check"] = check
+    saved = _ship_patch(t, item["id"], {"status": "live", "ship": record, "step_started_at": None,
+                                        "last_error": None})
+    return f"ship {item['id']}: " + (f"shipping -> live, {how}" if saved else "status changed meanwhile")
+
+
+def _ship_deploying(item: dict, ship: dict, now, t) -> str:
+    """D3 deploying: the Deploy site run of S. Success -> watching (or live
+    when nothing served changed); a failed run, or none that succeeded 30
+    minutes after S reached main -> undo."""
+    item_id, sha = item["id"], ship["sha"]
+    r = gh(t, ["run", "list", "--repo", REPO_SLUG, "--workflow", "pages.yml", "--commit", _value(sha),
+               "--json", "status,conclusion"], t.factory_dir())
+    runs = _json(r["out"]) if r["rc"] == 0 else None
+    if not isinstance(runs, list):
+        # GitHub's own trouble is never taken for a failed publish.
+        return _hold(t, item, now, None, "deploy", "gh could not read the publishing runs: " + _said(r, t),
+                     stage="deploying")
+    done = [x for x in runs if isinstance(x, dict) and x.get("status") == "completed"]
+    if any(x.get("conclusion") == "success" for x in done):
+        if ship.get("stamped") is None:
+            return _ship_done(t, item, ship, "published (nothing served changed)")
+        saved = _ship_patch(t, item_id, {"ship": dict(ship, stage="watching", deployed_at=t._iso(now)),
+                                         "step_started_at": t._iso(now)})
+        return f"ship {item_id}: " + ("deploying -> watching, published" if saved
+                                      else "published, but its status changed meanwhile")
+    if done:
+        said = fl.clean_text(str(done[0].get("conclusion")))[:40]
+        return _start_undo(t, item, now, RUN_FAILED) + f" (it ended as {said})"
+    at = fl._readable_time(ship.get("at"))
+    if at is None or now - at > timedelta(minutes=DEPLOY_WAIT_MIN):
+        return _start_undo(t, item, now, RUN_MISSING)
+    return _hold(t, item, now, None, "deploy", "waiting for the publishing run", stage="deploying")
+
+
+def _ship_watching(item: dict, ship: dict, now, t) -> str:
+    """D3 watching: the live check, told the cache version to expect. A pass
+    -> live. A failure is run once more on the next tick, a second one ->
+    undo. The new version not served yet is waited out for 15 minutes after
+    the publish, and only then counts as a failure."""
+    item_id = item["id"]
+    result = t.live_check(ship.get("stamped"))
+    at = t._iso(now)
+    if isinstance(result, dict) and result.get("ok") is True:
+        return _ship_done(t, item, ship, "the live check passed", check={"ok": True, "at": at, "failures": []})
+    failures = [f for f in (result.get("failures") or []) if isinstance(f, str)] if isinstance(result, dict) else []
+    if failures and all(f.startswith(NOT_SERVED_YET) for f in failures):
+        deployed = fl._readable_time(ship.get("deployed_at"))
+        if deployed is not None and now - deployed <= timedelta(minutes=SERVE_WAIT_MIN):
+            return _hold(t, item, now, None, "serve", "the new version is not served yet", stage="watching")
+    reason = failures[0] if failures else (CHECK_FAILED if isinstance(result, dict) else CHECK_DID_NOT_RUN)
+    before = ship.get("check")
+    if isinstance(before, dict) and before.get("ok") is False:
+        return _start_undo(t, item, now, reason)
+    saved = _ship_patch(t, item_id, {"ship": dict(ship, check={"ok": False, "at": at, "failures": failures}),
+                                     "step_started_at": at})
+    return f"ship {item_id}: " + (f"the live check failed once ({fb._note(reason, t)[:200]}); it runs again next tick"
+                                  if saved else "the live check failed, but its status changed meanwhile")
+
+
+def recover_ship(item: dict, now, t):
+    """For the tick's recovery of a stale shipping item before its push
+    (start or checks): when its pull request reads merged, or its claimed
+    push did reach main (main's tip is its S), it goes on to deploying,
+    never back to ready. A claimed push that cannot be told either way stays
+    shipping (the start stage looks again before any push); one that main
+    and GitHub both say never landed loses its marker and carries on from the
+    start. The log line, or None: recovered by fl.recover_status."""
+    item_id, url = item.get("id"), item.get("pr_url")
+    if not _uuid(item_id) or fl.ship_stage(item) not in ("start", "checks"):
         return None
-    oid = merge_commit(_pr_view(t, url, "state,mergeCommit", t.factory_dir()))
-    if not oid:
+    ship = _ship_of(item)
+    seen = _pr_view(t, url, "state,mergeCommit", t.factory_dir()) if isinstance(url, str) and PR_URL_RE.fullmatch(url) else {}
+    oid = merge_commit(seen)
+    if oid:
+        return _merged(t, item, ship, now, oid, "its pull request reads merged", who="recover")
+    if not ship.get("pushing"):
         return None
-    saved = _patch(t, item["id"], {"status": "eq.shipping"},
-                   {"status": "live", "commit_sha": oid, "step_started_at": None, "last_error": None})
-    fb._drop_ref(item["id"], t)
-    return (f"recover {item['id']}: shipping -> live, its pull request was merged (merge commit {oid[:12]})"
-            if saved else f"recover {item['id']}: merged, but its status changed meanwhile")
+    try:
+        tip = fetch_main(t, fp.clone_dir(t), fp._git_env(t))
+    except RuntimeError:
+        tip = ""
+    if tip and tip == ship.get("sha"):
+        return _to_deploying(t, item, ship, now, "its push to main had gone through", who="recover")
+    if not tip or not seen:
+        saved = _ship_patch(t, item_id, {"step_started_at": None, "last_error": t.SHIP_CARRYING_ON})
+        return (f"recover {item_id}: " + ("shipping, " if saved else "status changed meanwhile, ")
+                + "could not tell whether its push to main went through; carrying on")
+    saved = _ship_patch(t, item_id, {"ship": _unclaimed(ship), "step_started_at": None,
+                                     "last_error": t.SHIP_CARRYING_ON})
+    return (f"recover {item_id}: " + ("shipping, " if saved else "status changed meanwhile, ")
+            + "its push to main never happened; carrying on from the start")
 
 
 def do_close(item: dict, now, t) -> str:

@@ -161,9 +161,11 @@ def _run_problem(result: dict) -> tuple:
 
 
 # ── the step ──────────────────────────────────────────────────────────────────
-def do_plan(item: dict, now, t) -> str:
+def do_plan(item: dict, now, t, state=None) -> str:
     """Plan one idea. Returns the tick's log line ("" when run_step logged it,
-    or when the same "not started" reason was logged less than an hour ago)."""
+    or when the same "not started" reason was logged less than an hour ago).
+    `state` is factory_state as the tick read it: with its self-ship switch
+    on, a safe plan goes straight to the build queue (D4)."""
     item_id = item.get("id")
     if not isinstance(item_id, str) or not t.UUID_RE.fullmatch(item_id):
         return f"plan {item_id!r}: not started, the item id is not a UUID"
@@ -189,12 +191,12 @@ def do_plan(item: dict, now, t) -> str:
     except OSError as e:
         return f"plan {item_id}: not started, could not make the work folder: {type(e).__name__}: {e}"
     try:
-        return _plan(item, t, out_dir)
+        return _plan(item, t, out_dir, auto_ship=bool((state or {}).get("auto_ship") is True))
     finally:
         t.remove_workdir(item_id)
 
 
-def _plan(item: dict, t, out_dir: str) -> str:
+def _plan(item: dict, t, out_dir: str, auto_ship: bool = False) -> str:
     item_id = item["id"]
     out = os.path.join(out_dir, "plan.json")
     res = t.run_step(item, "planner", "idea", "planning", clone_dir(t),
@@ -210,7 +212,7 @@ def _plan(item: dict, t, out_dir: str) -> str:
         plan, (problem, detail) = None, _run_problem(res)
     if problem is None:
         plan = trim_plan(plan)
-        status, lane = fl.after_plan(plan)
+        status, lane = fl.after_plan(plan, auto_ship)
         fields = {"status": status, "lane": lane, "plan": plan, "attempts": 0,
                   "step_started_at": None, "last_error": None}
         verdict = f"planning -> {status} ({lane})"

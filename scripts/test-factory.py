@@ -1884,6 +1884,17 @@ def _match(val, spec):
     return ok != neg
 
 
+def _field(row, key):
+    """A row's value for a filter key; `col->>key` reads a key of a JSON
+    column as text, as PostgREST does (true -> "true")."""
+    col, arrow, sub = key.partition("->>")
+    if not arrow:
+        return row.get(key)
+    val = row.get(col)
+    val = val.get(sub) if isinstance(val, dict) else None
+    return {True: "true", False: "false"}.get(val, val) if isinstance(val, bool) else val
+
+
 class FakeDB:
     """PostgREST in memory: eq / in / gte / is filters (and not.), return=representation."""
     def __init__(self, items=(), state=None, runs=()):
@@ -1906,7 +1917,7 @@ class FakeDB:
             new.setdefault("id", len(rows) + 1)
             rows.append(new)
             return [dict(new)] if rep else None
-        hit = [r for r in rows if all(_match(r.get(k), v) for k, v in (params or {}).items()
+        hit = [r for r in rows if all(_match(_field(r, k), v) for k, v in (params or {}).items()
                                       if k not in ("select", "order", "limit"))]
         if method == "GET":
             return [dict(r) for r in hit]
@@ -2892,11 +2903,11 @@ class PlanStep(TickBase):
     def plan_path(self):
         return os.path.join(self.workdir(), "plan.json")
 
-    def go(self, plan=None, it=None, proc=None, git_fail=None, text=None):
+    def go(self, plan=None, it=None, proc=None, git_fail=None, text=None, state=None):
         if proc is None:
             proc = PlannerProc(self.plan_path(), json.dumps(plan or good_plan()) if text is None else text)
         self.proc = proc
-        self.use(FakeDB(items=[it or plan_item()]), Router(proc, git_fail=git_fail))
+        self.use(FakeDB(items=[it or plan_item()], state=state), Router(proc, git_fail=git_fail))
         return ft.tick()
 
     def it(self):
@@ -2919,6 +2930,17 @@ class PlanStep(TickBase):
     def test_needs_sql_with_lane_auto_waits_for_approval(self):
         self.go(plan=good_plan(needs_sql=True))
         self.assertEqual((self.it()["status"], self.it()["lane"]), ("planned", "approval"))
+    def test_with_the_self_ship_switch_on_a_safe_plan_goes_to_the_build_queue(self):
+        # D4: the planner step passes the switch from the state the tick read.
+        self.go(plan=good_plan(member_visible=False), state={"auto_ship": True})
+        self.assertEqual((self.it()["status"], self.it()["lane"]), ("queued", "auto"))
+        for state, plan in (({"auto_ship": False}, good_plan(member_visible=False)),
+                            ({}, good_plan(member_visible=False)),                  # the SQL not applied yet
+                            ({"auto_ship": True}, good_plan()),                    # members would see it
+                            ({"auto_ship": True}, good_plan(member_visible=False, needs_sql=True))):
+            with self.subTest(state=state, plan=plan):
+                self.go(plan=plan, state=state)
+                self.assertEqual(self.it()["status"], "planned")
     def test_never_lane_is_dropped(self):
         self.go(plan=good_plan(lane="never"))
         self.assertEqual((self.it()["status"], self.it()["lane"]), ("dropped", "never"))
@@ -4644,7 +4666,7 @@ class BuildStep(TickBase):
     def planned_meanwhile(self, db):
         """Run one tick with the planner step recorded instead of run."""
         planned = []
-        with mock.patch.object(fp, "do_plan", lambda it, now, t: planned.append(it["id"]) or "plan " + it["id"]):
+        with mock.patch.object(fp, "do_plan", lambda it, now, t, **kw: planned.append(it["id"]) or "plan " + it["id"]):
             self.line = ft.tick()
         return planned
     def test_a_low_disk_lets_the_tick_plan_instead(self):
@@ -5193,20 +5215,30 @@ def gh_json(obj, rc=0, err=""):
 
 
 class ReviewRouter(FakePopen):
-    """git runs for real except push (recorded, answered with push_rc); gh is
-    answered from `gh` (subcommand -> a FakeProc or a list of them; none = a
-    failure); claude gets the next proc, told its folder. The text of every
-    file handed to gh is kept as it was when gh was started."""
-    def __init__(self, *procs, gh=None, push_rc=0, push_err=""):
+    """git runs for real except push (recorded, answered with push_rc, or run
+    for real against the origin on disk with real_push, but for a refspec
+    named in fail_push: its end -> the FakeProc to answer with; on_push runs
+    first); gh is answered from `gh` (subcommand -> a FakeProc, a list of
+    them, or a function of the argv; none = a failure); claude gets the next
+    proc, told its folder. The text of every file handed to gh is kept as it
+    was when gh was started."""
+    def __init__(self, *procs, gh=None, push_rc=0, push_err="", real_push=False, fail_push=None, on_push=None):
         super().__init__(*procs)
         self.gh, self.push_rc, self.push_err = dict(gh or {}), push_rc, push_err
+        self.real_push, self.fail_push, self.on_push = real_push, dict(fail_push or {}), on_push
         self.files_to_gh = []
 
     def __call__(self, argv, env, cwd):
         if argv[0] == "git":
             self.calls.append({"argv": list(argv), "env": dict(env), "cwd": cwd})
             if "push" in argv:
-                return FakeProc(rc=self.push_rc, err=self.push_err)
+                if self.on_push:
+                    self.on_push(argv)
+                for end, answer in self.fail_push.items():
+                    if argv[-1].endswith(end):
+                        return answer
+                if not self.real_push:
+                    return FakeProc(rc=self.push_rc, err=self.push_err)
             return REAL_POPEN(argv, env, cwd)
         if argv[0] == fr.GH:
             self.calls.append({"argv": list(argv), "env": dict(env), "cwd": cwd})
@@ -5215,6 +5247,8 @@ class ReviewRouter(FakePopen):
                     with open(argv[i + 1]) as fh:
                         self.files_to_gh.append(fh.read())
             answer = self.gh.get(argv[2])
+            if callable(answer):
+                return answer(argv)
             if isinstance(answer, list):
                 return answer.pop(0) if answer else FakeProc(rc=1, err="no answer left")
             return answer or FakeProc(rc=1, err="no answer")
@@ -5225,8 +5259,10 @@ class ReviewRouter(FakePopen):
     def gh_calls(self, sub=None):
         return [c for c in self.calls if c["argv"][0] == fr.GH and (sub is None or c["argv"][2] == sub)]
 
-    def pushes(self):
-        return [c for c in self.calls if c["argv"][0] == "git" and "push" in c["argv"]]
+    def pushes(self, to=None):
+        """Every git push (`to`: only those whose refspec ends with it)."""
+        return [c for c in self.calls if c["argv"][0] == "git" and "push" in c["argv"]
+                and (to is None or c["argv"][-1].endswith(to))]
 
 
 class ReviewerProc(FakeProc):
@@ -5285,6 +5321,8 @@ class ReviewBase(TickBase):
                         "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
         self.origin = self.path("origin")
         self.git("init", "-q", "-b", "main", self.origin)
+        # A real push to its checked-out main (the ship tests) moves the work tree too.
+        self.git("config", "receive.denyCurrentBranch", "updateInstead", cwd=self.origin)
         for rel, text in (("README.md", "one\n"), ("index.html", "<p>wear count</p>\n" + APP_LINE),
                           (".gitignore", "node_modules/\n"), (fl.MIRROR_LIST, MIRROR_FILE), ("sw.js", sw(100))):
             writes({rel: text})(self.origin)
@@ -5330,6 +5368,19 @@ class ReviewBase(TickBase):
 
     def ship_ref(self):
         return self.ref("refs/factory-ship/")
+
+    def move_main(self, files, deletes=()):
+        """A commit on main of the origin (the owner pushing): its sha."""
+        writes(files)(self.origin)
+        for rel in files:
+            self.git("add", rel, cwd=self.origin)
+        for rel in deletes:
+            self.git("rm", "-q", rel, cwd=self.origin)
+        self.git("commit", "-q", "-m", "owner", cwd=self.origin)
+        return self.git("rev-parse", "HEAD", cwd=self.origin)
+
+    def main(self):
+        return self.git("rev-parse", "main", cwd=self.origin)
 
     def ship(self, it, now=NOW):
         """The ship commit the runner makes for `it` (and leaves at its ref)."""
@@ -5810,19 +5861,6 @@ class PushUrl(unittest.TestCase):
 class ShipCommit(ReviewBase):
     """Phase 3 D1: what is pushed and tested is S, the built change made again on
     main's tip by the runner, with the runner's own stamps."""
-    def move_main(self, files, deletes=()):
-        """A commit on main of the origin (the owner pushing): its sha."""
-        writes(files)(self.origin)
-        for rel in files:
-            self.git("add", rel, cwd=self.origin)
-        for rel in deletes:
-            self.git("rm", "-q", rel, cwd=self.origin)
-        self.git("commit", "-q", "-m", "owner", cwd=self.origin)
-        return self.git("rev-parse", "HEAD", cwd=self.origin)
-
-    def main(self):
-        return self.git("rev-parse", "main", cwd=self.origin)
-
     def text(self, rev, path):
         """A file at `rev` in the clone, every byte as stored."""
         return subprocess.run(["git", "cat-file", "blob", "%s:%s" % (rev, path)], cwd=self.clone, env=self.git_env,
@@ -6173,6 +6211,64 @@ class Checks(ReviewBase):
         (view,) = self.procs.gh_calls("view")
         self.assertEqual(view["argv"], [fr.GH, "pr", "view", PR_URL, "--repo", "odrunner/wristlog", "--json",
                                         "url,state,headRefOid,isCrossRepository,baseRefName,mergeCommit"])
+    # D4: green with the self-ship switch on
+    def safe(self, **over):
+        """A wait whose change may ship with no tap: auto lane, nothing members would see."""
+        return self.waiting(**dict(dict(plan=good_plan(member_visible=False),
+                                        review=fl.trim_review(good_review(member_visible=False))), **over))
+    def poll_auto(self, state, shipped=(), it=None):
+        self.use(FakeDB(items=[it or self.safe()] + list(shipped), state=state),
+                 ReviewRouter(gh={"checks": gh_json(green()), "view": gh_json(ours("a" * 40))}))
+        self.line = ft.tick()
+    def shipped(self, n, days_ago=1, auto=True):
+        """n items shipped (live), with or without a tap, days_ago days ago."""
+        return [dict(item("%08x-0000-4000-8000-000000000000" % (k + 100), "live"),
+                     ship={"auto": auto, "at": iso(NOW - timedelta(days=days_ago)), "stage": "done"})
+                for k in range(n)]
+    def test_green_with_the_switch_on_ships_with_no_tap(self):
+        self.poll_auto({"auto_ship": True}, shipped=self.shipped(9) + self.shipped(5, days_ago=8)
+                       + self.shipped(3, auto=False))
+        it = self.it()
+        self.assertEqual((it["status"], it["ship"], it["step_started_at"], it["last_error"], it["pr_url"]),
+                         ("shipping", {"auto": True}, None, None, PR_URL))
+        gets = [c[2] for c in self.db.calls if c[0] == "GET" and c[1] == "factory_items"]
+        self.assertIn({"select": "ship", "ship->>auto": "eq.true"}, gets)    # live items too, any status
+        self.assertIn("shipping with no tap", self.log_text())
+    def test_green_with_the_switch_off_or_missing_waits_for_a_tap(self):
+        for state in ({"auto_ship": False}, {}):
+            with self.subTest(state=state):
+                self.poll_auto(state)
+                self.assertEqual((self.it()["status"], self.it()["last_error"]), ("ready", None))
+                self.assertNotIn("ship", self.it())
+                self.assertEqual(len([c for c in self.db.calls if c[0] == "GET"]), 4)   # no extra read
+    def test_a_change_that_may_not_ship_by_itself_waits_for_a_tap(self):
+        for it in (self.waiting(), self.safe(lane="approval"),
+                   self.safe(review=fl.trim_review(good_review(member_visible=True)))):
+            with self.subTest(it=it["lane"]):
+                self.poll_auto({"auto_ship": True}, it=it)
+                self.assertEqual((self.it()["status"], self.it()["last_error"]), ("ready", None))
+        self.poll_auto({"auto_ship": True, "paused": True})
+        self.assertEqual(self.it()["status"], "ready")
+    def test_the_weekly_limit_says_why(self):
+        self.poll_auto({"auto_ship": True}, shipped=self.shipped(10))
+        self.assertEqual((self.it()["status"], self.it()["last_error"]), ("ready", fl.WEEKLY_LIMIT_NOTE))
+    def test_ship_records_that_cannot_be_read_hold_it_for_a_tap(self):
+        for _ in range(2):
+            db = FakeDB(items=[self.safe()], state={"auto_ship": True})
+            def rest(method, path, params=None, body=None, prefer=None, db=db):
+                if method == "GET" and "ship->>auto" in (params or {}):
+                    raise RuntimeError("GET factory_items: HTTP 500 boom")
+                return db(method, path, params, body, prefer)
+            self.use(db, ReviewRouter(gh={"checks": gh_json(green()), "view": gh_json(ours("a" * 40))}))
+            with mock.patch.object(ft, "rest", rest):
+                ft.main()
+            self.assertEqual((self.it()["status"], self.it()["last_error"]), ("ready", None))
+        self.assertEqual(self.log_text().count("could not be read"), 1, self.log_text())
+    def test_a_stale_wait_that_went_green_with_the_switch_on_ships_with_no_tap(self):
+        self.use(FakeDB(items=[self.safe(step_started_at=iso(NOW - timedelta(minutes=95)))], state={"auto_ship": True}),
+                 ReviewRouter(gh={"checks": gh_json(green()), "view": gh_json(ours("a" * 40))}))
+        ft.tick()
+        self.assertEqual((self.it()["status"], self.it()["ship"]), ("shipping", {"auto": True}))
     def test_green_on_a_pull_request_that_is_not_the_built_change_is_stuck(self):
         # M1: checks run on the pull request's head now; it must still be the commit built.
         for over in ({"headRefOid": "d" * 40}, {"state": "CLOSED"}, {"isCrossRepository": True}, {"baseRefName": "dev"}):
@@ -6224,7 +6320,7 @@ class Checks(ReviewBase):
     def test_an_error_in_one_poll_is_logged_and_does_not_stop_the_tick(self):
         other = dict(self.waiting(), id=UID2)
         calls = []
-        def boom(it, now, t):
+        def boom(it, now, t, **kw):
             calls.append(it["id"])
             if it["id"] == UID:
                 raise RuntimeError("broken poll")
@@ -6287,64 +6383,486 @@ class Checks(ReviewBase):
         self.assert_no_trace(); self.assertIsNone(self.ref())
 
 
+OPEN_PR = {"state": "OPEN", "mergeCommit": None}
+RUN_OK = [{"status": "completed", "conclusion": "success"}]
+LIVE_OK = {"ok": True, "failures": []}
+BRANCH = "refs/heads/factory/11111111"
+
+
 class Ship(ReviewBase):
-    def shipping(self, sha="a" * 40, **over):
-        return dict(review_item(sha, pr_url=PR_URL, review=fl.trim_review(good_review())), status="shipping", **over)
-    def test_a_merge_is_live_with_the_merge_commit(self):
-        sha = self.change({"index.html": "x\n"})
-        self.go(self.shipping(sha), gh={"merge": FakeProc(out="merged"),
-                                        "view": [gh_json({"state": "OPEN", "mergeCommit": None}),
-                                                 gh_json({"state": "MERGED", "mergeCommit": {"oid": MERGE_OID}})]})
-        (merge,) = self.procs.gh_calls("merge")
-        self.assertEqual(merge["argv"], [fr.GH, "pr", "merge", PR_URL, "--repo", "odrunner/wristlog", "--squash",
-                                         "--delete-branch", "--match-head-commit", sha])
-        self.assertEqual(merge["env"], {"HOME": self.home, "PATH": fl.AGENT_PATH})
-        views = self.procs.gh_calls("view")
-        self.assertEqual(len(views), 2)
-        for view in views:
-            self.assertEqual(view["argv"], [fr.GH, "pr", "view", PR_URL, "--repo", "odrunner/wristlog", "--json", "state,mergeCommit"])
+    """Phase 3 D2-D3: a ship is a fast-forward push of S to main (no gh pr
+    merge, no force), then the publish run and the live check, one stage a
+    tick. git pushes run for real against the origin on disk."""
+    def setUp(self):
+        super().setUp()
+        self.live, self.live_asked = [], []        # the live check's answers in turn (then a pass)
+        def live_check(expect_sw=None):
+            self.live_asked.append(expect_sw)
+            return self.live.pop(0) if self.live else dict(LIVE_OK)
+        p = mock.patch.object(ft, "live_check", live_check)
+        p.start(); self.addCleanup(p.stop)
+        self.m0 = self.main()
+
+    def branch(self):
+        r = subprocess.run(["git", "rev-parse", "--verify", "-q", BRANCH], cwd=self.origin, env=self.git_env,
+                           capture_output=True, text=True)
+        return r.stdout.strip() or None
+
+    def built(self, files=None, auto=False, **over):
+        """An item at the start of its ship: its checks passed on S (what the pull
+        request step left: S at its ref and on the factory's branch), then the owner
+        tapped Ship (ship null) or it went green with no tap (auto)."""
+        sha = self.change(files or {"index.html": "<p>wear count: 3</p>\n"})
+        self.s = self.ship(review_item(sha))
+        self.git("fetch", "-q", self.clone, "+refs/factory-ship/%s:%s" % (UID, BRANCH), cwd=self.origin)
+        it = dict(review_item(self.s, pr_url=PR_URL, review=fl.trim_review(good_review()),
+                              plan=good_plan(member_visible=False)),
+                  status="shipping", ship={"auto": True} if auto else None)
+        it.update(over)
+        return it
+
+    def at(self, stage, minutes_ago=5, **rec):
+        """A ship past its push: S on main, `stage` since minutes_ago."""
+        it = self.built()
+        self.landed()
+        when = iso(NOW - timedelta(minutes=minutes_ago))
+        ship = dict({"stage": stage, "at": when, "sha": self.s, "prev": self.m0, "stamped": "wristlog-v101"}, **rec)
+        if stage == "watching":
+            ship.setdefault("deployed_at", when)
+        return dict(it, ship=ship, step_started_at=iso(NOW - timedelta(minutes=4)))
+
+    def landed(self):
+        """S reaches main on GitHub (as a push whose tick stopped before saving it would leave it)."""
+        self.git("fetch", "-q", self.clone, "refs/factory-ship/" + UID, cwd=self.origin)
+        self.git("merge", "-q", "--ff-only", "FETCH_HEAD", cwd=self.origin)
+
+    def reset_origin(self):
+        self.git("reset", "-q", "--hard", self.m0, cwd=self.origin)
+
+    def go_ship(self, it, gh=None, more=(), state=None, **router):
+        self.use(FakeDB(items=[it] + list(more), state=state),
+                 ReviewRouter(gh=dict({"view": gh_json(OPEN_PR)}, **(gh or {})), real_push=True, **router))
+        self.line = ft.tick()
+        return self.line
+
+    def again(self, minutes, gh=None, **router):
+        """The next tick, `minutes` after NOW, on the same database."""
+        self.use(self.db, ReviewRouter(gh=dict({"view": gh_json(OPEN_PR)}, **(gh or {})), real_push=True, **router))
+        later = (NOW + timedelta(minutes=minutes)).astimezone(timezone.utc)
+        with mock.patch.object(ft, "_now", lambda: later):
+            self.line = ft.tick(later)
+        return self.line
+
+    def never_ready(self):
+        self.assertNotIn("ready", [c[3].get("status") for c in self.item_patches()])
+
+    # start: the push to main (D2)
+    def test_a_tapped_ship_fast_forwards_main_to_exactly_s(self):
+        line = self.go_ship(self.built())
+        self.assertEqual(self.main(), self.s)
+        self.assertEqual(self.git("rev-parse", self.s + "^", cwd=self.origin), self.m0)
+        (push,) = self.procs.pushes(":refs/heads/main")
+        self.assertEqual(push["argv"], GIT_SAFE + ["-C", self.clone] + PUSH_ARGS[:-1] + [fr.PUSH_URL, self.s + ":refs/heads/main"])
+        self.assertFalse(any("force" in a or a == "-f" or a.startswith("+") for a in push["argv"]))
         it = self.it()
         self.assertEqual((it["status"], it["commit_sha"], it["step_started_at"], it["last_error"]),
-                         ("live", MERGE_OID, None, None))
-        self.assertIsNone(self.ref())
-        claim = self.item_patches()[0]
-        self.assertEqual(claim[2], {"id": "eq." + UID, "status": "eq.shipping", "step_started_at": "is.null"})
-    def test_already_merged_is_live_without_merging_again(self):
-        # M3: a tick that stopped after the merge and before saving it.
-        self.go(self.shipping(), gh={"view": gh_json({"state": "MERGED", "mergeCommit": {"oid": MERGE_OID}})})
+                         ("shipping", self.s, iso(NOW), None))
+        self.assertEqual(it["ship"], {"stage": "deploying", "at": iso(NOW), "sha": self.s, "prev": self.m0,
+                                      "stamped": "wristlog-v101"})
         self.assertEqual(self.procs.gh_calls("merge"), [])
-        self.assertEqual((self.it()["status"], self.it()["commit_sha"]), ("live", MERGE_OID))
-    def test_a_stale_ship_that_was_merged_is_recovered_to_live(self):
-        stale = self.shipping(step_started_at=iso(NOW - timedelta(minutes=40)), attempts=1)
-        self.go(stale, gh={"view": gh_json({"state": "MERGED", "mergeCommit": {"oid": MERGE_OID}})})
+        self.assertIsNone(self.branch())                                       # the factory's branch went
+        (gone,) = self.procs.pushes(BRANCH)
+        self.assertEqual(gone["argv"][-1], ":" + BRANCH)
+        self.assertEqual(self.live_asked, [None])                              # the baseline check first
+        self.assertIn("start -> deploying", line)
+    def test_s_m_and_the_marker_are_saved_before_the_push(self):
+        seen = []
+        def on_push(argv):
+            if argv[-1].endswith(":refs/heads/main"):
+                seen.append(dict(self.db.item(UID)["ship"]))
+        self.go_ship(self.built(), on_push=on_push)
+        self.assertEqual(seen, [{"pushing": True, "sha": self.s, "prev": self.m0, "stamped": "wristlog-v101"}])
+    def test_the_whole_way_with_the_switch_off(self):
+        # S5: green -> ready, the owner's tap, then start, deploying, watching, live.
+        it = self.built()
+        it.update(status="reviewing", ship=None, step_started_at=iso(NOW - timedelta(minutes=5)))
+        self.use(FakeDB(items=[it]), ReviewRouter(gh={"checks": gh_json(green()), "view": gh_json(ours(self.s))}))
+        ft.tick()
+        self.assertEqual(self.it()["status"], "ready")
+        self.db.item(UID)["status"] = "shipping"                               # factory_decide('ship')
+        self.again(5)
+        self.assertEqual((self.it()["ship"]["stage"], self.main()), ("deploying", self.s))
+        self.again(10, gh={"list": gh_json(RUN_OK)})
+        self.assertEqual(self.it()["ship"]["stage"], "watching")
+        self.assertEqual(self.it()["ship"]["deployed_at"], iso(NOW + timedelta(minutes=10)))
+        self.again(15)
         it = self.it()
-        self.assertEqual((it["status"], it["commit_sha"], it["step_started_at"]), ("live", MERGE_OID, None))
-        self.assertEqual(self.procs.gh_calls("merge"), [])
-    def test_a_stale_ship_that_was_not_merged_goes_back_to_ready(self):
-        # Final wave, minor 5: whatever the build's attempts were.
-        for attempts in (0, 1):
-            with self.subTest(attempts=attempts):
-                stale = self.shipping(step_started_at=iso(NOW - timedelta(minutes=40)), attempts=attempts)
-                self.go(stale, gh={"view": gh_json({"state": "OPEN", "mergeCommit": None})})
+        self.assertEqual((it["status"], it["last_error"], it["step_started_at"]), ("live", None, None))
+        self.assertEqual(it["ship"]["check"], {"ok": True, "at": iso(NOW + timedelta(minutes=15)), "failures": []})
+        self.assertEqual(self.live_asked, [None, "wristlog-v101"])
+        self.assertNotIn("auto", it["ship"])
+        self.assertIsNotNone(self.ref()); self.assertEqual(self.ship_ref(), self.s)   # kept for a later undo
+    def test_a_change_nothing_served_sees_is_live_once_published(self):
+        self.go_ship(self.built({"docs/n.md": "note\n"}))
+        self.assertEqual((self.it()["ship"]["stage"], self.it()["ship"]["stamped"]), ("deploying", None))
+        self.again(5, gh={"list": gh_json(RUN_OK)})
+        it = self.it()
+        self.assertEqual((it["status"], it["ship"]["stage"], it["last_error"]), ("live", "done", None))
+        (run,) = self.procs.gh_calls("list")
+        self.assertEqual(run["argv"], [fr.GH, "run", "list", "--repo", "odrunner/wristlog", "--workflow", "pages.yml",
+                                       "--commit", self.s, "--json", "status,conclusion"])
+        self.assertEqual(self.live_asked, [None])
+    def test_a_pull_request_merged_on_github_by_hand_is_live(self):
+        self.go_ship(self.built(), gh={"view": gh_json({"state": "MERGED", "mergeCommit": {"oid": MERGE_OID}})})
+        it = self.it()
+        self.assertEqual((it["status"], it["commit_sha"]), ("live", MERGE_OID))
+        self.assertEqual((it["ship"]["stage"], it["ship"]["sha"]), ("done", MERGE_OID))
+        self.assertEqual(self.procs.pushes(), []); self.assertEqual(self.main(), self.m0)
+
+    # Review Focus 1: main moves between the checks and the push
+    def test_main_moved_before_the_ship_makes_s_again_and_waits_for_its_checks(self):
+        it = self.built()
+        moved = self.move_main({"README.md": "two\n"})
+        self.go_ship(it)
+        self.assertEqual(self.main(), moved); self.assertEqual(self.procs.pushes(":refs/heads/main"), [])
+        it = self.it()
+        new = it["commit_sha"]
+        self.assertNotEqual(new, self.s)
+        self.assertEqual(self.git("rev-parse", new + "^", cwd=self.clone), moved)
+        self.assertEqual((self.branch(), self.ship_ref()), (new, new))
+        (push,) = self.procs.pushes(BRANCH)
+        self.assertIn("--force-with-lease=%s:%s" % (BRANCH, self.s), push["argv"])
+        self.assertEqual(it["ship"], {"stage": "checks", "checks_at": iso(NOW), "tries": 1})
+        self.assertEqual((it["status"], it["step_started_at"]), ("shipping", iso(NOW)))
+        # Green on the new S: back to start; the tick after lands exactly it.
+        self.again(5, gh={"checks": gh_json(green()), "view": gh_json(ours(new))})
+        self.assertEqual((self.it()["ship"]["stage"], self.main()), ("start", moved))
+        self.again(10)
+        self.assertEqual(self.main(), new)
+        self.assertEqual((self.it()["ship"]["stage"], self.it()["ship"]["prev"], self.it()["ship"]["tries"]),
+                         ("deploying", moved, 1))
+    def test_main_moved_between_the_fetch_and_the_push_lands_nothing(self):
+        it = self.built()
+        real, moved = fr.make_ship_commit, []
+        def make(t, item, now):
+            made = real(t, item, now)
+            if not moved:
+                moved.append(self.move_main({"README.md": "two\n"}))           # the owner, just then
+            return made
+        with mock.patch.object(fr, "make_ship_commit", make):
+            self.go_ship(it)
+        self.assertEqual(self.main(), moved[0])                                # GitHub refused the push
+        self.assertEqual(len(self.procs.pushes(":refs/heads/main")), 1)
+        it = self.it()
+        self.assertEqual(it["ship"], {"stage": "checks", "checks_at": iso(NOW), "tries": 1})
+        self.assertEqual(self.git("rev-parse", it["commit_sha"] + "^", cwd=self.clone), moved[0])
+        self.assertEqual(self.branch(), it["commit_sha"])
+    def test_main_moving_six_times_sends_it_back_for_a_tap(self):
+        for tries, status in ((5, "shipping"), (6, "ready")):
+            with self.subTest(tries=tries):
+                self.reset_origin()
+                it = self.built(ship={"stage": "start", "tries": tries, "checks_at": iso(NOW)})
+                moved = self.move_main({"README.md": "two %d\n" % tries})
+                self.go_ship(it)
                 it = self.it()
-                self.assertEqual((it["status"], it["attempts"], it["step_started_at"], it["last_error"]),
-                                 ("ready", attempts, None, ft.SHIP_STOPPED))
-                self.assertEqual(self.procs.gh_calls("merge"), [])
+                self.assertEqual((it["status"], self.main()), (status, moved))
+                if status == "ready":
+                    self.assertEqual((it["ship"], it["last_error"]), (None, fr.MAIN_KEPT_MOVING))
+                    self.assertEqual(self.procs.pushes(), []); self.assertEqual(self.branch(), self.s)
+                else:
+                    self.assertEqual((it["ship"]["stage"], it["ship"]["tries"]), ("checks", 6))
+    def test_an_automatic_ship_whose_change_is_no_longer_safe_waits_for_a_tap(self):
+        it = self.built({"design-system.css": ":root{}\n"}, auto=True)           # outside the plan: approval
+        self.go_ship(it)
+        it = self.it()
+        self.assertEqual((it["status"], it["lane"], it["ship"], it["last_error"]), ("ready", "approval", None, fr.NEEDS_TAP))
+        self.assertEqual(self.procs.pushes(), []); self.assertEqual(self.main(), self.m0)
+
+    # Review Focus 2: the tick dies right after the push
+    def pushed(self, minutes=3):
+        it = self.built()
+        return dict(it, ship={"pushing": True, "sha": self.s, "prev": self.m0, "stamped": "wristlog-v101"},
+                    step_started_at=iso(NOW - timedelta(minutes=minutes)))
+    def test_a_push_whose_tick_stopped_goes_on_to_deploying_and_is_never_pushed_again(self):
+        for minutes in (3, 40):                                                # its own tick, and recovery
+            for case in ("main is S", "pull request merged"):
+                with self.subTest(minutes=minutes, case=case):
+                    self.reset_origin()
+                    it = self.pushed(minutes)
+                    self.landed()
+                    view = gh_json({"state": "MERGED", "mergeCommit": {"oid": self.s}}) if case != "main is S" \
+                        else gh_json(OPEN_PR)
+                    self.go_ship(it, gh={"view": view})
+                    it = self.it()
+                    self.assertEqual((it["status"], self.main()), ("shipping", self.s))
+                    self.assertEqual(it["ship"], {"stage": "deploying", "at": iso(NOW), "sha": self.s,
+                                                  "prev": self.m0, "stamped": "wristlog-v101"})
+                    self.assertEqual(self.procs.pushes(":refs/heads/main"), [])
+                    self.never_ready()
+                    self.assertTrue(self.line.startswith("recover" if minutes == 40 else "ship"), self.line)
+    def test_a_claimed_push_that_never_landed_carries_on(self):
+        # Not stale: the start stage sees main is not S and GitHub says not merged, and pushes.
+        self.go_ship(self.pushed())
+        self.assertEqual((self.main(), self.it()["ship"]["stage"]), (self.s, "deploying"))
+        self.assertEqual(len(self.procs.pushes(":refs/heads/main")), 1)
+        # Stale: recovered to shipping, the marker gone, carrying on from the start.
+        self.reset_origin()
+        self.go_ship(self.pushed(40))
+        it = self.it()
+        self.assertEqual((it["status"], it["ship"], it["step_started_at"], it["last_error"]),
+                         ("shipping", {}, None, ft.SHIP_CARRYING_ON))
+        self.assertEqual(self.procs.pushes(), []); self.assertEqual(self.main(), self.m0)
+    def test_a_claimed_push_that_cannot_be_told_either_way_is_never_pushed_or_sent_back(self):
+        for minutes in (3, 40):
+            with self.subTest(minutes=minutes):
+                it = self.pushed(minutes)
+                with mock.patch.object(fr, "PUSH_URL", "file://" + self.path("nowhere")):
+                    self.go_ship(it)
+                it = self.it()
+                self.assertEqual((it["status"], it["ship"]["pushing"], it["ship"]["sha"]), ("shipping", True, self.s))
+                self.assertEqual(it["last_error"], ft.SHIP_CARRYING_ON if minutes == 40 else fr.NOT_LIVE_YET)
+                self.assertEqual(self.procs.pushes(), []); self.never_ready()
+    def test_a_stale_ship_past_its_push_carries_on_with_its_stage(self):
+        for stage in ("deploying", "watching"):
+            with self.subTest(stage=stage):
+                self.reset_origin()
+                it = dict(self.at(stage), step_started_at=iso(NOW - timedelta(minutes=40)), attempts=1)
+                self.go_ship(it)
+                it = self.it()
+                self.assertEqual((it["status"], it["ship"]["stage"], it["attempts"], it["step_started_at"],
+                                  it["last_error"]), ("shipping", stage, 1, None, ft.SHIP_CARRYING_ON))
+                self.assertNotEqual(ft.SHIP_CARRYING_ON, ft.SHIP_STOPPED)
+                self.assertEqual(self.procs.pushes(), [])
+    def test_a_stale_ship_before_its_push_goes_back_to_ready(self):
+        for ship in (None, {"stage": "checks", "checks_at": iso(NOW), "tries": 1}):
+            with self.subTest(ship=ship):
+                it = self.built(ship=ship, attempts=1, step_started_at=iso(NOW - timedelta(minutes=40)))
+                self.go_ship(it)
+                it = self.it()
+                self.assertEqual((it["status"], it["attempts"], it["ship"], it["last_error"]),
+                                 ("ready", 1, None, ft.SHIP_STOPPED))
+                self.assertIsNotNone(self.ref())                               # kept for the next tap
+                self.assertEqual(self.procs.pushes(), [])
+
+    # Review Focus 3: the live site already failing
+    def test_a_failing_live_site_holds_the_ship_and_blames_nothing_on_it(self):
+        for answer, note in (({"ok": False, "failures": ["The feed did not render."]}, fr.LIVE_FAILED_BEFORE),
+                             (None, fr.LIVE_DID_NOT_RUN)):
+            with self.subTest(note=note):
+                self.live = [answer]
+                self.go_ship(self.built(attempts=1))
+                it = self.it()
+                self.assertEqual((it["status"], it["attempts"], it["ship"], it["step_started_at"], it["last_error"]),
+                                 ("shipping", 1, None, None, note))
+                self.assertEqual(self.procs.pushes(), []); self.assertEqual(self.main(), self.m0)
+                self.assertEqual([c["argv"][2] for c in self.procs.gh_calls()], ["view"])
+                self.assertEqual(self.ship_ref(), self.s)                      # nothing made again
+    def test_a_hold_is_logged_once_an_hour_and_lets_the_tick_plan(self):
+        idea = plan_item(id=UID2)
+        planned = []
+        for n in range(2):
+            self.live = [None]
+            self.use(FakeDB(items=[self.built(), idea]), ReviewRouter(gh={"view": gh_json(OPEN_PR)}, real_push=True))
+            with mock.patch.object(fp, "do_plan", lambda it, now, t, **kw: planned.append(it["id"]) or "plan " + it["id"]):
+                ft.main()
+        self.assertEqual(planned, [UID2, UID2])
+        self.assertEqual(self.log_text().count("held at start"), 1, self.log_text())
+        self.assertIn("could not run", self.log_text())
+    def test_one_ship_at_a_time_and_the_one_on_its_way_is_watched_the_same_tick(self):
+        first = self.built()
+        other = dict(review_item("b" * 40, pr_url=PR_URL), id=UID2, status="shipping",
+                     created_at=iso(NOW - timedelta(minutes=30)), step_started_at=iso(NOW - timedelta(minutes=4)),
+                     ship={"stage": "deploying", "at": iso(NOW - timedelta(minutes=5)), "sha": "b" * 40, "stamped": None})
+        self.go_ship(first, more=[other], gh={"list": gh_json(RUN_OK)})
+        self.assertEqual((self.it()["status"], self.it()["last_error"]), ("shipping", fr.OTHER_IN_FLIGHT))
+        self.assertEqual(self.db.item(UID2)["status"], "live")
+        self.assertEqual(self.procs.pushes(), []); self.assertEqual(self.live_asked, [])
+
+    # S2: pause
+    def test_paused_a_ship_before_its_push_waits_and_one_past_it_goes_on(self):
+        self.go_ship(self.built(), state={"paused": True})
+        self.assertEqual(self.procs.calls, []); self.assertEqual(self.main(), self.m0)
+        self.assertTrue(self.line.startswith("idle"), self.line)
+        self.go_ship(self.at("deploying"), state={"paused": True}, gh={"list": gh_json(RUN_OK)})
+        self.assertEqual(self.it()["ship"]["stage"], "watching")
+    def test_a_pause_set_while_the_tick_ran_stops_the_push(self):
+        it = self.built()
+        db = FakeDB(items=[it])
+        def rest(method, path, params=None, body=None, prefer=None):
+            if method == "GET" and path == "factory_state" and (params or {}).get("select") == "paused":
+                db.state["paused"] = True                                     # the owner, just then
+            return db(method, path, params, body, prefer)
+        self.use(db, ReviewRouter(gh={"view": gh_json(OPEN_PR)}, real_push=True))
+        with mock.patch.object(ft, "rest", rest):
+            ft.tick()
+        self.assertEqual(self.procs.pushes(), []); self.assertEqual(self.main(), self.m0)
+        self.assertEqual((self.it()["status"], self.it()["ship"]), ("shipping", None))
+
+    # failures of GitHub and of the change
+    def test_a_push_to_main_that_fails_waits_uncounted_and_lands_later(self):
+        offline = FakeProc(rc=128, err="fatal: unable to access 'https://github.com/': Could not resolve host: github.com")
+        self.go_ship(self.built(), fail_push={":refs/heads/main": offline})
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["ship"], it["last_error"], it["step_started_at"]),
+                         ("shipping", 0, {}, fr.NOT_LIVE_YET, None))
+        self.assertEqual(self.main(), self.m0); self.assertIn("Could not resolve host", self.log_text() + self.line)
+        self.again(5)
+        self.assertEqual((self.main(), self.it()["ship"]["stage"]), (self.s, "deploying"))
+    def test_a_branch_that_cannot_be_deleted_is_no_error(self):
+        self.go_ship(self.built(), fail_push={":" + BRANCH: FakeProc(rc=1, err="error: unable to delete 'x'")})
+        self.assertEqual((self.main(), self.it()["ship"]["stage"]), (self.s, "deploying"))
+        self.assertNotIn("unable to delete", self.line + self.log_text()); self.assertNotIn("error", self.line)
+    def test_main_that_no_longer_fits_is_a_failed_round_and_the_next_round_takes_over_its_pull_request(self):
+        it = self.built({"README.md": "mine\n", "index.html": "x\n"}, auto=True)
+        self.move_main({"README.md": "theirs\n"})
+        self.go_ship(it)
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["last_error"], it["pr_url"], it["ship"], it["step_started_at"]),
+                         ("queued", 1, fr.MAIN_MOVED, PR_URL, None, None))
+        self.assertEqual((self.ref(), self.ship_ref()), (None, None)); self.assertEqual(self.procs.pushes(), [])
+        # The next round, built on main and reviewed: its push replaces S on the
+        # branch and the pull request still open there is taken over.
+        self.assertIsNone(fp.refresh_clone(ft))
+        sha = self.change({"README.md": "mine again\n"})
+        nxt = review_item(sha, review=fl.trim_review(good_review()), attempts=1)
+        self.go(nxt, real_push=True, gh={"create": FakeProc(rc=1, err='a pull request for branch "factory/11111111" '
+                                                                       'already exists'),
+                                         "view": lambda argv: gh_json(ours(self.branch()))})
+        it = self.it()
+        self.assertEqual((it["status"], it["pr_url"], it["commit_sha"]), ("reviewing", PR_URL, self.ship_ref()))
+        self.assertEqual(self.branch(), self.ship_ref())
+        (push,) = self.procs.pushes()
+        self.assertIn("--force-with-lease=%s:%s" % (BRANCH, self.s), push["argv"])
+    def test_a_second_failed_round_is_stuck_and_says_how_to_close_its_pull_request(self):
+        it = self.built({"README.md": "mine\n"}, attempts=1)
+        self.move_main({"README.md": "theirs\n"})
+        self.go_ship(it)
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["pr_url"]), ("stuck", 2, PR_URL))
+        self.assertEqual(it["last_error"], fr.MAIN_MOVED + fr.DROP_TO_CLOSE)
+
+    # checks: a ship commit made again
+    def at_checks(self, minutes=10):
+        return self.built(ship={"stage": "checks", "checks_at": iso(NOW - timedelta(minutes=minutes)), "tries": 1},
+                          step_started_at=iso(NOW - timedelta(minutes=4)))
+    def test_the_checks_stage(self):
+        rec = lambda m: {"stage": "checks", "checks_at": iso(NOW - timedelta(minutes=m)), "tries": 1}
+        for name, minutes, answer, view, status, ship, note in (
+                ("green on S", 10, gh_json(green()), "S", "shipping", dict(rec(10), stage="start"), None),
+                ("green, not S", 10, gh_json(green()), "other", "stuck", rec(10), fr.NOT_OURS),
+                ("red", 10, gh_json([check("test", "pass"), check("e2e", "fail")]), "S", "stuck", rec(10),
+                 "The tests on GitHub failed: e2e. Drop this item to close its pull request."),
+                ("pending", 10, gh_json([check("test", "pending")], rc=8), "S", "shipping", rec(10), None),
+                ("pending too long", 95, gh_json([check("test", "pending")], rc=8), "S", "stuck", rec(95),
+                 ft.CHECKS_DID_NOT_FINISH)):
+            with self.subTest(name=name):
+                it = self.at_checks(minutes)
+                view = lambda argv: gh_json(ours(self.s if name != "green, not S" else "d" * 40))
+                self.go_ship(it, gh={"checks": answer, "view": view})
+                it = self.it()
+                self.assertEqual((it["status"], it["ship"], it["last_error"]), (status, ship, note))
+                self.assertEqual(self.procs.pushes(), []); self.assertEqual(self.main(), self.m0)
+                if status == "shipping":                                        # at the start: no start time
+                    self.assertEqual(it["step_started_at"], None if name == "green on S" else iso(NOW))
+                (call,) = self.procs.gh_calls("checks")
+                self.assertEqual(call["argv"], [fr.GH, "pr", "checks", PR_URL, "--repo", "odrunner/wristlog", "--json",
+                                                "name,bucket"])
+                self.assertEqual(self.ref() is None, status == "stuck")
+
+    # deploying
+    def test_a_successful_publish_goes_on_to_watching(self):
+        runs = [{"status": "completed", "conclusion": "failure"}, {"status": "completed", "conclusion": "success"}]
+        self.go_ship(self.at("deploying"), gh={"list": gh_json(runs)})        # a re-run that passed counts
+        it = self.it()
+        self.assertEqual((it["ship"]["stage"], it["ship"]["deployed_at"], it["step_started_at"]),
+                         ("watching", iso(NOW), iso(NOW)))
+        self.assertEqual(self.live_asked, [])
+    def test_a_failed_publish_run_starts_the_undo(self):
+        for conclusion in ("failure", "cancelled"):
+            with self.subTest(conclusion=conclusion):
+                self.reset_origin()
+                with mock.patch.object(fr, "_start_undo", wraps=fr._start_undo) as undo:
+                    self.go_ship(self.at("deploying"), gh={"list": gh_json([{"status": "completed",
+                                                                              "conclusion": conclusion}])})
+                self.assertEqual(undo.call_args.args[3], fr.RUN_FAILED)
+                self.assertIs(undo.call_args.kwargs.get("automatic", True), True)
+                it = self.it()
+                self.assertEqual((it["status"], it["last_error"]),
+                                 ("stuck", "It went live but the site was not published: the publishing run did not "
+                                           "succeed. Undo is not built yet."))
+                self.assertEqual(self.main(), self.s); self.assertIsNotNone(self.ref())
+                self.assertIn(conclusion, self.line)
+    def test_no_publish_run_after_30_minutes_starts_the_undo(self):
+        for minutes, runs, status in ((20, [], "shipping"), (20, [{"status": "in_progress", "conclusion": ""}], "shipping"),
+                                      (31, [{"status": "in_progress", "conclusion": ""}], "stuck"), (31, [], "stuck")):
+            with self.subTest(minutes=minutes, runs=runs):
+                self.reset_origin()
+                self.go_ship(self.at("deploying", minutes_ago=minutes), gh={"list": gh_json(runs)})
+                it = self.it()
+                self.assertEqual(it["status"], status)
+                if status == "stuck":
+                    self.assertEqual(it["last_error"], fr.NOT_PUBLISHED.format(fr.RUN_MISSING))
+                else:
+                    self.assertEqual((it["ship"]["stage"], it["step_started_at"]), ("deploying", iso(NOW)))
+    def test_github_that_cannot_be_read_is_never_taken_for_a_failed_publish(self):
+        self.go_ship(self.at("deploying", minutes_ago=45), gh={"list": FakeProc(rc=1, err="HTTP 502")})
+        self.assertEqual((self.it()["status"], self.it()["ship"]["stage"]), ("shipping", "deploying"))
+        self.assertIn("502", self.line + self.log_text())
+
+    # watching: the live check
+    def test_a_passing_live_check_is_live(self):
+        self.go_ship(self.at("watching"))
+        it = self.it()
+        self.assertEqual((it["status"], it["last_error"], it["ship"]["stage"]), ("live", None, "done"))
+        self.assertEqual(it["ship"]["check"], {"ok": True, "at": iso(NOW), "failures": []})
+        self.assertEqual(self.live_asked, ["wristlog-v101"])
+    def test_one_failed_check_runs_again_and_a_second_starts_the_undo(self):
+        bad = {"ok": False, "failures": ["The feed did not render.", "The stats page did not render."]}
+        for second, status in ((LIVE_OK, "live"), (bad, "stuck")):
+            with self.subTest(status=status):
+                self.reset_origin()
+                self.live = [dict(bad), dict(second)]
+                self.go_ship(self.at("watching"))
+                it = self.it()
+                self.assertEqual((it["status"], it["ship"]["check"]),
+                                 ("shipping", {"ok": False, "at": iso(NOW), "failures": bad["failures"]}))
+                self.again(5)
+                it = self.it()
+                self.assertEqual(it["status"], status)
+                if status == "stuck":
+                    self.assertEqual(it["last_error"], "It went live but the site was not published: The feed did "
+                                                       "not render. Undo is not built yet.")
+    def test_the_new_version_not_served_yet_is_waited_out_for_15_minutes(self):
+        old = {"ok": False, "failures": ["The live site still serves wristlog-v100."]}
+        for minutes, recorded in ((5, False), (16, True)):
+            with self.subTest(minutes=minutes):
+                self.reset_origin()
+                self.live = [dict(old)]
+                self.go_ship(self.at("watching", minutes_ago=minutes))
+                it = self.it()
+                self.assertEqual(it["status"], "shipping")
+                self.assertEqual("check" in it["ship"], recorded)
+    def test_a_check_that_could_not_run_after_the_push_counts_as_a_failure(self):
+        self.live = [None, None]
+        self.go_ship(self.at("watching"))
+        self.assertEqual(self.it()["ship"]["check"], {"ok": False, "at": iso(NOW), "failures": []})
+        self.again(5)
+        self.assertEqual(self.it()["last_error"], fr.NOT_PUBLISHED.format(fr.CHECK_DID_NOT_RUN))
+
+    # kept from Phase 2
     def test_ship_and_close_go_on_while_no_agent_may_start(self):
         # Final wave, minor 3: a plan-limit wait, no Claude token, a refused sign-in.
         for case in ("backoff", "no token", "auth refused"):
             with self.subTest(case=case):
+                self.reset_origin()
                 state = {"backoff_until": iso(NOW + timedelta(hours=5))} if case != "no token" else {}
                 if case == "auth refused":
                     state["auth_ok"] = False
                 if case == "no token":
                     os.rename(self.path(".config/wrotate/claude-agent.env"), self.path("token-away"))
                 try:
-                    self.go(self.shipping(), state=state,
-                            gh={"merge": FakeProc(out="merged"),
-                                "view": [gh_json({"state": "OPEN", "mergeCommit": None}),
-                                         gh_json({"state": "MERGED", "mergeCommit": {"oid": MERGE_OID}})]})
-                    self.assertEqual(self.it()["status"], "live")
+                    self.go_ship(self.built(), state=state)
+                    self.assertEqual((self.main(), self.it()["ship"]["stage"]), (self.s, "deploying"))
                     self.go(dict(review_item("a" * 40, pr_url=PR_URL), status="dropped"), state=state,
                             gh={"close": FakeProc(out="closed")})
                     self.assertEqual((self.it()["status"], self.it()["pr_url"]), ("dropped", None))
@@ -6352,48 +6870,24 @@ class Ship(ReviewBase):
                 finally:
                     if case == "no token":
                         os.rename(self.path("token-away"), self.path(".config/wrotate/claude-agent.env"))
-    def test_a_paused_factory_closes_but_does_not_ship(self):
-        self.go(self.shipping(), state={"paused": True}, gh={"merge": FakeProc(out="merged")})
-        self.assertEqual(self.it()["status"], "shipping"); self.assertEqual(self.procs.gh_calls(), [])
-        self.assertTrue(self.line.startswith("idle"), self.line)
-        self.go(dict(review_item("a" * 40, pr_url=PR_URL), status="dropped"), state={"paused": True},
-                gh={"close": FakeProc(out="closed")})
-        self.assertEqual((self.it()["status"], self.it()["pr_url"]), ("dropped", None))
-    def test_a_merge_refused_for_the_sign_in_says_so(self):
-        # M7
-        for err in ("To get started with GitHub CLI, please run:  gh auth login", "HTTP 401: Bad credentials"):
-            with self.subTest(err=err):
-                self.go(self.shipping(), gh={"merge": FakeProc(rc=4, err=err),
-                                             "view": [gh_json({"state": "OPEN", "mergeCommit": None}), FakeProc(rc=4, err=err)]})
-                self.assertEqual((self.it()["status"], self.it()["last_error"]), ("ready", "The Mac is not signed in to GitHub."))
-    def test_a_failed_merge_goes_back_to_ready_with_a_plain_reason(self):
-        self.go(self.shipping(), gh={"merge": FakeProc(rc=1, err="X Pull request is not mergeable: the merge commit cannot be cleanly created"),
-                                     "view": [gh_json({"state": "OPEN", "mergeCommit": None}),
-                                              gh_json({"state": "OPEN", "mergeCommit": None})]})
-        it = self.it()
-        self.assertEqual((it["status"], it["step_started_at"], it["last_error"]), ("ready", None, fr.NOT_MERGED))
-        self.assertIn("cleanly created", self.line)
-    def test_a_merge_that_went_through_anyway_is_live(self):
-        self.go(self.shipping(), gh={"merge": FakeProc(rc=1, err="already merged"),
-                                     "view": [gh_json({"state": "OPEN", "mergeCommit": None}),
-                                              gh_json({"state": "MERGED", "mergeCommit": {"oid": MERGE_OID}})]})
-        self.assertEqual((self.it()["status"], self.it()["commit_sha"]), ("live", MERGE_OID))
     def test_undo_goes_back_to_live(self):
-        # Final wave, I3 (R29): the change is merged and live; Undo is not built yet.
-        self.go(self.shipping(plan=dict(good_plan(), undo=True)))
+        # Final wave, I3 (R29): the change is merged and live; Undo is not built yet (Task 5).
+        self.go(dict(review_item("a" * 40, pr_url=PR_URL), status="shipping", plan=dict(good_plan(), undo=True)))
         it = self.it()
         self.assertEqual((it["status"], it["last_error"], it["step_started_at"]), ("live", "Undo is not built yet.", None))
         self.assertEqual(fr.UNDO_LATER, "Undo is not built yet.")
         self.assertEqual(self.procs.gh_calls(), [])
-    def test_no_pull_request_or_commit_to_merge_is_stuck(self):
-        for it in (self.shipping(pr_url=None), self.shipping(pr_url="https://github.com/evil/x/pull/2"),
-                   self.shipping(sha="--admin")):
+    def test_no_pull_request_or_commit_to_put_live_is_stuck(self):
+        for it in (dict(review_item("a" * 40), status="shipping"),
+                   dict(review_item("a" * 40, pr_url="https://github.com/evil/x/pull/2"), status="shipping"),
+                   dict(review_item("--admin", pr_url=PR_URL), status="shipping")):
             with self.subTest(it=(it["pr_url"], it["commit_sha"])):
                 self.go(it)
                 self.assertEqual(self.it()["status"], "stuck"); self.assertEqual(self.procs.gh_calls(), [])
-    def test_a_ship_already_under_way_is_not_started_twice(self):
-        self.go(self.shipping(step_started_at=iso(NOW - timedelta(minutes=2))))
-        self.assertEqual(self.procs.gh_calls(), []); self.assertEqual(self.it()["status"], "shipping")
+    def test_a_ship_past_its_push_with_no_commit_on_record_is_stuck(self):
+        self.go(dict(review_item("a" * 40, pr_url=PR_URL), status="shipping", ship={"stage": "deploying"}))
+        self.assertEqual((self.it()["status"], self.it()["last_error"]), ("stuck", fr.LOST_TRACK))
+        self.assertEqual(self.procs.calls, [])
 
 
 class ClosePr(ReviewBase):
