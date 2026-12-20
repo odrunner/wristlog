@@ -931,6 +931,8 @@ NOT_LIVE_YET = "GitHub could not be reached to put this live; trying again."
 GITHUB_UNREACHABLE = "GitHub could not be reached; waiting."
 NOT_SIGNED_IN = "The Mac is not signed in to GitHub."
 PUSH_REFUSED = "GitHub would not take this change six times today; tap Ship to try again."
+SIGNED_OUT_READY = "The Mac is not signed in to GitHub; sign in, then tap Ship."
+SHIP_UNRECORDED = "The Mac could not record a failed try to put this live; it needs a look."
 # gh's words, and git's for a push, when the GitHub login is missing or refused.
 SIGNED_OUT_RE = re.compile(r"gh auth login|not logged in|HTTP 401|Bad credentials|authentication"
                            r"|could not read Username|Invalid username or password", re.I)
@@ -970,13 +972,18 @@ def _ship_patch(t, item_id: str, fields: dict):
     return _patch(t, item_id, {"status": "eq.shipping"}, fields)
 
 
-def _switches(t) -> dict:
+def _switches(t):
     """The owner's switches, read again just before a push: a pause set since
     the tick began stops it (S2), and so does the self-ship switch turned off
     for a ship that had no tap (D4). The whole row, so a column not there yet
-    reads as off. An unreadable state raises: nothing is pushed."""
-    state = (t.rest("GET", "factory_state", {"id": "eq.1"}) or [{}])[0]
-    return state if isinstance(state, dict) else {}
+    reads as off. None when the row cannot be read or is not there: that
+    counts as paused, so nothing is pushed (fail closed)."""
+    try:
+        rows = t.rest("GET", "factory_state", {"id": "eq.1"})
+    except Exception:
+        return None
+    state = rows[0] if isinstance(rows, list) and rows else None
+    return state if isinstance(state, dict) else None
 
 
 def _hold(t, item: dict, now, note, key: str, detail: str, ship=None, stage: str = "start") -> ShipWaits:
@@ -1052,12 +1059,14 @@ def _ship_start(item: dict, ship: dict, now, t, others, cache=None) -> str:
         if tip == ship.get("sha"):
             return _to_deploying(t, item, ship, now, "an earlier push to main had gone through")
         if not seen:
-            return _hold(t, item, now, NOT_LIVE_YET, "github", "could not tell whether an earlier push to main went "
-                                                               "through: the pull request could not be read: "
-                                                               + _said(r, t))
+            # Never counted back to ready: the push may have landed.
+            said = _said(r, t)
+            return _hold(t, item, now, NOT_SIGNED_IN if SIGNED_OUT_RE.search(said) else NOT_LIVE_YET, "github",
+                         "could not tell whether an earlier push to main went through: the pull request could not "
+                         "be read: " + said)
         ship = _unclaimed(ship)                  # main is not S and GitHub says not merged: it never landed
     elif not seen:
-        return _hold(t, item, now, GITHUB_UNREACHABLE, "github", "the pull request could not be read: " + _said(r, t))
+        return _gh_failed(t, item, now, r, "the pull request could not be read: ")
     if any(_in_flight(o) for o in others if o.get("id") != item_id):
         return _hold(t, item, now, OTHER_IN_FLIGHT, "flight", "another change is going live", ship=ship)
     if cache is not None and "baseline" in cache:
@@ -1103,6 +1112,9 @@ def _make_and_go(t, item: dict, ship: dict, now, push: bool) -> str:
         if line is not None:
             return line
     switches = _switches(t)
+    if switches is None:
+        return _hold(t, item, now, None, "paused", "the factory's state could not be read; counted as paused",
+                     ship=ship)
     if switches.get("paused"):
         return _hold(t, item, now, None, "paused", "the factory was paused", ship=ship)
     if ship.get("auto") and switches.get("auto_ship") is not True:
@@ -1123,32 +1135,50 @@ def _needs_tap(t, item: dict, lane: str, why: str) -> str:
 
 def _checks_before_push(t, item: dict, ship: dict, now, new: str):
     """None when GitHub's checks on the pull request read as passed and its
-    head is S (`new`); else the step's line: still running or none yet ->
-    the checks stage; red -> stuck; merged -> as the start stage; GitHub
-    unreadable -> hold."""
+    head is S (`new`) both before and after they were read (gh pr checks
+    reads the checks of the head at that moment); else the step's line:
+    still running or none yet -> the checks stage; red, or a head that is
+    not S -> stuck; merged -> as the start stage; GitHub unreadable -> hold."""
     item_id, url = item["id"], item["pr_url"]
+    line = _head_is(t, item, ship, now, new, "before")
+    if line is not None:
+        return line
     verdict, names, r = _read_checks(t, url)
     if verdict == "fail":
         note = fb._note(CHECKS_RED + ", ".join(names) + "." + DROP_TO_CLOSE, t)
         return _ship_stuck(t, item, note, "its checks are red")
     if verdict == "unreadable":
-        return _hold(t, item, now, GITHUB_UNREACHABLE, "github", "gh could not read the checks: " + _said(r, t),
-                     ship=ship)
+        return _gh_failed(t, item, now, r, "gh could not read the checks: ", ship=ship)
     if verdict != "pass":
         record = dict(_unclaimed(ship), stage="checks", checks_at=t._iso(now))
         saved = _ship_patch(t, item_id, {"ship": record, "step_started_at": t._iso(now), "last_error": None})
         return f"ship {item_id}: " + ("start -> checks, its checks have not passed" if saved
                                       else "checks not passed, but its status changed meanwhile")
-    seen, r = _pr_read(t, url, PR_FIELDS, t.factory_dir())
+    return _head_is(t, item, ship, now, new, "after")
+
+
+def _head_is(t, item: dict, ship: dict, now, new: str, when: str):
+    """None when the pull request is the factory's, open, with S (`new`) as
+    its head; else the step's line."""
+    seen, r = _pr_read(t, item["pr_url"], PR_FIELDS, t.factory_dir())
     oid = merge_commit(seen)
     if oid:
         return _merged(t, item, ship, now, oid, "its pull request reads merged")
     if not seen:
-        return _hold(t, item, now, GITHUB_UNREACHABLE, "github", "green, but gh could not read the pull request: "
-                                                                 + _said(r, t), ship=ship)
+        return _gh_failed(t, item, now, r, f"gh could not read the pull request {when} its checks: ", ship=ship)
     if not is_ours(seen, new):
-        return _ship_stuck(t, item, NOT_OURS, "green, but not the change built")
+        return _ship_stuck(t, item, NOT_OURS, f"{when} its checks, not the change built")
     return None
+
+
+def _gh_failed(t, item: dict, now, r: dict, detail: str, ship=None, stage: str = "start") -> str:
+    """A gh read before the push failed. Signed out: said so and counted as
+    a failed try to put it live (_counted_hold); anything else is GitHub's
+    trouble, held uncounted."""
+    said = _said(r, t)
+    if SIGNED_OUT_RE.search(said):
+        return _counted_hold(t, item, now, NOT_SIGNED_IN, detail + said, ship, True, stage)
+    return _hold(t, item, now, GITHUB_UNREACHABLE, "github", detail + said, ship=ship, stage=stage)
 
 
 def _push_main(t, item: dict, ship: dict, now, new: str, main: str, stamped) -> str:
@@ -1191,17 +1221,26 @@ def _push_failed(t, item: dict, ship: dict, now, err: str) -> str:
     or a rule on main, not the change. Held, and counted at most once an
     hour (when the hold's log line fires) in a count of its own; the sixth,
     or a count that cannot be written, sends it back to ready for a tap."""
-    note = NOT_SIGNED_IN if SIGNED_OUT_RE.search(err) else NOT_LIVE_YET
-    held = _hold(t, item, now, note, "push", "the push to main failed: " + err, ship=ship)
+    signed_out = bool(SIGNED_OUT_RE.search(err))
+    return _counted_hold(t, item, now, NOT_SIGNED_IN if signed_out else NOT_LIVE_YET,
+                         "the push to main failed: " + err, ship, signed_out)
+
+
+def _counted_hold(t, item: dict, now, note: str, detail: str, ship, signed_out: bool, stage: str = "start") -> str:
+    """A failed try to put it live that is GitHub's or its login's, not the
+    change's: held, and counted at most once an hour per item (when the
+    hold's log line fires) in a count of its own. The sixth, or a count that
+    cannot be written, sends it back to ready for a tap, saying why."""
+    held = _hold(t, item, now, note, "push", detail, ship=ship, stage=stage)
     if not held:                                 # this hour's failure is already counted
         return held
     count = fb._machine_count(t, item["id"], kind="github-ship")
     if count is not None and count < fb.MACHINE_LIMIT:
         return held
-    saved = _ship_patch(t, item["id"], {"status": "ready", "ship": None, "step_started_at": None,
-                                        "last_error": PUSH_REFUSED if count is not None else fb.MACHINE_UNRECORDED})
-    why = "the count could not be written" if count is None else f"the push to main failed {fb.MACHINE_LIMIT} times today"
-    return f"ship {item['id']}: " + (f"shipping -> ready, {why}: {fb._note(err, t)[:200]}" if saved
+    last = SHIP_UNRECORDED if count is None else (SIGNED_OUT_READY if signed_out else PUSH_REFUSED)
+    saved = _ship_patch(t, item["id"], {"status": "ready", "ship": None, "step_started_at": None, "last_error": last})
+    why = "the count could not be written" if count is None else f"it failed in {fb.MACHINE_LIMIT} hours today"
+    return f"ship {item['id']}: " + (f"shipping -> ready, {why}: {fb._note(detail, t)[:200]}" if saved
                                      else "not sent back, its status changed meanwhile")
 
 
@@ -1282,12 +1321,16 @@ def _ship_checks(item: dict, ship: dict, now, t) -> str:
     if verdict == "fail":
         note = fb._note(CHECKS_RED + ", ".join(names) + "." + DROP_TO_CLOSE, t)
         return _ship_stuck(t, item, note, "its checks went red")
+    if verdict == "unreadable" and SIGNED_OUT_RE.search(_said(r, t)):
+        return _gh_failed(t, item, now, r, "gh could not read the checks: ", stage="checks")
     if verdict == "pass":
         seen, r = _pr_read(t, url, PR_FIELDS, t.factory_dir())
         oid = merge_commit(seen)
         if oid:
             return _merged(t, item, ship, now, oid, "its pull request reads merged")
         if not seen:
+            if SIGNED_OUT_RE.search(_said(r, t)):
+                return _gh_failed(t, item, now, r, "green, but gh could not read the pull request: ", stage="checks")
             return _hold(t, item, now, None, "checks", "green, but gh could not read the pull request: "
                                                        + _said(r, t), stage="checks")
         if not is_ours(seen, item.get("commit_sha")):

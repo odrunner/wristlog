@@ -6470,8 +6470,9 @@ class Ship(ReviewBase):
 
     def answers(self, gh):
         """gh's answers: unless told otherwise the pull request is open with the
-        item's commit as its head, and its checks are green."""
-        head = lambda argv: gh_json(ours(self.db.item(UID)["commit_sha"]))
+        head of the factory's branch on the origin as its head, and its checks
+        are green."""
+        head = lambda argv: gh_json(ours(self.branch()))
         return dict({"view": head, "checks": gh_json(green())}, **(gh or {}))
 
     def go_ship(self, it, gh=None, more=(), state=None, **router):
@@ -6680,10 +6681,30 @@ class Ship(ReviewBase):
         def checks(argv):
             order.append("checks")
             return gh_json(green())
-        self.go_ship(self.built(), gh={"checks": checks},
+        def view(argv):
+            order.append("head" if "headRefOid" in argv[-1] else "merged?")
+            return gh_json(ours(self.branch()))
+        self.go_ship(self.built(), gh={"checks": checks, "view": view},
                      on_push=lambda argv: order.append("push " + argv[-1].split(":")[-1]))
-        self.assertEqual(order, ["checks", "push refs/heads/main", "push " + BRANCH])
+        # Fix round 2, minor 1: the head is S before and after the checks are read.
+        self.assertEqual(order, ["merged?", "head", "checks", "head", "push refs/heads/main", "push " + BRANCH])
         self.assertEqual(self.main(), self.s)
+    def test_a_head_that_moved_while_the_checks_were_read_pushes_nothing(self):
+        heads = []
+        def view(argv):
+            heads.append(argv)
+            return gh_json(ours(self.s if len(heads) < 3 else "d" * 40))
+        self.go_ship(self.built(), gh={"view": view})
+        self.assertEqual(len(heads), 3)
+        self.assertEqual((self.it()["status"], self.it()["last_error"]), ("stuck", fr.NOT_OURS))
+        self.assertEqual(self.procs.pushes(":refs/heads/main"), []); self.assertEqual(self.main(), self.m0)
+    def test_a_branch_whose_head_is_not_the_commit_on_record_pushes_nothing(self):
+        # Fix round 2, minor 4: the database and GitHub disagree about the head.
+        it = self.built()
+        self.git("update-ref", BRANCH, self.m0, cwd=self.origin)
+        self.go_ship(it)
+        self.assertEqual((self.it()["status"], self.it()["last_error"]), ("stuck", fr.NOT_OURS))
+        self.assertEqual(self.procs.pushes(":refs/heads/main"), []); self.assertEqual(self.main(), self.m0)
 
     # Review Focus 2: the tick dies right after the push
     def pushed(self, minutes=3):
@@ -6829,7 +6850,7 @@ class Ship(ReviewBase):
         self.assertEqual((self.it()["ship"]["pushing"], self.it()["last_error"]), (True, fr.NOT_LIVE_YET))
         self.assertEqual([c for c in self.item_patches() if c[2].get("id") == "eq." + UID2], [])
         self.assertEqual(len(self.procs.pushes(":refs/heads/main")), 1)
-        self.assertEqual(len(self.procs.gh_calls("view")), 2)                  # the item's own two reads
+        self.assertEqual(len(self.procs.gh_calls("view")), 3)                  # the item's own three reads
     def test_a_push_refused_for_a_moved_main_ends_the_ships_of_the_tick_too(self):
         it, moved = self.built(), []
         real = fr.make_ship_commit
@@ -6899,6 +6920,18 @@ class Ship(ReviewBase):
         with open(self.path(".local/share/wrotate-factory/machine-failures.json")) as fh:
             self.assertEqual(json.load(fh)["counts"], {"github-ship:" + UID: 6})
         self.assertEqual(fr.PUSH_REFUSED, "GitHub would not take this change six times today; tap Ship to try again.")
+    def test_six_push_refusals_ending_with_the_sign_in_say_so(self):
+        signed_out = {self.PUSH_MAIN: FakeProc(rc=128, err="fatal: could not read Username for 'https://github.com': "
+                                                            "terminal prompts disabled")}
+        for n in range(6):
+            if os.path.exists(self.push_marker()):
+                old = time.time() - 3700
+                os.utime(self.push_marker(), (old, old))
+            if n == 0:
+                self.go_ship(self.built(), fail_push=signed_out)
+            else:
+                self.again(5 * n, fail_push=signed_out)
+        self.assertEqual((self.it()["status"], self.it()["last_error"]), ("ready", fr.SIGNED_OUT_READY))
     def test_a_push_to_main_failing_within_the_hour_counts_once(self):
         offline = {self.PUSH_MAIN: FakeProc(rc=128, err="fatal: unable to access: Could not resolve host: github.com")}
         self.go_ship(self.built(), fail_push=offline)
@@ -6907,6 +6940,99 @@ class Ship(ReviewBase):
         self.assertEqual((self.it()["status"], self.it()["last_error"]), ("shipping", fr.NOT_LIVE_YET))
         with open(self.path(".local/share/wrotate-factory/machine-failures.json")) as fh:
             self.assertEqual(json.load(fh)["counts"], {"github-ship:" + UID: 1})
+
+    # Fix round 2, important 1: gh itself signed out before the push
+    SIGNED_OUT = FakeProc(rc=4, err="To get started with GitHub CLI, please run:  gh auth login")
+    def test_a_signed_out_gh_says_so_before_the_push(self):
+        for name in ("start", "head before the push", "checks"):
+            with self.subTest(name=name):
+                self.reset_origin()
+                if name == "start":
+                    gh = {"view": self.SIGNED_OUT}
+                elif name == "checks":
+                    gh = {"checks": self.SIGNED_OUT}
+                else:
+                    gh = {"view": [gh_json(OPEN_PR), self.SIGNED_OUT]}
+                self.go_ship(self.built(), gh=gh)
+                it = self.it()
+                self.assertEqual((it["status"], it["last_error"]), ("shipping", fr.NOT_SIGNED_IN))
+                self.assertEqual(self.procs.pushes(), []); self.assertEqual(self.main(), self.m0)
+    def test_a_signed_out_gh_in_six_separate_hours_goes_back_for_a_tap(self):
+        seen = []
+        for n in range(6):
+            if os.path.exists(self.push_marker()):
+                old = time.time() - 3700
+                os.utime(self.push_marker(), (old, old))
+            if n == 0:
+                self.go_ship(self.built(), gh={"view": self.SIGNED_OUT})
+            else:
+                self.again(5 * n, gh={"view": self.SIGNED_OUT})
+            seen.append((self.it()["status"], self.it()["last_error"]))
+        self.assertEqual(seen[:5], [("shipping", fr.NOT_SIGNED_IN)] * 5)
+        self.assertEqual(seen[5], ("ready", fr.SIGNED_OUT_READY))
+        self.assertEqual(self.it()["ship"], None); self.assertEqual(self.procs.pushes(), [])
+        with open(self.path(".local/share/wrotate-factory/machine-failures.json")) as fh:
+            self.assertEqual(json.load(fh)["counts"], {"github-ship:" + UID: 6})
+        self.assertEqual(fr.SIGNED_OUT_READY, "The Mac is not signed in to GitHub; sign in, then tap Ship.")
+    def test_a_signed_out_gh_while_waiting_for_the_checks_says_so(self):
+        it = self.built(ship={"stage": "checks", "checks_at": iso(NOW - timedelta(minutes=10)), "tries": 1},
+                        step_started_at=iso(NOW - timedelta(minutes=4)))
+        self.go_ship(it, gh={"checks": self.SIGNED_OUT})
+        it = self.it()
+        self.assertEqual((it["status"], it["ship"]["stage"], it["last_error"]), ("shipping", "checks", fr.NOT_SIGNED_IN))
+    def test_a_signed_out_gh_with_a_claimed_push_says_so_and_keeps_its_mark(self):
+        self.go_ship(self.pushed(), gh={"view": self.SIGNED_OUT})
+        it = self.it()
+        self.assertEqual((it["status"], it["ship"]["pushing"], it["last_error"]), ("shipping", True, fr.NOT_SIGNED_IN))
+        self.assertEqual(self.procs.pushes(), [])
+    def test_a_push_count_that_cannot_be_saved_says_so_plainly(self):
+        os.makedirs(self.path(".local/share/wrotate-factory/machine-failures.json.tmp"))
+        refused = {self.PUSH_MAIN: FakeProc(rc=1, err="! [remote rejected] main -> main (protected branch hook declined)")}
+        self.go_ship(self.built(), fail_push=refused)
+        self.assertEqual((self.it()["status"], self.it()["last_error"]), ("ready", fr.SHIP_UNRECORDED))
+        self.assertEqual(fr.SHIP_UNRECORDED, "The Mac could not record a failed try to put this live; it needs a look.")
+
+    # Fix round 2: the owner's switches that cannot be read count as paused
+    def test_a_state_row_that_is_empty_or_unreadable_pushes_nothing(self):
+        for name in ("empty", "unreadable"):
+            with self.subTest(name=name):
+                self.reset_origin()
+                it = self.built()
+                db, reads = FakeDB(items=[it]), []
+                def rest(method, path, params=None, body=None, prefer=None):
+                    if method == "GET" and path == "factory_state":
+                        reads.append(1)
+                        if len(reads) == 2:                                      # the read before the push
+                            if name == "empty":
+                                return []
+                            raise RuntimeError("GET factory_state: HTTP 500")
+                    return db(method, path, params, body, prefer)
+                self.use(db, ReviewRouter(gh=self.answers({}), real_push=True))
+                with mock.patch.object(ft, "rest", rest):
+                    ft.tick()
+                self.assertEqual(self.procs.pushes(), []); self.assertEqual(self.main(), self.m0)
+                self.assertEqual((self.it()["status"], self.it()["ship"]), ("shipping", None))
+                self.assertEqual(len(self.procs.gh_calls("checks")), 1)          # it got as far as the push
+    def test_a_ship_past_its_push_goes_on_with_an_empty_state(self):
+        db = FakeDB(items=[self.at("deploying")])
+        def rest(method, path, params=None, body=None, prefer=None):
+            if method == "GET" and path == "factory_state":
+                return []
+            return db(method, path, params, body, prefer)
+        self.use(db, ReviewRouter(gh=self.answers({"list": gh_json(RUN_OK)}), real_push=True))
+        with mock.patch.object(ft, "rest", rest):
+            ft.tick()
+        self.assertEqual(self.it()["ship"]["stage"], "watching")
+
+    # Fix round 2, minor 2: a start with a claimed push is treated as past the start
+    def test_a_hold_with_a_claimed_push_lets_no_agent_start(self):
+        planned = []
+        it = self.pushed()
+        with mock.patch.object(fr, "PUSH_URL", "file://" + self.path("nowhere")), \
+                mock.patch.object(fp, "do_plan", lambda i, now, t, **kw: planned.append(i["id"]) or "plan"):
+            self.go_ship(it, more=[plan_item(id=UID2)])
+        self.assertEqual((self.it()["ship"]["pushing"], self.it()["last_error"]), (True, fr.NOT_LIVE_YET))
+        self.assertEqual(planned, [])
 
     # Fix round 1, minors
     def test_a_pull_request_merged_by_hand_does_not_count_as_self_shipped(self):

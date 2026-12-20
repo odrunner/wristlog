@@ -776,10 +776,12 @@ def _tick_locked(now: datetime) -> str:
                     # A push to main was claimed: the tick's snapshot of the
                     # items no longer shows it, so no other ship goes on.
                     can = (can & fl.NO_AGENT) - {"ship"}
-                elif fl.ship_stage(found) != "start":
+                elif fl.ship_stage(found) != "start" or (isinstance(found.get("ship"), dict)
+                                                         and found["ship"].get("pushing")):
                     # Only a hold at the start hands the tick to an agent: a ship
-                    # waiting for its checks, its publish or the live check is
-                    # watched again next tick, not after a long build.
+                    # waiting for its checks, its publish or the live check, or
+                    # one whose claimed push may be on main, is watched again
+                    # next tick, not after a long build.
                     can = can & fl.NO_AGENT
             else:
                 return line
