@@ -7732,10 +7732,13 @@ class Undo(ShipBase):
                     if name.startswith("undo-mail-"):                          # one email an item: a new item here
                         os.remove(self.path(".local/share/wrotate-factory/" + name))
                 it = self.failing() if who == "automatic" else self.live_item()
+                self.git("update-ref", "refs/factory/" + UID, self.s, cwd=self.clone)
+                self.git("update-ref", "refs/factory-ship/" + UID, self.s, cwd=self.clone)
                 on_top = self.move_main({"index.html": "<p>wear count: 4</p>\n" + APP_LINE})
                 self.live = [dict(BAD)]
                 self.go_ship(it)
                 it = self.it()
+                self.assertEqual((self.ref(), self.ship_ref()), (None, None))  # ruling 7: stuck is an end
                 self.assertEqual((it["status"], it["last_error"], it["pr_url"]),
                                  ("stuck", "This could not be undone by itself: main changed on top of it.", None))
                 self.assertEqual(fr.UNDO_CONFLICT, "This could not be undone by itself: main changed on top of it.")
