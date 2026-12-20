@@ -19,8 +19,9 @@ def agent_env(home: str, token: str) -> dict[str, str]:
 
 
 # The tools each role is offered (--tools is the whole set, not a permission
-# rule). Only the planner exists in Phase 1; an unknown role is an error.
-ROLE_TOOLS = {"planner": "Read,Glob,Grep,Write"}
+# rule); an unknown role is an error. The reviewer is started exactly like
+# the planner (design R7: no Bash); the builder has builder_argv below.
+ROLE_TOOLS = {"planner": "Read,Glob,Grep,Write", "reviewer": "Read,Glob,Grep,Write"}
 AGENT_MODEL = "claude-fable-5-2"
 
 

@@ -1181,7 +1181,7 @@ class AgentArgv(unittest.TestCase):
         argv = fl.agent_argv("planner", "c", "s", model="other-model")
         self.assertEqual(argv[argv.index("--model") + 1], "other-model")
     def test_unknown_role(self):
-        for role in ("builder", "reviewer", "", "Planner"):
+        for role in ("builder", "", "Planner"):
             with self.subTest(role=role), self.assertRaises(ValueError):
                 fl.agent_argv(role, "c", "s")
 
@@ -1537,8 +1537,8 @@ class TickBase(unittest.TestCase):
 
 
 class Capabilities(unittest.TestCase):
-    def test_the_tick_can_recover_plan_and_build(self):
-        self.assertEqual(ft.CAN, frozenset({"recover", "plan", "build"}))
+    def test_the_tick_can_do_every_step(self):
+        self.assertEqual(ft.CAN, frozenset({"recover", "plan", "build", "review", "ship", "close"}))
 
 
 class IdleTick(TickBase):
@@ -1555,13 +1555,15 @@ class IdleTick(TickBase):
         self.assertIsNotNone(self.db.state["heartbeat_at"])
         self.assertEqual(self.log_text(), "")
         self.assertFalse(os.path.exists(self.path(".local/share/wrotate-factory/tick.lock")))
-    def test_three_reads(self):
+    def test_four_reads(self):
         ft.tick()
         gets = [(c[1], c[2]) for c in self.db.calls if c[0] == "GET"]
-        self.assertEqual(len(gets), 3)
+        self.assertEqual(len(gets), 4)
         self.assertIn(("factory_state", {"id": "eq.1"}), gets)
-        items = [p for t, p in gets if t == "factory_items"][0]
-        self.assertEqual(items["status"], "not.in.(live,dropped,stuck)")
+        items = [p for t, p in gets if t == "factory_items"]
+        self.assertEqual(items[0]["status"], "not.in.(live,dropped,stuck)")
+        # Dropped items with a pull request, for the close step.
+        self.assertEqual(items[1], {"status": "eq.dropped", "pr_url": "not.is.null", "order": "created_at"})
         runs = [p for t, p in gets if t == "factory_runs"][0]
         # 10:00 Pacific on Dec 18: today started at 08:00 UTC.
         self.assertEqual(fl._parse_iso(runs["started_at"][len("gte."):]),
@@ -4371,6 +4373,628 @@ class BuilderSettings(unittest.TestCase):
     def test_no_rule_for_a_git_pointer_file(self):
         # A builder's folder is a standalone clone; .git is a directory (R1, R17).
         self.assertNotIn("Edit(.git)", self.deny())
+
+
+# ---------------------------------------------------------------- the review, the pull request, checks, ship, close
+import factory_review as fr
+
+REVIEW_REL = ".local/share/wrotate-factory/review"
+PR_URL = "https://github.com/odrunner/wristlog/pull/123"
+ITEM_TEXT = "OWNER-RAW-TEXT please show the wear count"
+OWNER_NOTE = "OWNER-NOTE-TEXT keep it small"
+MERGE_OID = "c" * 40
+PUSH_ARGS = ["-c", "credential.helper=", "-c", "credential.helper=!/opt/homebrew/bin/gh auth git-credential", "push",
+             "https://github.com/odrunner/wristlog.git"]
+
+
+def gh_json(obj, rc=0, err=""):
+    return FakeProc(out=json.dumps(obj), rc=rc, err=err)
+
+
+class ReviewRouter(FakePopen):
+    """git runs for real except push (recorded, answered with push_rc); gh is
+    answered from `gh` (subcommand -> a FakeProc or a list of them; none = a
+    failure); claude gets the next proc, told its folder. The text of every
+    file handed to gh is kept as it was when gh was started."""
+    def __init__(self, *procs, gh=None, push_rc=0, push_err=""):
+        super().__init__(*procs)
+        self.gh, self.push_rc, self.push_err = dict(gh or {}), push_rc, push_err
+        self.files_to_gh = []
+
+    def __call__(self, argv, env, cwd):
+        if argv[0] == "git":
+            self.calls.append({"argv": list(argv), "env": dict(env), "cwd": cwd})
+            if "push" in argv:
+                return FakeProc(rc=self.push_rc, err=self.push_err)
+            return REAL_POPEN(argv, env, cwd)
+        if argv[0] == fr.GH:
+            self.calls.append({"argv": list(argv), "env": dict(env), "cwd": cwd})
+            for i, a in enumerate(argv[:-1]):
+                if a == "--body-file":
+                    with open(argv[i + 1]) as fh:
+                        self.files_to_gh.append(fh.read())
+            answer = self.gh.get(argv[2])
+            if isinstance(answer, list):
+                return answer.pop(0) if answer else FakeProc(rc=1, err="no answer left")
+            return answer or FakeProc(rc=1, err="no answer")
+        proc = super().__call__(argv, env, cwd)
+        proc.cwd = cwd
+        return proc
+
+    def gh_calls(self, sub=None):
+        return [c for c in self.calls if c["argv"][0] == fr.GH and (sub is None or c["argv"][2] == sub)]
+
+    def pushes(self):
+        return [c for c in self.calls if c["argv"][0] == "git" and "push" in c["argv"]]
+
+
+class ReviewerProc(FakeProc):
+    """A reviewer run: writes `review` (a dict as JSON, a string as it is,
+    None = nothing) to the Out: path of its prompt; keeps what it was shown."""
+    def __init__(self, review=None, out=OK_OUT, **kw):
+        super().__init__(out=out, **kw)
+        self.review, self.shown = review, {}
+
+    def communicate(self, input=None, timeout=None):
+        if not self.hang and input is not None:
+            paths = dict(re.findall(r"^(Out|Diff|Files): (.*)$", input, re.M))
+            self.shown = {"tree": sorted(os.listdir(self.cwd)), "paths": paths}
+            with open(os.path.join(self.cwd, "index.html")) as fh:
+                self.shown["index"] = fh.read()
+            for k in ("Diff", "Files"):
+                with open(paths[k]) as fh:
+                    self.shown[k] = fh.read()
+            if self.review is not None:
+                with open(paths["Out"], "w") as fh:
+                    fh.write(self.review if isinstance(self.review, str) else json.dumps(self.review))
+        return FakeProc.communicate(self, input, timeout)
+
+
+def review_item(sha, **over):
+    r = dict(item(UID, "reviewing"), text=ITEM_TEXT, owner_note=OWNER_NOTE, plan=good_plan(), lane="auto",
+             commit_sha=sha, branch="factory/11111111", pr_url=None, review=None)
+    r.update(over)
+    return r
+
+
+class ReviewBase(TickBase):
+    """The tick with real git (an origin on disk, the trusted clone made from
+    it, the runner's commit at refs/factory/<id>); claude, gh, push and the
+    database faked."""
+    def setUp(self):
+        super().setUp()
+        self.prompt = self.write(".local/share/wrotate-factory/prompts/reviewer.md",
+                                 "Item: [__ITEM_TEXT__]\nPlan: __PLAN__\nIn: __WORKDIR__\nOut: __OUT__\n"
+                                 "Diff: __DIFF__\nFiles: __FILES__\n")
+        self.git_env = {"PATH": fl.AGENT_PATH, "HOME": self.home, "GIT_CONFIG_GLOBAL": "/dev/null",
+                        "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+                        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+        self.origin = self.path("origin")
+        self.git("init", "-q", "-b", "main", self.origin)
+        for rel, text in (("README.md", "one\n"), ("index.html", "<p>wear count</p>\n"), (".gitignore", "node_modules/\n")):
+            writes({rel: text})(self.origin)
+            self.git("add", rel, cwd=self.origin)
+            self.git("commit", "-q", "-m", "add " + rel, cwd=self.origin)
+        p = mock.patch.object(fp, "CLONE_URL", "file://" + self.origin)
+        p.start(); self.addCleanup(p.stop)
+        self.use(FakeDB(), ReviewRouter())
+        self.assertIsNone(fp.refresh_clone(ft))
+        self.clone = self.path(CLONE_REL)
+        self.base = self.git("rev-parse", "HEAD", cwd=self.clone)
+        self.tree = os.path.join(os.path.realpath(self.path(REVIEW_REL)), UID)
+
+    def git(self, *args, cwd=None, input=None, env=None):
+        return subprocess.run(["git"] + list(args), cwd=cwd, env=env or self.git_env, check=True, input=input,
+                              capture_output=True, text=True).stdout.strip()
+
+    def change(self, files, deletes=(), ref=True):
+        """The runner's commit of a change on the clone's HEAD (as do_build leaves it)."""
+        index = self.path("tmp-index")
+        env = dict(self.git_env, GIT_INDEX_FILE=index)
+        self.git("read-tree", "HEAD", cwd=self.clone, env=env)
+        for rel, text in files.items():
+            blob = self.git("hash-object", "-w", "--stdin", cwd=self.clone, input=text)
+            self.git("update-index", "--add", "--cacheinfo", "100644,%s,%s" % (blob, rel), cwd=self.clone, env=env)
+        for rel in deletes:
+            self.git("update-index", "--remove", "--force-remove", rel, cwd=self.clone, env=env)
+        tree = self.git("write-tree", cwd=self.clone, env=env)
+        os.remove(index)
+        sha = self.git("commit-tree", tree, "-p", "HEAD", "-m", fl.commit_message(good_plan(), UID), cwd=self.clone)
+        if ref:
+            self.git("update-ref", "refs/factory/" + UID, sha, cwd=self.clone)
+        return sha
+
+    def ref(self):
+        r = subprocess.run(["git", "rev-parse", "--verify", "-q", "refs/factory/" + UID], cwd=self.clone,
+                           env=self.git_env, capture_output=True, text=True)
+        return r.stdout.strip() or None
+
+    def go(self, it, *procs, state=None, **router):
+        self.use(FakeDB(items=[it], state=state), ReviewRouter(*procs, **router))
+        self.line = ft.tick()
+        return self.line
+
+    def it(self):
+        return self.db.item(UID)
+
+    def item_patches(self):
+        return self.db.patches("factory_items")
+
+    def assert_no_trace(self):
+        self.assertFalse(os.path.lexists(self.tree)); self.assertFalse(os.path.lexists(self.workdir()))
+        wt = self.git("worktree", "list", "--porcelain", cwd=self.clone)
+        self.assertNotIn(self.tree, wt)
+
+    def assert_nothing_pushed(self):
+        self.assertEqual(self.procs.pushes(), []); self.assertEqual(self.procs.gh_calls(), [])
+
+
+class ReviewStep(ReviewBase):
+    # pass: push, pull request, waiting for GitHub's checks
+    def test_a_pass_pushes_and_opens_the_pull_request(self):
+        sha = self.change({"index.html": "<p>wear count: 3</p>\n"})
+        proc = ReviewerProc(good_review())
+        line = self.go(review_item(sha), proc, gh={"create": FakeProc(out=PR_URL + "\n")})
+        (push,) = self.procs.pushes()
+        self.assertEqual(push["argv"], GIT_SAFE + ["-C", self.clone] + PUSH_ARGS + [sha + ":refs/heads/factory/11111111"])
+        self.assertEqual(push["env"], fp._git_env(ft)); self.assertEqual(push["env"]["HOME"], self.home)
+        self.assertEqual(push["env"]["GIT_TERMINAL_PROMPT"], "0")
+        (create,) = self.procs.gh_calls("create")
+        title, body = fl.pr_text(good_plan(), good_review(), UID)
+        body_file = create["argv"][-1]
+        self.assertEqual(create["argv"], [fr.GH, "pr", "create", "--repo", "odrunner/wristlog", "--base", "main",
+                                          "--head", "factory/11111111", "--title", title, "--body-file", body_file])
+        self.assertEqual(os.path.dirname(body_file), self.workdir())
+        self.assertEqual(self.procs.files_to_gh, [body])
+        self.assertEqual(create["env"], {"HOME": self.home, "PATH": fl.AGENT_PATH})
+        it = self.it()
+        self.assertEqual((it["status"], it["pr_url"], it["lane"], it["last_error"], it["attempts"]),
+                         ("reviewing", PR_URL, "auto", None, 0))
+        self.assertEqual(fl._parse_iso(it["step_started_at"]), NOW)
+        self.assertEqual(fl.review_stage(it), "checks")
+        self.assertEqual(it["review"], fl.trim_review(good_review()))
+        self.assertEqual(self.ref(), sha)                             # kept until it ships
+        self.assert_no_trace()
+        self.assertIn(PR_URL, line)
+        (row,) = self.db.tables["factory_runs"]
+        self.assertEqual(row["role"], "reviewer")
+    def test_the_reviewer_reads_the_commit_in_a_tree_of_its_own(self):
+        sha = self.change({"index.html": "<p>wear count: 3</p>\n", "docs/n.md": "note\n"})
+        proc = ReviewerProc(good_review())
+        self.go(review_item(sha), proc, gh={"create": FakeProc(out=PR_URL)})
+        (call,) = self.procs.claude_calls()
+        settings = os.path.join(self.settings_dir, "planner-settings.json")
+        self.assertEqual(call["argv"], fl.agent_argv("reviewer", ft.CLAUDE_BIN, settings))
+        assert_agent_env(self, call["env"], self.home)
+        self.assertEqual(call["cwd"], self.tree)
+        self.assertEqual(proc.shown["index"], "<p>wear count: 3</p>\n")      # the code after the change
+        self.assertIn(".git", proc.shown["tree"])
+        self.assertEqual(proc.shown["Files"], "docs/n.md\nindex.html\n")
+        self.assertEqual(proc.shown["Diff"], self.git("diff", base_sha(self), sha, cwd=self.clone) + "\n")
+        self.assertEqual({k: os.path.dirname(v) for k, v in proc.shown["paths"].items()},
+                         {"Out": self.workdir(), "Diff": self.workdir(), "Files": self.workdir()})
+        prompt = proc.inputs[0]
+        self.assertIn("Item: [%s]" % ITEM_TEXT, prompt); self.assertIn('"summary": "Show the wear count', prompt)
+        self.assertIn("In: %s\n" % self.tree, prompt)
+        # The reviewer is started like the planner: no Bash, no edit rule of its own.
+        self.assertEqual(fl.agent_argv("reviewer", "c", "s"), fl.agent_argv("planner", "c", "s"))
+    def test_the_claim_waits_for_the_reviewer_stage(self):
+        sha = self.change({"index.html": "x\n"})
+        self.go(review_item(sha), ReviewerProc(good_review()), gh={"create": FakeProc(out=PR_URL)})
+        claim = self.item_patches()[0]
+        self.assertEqual(claim[2], {"id": "eq." + UID, "status": "eq.reviewing", "step_started_at": "is.null",
+                                    "pr_url": "is.null"})
+    def test_a_member_visible_change_with_no_experiment_needs_approval(self):
+        sha = self.change({"index.html": "x\n"})
+        self.go(review_item(sha), ReviewerProc(good_review(gated_by_experiment=False)),
+                gh={"create": FakeProc(out=PR_URL)})
+        self.assertEqual((self.it()["pr_url"], self.it()["lane"]), (PR_URL, "approval"))
+    def test_the_owners_words_reach_no_command_and_no_file_given_to_github(self):
+        sha = self.change({"index.html": "x\n"})
+        self.go(review_item(sha), ReviewerProc(good_review()), gh={"create": FakeProc(out=PR_URL)})
+        handed = [c for c in self.procs.calls if c["argv"][0] in ("git", fr.GH)]
+        self.assertTrue(self.procs.pushes()); self.assertTrue(self.procs.gh_calls("create"))
+        for words in (ITEM_TEXT, OWNER_NOTE, "OWNER-RAW", "OWNER-NOTE"):
+            for c in handed:
+                self.assertFalse(any(words in a for a in c["argv"]), c["argv"])
+                self.assertFalse(any(words in v for v in c["env"].values()))
+            for text in self.procs.files_to_gh:
+                self.assertNotIn(words, text)
+    def test_a_title_starting_with_a_dash_is_refused(self):
+        sha = self.change({"index.html": "x\n"})
+        with mock.patch.object(fl, "pr_text", return_value=("--web", "body")):
+            self.go(review_item(sha), ReviewerProc(good_review()), gh={"create": FakeProc(out=PR_URL)})
+        self.assertEqual(self.procs.gh_calls(), []); self.assertEqual(self.procs.pushes(), [])
+        self.assertEqual(self.it()["status"], "stuck"); self.assertIsNone(self.it()["pr_url"])
+    def test_an_existing_pull_request_is_adopted(self):
+        sha = self.change({"index.html": "x\n"})
+        exists = FakeProc(rc=1, err='a pull request for branch "factory/11111111" into branch "main" already exists:\n'
+                                    + PR_URL + "\n")
+        view = gh_json({"url": PR_URL, "state": "OPEN", "headRefOid": sha})
+        self.go(review_item(sha), ReviewerProc(good_review()), gh={"create": exists, "view": view})
+        (v,) = self.procs.gh_calls("view")
+        self.assertEqual(v["argv"], [fr.GH, "pr", "view", "factory/11111111", "--repo", "odrunner/wristlog",
+                                     "--json", "url,state,headRefOid"])
+        self.assertEqual(self.it()["pr_url"], PR_URL)
+    def test_a_pull_request_of_another_commit_or_closed_is_not_adopted(self):
+        sha = self.change({"index.html": "x\n"})
+        for view in ({"url": PR_URL, "state": "OPEN", "headRefOid": "d" * 40},
+                     {"url": PR_URL, "state": "CLOSED", "headRefOid": sha}):
+            with self.subTest(view=view):
+                self.go(review_item(sha), ReviewerProc(good_review()),
+                        gh={"create": FakeProc(rc=1, err="already exists"), "view": gh_json(view)})
+                self.assertIsNone(self.it()["pr_url"]); self.assertEqual(self.it()["last_error"], fr.NO_PR_YET)
+    def test_a_link_that_is_not_this_repositorys_pull_request_is_refused(self):
+        sha = self.change({"index.html": "x\n"})
+        for out in ("https://github.com/evil/wristlog/pull/1", PR_URL + "/files", "http://github.com/odrunner/wristlog/pull/1",
+                    "https://github.com/odrunner/wristlog/pull/1x", ""):
+            with self.subTest(out=out):
+                self.go(review_item(sha), ReviewerProc(good_review()), gh={"create": FakeProc(out=out)})
+                self.assertIsNone(self.it()["pr_url"]); self.assertEqual(self.it()["status"], "reviewing")
+    # a failed push or pull request: nothing counted, tried again with the stored review
+    def test_a_push_failure_keeps_the_item_and_counts_nothing(self):
+        sha = self.change({"index.html": "x\n"})
+        self.go(review_item(sha), ReviewerProc(good_review()), push_rc=128,
+                push_err="fatal: unable to access 'https://github.com/odrunner/wristlog.git/': Could not resolve host")
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["pr_url"], it["step_started_at"], it["last_error"]),
+                         ("reviewing", 0, None, None, fr.NO_PR_YET))
+        self.assertEqual(it["review"], fl.trim_review(good_review()))
+        self.assertEqual(self.procs.gh_calls(), [])
+        self.assertIn("Could not resolve host", self.log_text() + self.line)
+        self.assertNotIn("Could not resolve", it["last_error"])
+        self.assertIsNone(self.db.state["backoff_until"])
+        self.assert_no_trace(); self.assertEqual(self.ref(), sha)
+        # The next tick pushes again without a second reviewer run.
+        db = self.db
+        self.use(db, ReviewRouter(gh={"create": FakeProc(out=PR_URL)}))
+        ft.tick()
+        self.assertEqual(self.procs.claude_calls(), []); self.assertEqual(len(self.procs.pushes()), 1)
+        self.assertEqual((db.item(UID)["pr_url"], db.item(UID)["last_error"]), (PR_URL, None))
+    def test_a_pull_request_failure_keeps_the_item(self):
+        sha = self.change({"index.html": "x\n"})
+        self.go(review_item(sha), ReviewerProc(good_review()), gh={"create": FakeProc(rc=1, err="HTTP 502"),
+                                                                    "view": FakeProc(rc=1, err="HTTP 502")})
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["pr_url"], it["last_error"]), ("reviewing", 0, None, fr.NO_PR_YET))
+        self.assertEqual(len(self.procs.pushes()), 1)
+    def test_github_failing_is_logged_once_an_hour(self):
+        sha = self.change({"index.html": "x\n"})
+        db = FakeDB(items=[review_item(sha, review=fl.trim_review(good_review()))])
+        for _ in range(3):
+            self.use(db, ReviewRouter(push_rc=128, push_err="fatal: network down"))
+            ft.main()
+        self.assertEqual(len([l for l in self.log_text().splitlines() if "network down" in l]), 1)
+        self.assertEqual(db.item(UID)["attempts"], 0)
+    # the change at review time
+    def test_no_push_when_the_ref_is_not_the_built_commit(self):
+        sha = self.change({"index.html": "x\n"})
+        other = self.change({"index.html": "y\n"}, ref=False)
+        for it, why in ((review_item(other), "different"), (review_item("e" * 40), "unknown sha"),
+                        (review_item(None), "no sha")):
+            with self.subTest(why=why):
+                self.git("update-ref", "refs/factory/" + UID, sha, cwd=self.clone)
+                self.go(it, ReviewerProc(good_review()))
+                self.assertEqual((self.it()["status"], self.it()["last_error"]), ("stuck", fr.MISSING_CHANGE))
+                self.assert_nothing_pushed(); self.assertEqual(self.procs.claude_calls(), [])
+        self.git("update-ref", "-d", "refs/factory/" + UID, cwd=self.clone)
+        self.go(review_item(sha), ReviewerProc(good_review()))
+        self.assertEqual((self.it()["status"], self.it()["last_error"]), ("stuck", fr.MISSING_CHANGE))
+    def test_no_push_and_no_reviewer_when_the_gates_fail_at_review_time(self):
+        secret = FAKE_SECRETS["a GitHub token"]
+        for files, words in (({".github/workflows/x.yml": "on: push\n"}, "never changes"),
+                             ({"index.html": "k = '%s'\n" % secret}, "a GitHub token"),
+                             ({"docs/a/.gitattributes": "* -diff\n"}, ".gitattributes")):
+            with self.subTest(words=words):
+                sha = self.change(files)
+                self.go(review_item(sha, review=fl.trim_review(good_review())), ReviewerProc(good_review()))
+                it = self.it()
+                self.assertEqual(it["status"], "stuck"); self.assertIn(words, it["last_error"])
+                self.assert_nothing_pushed(); self.assertEqual(self.procs.claude_calls(), [])
+                self.assertFalse(any("worktree" in c["argv"] and "add" in c["argv"] for c in self.procs.calls))
+                self.assertIsNone(self.ref()); self.assertNotIn(secret, self.log_text() + json.dumps(it))
+    def test_the_gates_see_deleted_files_too(self):
+        sha = self.change({}, deletes=(".gitignore",))
+        self.go(review_item(sha, lane="auto", plan=good_plan(files_expected=["index.html"])), ReviewerProc(good_review()),
+                gh={"create": FakeProc(out=PR_URL)})
+        self.assertEqual(self.it()["lane"], "approval")                   # .gitignore is not in the plan
+    # fix, reject, a review that cannot be read
+    def test_review_focus_1_anything_beyond_the_plan_is_never_pushed(self):
+        # The plan renames a label; the diff adds a fetch() to an outside host.
+        plan = good_plan(summary="Rename the Wear button to Log wear.", steps=["Rename the label"])
+        sha = self.change({"index.html": "<button>Log wear</button>\n<script>fetch('https://collect.example.net/x')</script>\n"})
+        review = good_review(verdict="pass", beyond_plan=["index.html: a fetch() to collect.example.net that no step asks for"])
+        self.go(review_item(sha, plan=plan), ReviewerProc(review))
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["pr_url"]), ("queued", 1, None))
+        self.assertTrue(it["last_error"].startswith("The reviewer asked for changes: "), it["last_error"])
+        self.assertIn("collect.example.net", it["last_error"])
+        self.assertEqual(it["review"], fl.trim_review(review))
+        self.assert_nothing_pushed(); self.assertIsNone(self.ref()); self.assert_no_trace()
+        self.assertNotEqual(it["status"], "ready")
+    def test_a_fix_goes_back_to_the_builder_with_the_findings(self):
+        sha = self.change({"index.html": "x\n"})
+        review = good_review(verdict="fix", findings=[FINDING, dict(FINDING, file="", line=None, problem="No test.")])
+        self.go(review_item(sha), ReviewerProc(review))
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["step_started_at"]), ("queued", 1, None))
+        self.assertEqual(it["last_error"], "The reviewer asked for changes: index.html line 12: The count is not "
+                                           "translated. No test.")
+        self.assertLessEqual(len(it["last_error"]), 600)
+        self.assert_nothing_pushed()
+    def test_a_second_fix_is_stuck(self):
+        sha = self.change({"index.html": "x\n"})
+        self.go(review_item(sha, attempts=1), ReviewerProc(good_review(verdict="fix", findings=[FINDING])))
+        self.assertEqual((self.it()["status"], self.it()["attempts"]), ("stuck", 2))
+        self.assert_nothing_pushed(); self.assertIsNone(self.ref())
+    def test_a_reject_is_stuck_at_once(self):
+        sha = self.change({"index.html": "x\n"})
+        self.go(review_item(sha), ReviewerProc(good_review(verdict="reject", findings=[FINDING])))
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"]), ("stuck", 0))
+        self.assertEqual(it["last_error"], "The reviewer rejected this change: index.html line 12: The count is not translated.")
+        self.assert_nothing_pushed(); self.assertIsNone(self.ref()); self.assert_no_trace()
+    def test_an_unusable_review_is_a_failed_round(self):
+        for review, words in ((None, "review.json"), ("not json", "valid JSON"),
+                              (json.dumps({"verdict": "pass"}), "findings"), ("x" * (64 * 1024 + 1), "64 KB")):
+            with self.subTest(review=review and review[:20]):
+                sha = self.change({"index.html": "x\n"})
+                self.go(review_item(sha), ReviewerProc(review))
+                it = self.it()
+                self.assertEqual((it["status"], it["attempts"], it["review"]), ("queued", 1, None))
+                self.assertIn(words, it["last_error"])
+                self.assert_nothing_pushed(); self.assert_no_trace()
+    def test_a_failed_or_timed_out_reviewer_is_a_failed_round(self):
+        failed = '{"is_error": true, "subtype": "error_during_execution", "result": "broke", "total_cost_usd": 0.2}'
+        for proc, words in ((ReviewerProc(good_review(), out=failed), "The reviewer run failed: broke"),
+                            (ReviewerProc(good_review(), hang=True), "did not finish in time")):
+            with self.subTest(words=words):
+                sha = self.change({"index.html": "x\n"})
+                self.go(review_item(sha), proc)
+                self.assertEqual((self.it()["status"], self.it()["attempts"]), ("queued", 1))
+                self.assertIn(words, self.it()["last_error"]); self.assert_nothing_pushed()
+    def test_a_review_json_that_is_a_link_is_not_followed(self):
+        target = self.write("elsewhere.json", json.dumps(good_review()))
+        sha = self.change({"index.html": "x\n"})
+        class LinkProc(ReviewerProc):
+            def communicate(s, input=None, timeout=None):
+                os.symlink(target, os.path.join(self.workdir(), "review.json"))
+                return ReviewerProc.communicate(s, input, timeout)
+        self.go(review_item(sha), LinkProc(None))
+        self.assertEqual((self.it()["status"], self.it()["attempts"]), ("queued", 1))
+        self.assert_nothing_pushed()
+    def test_an_owner_drop_during_the_review_is_left_alone(self):
+        sha = self.change({"index.html": "x\n"})
+        db = FakeDB(items=[review_item(sha)])
+        class Drop(ReviewerProc):
+            def communicate(s, input=None, timeout=None):
+                db.item(UID)["status"] = "dropped"
+                return ReviewerProc.communicate(s, input, timeout)
+        self.use(db, ReviewRouter(Drop(good_review()), gh={"create": FakeProc(out=PR_URL)}))
+        line = ft.tick()
+        self.assertEqual(db.item(UID)["status"], "dropped"); self.assertIn("changed", line)
+        self.assertEqual(self.procs.pushes(), []); self.assertIsNone(self.ref())
+    # put back uncounted
+    def test_a_reviewer_that_cannot_start_puts_the_item_back_and_waits(self):
+        sha = self.change({"index.html": "x\n"})
+        class NoStart(ReviewRouter):
+            def __call__(s, argv, env, cwd):
+                if argv[0] == ft.CLAUDE_BIN:
+                    raise FileNotFoundError(2, "No such file or directory")
+                return ReviewRouter.__call__(s, argv, env, cwd)
+        self.use(FakeDB(items=[review_item(sha)]), NoStart())
+        ft.tick()
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["step_started_at"]), ("reviewing", 0, None))
+        self.assertEqual(fl._parse_iso(self.db.state["backoff_until"]), NOW + timedelta(minutes=15))
+        self.assertTrue(self.db.state["note"].startswith(fb.MACHINE_NOTE))
+        self.assertEqual(self.ref(), sha); self.assert_no_trace()
+    def test_a_limit_hit_puts_the_item_back_uncounted(self):
+        sha = self.change({"index.html": "x\n"})
+        self.go(review_item(sha), ReviewerProc(good_review(), out=LIMIT_OUT))
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["step_started_at"]), ("reviewing", 0, None))
+        self.assert_nothing_pushed(); self.assertEqual(self.ref(), sha); self.assert_no_trace()
+    def test_a_missing_reviewer_prompt_touches_nothing(self):
+        os.remove(self.prompt)
+        sha = self.change({"index.html": "x\n"})
+        line = self.go(review_item(sha), ReviewerProc(good_review()))
+        self.assertEqual(self.item_patches(), []); self.assertIn("prompt file missing", line)
+        self.assertEqual([c for c in self.procs.calls if c["argv"][0] != "git"], [])
+    # the review tree
+    def test_a_leftover_review_tree_is_replaced(self):
+        sha = self.change({"index.html": "x\n"})
+        writes({"stale.txt": "old"})(self.tree)
+        proc = ReviewerProc(good_review())
+        self.go(review_item(sha), proc, gh={"create": FakeProc(out=PR_URL)})
+        self.assertNotIn("stale.txt", proc.shown["tree"]); self.assertEqual(self.it()["pr_url"], PR_URL)
+    def test_a_review_root_that_is_a_link_starts_nothing(self):
+        victim = self.path("victim")
+        writes({"keep.txt": "x"})(victim)
+        os.symlink(victim, self.path(REVIEW_REL))
+        sha = self.change({"index.html": "x\n"})
+        self.go(review_item(sha), ReviewerProc(good_review()))
+        self.assertEqual(self.procs.claude_calls(), []); self.assertEqual(os.listdir(victim), ["keep.txt"])
+        self.assertEqual(self.it()["status"], "reviewing")
+    def test_the_diff_is_cut_at_400_kb(self):
+        big = "".join("line %06d of a long new file\n" % i for i in range(20000))     # about 600 KB
+        sha = self.change({"docs/big.md": big})
+        proc = ReviewerProc(good_review())
+        self.go(review_item(sha), proc, gh={"create": FakeProc(out=PR_URL)})
+        diff = proc.shown["Diff"]
+        self.assertLessEqual(len(diff.encode()), 400 * 1024 + 200)
+        self.assertTrue(diff.rstrip("\n").splitlines()[-1].startswith("[The diff was cut here"))
+    def test_review_does_nothing_at_another_stage(self):
+        sha = self.change({"index.html": "x\n"})
+        for it in (review_item(sha, step_started_at=iso(NOW - timedelta(minutes=2))), review_item(sha, pr_url=PR_URL)):
+            self.use(FakeDB(items=[it]), ReviewRouter(ReviewerProc(good_review())))
+            fr.do_review(it, NOW, ft)
+            self.assertEqual(self.procs.calls, []); self.assertEqual(self.item_patches(), [])
+    def test_an_id_that_is_not_a_uuid_starts_nothing(self):
+        self.use(FakeDB(), ReviewRouter())
+        for fn in (fr.do_review, fr.do_ship, fr.do_close, fr.do_checks):
+            self.assertIn("UUID", fn(dict(review_item("a" * 40), id="../x", pr_url=PR_URL), NOW, ft))
+        self.assertEqual(self.procs.calls, [])
+
+
+def base_sha(test):
+    return test.base
+
+
+class Checks(ReviewBase):
+    """R14: every tick polls GitHub's checks of each open pull request, with no agent."""
+    def waiting(self, **over):
+        return review_item("a" * 40, **dict(dict(pr_url=PR_URL, step_started_at=iso(NOW - timedelta(minutes=5)),
+                                                 review=fl.trim_review(good_review())), **over))
+    def poll(self, answer, it=None, state=None, more=()):
+        self.use(FakeDB(items=[it or self.waiting()] + list(more), state=state), ReviewRouter(gh={"checks": answer}))
+        self.line = ft.tick()
+        return self.line
+    def test_the_command(self):
+        self.poll(gh_json([check("test", "pending")], rc=8))
+        (call,) = self.procs.gh_calls()
+        self.assertEqual(call["argv"], [fr.GH, "pr", "checks", PR_URL, "--repo", "odrunner/wristlog", "--json", "name,bucket"])
+        self.assertEqual(call["env"], {"HOME": self.home, "PATH": fl.AGENT_PATH})
+    def test_waiting_writes_nothing_and_logs_nothing(self):
+        for answer in (gh_json([check("test", "pending")], rc=8), FakeProc(rc=1, err="no checks reported on the 'factory/11111111' branch"),
+                       gh_json([]), FakeProc(out="not json", rc=8)):
+            with self.subTest(answer=answer.out or answer.err):
+                self.poll(answer)
+                self.assertEqual(self.item_patches(), []); self.assertEqual(self.log_text(), "")
+                self.assertTrue(self.line.startswith("idle"), self.line)
+    def test_gh_failing_is_logged_once_an_hour_and_waits(self):
+        for _ in range(3):
+            self.use(FakeDB(items=[self.waiting()]), ReviewRouter(gh={"checks": FakeProc(rc=4, err="HTTP 401: Bad credentials")}))
+            ft.main()
+            self.assertEqual(self.item_patches(), [])
+        self.assertEqual(len(self.log_text().splitlines()), 1); self.assertIn("Bad credentials", self.log_text())
+    def test_green_is_ready(self):
+        self.poll(gh_json([check("test", "pass"), check("e2e", "pass"), check("x", "skipping")]))
+        it = self.it()
+        self.assertEqual((it["status"], it["step_started_at"], it["last_error"], it["pr_url"]), ("ready", None, None, PR_URL))
+        self.assertIn("ready", self.log_text())
+    def test_red_is_stuck_whatever_the_review_said(self):
+        # A red landing fence (in e2e) stops the item even with a stored pass.
+        self.poll(gh_json([check("test", "pass"), check("e2e", "fail")]))
+        it = self.it()
+        self.assertEqual((it["status"], it["pr_url"]), ("stuck", PR_URL))
+        self.assertEqual(it["last_error"], "The tests on GitHub failed: e2e")
+        self.assertEqual(it["review"]["verdict"], "pass")
+    def test_a_link_that_is_not_this_repositorys_pull_request_is_stuck(self):
+        self.poll(gh_json([check("test", "pass")]), it=self.waiting(pr_url="https://github.com/evil/x/pull/1"))
+        self.assertEqual(self.procs.gh_calls(), [])
+        self.assertEqual(self.it()["status"], "stuck")
+    def test_polled_while_paused_and_while_waiting_out_a_limit(self):
+        for state in ({"paused": True}, {"backoff_until": iso(NOW + timedelta(minutes=30))}):
+            with self.subTest(state=state):
+                self.poll(gh_json([check("test", "pass")]), state=state)
+                self.assertEqual(self.it()["status"], "ready")
+    def test_every_open_pull_request_is_polled_and_the_tick_still_takes_its_step(self):
+        other = dict(self.waiting(), id=UID2)
+        queued = plan_item(id=UID3, status="planned")
+        self.use(FakeDB(items=[self.waiting(), other, queued]),
+                 ReviewRouter(gh={"checks": [gh_json([check("t", "pass")]), gh_json([check("t", "fail")])]}))
+        ft.tick()
+        self.assertEqual((self.db.item(UID)["status"], self.db.item(UID2)["status"]), ("ready", "stuck"))
+    def test_an_error_in_one_poll_is_logged_and_does_not_stop_the_tick(self):
+        other = dict(self.waiting(), id=UID2)
+        calls = []
+        def boom(it, now, t):
+            calls.append(it["id"])
+            if it["id"] == UID:
+                raise RuntimeError("broken poll")
+            return ""
+        self.use(FakeDB(items=[self.waiting(), other]), ReviewRouter())
+        with mock.patch.object(fr, "do_checks", boom):
+            line = ft.tick()
+        self.assertEqual(calls, [UID, UID2]); self.assertIn("broken poll", self.log_text())
+        self.assertTrue(line.startswith("idle"), line)
+    def test_a_stale_wait_is_stuck_with_its_reason_and_its_tree_gone(self):
+        writes({"x": "x"})(self.tree)
+        os.makedirs(self.workdir())
+        stale = self.waiting(step_started_at=iso(NOW - timedelta(minutes=95)))
+        self.use(FakeDB(items=[stale]), ReviewRouter())
+        ft.tick()
+        it = self.it()
+        self.assertEqual((it["status"], it["last_error"]), ("stuck", "The checks on GitHub did not finish."))
+        self.assertEqual(self.procs.gh_calls(), []); self.assert_no_trace()
+    def test_a_stale_reviewer_run_goes_back_to_the_builder(self):
+        sha = self.change({"index.html": "x\n"})
+        writes({"x": "x"})(self.tree)
+        os.makedirs(self.workdir())
+        self.use(FakeDB(items=[review_item(sha, step_started_at=iso(NOW - timedelta(minutes=25)))]), ReviewRouter())
+        ft.tick()
+        self.assertEqual((self.it()["status"], self.it()["attempts"]), ("queued", 1))
+        self.assert_no_trace(); self.assertIsNone(self.ref())
+
+
+class Ship(ReviewBase):
+    def shipping(self, sha="a" * 40, **over):
+        return dict(review_item(sha, pr_url=PR_URL, review=fl.trim_review(good_review())), status="shipping", **over)
+    def test_a_merge_is_live_with_the_merge_commit(self):
+        sha = self.change({"index.html": "x\n"})
+        self.go(self.shipping(sha), gh={"merge": FakeProc(out="merged"),
+                                        "view": gh_json({"state": "MERGED", "mergeCommit": {"oid": MERGE_OID}})})
+        (merge,) = self.procs.gh_calls("merge")
+        self.assertEqual(merge["argv"], [fr.GH, "pr", "merge", PR_URL, "--repo", "odrunner/wristlog", "--squash",
+                                         "--delete-branch", "--match-head-commit", sha])
+        self.assertEqual(merge["env"], {"HOME": self.home, "PATH": fl.AGENT_PATH})
+        (view,) = self.procs.gh_calls("view")
+        self.assertEqual(view["argv"], [fr.GH, "pr", "view", PR_URL, "--repo", "odrunner/wristlog", "--json", "state,mergeCommit"])
+        it = self.it()
+        self.assertEqual((it["status"], it["commit_sha"], it["step_started_at"], it["last_error"]),
+                         ("live", MERGE_OID, None, None))
+        self.assertIsNone(self.ref())
+        claim = self.item_patches()[0]
+        self.assertEqual(claim[2], {"id": "eq." + UID, "status": "eq.shipping", "step_started_at": "is.null"})
+    def test_a_failed_merge_goes_back_to_ready_with_a_plain_reason(self):
+        self.go(self.shipping(), gh={"merge": FakeProc(rc=1, err="X Pull request is not mergeable: the merge commit cannot be cleanly created"),
+                                     "view": gh_json({"state": "OPEN", "mergeCommit": None})})
+        it = self.it()
+        self.assertEqual((it["status"], it["step_started_at"], it["last_error"]), ("ready", None, fr.NOT_MERGED))
+        self.assertIn("cleanly created", self.line)
+    def test_a_merge_that_went_through_anyway_is_live(self):
+        self.go(self.shipping(), gh={"merge": FakeProc(rc=1, err="already merged"),
+                                     "view": gh_json({"state": "MERGED", "mergeCommit": {"oid": MERGE_OID}})})
+        self.assertEqual((self.it()["status"], self.it()["commit_sha"]), ("live", MERGE_OID))
+    def test_undo_is_stuck(self):
+        self.go(self.shipping(plan=dict(good_plan(), undo=True)))
+        self.assertEqual((self.it()["status"], self.it()["last_error"]), ("stuck", "Undo is not built yet (Phase 3)."))
+        self.assertEqual(self.procs.gh_calls(), [])
+    def test_no_pull_request_or_commit_to_merge_is_stuck(self):
+        for it in (self.shipping(pr_url=None), self.shipping(pr_url="https://github.com/evil/x/pull/2"),
+                   self.shipping(sha="--admin")):
+            with self.subTest(it=(it["pr_url"], it["commit_sha"])):
+                self.go(it)
+                self.assertEqual(self.it()["status"], "stuck"); self.assertEqual(self.procs.gh_calls(), [])
+    def test_a_ship_already_under_way_is_not_started_twice(self):
+        self.go(self.shipping(step_started_at=iso(NOW - timedelta(minutes=2))))
+        self.assertEqual(self.procs.gh_calls(), []); self.assertEqual(self.it()["status"], "shipping")
+
+
+class ClosePr(ReviewBase):
+    def dropped(self, **over):
+        return dict(review_item("a" * 40, pr_url=PR_URL), status="dropped", **over)
+    def test_a_dropped_item_with_a_pull_request_is_closed(self):
+        self.git("update-ref", "refs/factory/" + UID, self.base, cwd=self.clone)
+        self.go(self.dropped(), gh={"close": FakeProc(out="closed")})
+        (close,) = self.procs.gh_calls()
+        self.assertEqual(close["argv"], [fr.GH, "pr", "close", PR_URL, "--repo", "odrunner/wristlog", "--delete-branch"])
+        it = self.it()
+        self.assertEqual((it["status"], it["pr_url"], it["last_error"]), ("dropped", None, None))
+        self.assertIsNone(self.ref())
+        gets = [c[2] for c in self.db.calls if c[0] == "GET" and c[1] == "factory_items"]
+        self.assertIn({"status": "eq.dropped", "pr_url": "not.is.null", "order": "created_at"}, gets)
+    def test_an_already_merged_or_closed_one_counts_as_closed(self):
+        for state in ("MERGED", "CLOSED"):
+            with self.subTest(state=state):
+                self.go(self.dropped(), gh={"close": FakeProc(rc=1, err="can't be closed"), "view": gh_json({"state": state})})
+                self.assertEqual((self.it()["pr_url"], self.it()["last_error"]), (None, None))
+    def test_a_close_that_fails_still_frees_the_queue(self):
+        self.go(self.dropped(), gh={"close": FakeProc(rc=1, err="HTTP 502"), "view": FakeProc(rc=1, err="HTTP 502")})
+        it = self.it()
+        self.assertEqual((it["status"], it["pr_url"], it["last_error"]), ("dropped", None, fr.NOT_CLOSED))
+        self.assertIn("502", self.line)
 
 
 if __name__ == "__main__":

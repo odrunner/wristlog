@@ -1,0 +1,528 @@
+"""AI factory: the review, the pull request, GitHub's checks, Ship and close.
+
+An item the build step leaves in `reviewing` has the runner's own commit at
+refs/factory/<item-id> in the trusted clone. Its three stages (design,
+"The reviewing status has three stages"):
+
+- waiting for the reviewer (no step_started_at, no pr_url): do_review runs
+  the gates again on the commit, checks it out by SHA in a tree of its own
+  (review/<item-id>, a linked worktree of the trusted clone), and starts a
+  read-only reviewer agent there: the planner's four tools, the planner's
+  settings, no Bash. It gets the item, the approved plan and the diff as a
+  file, never the builder's own words. Only a pass with nothing beyond the
+  plan, on a change that passed the gates, is pushed: with the runner's own
+  GitHub login, to factory/<first 8 of the id>, and a pull request is opened
+  whose text comes from the plan and the review only (the repository is
+  public; the owner's own words never go there).
+- a reviewer at work (step_started_at, no pr_url): nothing; it goes stale
+  after 20 minutes and the tick recovers it.
+- waiting for GitHub's checks (pr_url): do_checks, called by the tick for
+  every such item at the start of every tick (R14), with no agent.
+
+do_ship merges a pull request the owner tapped Ship on; do_close closes the
+pull request of an item the owner dropped.
+
+Every gh and git push call is an argv list through the tick's process seam,
+with a timeout, never a shell string; values come after their option and a
+value that starts with "-" is refused. gh gets PATH and the real HOME only
+(its login is in ~/.config/gh). A failure of GitHub or the network counts
+nothing (R23): the item waits where it is, the reason goes to the log once
+an hour and a plain sentence to last_error.
+
+The tick passes itself in as `t`, as for factory_plan.py and factory_build.py.
+Deployed beside the tick (~/.local/bin/factory_review.py).
+Tests: scripts/test-factory.py"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import stat
+from datetime import timedelta
+
+import factory_lib as fl
+import factory_plan as fp
+import factory_build as fb
+
+REPO_SLUG = "odrunner/wristlog"
+PUSH_URL = "https://github.com/odrunner/wristlog.git"
+GH = "/opt/homebrew/bin/gh"
+PR_URL_RE = re.compile(r"https://github\.com/odrunner/wristlog/pull/\d+")
+# The runner's GitHub login for the push only: no helper from any config,
+# then gh's own.
+CREDENTIAL = "credential.helper=!" + GH + " auth git-credential"
+GH_TIMEOUT_S = 60
+SHA_RE = re.compile(r"[0-9a-f]{40}")
+DIFF_CAP = 400 * 1024
+REVIEW_MAX_BYTES = 64 * 1024
+DIFF_CUT = "[The diff was cut here at 400 KB. Read the changed files in your folder for the rest.]"
+
+# What the owner reads in the Admin tab (last_error): plain sentences.
+MISSING_CHANGE = "The built change is missing; drop this and submit it again."
+NO_PR_YET = "Could not open the pull request yet; trying again."
+NOT_CHECKED_YET = "Could not check the change again yet; trying again."
+BAD_TITLE = "The pull request's title could not be used; it needs a look."
+BAD_PR_URL = "The pull request link is not one of this app's; it needs a look."
+NOTHING_TO_MERGE = "There is no pull request to merge; it needs a look."
+UNDO_LATER = "Undo is not built yet (Phase 3)."
+NOT_MERGED = ("Could not merge the pull request: GitHub refused it. Open it on GitHub to see why, "
+              "then tap Ship again.")
+NOT_CLOSED = "The pull request could not be closed; close it on GitHub."
+CHECKS_RED = "The tests on GitHub failed: "
+REVIEWER_DID_NOT_START = "the reviewer could not be started"
+
+
+def review_root(t) -> str:
+    return os.path.join(t.factory_dir(), "review")
+
+
+def _work(t, item_id: str) -> str:
+    return os.path.join(t.work_root(), item_id)
+
+
+def _uuid(item_id) -> bool:
+    return isinstance(item_id, str) and bool(fl._UUID.fullmatch(item_id))
+
+
+def _patch(t, item_id: str, filters: dict, fields: dict):
+    """A conditional PATCH of one item: the rows it changed (none when its
+    state changed meanwhile)."""
+    return t.rest("PATCH", "factory_items", dict({"id": f"eq.{item_id}"}, **filters),
+                  dict(fields, updated_at=t._iso(t._now())), prefer="return=representation")
+
+
+# ── the review tree ───────────────────────────────────────────────────────────
+def _tree_path(item_id, t):
+    """(review/<item-id>, None), or (None, why not): a full UUID, a root that
+    is not a link, a direct child of it by realpath unless it is a link."""
+    if not _uuid(item_id):
+        return None, "the item id is not a UUID"
+    root = review_root(t)
+    if os.path.islink(root):
+        return None, "the review folder is a link"
+    real_root = os.path.realpath(root)
+    path = os.path.join(real_root, item_id)
+    if not os.path.islink(path):
+        real = os.path.realpath(path)
+        if os.path.dirname(real) != real_root or os.path.basename(real) != item_id:
+            return None, "the review tree resolves outside review/"
+    return path, None
+
+
+def remove_review_tree(item_id, t) -> str:
+    """Remove review/<item-id> and forget it in the trusted clone: "removed",
+    "none" or "refused: why" / "failed: why". The folder is removed as any
+    folder of the factory is (never following a link, never opening a file);
+    `git worktree prune` then drops the clone's note of it, so git never runs
+    with the tree as its working tree."""
+    path, why = _tree_path(item_id, t)
+    if why:
+        return "refused: " + why
+    found = os.path.lexists(path)
+    try:
+        if found:
+            fb._rmtree(path)
+    except OSError as e:
+        return f"failed: {type(e).__name__}: {e.strerror or e}"
+    clone = fp.clone_dir(t)
+    if os.path.isdir(os.path.join(clone, ".git")):
+        try:
+            fb._git_out(t.run_process, ["-C", clone, "worktree", "prune"], fp._git_env(t), clone)
+        except RuntimeError:
+            pass                        # the next prune drops it
+    return "removed" if found else "none"
+
+
+def open_review_tree(item_id: str, sha: str, t) -> str:
+    """Check out the runner's commit `sha` in review/<item-id>, a linked
+    worktree of the trusted clone, made by git with the hardened prefix (no
+    hook, no fsmonitor, no real link, no global or system config). That
+    checkout writes a builder's content, so this relies on the gates having
+    run first: .gitattributes is a path the factory never changes, so no
+    attribute in the commit names a filter (and none is defined anyway). A
+    leftover tree is removed first. Returns the path; RuntimeError when it
+    cannot be made."""
+    path, why = _tree_path(item_id, t)
+    if why:
+        raise RuntimeError(why)
+    os.makedirs(review_root(t), exist_ok=True)
+    gone = remove_review_tree(item_id, t)
+    if gone.startswith(("refused", "failed")) or os.path.lexists(path):
+        raise RuntimeError("a leftover review tree could not be removed: " + gone)
+    clone = fp.clone_dir(t)
+    fb._git_out(t.run_process, ["-C", clone, "worktree", "add", "--detach", path, sha], fp._git_env(t), clone)
+    return path
+
+
+# ── reading the reviewer's answer ─────────────────────────────────────────────
+def read_review(path):
+    """(review, None) for a usable review.json, else (None, a plain sentence).
+    Read as read_plan reads plan.json: no link followed, a plain file, 64 KB."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None, "The reviewer wrote no review.json."
+    except OSError:
+        return None, "review.json could not be opened as a plain file."
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None, "review.json is not a plain file."
+        raw = b""
+        while len(raw) <= REVIEW_MAX_BYTES:
+            chunk = os.read(fd, REVIEW_MAX_BYTES + 1 - len(raw))
+            if not chunk:
+                break
+            raw += chunk
+    finally:
+        os.close(fd)
+    if len(raw) > REVIEW_MAX_BYTES:
+        return None, "review.json is larger than 64 KB."
+    try:
+        obj = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        return None, "review.json is not valid JSON."
+    problems = fl.validate_review(obj)
+    if problems:
+        return None, "The reviewer's answer was not usable: " + problems[0]
+    return obj, None
+
+
+def _run_problem(result: dict) -> str:
+    if result.get("text") == "timed out":
+        return "The reviewer did not finish in time."
+    said = " ".join(str(result.get("text") or "").split())[:200]
+    return "The reviewer run failed: " + (said or "it gave no reason.")
+
+
+def findings_text(review: dict) -> str:
+    """A stored review's findings and beyond-plan lines as one plain text."""
+    parts = []
+    for f in review.get("findings") or []:
+        where = f.get("file") or ""
+        if where and f.get("line") is not None:
+            where += f" line {f['line']}"
+        parts.append((where + ": " if where else "") + str(f.get("problem") or ""))
+    parts += ["Beyond the plan: " + b for b in review.get("beyond_plan") or []]
+    return " ".join(p for p in parts if p.strip()) or "it gave no details."
+
+
+# ── GitHub ────────────────────────────────────────────────────────────────────
+def _value(v) -> str:
+    """A value for a gh or git option: refused when it could be read as an
+    option, or is not one line of text."""
+    if not isinstance(v, str) or not v or v.startswith("-") or any(c in v for c in "\n\r\x00"):
+        raise ValueError(f"not a value that can follow an option: {fl._shown(v)}")
+    return v
+
+
+def gh(t, args: list, cwd: str) -> dict:
+    """One gh call (argv list, PATH and the real HOME only). {"rc", "out",
+    "err"}; rc None when it did not start or ran out of time."""
+    try:
+        r = t.run_process([GH] + args, {"HOME": t._home(), "PATH": fl.AGENT_PATH}, cwd, "", GH_TIMEOUT_S)
+    except OSError as e:
+        return {"rc": None, "out": "", "err": f"could not start gh: {type(e).__name__}: {e}"}
+    if r["timed_out"]:
+        return {"rc": None, "out": "", "err": f"gh took longer than {GH_TIMEOUT_S} s"}
+    return {"rc": r["rc"], "out": r["out"] or "", "err": r["err"] or ""}
+
+
+def _json(text):
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
+
+
+def _said(r: dict, t) -> str:
+    """gh's or git's own words, for the log only."""
+    return fb._note(r.get("err") or r.get("out") or f"exit {r.get('rc')}", t)[:300]
+
+
+def _pr_view(t, ref: str, fields: str, cwd: str) -> dict:
+    """gh pr view <ref> --json <fields> as a dict ({} when it cannot be read)."""
+    r = gh(t, ["pr", "view", _value(ref), "--repo", REPO_SLUG, "--json", fields], cwd)
+    data = _json(r["out"]) if r["rc"] == 0 else None
+    return data if isinstance(data, dict) else {}
+
+
+# ── the review step ───────────────────────────────────────────────────────────
+def do_review(item: dict, now, t) -> str:
+    """Review one item waiting for its reviewer (and open its pull request).
+    Returns the tick's log line ("" when already logged, or logged less than
+    an hour ago)."""
+    item_id = item.get("id")
+    if not _uuid(item_id):
+        return f"review {item_id!r}: not started, the item id is not a UUID"
+    stage = fl.review_stage(item)
+    if item.get("status") != "reviewing" or stage != "reviewer":
+        return f"review {item_id}: nothing to do at the {stage} stage"
+    why, reason = t._preflight("reviewer")[3:]           # before anything is made
+    if why:
+        return t.once_an_hour("review-" + reason, f"review {item_id}: not started, {why}")
+    clone = fp.clone_dir(t)
+    if not os.path.isdir(os.path.join(clone, ".git")):
+        return t.once_an_hour("review-clone", f"review {item_id}: not started, the trusted clone is missing")
+    env, run = fp._git_env(t), t.run_process
+    sha = item.get("commit_sha")
+    try:
+        ref = fb._git_out(run, ["-C", clone, "rev-parse", "--verify", "-q", fb._ref(item_id) + "^{commit}"],
+                          env, clone, ok=(0, 1))
+        base = (fb._git_out(run, ["-C", clone, "rev-parse", "--verify", "-q", sha + "^1"], env, clone, ok=(0, 1))
+                if isinstance(sha, str) and SHA_RE.fullmatch(sha) and ref == sha else "")
+        if not base:
+            return _stuck(t, item_id, MISSING_CHANGE, "the built commit is not at " + fb._ref(item_id))
+        verdict = fb.check_change(t, item, base, sha)    # the gates again, before anything is made from it
+    except RuntimeError as e:
+        return _not_yet(t, item, NOT_CHECKED_YET, "review-check", f"could not check the change: {e}")
+    if verdict[0] != "ok":
+        return _stuck(t, item_id, fb._note(verdict[1], t), "the gates stopped it")
+    lane, paths = verdict[1], verdict[2]
+    review = item.get("review")
+    if isinstance(review, dict) and not fl.validate_review(review) and fl.review_outcome(review) == "pass":
+        work = _fresh_work(t, item_id)                   # a push or pull request failed on an earlier tick
+        if not work.startswith("/"):
+            return f"review {item_id}: not started, work folder {work}"
+        try:
+            return _open_pr(item, now, t, sha, lane, review, work)
+        finally:
+            t.remove_workdir(item_id)
+    work = _fresh_work(t, item_id)
+    if not work.startswith("/"):
+        return f"review {item_id}: not started, work folder {work}"
+    try:
+        return _review(item, now, t, clone, base, sha, lane, paths, work)
+    finally:
+        remove_review_tree(item_id, t)
+        t.remove_workdir(item_id)
+
+
+def _fresh_work(t, item_id: str) -> str:
+    """An empty work/<item-id>/ (its path), or why not."""
+    why = t.tidy_work()
+    if why:
+        return "refused: " + why
+    gone = t.remove_workdir(item_id)
+    if gone.startswith("refused"):
+        return gone
+    path = _work(t, item_id)
+    try:
+        os.makedirs(path)
+    except OSError as e:
+        return f"could not make it: {type(e).__name__}: {e}"
+    return path
+
+
+def _review(item, now, t, clone, base, sha, lane, paths, work) -> str:
+    item_id = item["id"]
+    run, env = t.run_process, fp._git_env(t)
+    try:
+        diff = fb._git_out(run, ["-C", clone, "diff", "--no-ext-diff", "--no-textconv", "--no-color", base, sha],
+                           env, clone)
+        data = (diff + "\n").encode("utf-8", errors="replace")
+        if len(data) > DIFF_CAP:
+            cut = data[:DIFF_CAP]
+            data = cut[:cut.rfind(b"\n") + 1] + DIFF_CUT.encode() + b"\n"
+        with open(os.path.join(work, "diff.patch"), "wb") as fh:
+            fh.write(data)
+        with open(os.path.join(work, "files.txt"), "w") as fh:
+            fh.write("".join(p + "\n" for p in paths))
+        tree = open_review_tree(item_id, sha, t)
+    except (RuntimeError, OSError) as e:
+        return t.once_an_hour("review-tree-" + item_id, f"review {item_id}: not started, {t._scrub(str(e))[:300]}")
+    found = [rel for rel in fp.CLONE_SETTINGS if os.path.lexists(os.path.join(tree, rel))]
+    if found:                       # never in a commit that passed the gates; checked as for the planner
+        return t.once_an_hour("review-settings", f"review {item_id}: not started, the commit holds "
+                                                 f"{', '.join(found)}, which the reviewer would load")
+    out = os.path.join(work, "review.json")
+    res = t.run_step(item, "reviewer", "reviewing", "reviewing", tree,
+                     prompt_vars={"__OUT__": out, "__DIFF__": os.path.join(work, "diff.patch"),
+                                  "__FILES__": os.path.join(work, "files.txt")},
+                     claim_filters={"step_started_at": "is.null", "pr_url": "is.null"})
+    if not res.get("claimed"):
+        return f"review {item_id}: not started, {res['why']}" if res.get("why") else ""
+    if res.get("started") is False:
+        # Put back and logged by run_step. Making the tree and the diff again
+        # every 5 minutes for an agent that cannot start is waited out (R23).
+        until = t._now() + timedelta(minutes=fb.MACHINE_WAIT_MIN)
+        t._set_state({"backoff_until": t._iso(until),
+                      "note": fb.MACHINE_NOTE + REVIEWER_DID_NOT_START + " (factory.log has the details)."})
+        return ""
+    if res.get("limit_hit") or res.get("auth_refused"):
+        return ""                                       # put back and logged by run_step
+    review, problem = read_review(out) if res.get("ok") else (None, _run_problem(res))
+    if problem is None:
+        stored = fl.trim_review(review)
+        outcome = fl.review_outcome(review)
+    else:
+        stored, outcome = None, "unusable"
+    if outcome == "pass":
+        saved = _patch(t, item_id, {"status": "eq.reviewing", "pr_url": "is.null"},
+                       {"review": stored, "step_started_at": None})
+        if not saved:
+            fb._drop_ref(item_id, t)
+            return f"review {item_id}: result not saved, its status changed meanwhile"
+        return _open_pr(item, now, t, sha, lane, stored, work)
+    if outcome == "reject":
+        status, attempts = "stuck", item.get("attempts") or 0
+        note = fb._note("The reviewer rejected this change: " + findings_text(stored), t)
+    else:
+        status, attempts = fl.after_failed_round(item.get("attempts"))
+        note = fb._note(problem if problem else "The reviewer asked for changes: " + findings_text(stored), t)
+    saved = _patch(t, item_id, {"status": "eq.reviewing", "pr_url": "is.null"},
+                   {"status": status, "attempts": attempts, "step_started_at": None, "last_error": note,
+                    "review": stored})
+    fb._drop_ref(item_id, t)
+    if not saved:
+        return f"review {item_id}: result not saved, its status changed meanwhile"
+    return f"review {item_id}: reviewing -> {status} ({outcome}), attempt {attempts}: {note[:120]}"
+
+
+def _stuck(t, item_id: str, note: str, detail: str) -> str:
+    saved = _patch(t, item_id, {"status": "eq.reviewing", "pr_url": "is.null"},
+                   {"status": "stuck", "step_started_at": None, "last_error": note})
+    fb._drop_ref(item_id, t)
+    if not saved:
+        return f"review {item_id}: not set stuck, its status changed meanwhile"
+    return f"review {item_id}: reviewing -> stuck, {detail}: {note[:120]}"
+
+
+def _not_yet(t, item: dict, note: str, key: str, detail: str) -> str:
+    """R23: GitHub, the network or the Mac failed, not the change. Nothing is
+    counted, the item stays where it is, the owner reads `note`, the detail
+    goes to the log once an hour."""
+    if item.get("last_error") != note:
+        _patch(t, item["id"], {"status": "eq.reviewing", "pr_url": "is.null"}, {"last_error": note})
+    return t.once_an_hour(f"{key}-{item['id']}", f"review {item['id']}: {fb._note(detail, t)[:400]}")
+
+
+def _open_pr(item, now, t, sha: str, lane: str, review: dict, work: str) -> str:
+    """Push the runner's commit and open (or adopt) its pull request; on
+    success the item waits for GitHub's checks."""
+    item_id = item["id"]
+    branch = fl.branch_name(item_id)
+    plan = item.get("plan") if isinstance(item.get("plan"), dict) else {}
+    title, body = fl.pr_text(plan, review, item_id)
+    try:
+        _value(title), _value(branch), _value(sha)
+    except ValueError as e:
+        return _stuck(t, item_id, BAD_TITLE, str(e))
+    if review.get("member_visible") is True and review.get("gated_by_experiment") is not True:
+        lane = max(lane, "approval", key=lambda k: fl.LANE_ORDER[k])
+    clone = fp.clone_dir(t)
+    try:
+        fb._git_out(t.run_process, ["-C", clone, "-c", "credential.helper=", "-c", CREDENTIAL, "push", PUSH_URL,
+                                    f"{sha}:refs/heads/{branch}"], fp._git_env(t), clone)
+    except RuntimeError as e:
+        return _not_yet(t, item, NO_PR_YET, "review-push", f"the push failed: {e}")
+    body_file = os.path.join(work, "pull-request.md")
+    with open(body_file, "w") as fh:
+        fh.write(body)
+    r = gh(t, ["pr", "create", "--repo", REPO_SLUG, "--base", "main", "--head", branch,
+               "--title", title, "--body-file", body_file], work)
+    lines = [ln.strip() for ln in r["out"].splitlines() if ln.strip()]
+    url = lines[-1] if r["rc"] == 0 and lines and PR_URL_RE.fullmatch(lines[-1]) else None
+    if url is None:
+        # A pull request opened by an earlier tick that stopped before saving it.
+        seen = _pr_view(t, branch, "url,state,headRefOid", work)
+        if seen.get("state") == "OPEN" and seen.get("headRefOid") == sha and isinstance(seen.get("url"), str) \
+                and PR_URL_RE.fullmatch(seen["url"]):
+            url = seen["url"]
+    if url is None:
+        return _not_yet(t, item, NO_PR_YET, "review-pr", "the pull request was not opened: " + _said(r, t))
+    saved = _patch(t, item_id, {"status": "eq.reviewing", "pr_url": "is.null"},
+                   {"pr_url": url, "step_started_at": t._iso(now), "lane": lane, "last_error": None})
+    if not saved:
+        # Dropped meanwhile: give it the link, so the close step closes it.
+        t.rest("PATCH", "factory_items", {"id": f"eq.{item_id}", "status": "eq.dropped", "pr_url": "is.null"},
+               {"pr_url": url, "updated_at": t._iso(t._now())}, prefer="return=representation")
+        return f"review {item_id}: pull request {url} opened, but the item changed meanwhile"
+    return f"review {item_id}: pull request {url} opened ({lane}), waiting for GitHub's checks"
+
+
+# ── GitHub's checks (R14) ─────────────────────────────────────────────────────
+def do_checks(item: dict, now, t) -> str:
+    """Poll the checks of one pull request: "" while they run (every 5
+    minutes; nothing written, nothing logged), else the log line."""
+    item_id = item.get("id")
+    if not _uuid(item_id):
+        return f"checks {item_id!r}: not polled, the item id is not a UUID"
+    url = item.get("pr_url")
+    if not isinstance(url, str) or not PR_URL_RE.fullmatch(url):
+        saved = _patch(t, item_id, {"status": "eq.reviewing"},
+                       {"status": "stuck", "step_started_at": None, "last_error": BAD_PR_URL})
+        return f"checks {item_id}: " + ("reviewing -> stuck, " if saved else "") + "its pull request link is not this repository's"
+    r = gh(t, ["pr", "checks", url, "--repo", REPO_SLUG, "--json", "name,bucket"], t.factory_dir())
+    # gh exits 8 while checks are pending and 1 while none is reported yet.
+    checks = _json(r["out"]) if r["out"].strip() else None
+    if not isinstance(checks, list):
+        if r["rc"] in (0, 8) or "no checks reported" in r["err"]:
+            return ""
+        return t.once_an_hour("checks-" + item_id, f"checks {item_id}: gh could not read them: {_said(r, t)}")
+    verdict, names = fl.checks_verdict(checks)
+    if verdict == "wait":
+        return ""
+    filters = {"status": "eq.reviewing", "pr_url": f"eq.{url}"}
+    if verdict == "pass":
+        saved = _patch(t, item_id, filters, {"status": "ready", "step_started_at": None, "last_error": None})
+        return f"checks {item_id}: " + ("green, ready to ship" if saved else "green, but its status changed meanwhile")
+    note = fb._note(CHECKS_RED + ", ".join(names), t)
+    saved = _patch(t, item_id, filters, {"status": "stuck", "step_started_at": None, "last_error": note})
+    fb._drop_ref(item_id, t)
+    return f"checks {item_id}: " + ("red, reviewing -> stuck: " if saved else "red, status changed meanwhile: ") + note
+
+
+# ── Ship and close ────────────────────────────────────────────────────────────
+def do_ship(item: dict, now, t) -> str:
+    """Merge the pull request of an item the owner tapped Ship on (design,
+    "Ship in Phase 2")."""
+    item_id = item.get("id")
+    if not _uuid(item_id):
+        return f"ship {item_id!r}: not started, the item id is not a UUID"
+    claimed = _patch(t, item_id, {"status": "eq.shipping", "step_started_at": "is.null"},
+                     {"step_started_at": t._iso(now)})
+    if not claimed:
+        return t.once_an_hour("ship-" + item_id, f"ship {item_id}: not started, already under way or changed meanwhile")
+    shipping = {"status": "eq.shipping"}
+    plan = item.get("plan")
+    if isinstance(plan, dict) and plan.get("undo") is True:
+        _patch(t, item_id, shipping, {"status": "stuck", "step_started_at": None, "last_error": UNDO_LATER})
+        return f"ship {item_id}: shipping -> stuck, undo is not built yet"
+    url, sha = item.get("pr_url"), item.get("commit_sha")
+    if not (isinstance(url, str) and PR_URL_RE.fullmatch(url) and isinstance(sha, str) and SHA_RE.fullmatch(sha)):
+        _patch(t, item_id, shipping, {"status": "stuck", "step_started_at": None, "last_error": NOTHING_TO_MERGE})
+        return f"ship {item_id}: shipping -> stuck, no pull request or commit to merge"
+    cwd = t.factory_dir()
+    merge = gh(t, ["pr", "merge", url, "--repo", REPO_SLUG, "--squash", "--delete-branch",
+                   "--match-head-commit", sha], cwd)
+    # Read back whatever gh said: a merge that went through while gh failed counts.
+    seen = _pr_view(t, url, "state,mergeCommit", cwd)
+    commit = seen.get("mergeCommit") if isinstance(seen.get("mergeCommit"), dict) else {}
+    oid = commit.get("oid")
+    if seen.get("state") == "MERGED" and isinstance(oid, str) and SHA_RE.fullmatch(oid):
+        _patch(t, item_id, shipping, {"status": "live", "commit_sha": oid, "step_started_at": None, "last_error": None})
+        fb._drop_ref(item_id, t)
+        return f"ship {item_id}: shipping -> live, merge commit {oid[:12]}"
+    _patch(t, item_id, shipping, {"status": "ready", "step_started_at": None, "last_error": NOT_MERGED})
+    return f"ship {item_id}: shipping -> ready, not merged: {_said(merge, t)}"
+
+
+def do_close(item: dict, now, t) -> str:
+    """Close the pull request of a dropped item. Whatever gh answers, the
+    link is cleared on this tick, so the close rule never holds the queue."""
+    item_id = item.get("id")
+    if not _uuid(item_id):
+        return f"close {item_id!r}: not started, the item id is not a UUID"
+    url = item.get("pr_url")
+    done, said = False, "its link is not this repository's pull request"
+    if isinstance(url, str) and PR_URL_RE.fullmatch(url):
+        r = gh(t, ["pr", "close", url, "--repo", REPO_SLUG, "--delete-branch"], t.factory_dir())
+        done, said = r["rc"] == 0, _said(r, t)
+        if not done:                                   # already closed or merged counts as done
+            done = _pr_view(t, url, "state", t.factory_dir()).get("state") in ("CLOSED", "MERGED")
+    fields = {"pr_url": None} if done else {"pr_url": None, "last_error": NOT_CLOSED}
+    _patch(t, item_id, {"status": "eq.dropped", "pr_url": "not.is.null"}, fields)
+    fb._drop_ref(item_id, t)
+    if done:
+        return f"close {item_id}: pull request {url} closed"
+    return f"close {item_id}: could not close {fl._shown(url)}: {said}"

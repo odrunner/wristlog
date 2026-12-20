@@ -812,6 +812,26 @@ def _judge(item: dict, now, t, folder: str, base: str, res: dict) -> tuple:
     sha = _commit(t, clone, env, tree, base, fl.commit_message(plan, item_id), now)
     _git_out(run, ["-C", clone, "update-ref", _ref(item_id), sha], env, clone)
 
+    verdict = check_change(t, item, base, sha)
+    if verdict[0] != "ok":
+        return verdict
+    paths = verdict[2]
+    problems = fl.tests_proven(fl.bash_calls(res.get("out") or ""), build["tests_run"], paths)
+    if problems:
+        return "failed", " ".join(problems)
+    return "ok", sha, verdict[1]
+
+
+def check_change(t, item: dict, base: str, sha: str) -> tuple:
+    """The gates on the runner's commit `sha` (parent `base`) in the trusted
+    clone, run after the build and again before anything is pushed (design,
+    security model 7): ("ok", lane, every changed path, deleted ones too), or
+    ("stuck", a plain sentence) for a change no round may fix: a file name or
+    type the factory refuses, a path it may never change, a change too large
+    to check, or what looks like a secret in what it adds (R22). RuntimeError
+    (MachineError) when git fails. Reads only the trusted clone, by SHA."""
+    clone, env, run = fp.clone_dir(t), fp._git_env(t), t.run_process
+    plan = item.get("plan") if isinstance(item.get("plan"), dict) else {}
     raw = _git_out(run, ["-C", clone, "diff-tree", "-r", "-z", "--raw", "--no-renames", base, sha], env, clone)
     try:
         entries = fl.parse_raw_diff(raw)
@@ -835,10 +855,7 @@ def _judge(item: dict, now, t, folder: str, base: str, res: dict) -> tuple:
     hits = fl.secret_hits("\n".join(paths) + "\n" + added_text(text), known_values=t._SECRETS)
     if hits:                                          # the names only, never the text
         return "stuck", f"The change contains what looks like a secret ({', '.join(hits)}); nothing was pushed."
-    problems = fl.tests_proven(fl.bash_calls(res.get("out") or ""), build["tests_run"], paths)
-    if problems:
-        return "failed", " ".join(problems)
-    return "ok", sha, lane
+    return "ok", lane, paths
 
 
 def _commit(t, clone: str, env: dict, tree: str, base: str, message: str, now) -> str:

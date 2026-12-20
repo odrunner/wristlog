@@ -6,8 +6,8 @@ PostgREST calls, asks factory_lib.next_action for the ONE next step, does it,
 and exits. Most ticks are idle and start no agent at all.
 
 Deployed copy: ~/.local/bin/wrotate-factory-tick.py with factory_lib.py,
-factory_plan.py, factory_build.py, planner-settings.json and
-builder-settings.json beside it (launchd/TCC cannot read ~/Documents). After
+factory_plan.py, factory_build.py, factory_review.py, planner-settings.json
+and builder-settings.json beside it (launchd/TCC cannot read ~/Documents). After
 editing, copy them all.
 Agents run on the Claude plan token (~/.config/wrotate/claude-agent.env) only;
 their environment is built from nothing, so no API key can reach them.
@@ -32,12 +32,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import factory_lib as fl  # noqa: E402
 import factory_plan as fp  # noqa: E402
 import factory_build as fb  # noqa: E402
+import factory_review as fr  # noqa: E402
 
 # What this phase may start.
-CAN = frozenset({"recover", "plan", "build"})
+CAN = frozenset({"recover", "plan", "build", "review", "ship", "close"})
 CLAUDE_BIN = "/opt/homebrew/bin/claude"
-# <role>-settings.json is deployed beside this file.
+# <role>-settings.json is deployed beside this file. The reviewer has the
+# planner's rules (one file for both: design R7).
 SETTINGS_DIR = os.path.dirname(os.path.abspath(__file__))
+SETTINGS_FILE = {"reviewer": "planner-settings.json"}
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 # A lock older than this is stale whatever its pid (a pid can be reused after
 # a restart). The longest step, a build, holds the lock for up to about 170
@@ -331,7 +334,7 @@ def _preflight(role, workdir=None):
     A builder's start names its folder (builder_argv): without `workdir` its
     argv is None and only the rest is checked. An unknown role, or a folder the
     builder's rules cannot name, raises ValueError."""
-    settings = os.path.join(SETTINGS_DIR, f"{role}-settings.json")
+    settings = os.path.join(SETTINGS_DIR, SETTINGS_FILE.get(role, f"{role}-settings.json"))
     if role == "builder":
         argv = None if workdir is None else fl.builder_argv(workdir, settings, claude_bin=CLAUDE_BIN)
     else:
@@ -410,7 +413,7 @@ def _put_back(item_id, role, pre_status, in_status, why) -> str:
                                           else "not put back, its status changed meanwhile")
 
 
-def run_step(item, role, pre_status, in_status, workdir, prompt_vars=None) -> dict:
+def run_step(item, role, pre_status, in_status, workdir, prompt_vars=None, claim_filters=None) -> dict:
     """Claim an item (pre_status -> in_status), run the role's agent on it.
     Nothing is claimed unless the agent can start, the factory is not paused
     (read again here) and the item has had fewer than MAX_RUNS_A_DAY runs in
@@ -418,7 +421,10 @@ def run_step(item, role, pre_status, in_status, workdir, prompt_vars=None) -> di
     "why": …}, the caller logs it. An agent that still fails to start, or a
     usage-limit refusal, puts the item back uncounted (the refusal also sets
     the backoff), and so does a refused sign-in (auth_ok false, retried in an
-    hour); anything else leaves it in in_status for the caller to finish."""
+    hour); anything else leaves it in in_status for the caller to finish.
+    `claim_filters` narrow the claim further (the reviewer's: pre and in
+    status are both reviewing, so it also asks for no start time and no
+    pull request)."""
     if in_status not in fl.ROLE_TIMEOUT_MIN:
         return {"claimed": False, "started": False, "why": f"{in_status!r} is not a step status"}
     try:
@@ -441,7 +447,8 @@ def run_step(item, role, pre_status, in_status, workdir, prompt_vars=None) -> di
         return {"claimed": False, "started": False,
                 "why": (f"{len(recent)} runs in 24 hours; set stuck" if stuck
                         else f"its status is no longer {pre_status}")}
-    claimed = rest("PATCH", "factory_items", {"id": f"eq.{item['id']}", "status": f"eq.{pre_status}"},
+    claimed = rest("PATCH", "factory_items",
+                   dict({"id": f"eq.{item['id']}", "status": f"eq.{pre_status}"}, **(claim_filters or {})),
                    {"status": in_status, "step_started_at": _iso(now), "updated_at": _iso(now)},
                    prefer="return=representation")
     if not claimed:
@@ -505,10 +512,15 @@ def remove_workdir(item_id) -> str:
     return "removed"
 
 
+CHECKS_DID_NOT_FINISH = "The checks on GitHub did not finish."
+
+
 def do_recover(item, now) -> str:
     status, attempts = fl.recover_status(item)
     # A stall and a plan that failed both count as an attempt, so the stuck note names neither.
     note = "Did not finish twice; needs a look." if status == "stuck" else "Stopped part-way; put back once."
+    if item["status"] == "reviewing" and item.get("pr_url"):
+        note = CHECKS_DID_NOT_FINISH
     moved = rest("PATCH", "factory_items", {"id": f"eq.{item['id']}", "status": f"eq.{item['status']}"},
                  {"status": status, "attempts": attempts, "step_started_at": None,
                   "last_error": note, "updated_at": _iso(now)}, prefer="return=representation")
@@ -517,6 +529,9 @@ def do_recover(item, now) -> str:
     line = f"recover {item['id']}: {item['status']} -> {status}; work folder {remove_workdir(item['id'])}"
     if item["status"] == "building":            # every build folder (R20) and the stopped round's commit
         line += "; build folders " + fb.forget_build(item["id"], sys.modules[__name__])
+    if item["status"] == "reviewing":           # the reviewer's tree and the round's commit
+        line += "; review tree " + fr.remove_review_tree(item["id"], sys.modules[__name__])
+        fb._drop_ref(item["id"], sys.modules[__name__])
     return line
 
 
@@ -601,16 +616,34 @@ def _heartbeat(now: datetime) -> None:
     _set_state({"heartbeat_at": _iso(now)})
 
 
+def poll_checks(items, now: datetime) -> None:
+    """R14: GitHub's checks of every open pull request, polled at the start
+    of every tick (paused, waiting or without a token too: no agent, no
+    cost), before the tick's one step. Each poll's line is logged here; an
+    error in one is logged and the others still run."""
+    for it in fl.checks_due(items, now):
+        try:
+            line = fr.do_checks(it, now, sys.modules[__name__])
+        except Exception as e:
+            line = f"checks {it.get('id')}: error: {type(e).__name__}: {_scrub(str(e))[:300]}"
+        if line:
+            log_line(line)
+
+
 def _tick_locked(now: datetime) -> str:
     try:
         _heartbeat(now)
         state = (rest("GET", "factory_state", {"id": "eq.1"}) or [{}])[0]
         items = rest("GET", "factory_items", {"status": "not.in.(live,dropped,stuck)",
                                               "order": "created_at"}) or []
+        # Dropped items whose pull request is still open, for the close step.
+        items += rest("GET", "factory_items", {"status": "eq.dropped", "pr_url": "not.is.null",
+                                               "order": "created_at"}) or []
         runs = rest("GET", "factory_runs", {"started_at": "gte." + _pacific_midnight_utc(now),
                                             "select": "role,started_at,limit_hit"}) or []
     except Exception as e:
         return _db_down(e)
+    poll_checks(items, now)
     try:
         if not read_token():
             if state.get("auth_ok") is not False and set_auth(False, now):
@@ -634,6 +667,12 @@ def _tick_locked(now: datetime) -> str:
             return fp.do_plan(found, now, sys.modules[__name__])
         if step["do"] == "build":
             return fb.do_build(found, now, sys.modules[__name__])
+        if step["do"] == "review":
+            return fr.do_review(found, now, sys.modules[__name__])
+        if step["do"] == "ship":
+            return fr.do_ship(found, now, sys.modules[__name__])
+        if step["do"] == "close":
+            return fr.do_close(found, now, sys.modules[__name__])
         return f"idle: {step['do']} is not built yet"
     except Exception as e:
         try:
