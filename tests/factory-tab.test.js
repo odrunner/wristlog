@@ -5,7 +5,7 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { factoryStatusLine, factoryGroups, factoryWorking, factoryClock, factoryStatusLabel, factoryPrUrl, factoryItemNote, factoryPlanSteps, FACTORY_STATUS_LABELS, _adminTimeAgo,
-  factoryShipLine, factoryShippedBy, factoryAutoShip } from '../wrotate_test.js';
+  factoryShipLine, factoryShippedBy, factoryAutoShip, factoryCanDropShipping } from '../wrotate_test.js';
 
 const NOW = Date.parse('2026-12-19T12:00:00Z');
 const ago = mins => new Date(NOW - mins * 60000).toISOString();
@@ -181,14 +181,14 @@ describe('factoryStatusLine: a machine wait is not the plan limit', () => {
 });
 
 describe('factoryItemNote', () => {
-  it("shows the runner's sentence on stuck, ready, reviewing, dropped and live items", () => {
-    for (const status of ['stuck', 'ready', 'reviewing', 'dropped', 'live']) {
+  it("shows the runner's sentence on stuck, ready, reviewing, shipping, dropped and live items", () => {
+    for (const status of ['stuck', 'ready', 'reviewing', 'shipping', 'dropped', 'live']) {
       expect(factoryItemNote({ status, last_error: '  GitHub would not merge it.  ' })).toBe('GitHub would not merge it.');
     }
   });
 
   it('shows nothing on the other statuses, where an old sentence has been answered', () => {
-    for (const status of ['idea', 'planning', 'planned', 'queued', 'building', 'shipping', 'undo', 'nonsense', undefined]) {
+    for (const status of ['idea', 'planning', 'planned', 'queued', 'building', 'undo', 'nonsense', undefined]) {
       expect(factoryItemNote({ status, last_error: 'Old.' })).toBe('');
     }
   });
@@ -601,5 +601,58 @@ describe('factoryItemNote: an undone item shows the runner sentence (Phase 3)', 
   it('a dropped row that was undone by the owner, and a stuck one undone by itself', () => {
     expect(factoryItemNote({ status: 'dropped', last_error: 'Undone on 2026-12-21.' })).toBe('Undone on 2026-12-21.');
     expect(factoryItemNote({ status: 'stuck', last_error: 'Put live and undone by itself: the feed did not load.' })).toBe('Put live and undone by itself: the feed did not load.');
+  });
+});
+
+describe('factoryItemNote: a held ship says why (final wave T1)', () => {
+  it('a shipping item shows the runner sentence', () => {
+    expect(factoryItemNote({ status: 'shipping', ship: null, last_error: 'The live site is failing its check; nothing ships until it passes.' }))
+      .toBe('The live site is failing its check; nothing ships until it passes.');
+  });
+});
+
+describe('factoryCanDropShipping (final wave T1, the rule of factory_decide)', () => {
+  const shipping = (ship, plan) => ({ status: 'shipping', ship, plan });
+
+  it('false for any item that is not shipping', () => {
+    for (const status of ['idea', 'queued', 'ready', 'live', 'stuck', 'dropped', undefined]) {
+      expect(factoryCanDropShipping({ status, ship: null })).toBe(false);
+    }
+    expect(factoryCanDropShipping(null)).toBe(false);
+    expect(factoryCanDropShipping(undefined)).toBe(false);
+  });
+
+  it('droppable before the push: no ship record, no stage, start or checks', () => {
+    for (const ship of [undefined, null, {}, { stage: null }, { stage: 'start' }, { stage: 'checks', tries: 2 }, { auto: true }]) {
+      expect(factoryCanDropShipping(shipping(ship))).toBe(true);
+    }
+  });
+
+  it('a ship record that is not an object counts as none (the database reads only objects)', () => {
+    for (const ship of ['deploying', 3, true, ['pushing']]) expect(factoryCanDropShipping(shipping(ship))).toBe(true);
+  });
+
+  it('not droppable once a push may have started, whatever its value', () => {
+    for (const pushing of [true, false, null]) {
+      expect(factoryCanDropShipping(shipping({ stage: 'checks', pushing }))).toBe(false);
+    }
+  });
+
+  it('not droppable while an undo is under way or asked for', () => {
+    for (const undo of [{ stage: 'deploying' }, {}, null, true]) {
+      expect(factoryCanDropShipping(shipping({ stage: 'checks', undo }))).toBe(false);
+    }
+    expect(factoryCanDropShipping(shipping(null, { undo: true }))).toBe(false);
+    expect(factoryCanDropShipping(shipping({ stage: 'start' }, { undo: true, summary: 'x' }))).toBe(false);
+    // only a real true asks for an undo; a plan that is not an object asks nothing
+    for (const plan of [{ undo: 'true' }, { undo: false }, [true], 'undo', null]) {
+      expect(factoryCanDropShipping(shipping({ stage: 'checks' }, plan))).toBe(true);
+    }
+  });
+
+  it('not droppable at a stage past checks, or one it does not know', () => {
+    for (const stage of ['deploying', 'watching', 'live', '', 7, true, { a: 1 }]) {
+      expect(factoryCanDropShipping(shipping({ stage }))).toBe(false);
+    }
   });
 });

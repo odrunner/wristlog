@@ -608,8 +608,9 @@ test.describe('Admin Factory tab (mocked)', () => {
     await expect(meta(UNDO_TAP)).toHaveText('Undoing');
     await expect(meta(UNDO_RUN)).toHaveText('Undoing');
     await expect(meta(ODD)).toHaveText('Getting ready to go live');
-    // A shipping item offers no button.
-    await expect(page.locator('#factory-progress').getByRole('button')).toHaveCount(0);
+    // Drop only before the push (final wave T1); nothing once the change may be on main.
+    for (const it of [START, CHECKS]) await expect(page.locator(`[data-factory-id="${it.id}"]`).getByRole('button')).toHaveText(['Drop']);
+    for (const it of [DEPLOYING, PUSHING, WATCHING, UNDO_TAP, UNDO_RUN, ODD]) await expect(page.locator(`[data-factory-id="${it.id}"]`).getByRole('button')).toHaveCount(0);
   });
 
   test('Phase 3: a live item says who shipped it, shows a failed check, and offers Undo with a commit', async ({ page }) => {
@@ -664,5 +665,28 @@ test.describe('Admin Factory tab (mocked)', () => {
     await openFactory(page, { list: listBody({ items: [UNDONE, AUTO_UNDONE] }) });
     await expect(page.locator(`[data-factory-id="${UNDONE.id}"]`)).toContainText('Undone on Dec 21.');
     await expect(page.locator(`[data-factory-id="${AUTO_UNDONE.id}"] .text-danger`)).toHaveText('Put live and undone by itself: the feed did not load.');
+  });
+
+  test('final wave T1: a held ship shows why and may be dropped; one past the push shows why and may not', async ({ page }) => {
+    const HELD = { id: 'a7777777-1111-4111-8111-111111111111', created_at: minsAgo(2), text: 'Held ship', status: 'shipping', ship: null,
+      last_error: 'The live site is failing its check; nothing ships until it passes.' };
+    const PAST = { id: 'a8888888-1111-4111-8111-111111111111', created_at: minsAgo(3), text: 'Past the push', status: 'shipping',
+      ship: { stage: 'watching', at: minsAgo(4) }, last_error: 'The live site does not show the new version yet.' };
+    const { calls } = await openFactory(page, { list: listBody({ items: [HELD, PAST] }) });
+    const held = page.locator(`[data-factory-id="${HELD.id}"]`);
+    await expect(held.locator('.text-meta').first()).toHaveText('Getting ready to go live');
+    await expect(held).toContainText('The live site is failing its check; nothing ships until it passes.');
+    await expect(held.getByRole('button')).toHaveText(['Drop']);
+    const past = page.locator(`[data-factory-id="${PAST.id}"]`);
+    await expect(past.locator('.text-meta').first()).toHaveText('Checking the live site');
+    await expect(past).toContainText('The live site does not show the new version yet.');
+    await expect(past.getByRole('button')).toHaveCount(0);
+    // Drop on the held one asks first, then sends the decision.
+    await held.getByRole('button', { name: 'Drop' }).click();
+    await page.waitForSelector('#confirm-modal:not(.hidden)');
+    expect(calls.factory_decide.length).toBe(0);
+    await page.click('#confirm-ok-btn');
+    await expect.poll(() => calls.factory_decide.length).toBe(1);
+    expect(calls.factory_decide[0]).toEqual({ p_id: HELD.id, p_decision: 'drop' });
   });
 });

@@ -2389,12 +2389,30 @@ export function factoryPrUrl(it) {
 }
 
 // The runner's sentence under an item (its last_error), or '': why a stuck item stopped,
-// and on a ready, reviewing, dropped or live item what the owner should know (GitHub
-// refused a Ship, a pull request not opened yet, one that could not be closed, a change
-// that stays live). On any other status it is an old sentence a later step has answered.
+// and on a ready, reviewing, shipping, dropped or live item what the owner should know
+// (GitHub refused a Ship, a pull request not opened yet, a ship held because the live site
+// is failing its check, one that could not be closed, a change that stays live). On any
+// other status it is an old sentence a later step has answered.
 export function factoryItemNote(it) {
-  const shows = ['stuck', 'ready', 'reviewing', 'dropped', 'live'];
+  const shows = ['stuck', 'ready', 'reviewing', 'shipping', 'dropped', 'live'];
   return !!it && shows.includes(it.status) && typeof it.last_error === 'string' ? it.last_error.trim() : '';
+}
+
+// Whether a shipping item may still be dropped: only while its change cannot be on main
+// yet. The database's own rule (factory_decide in sql/2026-12-20-factory-phase3.sql): not
+// while an undo is asked for (plan.undo true) or under way (a ship record with an `undo`
+// key), not once a push may have started (a `pushing` key, whatever its value), and not
+// at a stage past 'start' and 'checks'. False for any item that is not shipping.
+export function factoryCanDropShipping(it) {
+  if (!it || it.status !== 'shipping') return false;
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+  const plan = obj(it.plan);
+  if (plan && plan.undo === true) return false;
+  const ship = obj(it.ship);
+  if (!ship) return true;
+  const has = k => Object.prototype.hasOwnProperty.call(ship, k);
+  if (has('pushing') || has('undo')) return false;
+  return ship.stage == null || ship.stage === 'start' || ship.stage === 'checks';
 }
 
 // Where a shipping item stands, in plain words, from the runner's ship record (its stage,
