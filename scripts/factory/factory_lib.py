@@ -702,23 +702,51 @@ _CHAINED = re.compile(r"[;&|\n\r]")
 
 
 def _proof(calls: list[dict], command: str, exact: bool):
-    """None = never run on its own; else whether its last such run was ok.
-    exact: only the command itself counts, no arguments after it."""
+    """None = never run on its own; else (index of its last such run in
+    `calls`, whether that run was ok). exact: only the command itself counts,
+    no arguments after it."""
     last = None
-    for call in calls:
+    for i, call in enumerate(calls):
         cmd = str(call.get("command") or "").strip()
         if _CHAINED.search(cmd):
             continue
         if cmd == command or (not exact and cmd.startswith(command + " ")):
-            last = bool(call.get("ok"))
+            last = (i, bool(call.get("ok")))
     return last
+
+
+# A plain test file after `npm test --`: under tests/, ending .test.js, no
+# flag, no "..", nothing but letters, digits and _ . / -.
+_TEST_FILE = re.compile(r"tests/[A-Za-z0-9_./-]*\.test\.js")
+
+
+def _single_files(command: str) -> bool:
+    """Is `command` exactly `npm test -- <test file> [<test file> ...]`?"""
+    if not command.startswith("npm test -- "):
+        return False
+    args = command[len("npm test -- "):].split(" ")
+    return bool(args) and all(_TEST_FILE.fullmatch(a) and ".." not in a for a in args)
+
+
+def _full_pass_after(calls: list[dict], index: int) -> bool:
+    """Did a call of exactly `npm test`, on its own (not chained) and in the
+    foreground, pass after calls[index]? A background call is never ok."""
+    return any(str(c.get("command") or "").strip() == "npm test" and c.get("ok") is True
+               for c in calls[index + 1:] if not _CHAINED.search(str(c.get("command") or "").strip()))
 
 
 def tests_proven(calls: list[dict], tests_run: list, paths: list) -> list[str]:
     """What the stream record does not prove about the build's tests; [] when
     proven. npm test and npm run test:coverage, each by a call of exactly that
-    command (with arguments it could be a filter that runs nothing). Every
-    command build.json says it ran: by a call of it, arguments after it allowed.
+    command whose last run passed (with arguments it could be a filter that
+    runs nothing). Every command build.json says it ran: by a call of it,
+    arguments after it allowed, whose last run passed; or, for a listed
+    `npm test -- <test files>` (plain paths under tests/ ending .test.js) whose
+    last run failed, by a later passing call of exactly `npm test` (alone, in
+    the foreground): a builder that writes the test first sees it fail on its
+    own, fixes the code, then runs the whole suite (owner, 2026-12-20). A full
+    pass before the failed run proves nothing; a listed command never run on
+    its own is never proven.
     `paths` is not used any more (it once required the function tests); it stays
     so callers need not change.
     It cannot see a rewritten node_modules (the builder can edit it, and it is
@@ -737,7 +765,7 @@ def tests_proven(calls: list[dict], tests_run: list, paths: list) -> list[str]:
         shown = clean_text(command).replace("\n", " ").replace("\t", " ")[:200]
         if proof is None:
             problems.append(f"The build never ran {shown} on its own.")
-        elif not proof:
+        elif not proof[1] and not (not exact and _single_files(command) and _full_pass_after(calls, proof[0])):
             problems.append(f"The last run of {shown} did not pass.")
     return problems[:MAX_REASONS]
 

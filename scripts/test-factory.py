@@ -874,9 +874,53 @@ class TestsProven(unittest.TestCase):
         self.assertEqual(len(problems), 1); self.assertIn("npm test -- tests/a.test.js", problems[0])
         ran = calls(*GOOD_CALLS, ("npm test -- tests/a.test.js", True))
         self.assertEqual(fl.tests_proven(ran, listed, ["a.js"]), [])
-        red = calls(("npm test -- tests/a.test.js", False), *GOOD_CALLS)
+        red = calls(*GOOD_CALLS, ("npm test -- tests/a.test.js", False))
         problems = fl.tests_proven(red, listed, ["a.js"])
         self.assertEqual(len(problems), 1); self.assertIn("npm test -- tests/a.test.js", problems[0])
+    def test_a_failing_single_file_run_is_covered_by_a_later_full_pass(self):
+        # Owner, 2026-12-20: a builder writes the test first, sees it fail on its own, fixes the
+        # code, then runs the whole suite; the later full npm test pass proves the file.
+        listed = [{"command": "npm test -- tests/feed-rank.test.js", "exit_code": 0}]
+        live = calls(("npm test -- tests/feed-rank.test.js", False), ("npm test", True), ("npm run test:coverage", True))
+        self.assertEqual(fl.tests_proven(live, listed, ["a.js"]), [])
+        two = [{"command": "npm test -- tests/a.test.js tests/sub/b_c-1.test.js", "exit_code": 0}]
+        self.assertEqual(fl.tests_proven(calls(("npm test -- tests/a.test.js tests/sub/b_c-1.test.js", False),
+                                               *GOOD_CALLS), two, ["a.js"]), [])
+    def test_a_full_pass_before_the_failing_run_proves_nothing(self):
+        listed = [{"command": "npm test -- tests/feed-rank.test.js", "exit_code": 0}]
+        for order in (calls(("npm test", True), ("npm run test:coverage", True), ("npm test -- tests/feed-rank.test.js", False)),
+                      calls(("npm test -- tests/feed-rank.test.js", False), ("npm test", True),
+                            ("npm test -- tests/feed-rank.test.js", False), ("npm run test:coverage", True))):
+            with self.subTest(order=[c["command"] for c in order]):
+                self.assertEqual(fl.tests_proven(order, listed, ["a.js"]),
+                                 ["The last run of npm test -- tests/feed-rank.test.js did not pass."])
+    def test_only_plain_test_files_after_npm_test_are_covered(self):
+        for command in ("npm test -- -t x", "npm test -- tests/a.test.js -t x", "npm test -- e2e/a.test.js",
+                        "npm test -- tests/../a.test.js", "npm test -- tests/a.spec.js", "npm test -- tests/a.test.ts",
+                        "npm test -- tests/a$(x).test.js", "npm test --  tests/a.test.js", "npm test --",
+                        "npm test -- tests/", "npm test tests/a.test.js", "npm run test:coverage -- tests/x.test.js",
+                        "node x.js", "npx vitest run tests/a.test.js"):
+            with self.subTest(command=command):
+                listed = [{"command": command, "exit_code": 0}]
+                ran = calls((command, False), *GOOD_CALLS)
+                self.assertEqual(fl.tests_proven(ran, listed, ["a.js"]), ["The last run of %s did not pass." % command])
+    def test_a_later_npm_test_covers_only_when_it_passed_alone_in_the_foreground(self):
+        listed = [{"command": "npm test -- tests/a.test.js", "exit_code": 0}]
+        for later in (("npm test", False), ("npm test || true", True), ("npm test; true", True), ("npm test &", True),
+                      ("npm test -- tests/b.test.js", True), ("npm run test:coverage", True)):
+            with self.subTest(later=later):
+                ran = calls(("npm test", True), ("npm run test:coverage", True), ("npm test -- tests/a.test.js", False), later)
+                self.assertIn("The last run of npm test -- tests/a.test.js did not pass.", fl.tests_proven(ran, listed, ["a.js"]))
+        # Sent to the background: bash_calls gives it ok False, so it never covers.
+        text = stream(tool_use("t1", "Bash", "npm test -- tests/a.test.js"), tool_result("t1", True),
+                      tool_use("t2", "Bash", "npm run test:coverage"), tool_result("t2"),
+                      tool_use("t3", "Bash", "npm test", run_in_background=True), tool_result("t3", False))
+        self.assertIn("The last run of npm test -- tests/a.test.js did not pass.",
+                      fl.tests_proven(fl.bash_calls(text), listed, ["a.js"]))
+    def test_a_listed_single_file_run_never_run_is_still_never_run(self):
+        listed = [{"command": "npm test -- tests/a.test.js", "exit_code": 0}]
+        self.assertEqual(fl.tests_proven(calls(*GOOD_CALLS), listed, ["a.js"]),
+                         ["The build never ran npm test -- tests/a.test.js on its own."])
     def test_a_required_command_is_proven_only_by_itself(self):
         # A run with arguments (a filter that may match nothing) proves nothing for npm test,
         # and a later red filtered run does not touch npm test's own proof.
