@@ -4162,6 +4162,17 @@ class BuildStep(TickBase):
         self.assertNotIn(text, json.dumps([c[2:] for c in self.db.calls], default=str))
 
     # a good round
+    def test_a_new_round_drops_the_ship_commit_of_an_earlier_one(self):
+        # Phase 3 D1: refs/factory-ship/<id> always belongs to the commit at refs/factory/<id>.
+        self.go(work=writes({"index.html": "<p>a</p>\n", "tests/wear.test.js": "test\n"}))
+        first = self.it()["commit_sha"]
+        self.git("update-ref", "refs/factory-ship/" + UID, first, cwd=self.clone)
+        self.go(work=writes({"index.html": "<p>b</p>\n", "tests/wear.test.js": "test\n"}))
+        second = self.it()["commit_sha"]
+        self.assertNotEqual(second, first); self.assertEqual(self.ref(), second)
+        r = subprocess.run(["git", "rev-parse", "--verify", "-q", "refs/factory-ship/" + UID], cwd=self.clone,
+                           env=self.git_env, capture_output=True, text=True)
+        self.assertEqual(r.stdout.strip(), "")
     def test_a_good_round_is_reviewing_with_the_runners_own_commit(self):
         agent = {}
         def work(folder):
@@ -5250,6 +5261,9 @@ MIRROR_FILE = ("// guard\nconst VERBATIM = [\n  'escHtml', 'fmtDate',\n  'isoWee
 MIRROR_GROWN = MIRROR_FILE.replace("  'isoWeek',\n", "  'isoWeek', 'factoryItemUpdated',\n  '_adminTimeAgo',\n")
 
 
+APP_LINE = "<script>const APP_VERSION = '01.01.01';</script>\n"
+
+
 def review_item(sha, **over):
     r = dict(item(UID, "reviewing"), text=ITEM_TEXT, owner_note=OWNER_NOTE, plan=good_plan(), lane="auto",
              commit_sha=sha, branch="factory/11111111", pr_url=None, review=None)
@@ -5271,13 +5285,14 @@ class ReviewBase(TickBase):
                         "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
         self.origin = self.path("origin")
         self.git("init", "-q", "-b", "main", self.origin)
-        for rel, text in (("README.md", "one\n"), ("index.html", "<p>wear count</p>\n"), (".gitignore", "node_modules/\n"),
-                          (fl.MIRROR_LIST, MIRROR_FILE)):
+        for rel, text in (("README.md", "one\n"), ("index.html", "<p>wear count</p>\n" + APP_LINE),
+                          (".gitignore", "node_modules/\n"), (fl.MIRROR_LIST, MIRROR_FILE), ("sw.js", sw(100))):
             writes({rel: text})(self.origin)
             self.git("add", rel, cwd=self.origin)
             self.git("commit", "-q", "-m", "add " + rel, cwd=self.origin)
-        p = mock.patch.object(fp, "CLONE_URL", "file://" + self.origin)
-        p.start(); self.addCleanup(p.stop)
+        for mod, name in ((fp, "CLONE_URL"), (fr, "PUSH_URL")):     # main is fetched from where pushes go
+            p = mock.patch.object(mod, name, "file://" + self.origin)
+            p.start(); self.addCleanup(p.stop)
         self.use(FakeDB(), ReviewRouter())
         self.assertIsNone(fp.refresh_clone(ft))
         self.clone = self.path(CLONE_REL)
@@ -5288,12 +5303,15 @@ class ReviewBase(TickBase):
         return subprocess.run(["git"] + list(args), cwd=cwd, env=env or self.git_env, check=True, input=input,
                               capture_output=True, text=True).stdout.strip()
 
-    def change(self, files, deletes=(), ref=True):
-        """The runner's commit of a change on the clone's HEAD (as do_build leaves it)."""
+    def change(self, files, deletes=(), ref=True, page=True):
+        """The runner's commit of a change on the clone's HEAD (as do_build leaves it). A page
+        written without an app version line gets the one every real page carries (page=True)."""
         index = self.path("tmp-index")
         env = dict(self.git_env, GIT_INDEX_FILE=index)
         self.git("read-tree", "HEAD", cwd=self.clone, env=env)
         for rel, text in files.items():
+            if rel == "index.html" and page and "APP_VERSION" not in text:
+                text += APP_LINE
             blob = self.git("hash-object", "-w", "--stdin", cwd=self.clone, input=text)
             self.git("update-index", "--add", "--cacheinfo", "100644,%s,%s" % (blob, rel), cwd=self.clone, env=env)
         for rel in deletes:
@@ -5305,10 +5323,20 @@ class ReviewBase(TickBase):
             self.git("update-ref", "refs/factory/" + UID, sha, cwd=self.clone)
         return sha
 
-    def ref(self):
-        r = subprocess.run(["git", "rev-parse", "--verify", "-q", "refs/factory/" + UID], cwd=self.clone,
+    def ref(self, name="refs/factory/"):
+        r = subprocess.run(["git", "rev-parse", "--verify", "-q", name + UID], cwd=self.clone,
                            env=self.git_env, capture_output=True, text=True)
         return r.stdout.strip() or None
+
+    def ship_ref(self):
+        return self.ref("refs/factory-ship/")
+
+    def ship(self, it, now=NOW):
+        """The ship commit the runner makes for `it` (and leaves at its ref)."""
+        self.use(FakeDB(items=[it]), ReviewRouter())
+        made = fr.make_ship_commit(ft, it, now)
+        self.assertEqual(made[0], "ok", made)
+        return made[1]
 
     def go(self, it, *procs, state=None, **router):
         self.use(FakeDB(items=[it], state=state), ReviewRouter(*procs, **router))
@@ -5337,7 +5365,10 @@ class ReviewStep(ReviewBase):
         proc = ReviewerProc(good_review())
         line = self.go(review_item(sha), proc, gh={"create": FakeProc(out=PR_URL + "\n")})
         (push,) = self.procs.pushes()
-        self.assertEqual(push["argv"], GIT_SAFE + ["-C", self.clone] + PUSH_ARGS + [sha + ":refs/heads/factory/11111111"])
+        ship = self.ship_ref()                                        # D1: S is pushed, not the built commit
+        self.assertNotEqual(ship, sha)
+        self.assertEqual(push["argv"], GIT_SAFE + ["-C", self.clone] + PUSH_ARGS[:-1]
+                         + [fr.PUSH_URL, ship + ":refs/heads/factory/11111111"])
         self.assertEqual(push["env"], fp._git_env(ft)); self.assertEqual(push["env"]["HOME"], self.home)
         self.assertEqual(push["env"]["GIT_TERMINAL_PROMPT"], "0")
         (create,) = self.procs.gh_calls("create")
@@ -5353,9 +5384,11 @@ class ReviewStep(ReviewBase):
         self.assertEqual(self.procs.files_to_gh, [body])
         self.assertEqual(create["env"], {"HOME": self.home, "PATH": fl.AGENT_PATH})
         it = self.it()
-        self.assertEqual((it["status"], it["pr_url"], it["lane"], it["last_error"], it["attempts"]),
-                         ("reviewing", PR_URL, "auto", None, 0))
+        self.assertEqual((it["status"], it["pr_url"], it["lane"], it["last_error"], it["attempts"], it["commit_sha"]),
+                         ("reviewing", PR_URL, "auto", None, 0, ship))
         self.assertEqual(fl._parse_iso(it["step_started_at"]), NOW)
+        saved = [c[3] for c in self.item_patches() if "pr_url" in (c[3] or {})]
+        self.assertEqual([f["commit_sha"] for f in saved], [ship])           # in the same write as the link
         self.assertEqual(fl.review_stage(it), "checks")
         self.assertEqual(it["review"], fl.trim_review(good_review()))
         self.assertEqual(self.ref(), sha)                             # kept until it ships
@@ -5372,7 +5405,7 @@ class ReviewStep(ReviewBase):
         self.assertEqual(call["argv"], fl.agent_argv("reviewer", ft.CLAUDE_BIN, settings))
         assert_agent_env(self, call["env"], self.home)
         self.assertEqual(call["cwd"], self.tree)
-        self.assertEqual(proc.shown["index"], "<p>wear count: 3</p>\n")      # the code after the change
+        self.assertEqual(proc.shown["index"], "<p>wear count: 3</p>\n" + APP_LINE)   # the code after the change
         self.assertIn(".git", proc.shown["tree"])
         self.assertEqual(proc.shown["Files"], "docs/n.md\nindex.html\n")
         self.assertEqual(proc.shown["Diff"], self.git("diff", base_sha(self), sha, cwd=self.clone) + "\n")
@@ -5415,7 +5448,7 @@ class ReviewStep(ReviewBase):
         sha = self.change({"index.html": "x\n"})
         exists = FakeProc(rc=1, err='a pull request for branch "factory/11111111" into branch "main" already exists:\n'
                                     + PR_URL + "\n")
-        view = gh_json(ours(sha, url=PR_URL))
+        view = gh_json(ours(self.ship(review_item(sha)), url=PR_URL))          # its head is the ship commit
         self.go(review_item(sha), ReviewerProc(good_review()), gh={"create": exists, "view": view})
         (v,) = self.procs.gh_calls("view")
         self.assertEqual(v["argv"], [fr.GH, "pr", "view", "factory/11111111", "--repo", "odrunner/wristlog",
@@ -5428,8 +5461,9 @@ class ReviewStep(ReviewBase):
                      {"baseRefName": "release"}, {"isCrossRepository": None}):
             with self.subTest(over=over):
                 self.git("update-ref", "refs/factory/" + UID, sha, cwd=self.clone)
+                ship = self.ship(review_item(sha))
                 self.go(review_item(sha), ReviewerProc(good_review()),
-                        gh={"create": FakeProc(rc=1, err="already exists"), "view": gh_json(ours(sha, url=PR_URL, **over))})
+                        gh={"create": FakeProc(rc=1, err="already exists"), "view": gh_json(ours(ship, url=PR_URL, **over))})
                 it = self.it()
                 self.assertEqual((it["status"], it["pr_url"], it["last_error"]), ("stuck", None, fr.NOT_OURS_FOUND))
                 self.assertIsNone(self.ref())
@@ -5765,6 +5799,295 @@ class ReviewStep(ReviewBase):
         for fn in (fr.do_review, fr.do_ship, fr.do_close, fr.do_checks):
             self.assertIn("UUID", fn(dict(review_item("a" * 40), id="../x", pr_url=PR_URL), NOW, ft))
         self.assertEqual(self.procs.calls, [])
+
+
+class PushUrl(unittest.TestCase):
+    def test_main_is_read_from_where_the_runner_pushes(self):
+        # ReviewBase points it at an origin on disk; the real one is the repository's.
+        self.assertEqual(fr.PUSH_URL, PUSH_ARGS[-1])
+
+
+class ShipCommit(ReviewBase):
+    """Phase 3 D1: what is pushed and tested is S, the built change made again on
+    main's tip by the runner, with the runner's own stamps."""
+    def move_main(self, files, deletes=()):
+        """A commit on main of the origin (the owner pushing): its sha."""
+        writes(files)(self.origin)
+        for rel in files:
+            self.git("add", rel, cwd=self.origin)
+        for rel in deletes:
+            self.git("rm", "-q", rel, cwd=self.origin)
+        self.git("commit", "-q", "-m", "owner", cwd=self.origin)
+        return self.git("rev-parse", "HEAD", cwd=self.origin)
+
+    def main(self):
+        return self.git("rev-parse", "main", cwd=self.origin)
+
+    def text(self, rev, path):
+        """A file at `rev` in the clone, every byte as stored."""
+        return subprocess.run(["git", "cat-file", "blob", "%s:%s" % (rev, path)], cwd=self.clone, env=self.git_env,
+                              check=True, capture_output=True).stdout.decode()
+
+    def blob(self, rev, path):
+        return self.git("rev-parse", "%s:%s" % (rev, path), cwd=self.clone)
+
+    def make(self, it, now=NOW):
+        self.use(FakeDB(items=[it]), ReviewRouter())
+        return fr.make_ship_commit(ft, it, now)
+
+    def passed(self, sha, **over):
+        """An item whose reviewer passed it on an earlier tick: the tick goes straight to the ship commit."""
+        return review_item(sha, review=fl.trim_review(good_review()), **over)
+
+    # the commit itself
+    def test_a_clean_change_lands_on_a_main_that_moved(self):
+        sha = self.change({"index.html": "<p>wear count: 3</p>\n"})
+        moved = self.move_main({"README.md": "two\n"})
+        made = self.make(review_item(sha))
+        self.assertEqual(made[0], "ok", made)
+        _, ship, main, stamped, lane, paths = made
+        self.assertEqual(main, moved)
+        self.assertEqual(self.git("rev-list", "--parents", "-n", "1", ship, cwd=self.clone).split(), [ship, moved])
+        self.assertEqual(self.text(ship, "README.md"), "two\n")                       # main's change kept
+        self.assertEqual(self.text(ship, "index.html"),
+                         "<p>wear count: 3</p>\n<script>const APP_VERSION = '18.10.00';</script>\n")
+        self.assertEqual((stamped, lane, sorted(paths)), ("wristlog-v101", "auto", ["index.html", "sw.js"]))
+        self.assertEqual(self.text(ship, "sw.js"), sw(101))
+        self.assertEqual((self.ship_ref(), self.ref()), (ship, sha))                 # C stays where it was
+        self.assertEqual(self.git("log", "-1", "--format=%an <%ae>|%cn|%ct|%B", ship, cwd=self.clone),
+                         "%s <%s>|%s|%d|%s" % (fb.FACTORY_NAME, fb.FACTORY_EMAIL, fb.FACTORY_NAME, NOW.timestamp(),
+                                               fl.commit_message(good_plan(), UID)))
+    def test_main_is_fetched_by_url_never_the_clones_head(self):
+        sha = self.change({"index.html": "x\n"})
+        moved = self.move_main({"README.md": "two\n"})
+        made = self.make(review_item(sha))
+        self.assertEqual(made[2], moved); self.assertNotEqual(self.git("rev-parse", "HEAD", cwd=self.clone), moved)
+        (fetch,) = [c for c in self.procs.calls if "fetch" in c["argv"]]
+        self.assertEqual(fetch["argv"], GIT_SAFE + ["-C", self.clone, "fetch", "--quiet", "--no-tags", "--depth", "1",
+                                                    fr.PUSH_URL, "main"])
+        self.assertEqual(fetch["env"], fp._git_env(ft))
+        merge = [c for c in self.procs.calls if "merge-tree" in c["argv"]][0]
+        self.assertEqual(merge["argv"][-4:], ["--write-tree", "--merge-base=" + self.base, moved, sha])
+    def test_main_that_cannot_be_fetched_is_not_the_changes_fault(self):
+        sha = self.change({"index.html": "x\n"})
+        with mock.patch.object(fr, "PUSH_URL", "file://" + self.path("nowhere")):
+            with self.assertRaises(fr.MainUnreadable):
+                self.make(review_item(sha))
+            self.go(self.passed(sha))
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["last_error"]), ("reviewing", 0, fr.NO_PR_YET))
+        self.assert_nothing_pushed(); self.assertEqual(self.ref(), sha); self.assertIsNone(self.ship_ref())
+        self.assertIn("main could not be fetched", self.log_text() + self.line, self.line)
+    def test_no_stamps_for_a_change_nothing_served_sees(self):
+        sha = self.change({"tests/x.test.js": "it('x', () => {});\n", "docs/n.md": "note\n"})
+        made = self.make(review_item(sha))
+        _, ship, main, stamped, lane, paths = made
+        self.assertIsNone(stamped)
+        self.assertEqual(sorted(paths), ["docs/n.md", "tests/x.test.js"])
+        self.assertEqual(self.blob(ship, "sw.js"), self.blob(main, "sw.js"))
+        self.assertEqual(self.blob(ship, "index.html"), self.blob(main, "index.html"))
+        self.assertEqual(self.git("rev-parse", ship + "^{tree}", cwd=self.clone),
+                         self.git("rev-parse", sha + "^{tree}", cwd=self.clone))
+    def test_a_served_file_other_than_the_page_stamps_sw_only(self):
+        sha = self.change({"design-system.css": ":root{}\n"})
+        moved = self.move_main({"sw.js": sw(105), "index.html": "<p>main</p>\n" + APP_LINE})
+        _, ship, main, stamped, _, paths = self.make(review_item(sha, plan=good_plan(files_expected=[])))
+        self.assertEqual((main, stamped), (moved, "wristlog-v106"))                  # main's own bump + 1
+        self.assertEqual(self.text(ship, "sw.js"), sw(106))
+        self.assertEqual(self.blob(ship, "index.html"), self.blob(moved, "index.html"))   # not stamped
+        self.assertEqual(sorted(paths), ["design-system.css", "sw.js"])
+    def test_the_runners_stamp_is_never_outside_the_plan(self):
+        sha = self.change({"index.html": "x\n"})
+        self.assertEqual(self.make(review_item(sha, plan=good_plan(files_expected=["index.html"])))[4], "auto")
+        self.assertEqual(self.make(review_item(sha, lane="approval"))[4], "approval")      # never loosened
+    # Review Focus 5
+    def test_a_builder_edited_cache_line_still_ends_at_mains_plus_one(self):
+        for n in (101, 5000, 1, 100):
+            with self.subTest(n=n):
+                sha = self.change({"index.html": "x\n", "sw.js": sw(n)})
+                _, ship, _, stamped, _, _ = self.make(review_item(sha, lane="approval"))
+                self.assertEqual((stamped, self.text(ship, "sw.js")), ("wristlog-v101", sw(101)))
+    def test_a_builder_edited_app_version_line_gets_the_runners_stamp(self):
+        sha = self.change({"index.html": "<p>x</p>\n<script>const APP_VERSION = '99.99.99';</script>\n"})
+        ship = self.make(review_item(sha))[1]
+        self.assertEqual(self.text(ship, "index.html"), "<p>x</p>\n<script>const APP_VERSION = '18.10.00';</script>\n")
+    def test_a_second_declaration_or_none_is_stuck(self):
+        for why, files, page, sentence in (
+                ("a second cache line", {"index.html": "x\n", "sw.js": sw(100, "const A = 1, CACHE = 'wristlog-v1';\n")},
+                 True, "The service worker file does not have exactly one cache version line."),
+                ("sw.js deleted", {"index.html": "x\n"}, True, "The service worker file does not have exactly one cache version line."),
+                ("a second app version", {"index.html": "x\n" + APP_LINE + "<script>let a, APP_VERSION = 'x';</script>\n"},
+                 True, "The page does not have exactly one app version line."),
+                ("no app version", {"index.html": "<p>x</p>\n"}, False, "The page does not have exactly one app version line.")):
+            with self.subTest(why=why):
+                sha = self.change(files, deletes=("sw.js",) if why == "sw.js deleted" else (), page=page)
+                self.git("update-ref", "-d", "refs/factory-ship/" + UID, cwd=self.clone)
+                self.assertEqual(self.make(review_item(sha)), ("stuck", sentence))
+                self.assertIsNone(self.ship_ref())
+    def test_main_without_one_cache_line_is_stuck(self):
+        sha = self.change({"index.html": "x\n"})
+        self.move_main({"sw.js": sw(100, "let CACHE = 'wristlog-v7';\n")})
+        self.assertEqual(self.make(review_item(sha)),
+                         ("stuck", "The service worker file on main does not have exactly one cache version line."))
+    def test_a_stuck_ship_commit_at_pull_request_time_is_never_pushed(self):
+        sha = self.change({"index.html": "x\n", "sw.js": sw(100, "var b = 2, CACHE = 'y';\n")})
+        line = self.go(self.passed(sha))
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["pr_url"]), ("stuck", 0, None))
+        self.assertEqual(it["last_error"], "The service worker file does not have exactly one cache version line.")
+        self.assert_nothing_pushed(); self.assertIsNone(self.ref()); self.assertIsNone(self.ship_ref())
+        self.assertIn("ship commit", line)
+    # main moved
+    def test_a_change_that_no_longer_fits_main_is_a_failed_round(self):
+        sha = self.change({"README.md": "mine\n", "index.html": "x\n"})
+        self.move_main({"README.md": "theirs\n"})
+        self.assertEqual(self.make(review_item(sha)), ("conflict", fr.MAIN_MOVED))
+        self.assertIsNone(self.ship_ref())
+        line = self.go(self.passed(sha))
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["step_started_at"], it["last_error"], it["pr_url"]),
+                         ("queued", 1, None, fr.MAIN_MOVED, None))
+        self.assert_nothing_pushed(); self.assertIsNone(self.ref()); self.assertIsNone(self.ship_ref())
+        self.assert_no_trace(); self.assertIn("reviewing -> queued", line)
+        sha = self.change({"README.md": "mine\n"})
+        self.go(self.passed(sha, attempts=1))
+        self.assertEqual((self.it()["status"], self.it()["attempts"]), ("stuck", 2))
+    def test_a_conflict_after_a_fresh_review_removes_the_reviewers_tree(self):
+        sha = self.change({"README.md": "mine\n"})
+        self.move_main({"README.md": "theirs\n"})
+        self.go(review_item(sha), ReviewerProc(good_review()))
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["last_error"]), ("queued", 1, fr.MAIN_MOVED))
+        self.assert_no_trace(); self.assert_nothing_pushed(); self.assertIsNone(self.ref())
+    def test_main_moved_twice_makes_s_again_from_the_built_change(self):
+        sha = self.change({"index.html": "x\n"})
+        first = self.make(review_item(sha))[1]
+        self.assertEqual(self.text(first, "sw.js"), sw(101))
+        moved = self.move_main({"sw.js": sw(103)})                  # the owner shipped and bumped it meanwhile
+        second = self.make(review_item(sha))
+        self.assertEqual(second[0], "ok", second)                   # made from S, the two bumps would clash
+        self.assertEqual(self.git("rev-list", "--parents", "-n", "1", second[1], cwd=self.clone).split(),
+                         [second[1], moved])
+        self.assertEqual((second[3], self.text(second[1], "sw.js")), ("wristlog-v104", sw(104)))
+        moved = self.move_main({"docs/x.md": "x\n"})
+        third = self.make(review_item(sha))
+        self.assertEqual((third[2], third[3], self.ship_ref()), (moved, "wristlog-v104", third[1]))
+        self.assertEqual(len({first, second[1], third[1]}), 3)
+    def test_the_gates_run_on_what_would_ship(self):
+        secret = FAKE_SECRETS["a GitHub token"]
+        for files, words in (({".github/workflows/x.yml": "on: push\n"}, "never changes"),
+                             ({"index.html": "k = '%s'\n" % secret}, "a GitHub token")):
+            with self.subTest(words=words):
+                sha = self.change(files)
+                made = self.make(review_item(sha))
+                self.assertEqual(made[0], "stuck"); self.assertIn(words, made[1])
+                self.assertIsNone(self.ship_ref())
+        with mock.patch.object(fb, "check_change", wraps=fb.check_change) as gate:
+            sha = self.change({"index.html": "x\n"})
+            made = self.make(review_item(sha))
+        (call,) = gate.call_args_list
+        self.assertEqual(call.args[2:], (made[2], made[1]))                         # main..S
+    # a push or pull request that failed on an earlier tick
+    def test_a_ship_commit_on_the_same_main_is_used_again(self):
+        sha = self.change({"index.html": "x\n"})
+        first = self.make(review_item(sha))[1]
+        later = self.make(review_item(sha), now=NOW + timedelta(minutes=7))         # another APP_VERSION
+        self.assertEqual(later[1], first); self.assertEqual(later[3], "wristlog-v101")
+        self.move_main({"README.md": "two\n"})
+        self.assertNotEqual(self.make(review_item(sha), now=NOW + timedelta(minutes=9))[1], first)
+    def test_a_ship_commit_of_another_change_is_not_used_again(self):
+        old = self.change({"index.html": "x\n"})
+        stale = self.make(review_item(old))[1]
+        sha = self.change({"index.html": "y\n"})                 # a new round, its ship ref left behind
+        self.git("update-ref", "refs/factory-ship/" + UID, stale, cwd=self.clone)
+        made = self.make(review_item(sha))
+        self.assertNotEqual(made[1], stale); self.assertIn("y\n", self.text(made[1], "index.html"))
+    def test_re_entry_pushes_the_same_ship_commit(self):
+        sha = self.change({"index.html": "x\n"})
+        db = FakeDB(items=[self.passed(sha)])
+        self.use(db, ReviewRouter(push_rc=128, push_err="fatal: Could not resolve host: github.com"))
+        ft.tick()
+        ship = self.ship_ref()
+        self.assertEqual((db.item(UID)["commit_sha"], db.item(UID)["last_error"]), (sha, fr.NO_PR_YET))
+        (first,) = self.procs.pushes()
+        self.use(db, ReviewRouter(gh={"create": FakeProc(out=PR_URL)}))
+        with mock.patch.object(ft, "_now", lambda: (NOW + timedelta(minutes=5)).astimezone(timezone.utc)):
+            ft.tick()
+        (second,) = self.procs.pushes()
+        self.assertEqual(first["argv"], second["argv"]); self.assertEqual(second["argv"][-1], ship + ":refs/heads/factory/11111111")
+        self.assertEqual((db.item(UID)["commit_sha"], db.item(UID)["pr_url"]), (ship, PR_URL))
+    def test_a_ship_commit_made_again_replaces_only_what_the_branch_holds(self):
+        sha = self.change({"index.html": "x\n"})
+        held = self.main()                                       # an earlier S on the branch, say
+        self.git("branch", "factory/11111111", held, cwd=self.origin)
+        self.go(self.passed(sha), gh={"create": FakeProc(out=PR_URL)})
+        (push,) = self.procs.pushes()
+        ship = self.ship_ref()
+        self.assertEqual(push["argv"][-3:], ["--force-with-lease=refs/heads/factory/11111111:" + held, fr.PUSH_URL,
+                                             ship + ":refs/heads/factory/11111111"])
+        self.git("fetch", "-q", self.clone, "+refs/factory-ship/%s:refs/heads/factory/11111111" % UID,
+                 cwd=self.origin)                                              # already there: a plain push
+        self.go(self.passed(sha), gh={"create": FakeProc(out=PR_URL)})
+        (push,) = self.procs.pushes()
+        self.assertFalse(any(a.startswith("--force") for a in push["argv"]))
+    # the item's commit is S from the push on
+    def test_review_reads_the_built_commit_once_s_is_the_items_commit(self):
+        sha = self.change({"index.html": "x\n"})
+        ship = self.make(review_item(sha))[1]
+        self.go(self.passed(ship), gh={"create": FakeProc(out=PR_URL)})
+        self.assertEqual((self.it()["pr_url"], self.it()["commit_sha"]), (PR_URL, ship))
+        self.assertEqual(self.ref(), sha)
+        self.git("update-ref", "-d", "refs/factory-ship/" + UID, cwd=self.clone)       # S not known: the old rule
+        self.go(self.passed(ship))
+        self.assertEqual((self.it()["status"], self.it()["last_error"]), ("stuck", fr.MISSING_CHANGE))
+    def test_the_checks_compare_the_pull_request_with_s(self):
+        sha = self.change({"index.html": "x\n"})
+        self.go(self.passed(sha), gh={"create": FakeProc(out=PR_URL)})
+        waiting = dict(self.it(), step_started_at=iso(NOW - timedelta(minutes=5)))
+        ship = waiting["commit_sha"]
+        for head, status in ((ship, "ready"), (sha, "stuck")):
+            with self.subTest(head=head):
+                self.use(FakeDB(items=[dict(waiting)]),
+                         ReviewRouter(gh={"checks": gh_json(green()), "view": gh_json(ours(head))}))
+                ft.tick()
+                self.assertEqual(self.it()["status"], status)
+    def test_both_refs_go_together(self):
+        sha = self.change({"index.html": "x\n"})
+        self.make(review_item(sha))
+        self.assertTrue(self.ship_ref())
+        fb._drop_ref(UID, ft)
+        self.assertEqual((self.ref(), self.ship_ref()), (None, None))
+    # every byte kept
+    def test_a_file_read_to_be_stamped_keeps_every_byte(self):
+        clone, env = self.clone, fp._git_env(ft)
+        for text in ("no newline at the end", "two newlines\n\n", "  spaces  \n\t", "caf\u00e9 \u2014 \U0001f600\n", ""):
+            with self.subTest(text=text):
+                blob = self.git("hash-object", "-w", "--stdin", cwd=clone, input=text)
+                self.assertEqual(fr.read_blob(ft, clone, env, blob), text)
+        for raw in (b"a\r\nb\r\n", b"caf\xe9\n"):                              # would not survive as text
+            with self.subTest(raw=raw):
+                blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=clone, env=self.git_env, input=raw,
+                                      check=True, capture_output=True).stdout.decode().strip()
+                with self.assertRaises(ValueError) as cm:
+                    fr.read_blob(ft, clone, env, blob)
+                self.assertEqual(str(cm.exception), fr.NOT_STAMPED_EXACTLY)
+    def test_a_stamp_changes_its_line_and_no_other_byte(self):
+        page = "<p>x</p>\r\n" + APP_LINE                                     # CR LF: refused, not reshaped
+        sha = self.change({"index.html": page})
+        self.assertEqual(self.make(review_item(sha)), ("stuck", fr.NOT_STAMPED_EXACTLY))
+        page = "<p>\u00e9</p>\n" + APP_LINE.rstrip("\n")                      # no newline at the end
+        sha = self.change({"index.html": page, "docs/crlf.md": "a\r\nb\r\n"})
+        ship = self.make(review_item(sha))[1]
+        self.assertEqual(self.text(ship, "index.html"), page.replace("01.01.01", "18.10.00"))
+        self.assertEqual(self.blob(ship, "docs/crlf.md"), self.blob(sha, "docs/crlf.md"))   # untouched files as built
+        self.assertFalse(os.path.lexists(self.path(".local/share/wrotate-factory/ship-index-" + UID)))
+    def test_an_index_left_by_a_killed_tick_is_replaced(self):
+        index = self.write(".local/share/wrotate-factory/ship-index-" + UID, "junk")
+        self.write(".local/share/wrotate-factory/ship-index-%s.lock" % UID, "junk")
+        sha = self.change({"index.html": "x\n"})
+        made = self.make(review_item(sha))
+        self.assertEqual((made[0], self.text(made[1], "sw.js")), ("ok", sw(101)))
+        self.assertFalse(os.path.lexists(index)); self.assertFalse(os.path.lexists(index + ".lock"))
 
 
 def base_sha(test):

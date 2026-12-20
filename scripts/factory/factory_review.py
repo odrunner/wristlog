@@ -10,10 +10,14 @@ refs/factory/<item-id> in the trusted clone. Its three stages (design,
   read-only reviewer agent there: the planner's four tools, the planner's
   settings, no Bash. It gets the item, the approved plan and the diff as a
   file, never the builder's own words. Only a pass with nothing beyond the
-  plan, on a change that passed the gates, is pushed: with the runner's own
-  GitHub login, to factory/<first 8 of the id>, and a pull request is opened
-  whose text comes from the plan and the review only (the repository is
-  public; the owner's own words never go there).
+  plan, on a change that passed the gates, is pushed: not the built commit
+  itself but the ship commit (make_ship_commit: the change made again on
+  main's tip, stamped by the runner, gated again, kept at
+  refs/factory-ship/<item-id> and saved as the item's commit_sha), with the
+  runner's own GitHub login, to factory/<first 8 of the id>, and a pull
+  request is opened whose text comes from the plan and the review only (the
+  repository is public; the owner's own words never go there). A change
+  that no longer fits main is a failed round.
 - a reviewer at work (step_started_at, no pr_url): nothing; it goes stale
   after 20 minutes and the tick recovers it.
 - waiting for GitHub's checks (pr_url): do_checks, called by the tick for
@@ -38,7 +42,7 @@ import json
 import os
 import re
 import stat
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import factory_lib as fl
 import factory_plan as fp
@@ -80,6 +84,11 @@ NOT_OURS_FOUND = "The pull request on GitHub is not the change the factory built
 GITHUB_STUCK = "GitHub would not take this change six times today; it needs a look."
 NOT_SIGNED_IN = "The Mac is not signed in to GitHub."
 MERGED_WHEN_DROPPED = "This was dropped after its pull request had already been merged; it is live."
+# D1: the ship commit.
+MAIN_MOVED = "Main changed under this change and the two no longer fit together."
+NOT_STAMPED_EXACTLY = "A file could not be stamped without changing the rest of it."
+# Any fixed time: two pages compared with the same stamp differ only beyond it.
+EPOCH = datetime(2000, 1, 1, tzinfo=timezone.utc)
 # What gh pr view must show of a pull request before it is adopted or called ready.
 PR_FIELDS = "url,state,headRefOid,isCrossRepository,baseRefName,mergeCommit"
 # gh's words when its login is missing or refused.
@@ -281,6 +290,193 @@ def merge_commit(seen: dict):
     return oid if seen.get("state") == "MERGED" and isinstance(oid, str) and SHA_RE.fullmatch(oid) else None
 
 
+# ── the ship commit (Phase 3, D1) ─────────────────────────────────────────────
+class MainUnreadable(RuntimeError):
+    """Main's tip could not be fetched: GitHub or the network, not the change."""
+
+
+def _rev(t, clone: str, env: dict, spec: str) -> str:
+    """The commit `spec` names in the trusted clone, or "" when there is none."""
+    out = fb._git_out(t.run_process, ["-C", clone, "rev-parse", "--verify", "-q", spec + "^{commit}"],
+                      env, clone, ok=(0, 1))
+    return out if SHA_RE.fullmatch(out) else ""
+
+
+def fetch_main(t, clone: str, env: dict) -> str:
+    """M: main's tip, fetched by URL into the trusted clone just now and read
+    from FETCH_HEAD (never the clone's HEAD or any ref of its own).
+    MainUnreadable when it cannot be fetched."""
+    try:
+        fb._git_out(t.run_process, ["-C", clone, "fetch", "--quiet", "--no-tags", "--depth", "1", PUSH_URL, "main"],
+                    env, clone)
+        main = _rev(t, clone, env, "FETCH_HEAD")
+    except RuntimeError as e:
+        raise MainUnreadable(f"main could not be fetched: {e}") from None
+    if not main:
+        raise MainUnreadable("main could not be fetched: FETCH_HEAD names no commit")
+    return main
+
+
+def _entry(t, clone: str, env: dict, rev: str, path: str):
+    """(mode, blob) of the plain file `path` at the root of `rev` (a commit or
+    a tree), or None when there is none."""
+    out = fb._git_raw(t.run_process, ["-C", clone, "ls-tree", "-z", rev, "--", path], env, clone)[1]
+    for record in out.split("\0"):
+        meta, _, name = record.partition("\t")
+        parts = meta.split()
+        if name == path and len(parts) == 3 and parts[1] == "blob" and parts[0] in ("100644", "100755"):
+            return parts[0], parts[2]
+    return None
+
+
+def read_blob(t, clone: str, env: dict, blob: str) -> str:
+    """A blob's text, every byte as stored (git's output is not stripped).
+    ValueError(NOT_STAMPED_EXACTLY) unless that text hashes back to the same
+    blob: a CR LF line end or bytes that are not UTF-8 would not survive the
+    way through text, and a stamp must change its one line and nothing else."""
+    run = t.run_process
+    text = fb._git_raw(run, ["-C", clone, "cat-file", "blob", blob], env, clone)[1]
+    again = fb._git_raw(run, ["-C", clone, "hash-object", "--no-filters", "--stdin"], env, clone,
+                        input_text=text)[1].strip()
+    if again != blob:
+        raise ValueError(NOT_STAMPED_EXACTLY)
+    return text
+
+
+def _text_at(t, clone: str, env: dict, rev: str, path: str):
+    """The text of `path` at the root of `rev`, or None when it has no such file."""
+    entry = _entry(t, clone, env, rev, path)
+    return read_blob(t, clone, env, entry[1]) if entry else None
+
+
+def _remove_file(path: str) -> None:
+    """Remove a file of the runner's own (a link itself, never what it
+    points to); absent is fine. RuntimeError when it cannot be removed."""
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        raise RuntimeError(f"{path} could not be removed: {type(e).__name__}: {e.strerror or e}") from None
+
+
+def _write_in(t, clone: str, env: dict, item_id: str, tree: str, edits: list) -> str:
+    """`tree` with each (path, mode, text) of `edits` written in, through an
+    index file of its own in the factory folder (removed again): the new tree."""
+    run = t.run_process
+    index = os.path.join(t.factory_dir(), f"ship-index-{item_id}")
+    ienv = dict(env, GIT_INDEX_FILE=index)
+    try:
+        _remove_file(index)
+        _remove_file(index + ".lock")                   # a tick killed mid-write
+        fb._git_out(run, ["-C", clone, "read-tree", tree], ienv, clone)
+        for path, mode, text in edits:
+            blob = fb._git_raw(run, ["-C", clone, "hash-object", "-w", "--no-filters", "--stdin"], env, clone,
+                               input_text=text)[1].strip()
+            if not SHA_RE.fullmatch(blob):
+                raise RuntimeError(f"git hash-object gave no blob for {path}")
+            fb._git_out(run, ["-C", clone, "update-index", "--cacheinfo", f"{mode},{blob},{path}"], ienv, clone)
+        new = fb._git_out(run, ["-C", clone, "write-tree"], ienv, clone)
+    finally:
+        _remove_file(index)
+        _remove_file(index + ".lock")
+    if not SHA_RE.fullmatch(new):
+        raise RuntimeError("git write-tree gave no tree")
+    return new
+
+
+def make_ship_commit(t, item: dict, now) -> tuple:
+    """D1: the ship commit S, the built change C (refs/factory/<id>, on its
+    base B = C^1) made again on main's tip M, fetched just now: the tree of
+    `merge-tree --merge-base=B M C`, with the runner's own stamps (sw.js gets
+    M's cache version + 1 when the change touches a served file, index.html
+    gets APP_VERSION = now in Pacific time when the change touches it), as
+    the runner's commit on M. The gates run again on S against M, then
+    refs/factory-ship/<id> = S. A ship commit already made on this same M
+    for this change is used again (a push or pull request that failed on an
+    earlier tick).
+    Returns ("ok", S, M, the "wristlog-vN" stamped or None, lane, paths),
+    ("conflict", sentence) when main changed so that the change no longer
+    fits (a failed round), or ("stuck", sentence). MainUnreadable when main
+    cannot be fetched; RuntimeError (MachineError) when git fails."""
+    item_id = item.get("id")
+    if not _uuid(item_id):
+        raise RuntimeError("the item id is not a UUID")
+    clone, env, run = fp.clone_dir(t), fp._git_env(t), t.run_process
+    built = _rev(t, clone, env, fb._ref(item_id))
+    base = _rev(t, clone, env, built + "^1") if built else ""
+    if not base:
+        return "stuck", MISSING_CHANGE
+    main = fetch_main(t, clone, env)
+    rc, out = fb._git_raw(run, ["-C", clone, "merge-tree", "--write-tree", "--merge-base=" + base, main, built],
+                          env, clone, ok=(0, 1))
+    if rc == 1:
+        return "conflict", MAIN_MOVED
+    tree = (out.splitlines() or [""])[0].strip()
+    if not SHA_RE.fullmatch(tree):
+        raise RuntimeError("git merge-tree gave no tree")
+    raw = fb._git_out(run, ["-C", clone, "diff-tree", "-r", "-z", "--raw", "--no-renames", main, tree], env, clone)
+    try:
+        changed = [e["path"] for e in fl.parse_raw_diff(raw)]
+    except ValueError as e:
+        return "stuck", f"The change could not be read ({e})."
+    needs_sw = fl.needs_sw_stamp(changed)
+    plan = item.get("plan") if isinstance(item.get("plan"), dict) else {}
+    try:
+        edits = []
+        if needs_sw:
+            mine = _entry(t, clone, env, tree, "sw.js")
+            text = fl.stamp_sw(read_blob(t, clone, env, mine[1]) if mine else None,
+                               _text_at(t, clone, env, main, "sw.js"))
+            edits.append(("sw.js", mine[0], text))
+            stamped = fl.sw_version(text)
+        else:
+            stamped = None
+        if "index.html" in changed:
+            page = _entry(t, clone, env, tree, "index.html")
+            edits.append(("index.html", page[0],
+                          fl.stamp_app_version(read_blob(t, clone, env, page[1]) if page else None, now)))
+        final = _write_in(t, clone, env, item_id, tree, edits) if edits else tree
+        sha = (_made_before(t, clone, env, item_id, main, final)
+               or fb._commit(t, clone, env, final, main, fl.commit_message(plan, item_id), now))
+    except ValueError as e:
+        return "stuck", str(e)
+    # The gates on what would ship. The runner's own sw.js stamp is never
+    # outside the plan; a builder's own sw.js edit was laned against the real
+    # plan at build time, and the item's lane (never loosened) carries it.
+    gate = dict(item)
+    if stamped and isinstance(plan.get("files_expected"), list) and plan["files_expected"]:
+        gate["plan"] = dict(plan, files_expected=plan["files_expected"] + ["sw.js"])
+    verdict = fb.check_change(t, gate, main, sha)
+    if verdict[0] != "ok":
+        return "stuck", verdict[1]
+    fb._git_out(run, ["-C", clone, "update-ref", fb._ship_ref(item_id), sha], env, clone)
+    return "ok", sha, main, stamped, verdict[1], verdict[2]
+
+
+def _made_before(t, clone: str, env: dict, item_id: str, main: str, tree: str) -> str:
+    """The ship commit at refs/factory-ship/<id> when it can be used again
+    (a push or pull request that failed on an earlier tick): made on this
+    same M, with the tree `tree` (what would be made now) except for the
+    time in its APP_VERSION line. Else ""."""
+    run = t.run_process
+    old = _rev(t, clone, env, fb._ship_ref(item_id))
+    if not old or _rev(t, clone, env, old + "^1") != main:
+        return ""
+    names = fb._git_out(run, ["-C", clone, "diff-tree", "-r", "-z", "--name-only", "--no-renames", tree, old],
+                        env, clone)
+    names = {n for n in names.split("\0") if n}
+    if not names:
+        return old
+    if names != {"index.html"}:
+        return ""
+    try:
+        same = [fl.stamp_app_version(_text_at(t, clone, env, rev, "index.html"), EPOCH) for rev in (tree, old)]
+    except ValueError:
+        return ""
+    return old if same[0] == same[1] else ""
+
+
 # ── the review step ───────────────────────────────────────────────────────────
 def do_review(item: dict, now, t) -> str:
     """Review one item waiting for its reviewer (and open its pull request).
@@ -303,6 +499,10 @@ def do_review(item: dict, now, t) -> str:
     try:
         ref = fb._git_out(run, ["-C", clone, "rev-parse", "--verify", "-q", fb._ref(item_id) + "^{commit}"],
                           env, clone, ok=(0, 1))
+        # Once a ship commit was saved as the item's commit (D1), the built
+        # commit is the one kept at refs/factory/<id>; before, they are the same.
+        if isinstance(sha, str) and SHA_RE.fullmatch(sha) and ref and sha == _rev(t, clone, env, fb._ship_ref(item_id)):
+            sha = ref
         base = (fb._git_out(run, ["-C", clone, "rev-parse", "--verify", "-q", sha + "^1"], env, clone, ok=(0, 1))
                 if isinstance(sha, str) and SHA_RE.fullmatch(sha) and ref == sha else "")
         if not base:
@@ -470,10 +670,41 @@ def _body_file(t, item_id: str, body: str) -> str:
     return path
 
 
+def _tighter(a: str, b: str) -> str:
+    return max(a, b, key=lambda k: fl.LANE_ORDER[k])
+
+
+def _failed_round(t, item: dict, note: str) -> str:
+    """The change no longer fits main: the round failed, as a reviewer's
+    "fix" does (back to the builder once, then stuck), its commits go."""
+    item_id = item["id"]
+    status, attempts = fl.after_failed_round(item.get("attempts"))
+    note = fb._note(note, t)
+    saved = _patch(t, item_id, {"status": "eq.reviewing", "pr_url": "is.null"},
+                   {"status": status, "attempts": attempts, "step_started_at": None, "last_error": note})
+    fb._drop_ref(item_id, t)
+    if not saved:
+        return f"review {item_id}: result not saved, its status changed meanwhile"
+    return f"review {item_id}: reviewing -> {status}, attempt {attempts}: {note[:120]}"
+
+
+def _branch_head(t, clone: str, branch: str) -> str:
+    """The commit the factory's branch holds on GitHub now, "" when there is
+    no such branch. RuntimeError when it cannot be read."""
+    name = "refs/heads/" + branch
+    out = fb._git_out(t.run_process, ["-C", clone, "ls-remote", PUSH_URL, name], fp._git_env(t), clone)
+    for line in out.splitlines():
+        oid, _, ref = line.partition("\t")
+        if ref == name and SHA_RE.fullmatch(oid):
+            return oid
+    return ""
+
+
 def _open_pr(item, now, t, sha: str, lane: str, review: dict) -> str:
-    """Push the runner's commit and open (or adopt) its pull request; on
-    success the item waits for GitHub's checks. gh runs in the factory
-    folder, which no agent may write and which is no repository."""
+    """Make the ship commit S from the built commit `sha` (D1), push S and
+    open (or adopt) its pull request; on success the item waits for GitHub's
+    checks with commit_sha = S. gh runs in the factory folder, which no agent
+    may write and which is no repository."""
     item_id = item["id"]
     branch = fl.branch_name(item_id)
     plan = item.get("plan") if isinstance(item.get("plan"), dict) else {}
@@ -483,11 +714,30 @@ def _open_pr(item, now, t, sha: str, lane: str, review: dict) -> str:
     except ValueError as e:
         return _stuck(t, item_id, BAD_TITLE, str(e))
     if review.get("member_visible") is True and review.get("gated_by_experiment") is not True:
-        lane = max(lane, "approval", key=lambda k: fl.LANE_ORDER[k])
+        lane = _tighter(lane, "approval")
     clone = fp.clone_dir(t)
     try:
-        fb._git_out(t.run_process, ["-C", clone, "-c", "credential.helper=", "-c", CREDENTIAL, "push", PUSH_URL,
-                                    f"{sha}:refs/heads/{branch}"], fp._git_env(t), clone)
+        made = make_ship_commit(t, item, now)
+    except MainUnreadable as e:
+        return _github_failed(t, item, str(e))
+    except RuntimeError as e:
+        return _counted(t, item, NOT_CHECKED_YET, "review-ship", "review", REVIEW_STUCK,
+                        f"the ship commit could not be made: {e}")
+    if made[0] == "conflict":
+        return _failed_round(t, item, made[1])
+    if made[0] != "ok":
+        return _stuck(t, item_id, fb._note(made[1], t), "the ship commit was refused")
+    ship, lane = made[1], _tighter(lane, made[4])
+    # A ship commit made again (main moved after an earlier push) replaces
+    # the one on the branch, and only the one seen there just now.
+    try:
+        head = _branch_head(t, clone, branch)
+    except RuntimeError as e:
+        return _github_failed(t, item, f"the branch could not be read: {e}")
+    lease = [f"--force-with-lease=refs/heads/{branch}:{head}"] if head and head != ship else []
+    try:
+        fb._git_out(t.run_process, ["-C", clone, "-c", "credential.helper=", "-c", CREDENTIAL, "push"] + lease
+                    + [PUSH_URL, f"{ship}:refs/heads/{branch}"], fp._git_env(t), clone)
     except RuntimeError as e:
         return _github_failed(t, item, f"the push failed: {e}")
     cwd = t.factory_dir()
@@ -507,13 +757,14 @@ def _open_pr(item, now, t, sha: str, lane: str, review: dict) -> str:
         # it is adopted only when it is the change built (M2).
         seen = _pr_view(t, branch, PR_FIELDS, cwd)
         if seen:
-            if not (is_ours(seen, sha) and isinstance(seen.get("url"), str) and PR_URL_RE.fullmatch(seen["url"])):
+            if not (is_ours(seen, ship) and isinstance(seen.get("url"), str) and PR_URL_RE.fullmatch(seen["url"])):
                 return _stuck(t, item_id, NOT_OURS_FOUND, "the pull request on its branch is not the change built")
             url = seen["url"]
     if url is None:
         return _github_failed(t, item, "the pull request was not opened: " + _said(r, t))
     saved = _patch(t, item_id, {"status": "eq.reviewing", "pr_url": "is.null"},
-                   {"pr_url": url, "step_started_at": t._iso(now), "lane": lane, "last_error": None})
+                   {"pr_url": url, "commit_sha": ship, "step_started_at": t._iso(now), "lane": lane,
+                    "last_error": None})
     if not saved:
         # Dropped meanwhile: give it the link, so the close step closes it.
         t.rest("PATCH", "factory_items", {"id": f"eq.{item_id}", "status": "eq.dropped", "pr_url": "is.null"},

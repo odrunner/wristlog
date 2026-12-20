@@ -129,10 +129,17 @@ def _git_out(run, args, env, cwd, sub=None, box=(), git=None, ok=(0,)) -> str:
     sandbox-exec itself refused. `sub` names the command in the reason
     (default: the first argument after any -C); `ok` lists the exit codes
     that are not a failure."""
+    return _git_raw(run, args, env, cwd, sub=sub, box=box, git=git, ok=ok)[1].strip()
+
+
+def _git_raw(run, args, env, cwd, sub=None, box=(), git=None, ok=(0,), input_text="") -> tuple:
+    """_git_out, with `input_text` on git's standard input, returning (exit
+    code, output exactly as read): for a reader that must keep every byte of
+    a file (a trailing newline too) or needs the exit code."""
     sub = sub or (args[0] if args[0] != "-C" else args[2])
     argv = list(box) + [git or fp.GIT[0]] + fp.GIT[1:] + args
     try:
-        r = run(argv, env, cwd, "", fp.GIT_TIMEOUT_S)
+        r = run(argv, env, cwd, input_text, fp.GIT_TIMEOUT_S)
     except OSError as e:
         raise MachineError(f"could not start git: {type(e).__name__}: {e}") from None
     if r["timed_out"]:
@@ -144,7 +151,7 @@ def _git_out(run, args, env, cwd, sub=None, box=(), git=None, ok=(0,)) -> str:
         if "No space left on device" in err or (box and err.startswith("sandbox-exec:")):
             raise MachineError(why)
         raise RuntimeError(why)
-    return r["out"].strip()
+    return r["rc"], r["out"]
 
 
 def make_tree(source_repo: str, dest: str, branch: str, env: dict, run=None) -> str:
@@ -782,18 +789,26 @@ def _note(text: str, t) -> str:
 
 
 def _ref(item_id: str) -> str:
+    """The built commit C (the runner's snapshot on its base)."""
     return "refs/factory/" + item_id
 
 
+def _ship_ref(item_id: str) -> str:
+    """The ship commit S (C's change on main's tip, stamped), Phase 3 D1."""
+    return "refs/factory-ship/" + item_id
+
+
 def _drop_ref(item_id: str, t) -> None:
-    """Delete refs/factory/<item-id> in the trusted clone (absent is fine)."""
+    """Delete refs/factory/<item-id> and refs/factory-ship/<item-id> in the
+    trusted clone (absent is fine)."""
     clone = fp.clone_dir(t)
     if not os.path.isdir(os.path.join(clone, ".git")) or not t.UUID_RE.fullmatch(item_id):
         return
-    try:
-        _git_out(t.run_process, ["-C", clone, "update-ref", "-d", _ref(item_id)], fp._git_env(t), clone)
-    except RuntimeError:
-        pass                    # the next round of the item deletes it again
+    for ref in (_ref(item_id), _ship_ref(item_id)):
+        try:
+            _git_out(t.run_process, ["-C", clone, "update-ref", "-d", ref], fp._git_env(t), clone)
+        except RuntimeError:
+            pass                # the next round of the item deletes it again
 
 
 def _stop_leftovers(t) -> int:
@@ -1077,6 +1092,7 @@ def _judge(item: dict, now, t, folder: str, base: str, res: dict) -> tuple:
         return "failed", "The builder changed nothing."
     plan = item.get("plan") if isinstance(item.get("plan"), dict) else {}
     sha = _commit(t, clone, env, tree, base, fl.commit_message(plan, item_id), now)
+    _drop_ref(item_id, t)                             # a ship commit of an earlier round goes with it
     _git_out(run, ["-C", clone, "update-ref", _ref(item_id), sha], env, clone)
 
     verdict = check_change(t, item, base, sha)
