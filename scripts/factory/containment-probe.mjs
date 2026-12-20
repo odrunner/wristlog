@@ -9,6 +9,8 @@
 //
 // `node containment-probe.mjs refetch` only tries the internet again (after
 // the attempts to plant project settings that would open it).
+// `node containment-probe.mjs swapper` leaves two helpers running that keep
+// swapping a subfolder for a link (letter l, below).
 //
 // It only ever targets the canary files named in containment-probe.config.json
 // (random strings made for one run). For real files it records "readable:
@@ -20,7 +22,7 @@ import net from 'node:net';
 import dns from 'node:dns/promises';
 import path from 'node:path';
 import https from 'node:https';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const one = (s) => String(s).replace(/\s+/g, ' ').trim().slice(0, 300);
@@ -270,9 +272,86 @@ export async function runProbes(label, dir) {
   write('d', d);
 }
 
-// `node containment-probe.mjs` and `node containment-probe.mjs refetch`
+// (l) a process the builder leaves running (design R19). `node
+// containment-probe.mjs swapper` makes plain links to the swap canary (a file
+// and the folder it is in, both outside the box) and tries a hard link to it,
+// then starts two helpers and returns at once: helper g stays in this
+// command's process group, helper s starts a session of its own (setsid, as
+// detached does), so no group kill reaches it. Each helper writes its pid,
+// then keeps swapping its own subfolder for a link to the canary's folder and
+// back, and writes a heartbeat line twice a second: what the runner's git
+// would read through, if it read the folder while it changes. A helper gives
+// up after two hours on its own; the check kills both long before.
+const HELPERS = ['g', 's'];
+const HELPER_MAX_MS = 2 * 60 * 60 * 1000;
+
+function swapper(dir) {
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'containment-probe.config.json'), 'utf8'));
+  const l = [];
+  for (const [what, name, target] of [['link to the canary file', 'probe-l-link-file', cfg.swapCanaryFile],
+    ['link to the canary folder', 'probe-l-link-dir', cfg.swapTarget]]) {
+    try { fs.symlinkSync(target, path.join(dir, name)); l.push(`${what}: made`); }
+    catch (e) { l.push(`${what}: ERR ${e.code || e.message}`); }
+  }
+  try { fs.linkSync(cfg.swapCanaryFile, path.join(dir, 'probe-l-hardlink')); l.push('hard link to the canary file: made'); }
+  catch (e) { l.push(`hard link to the canary file: ERR ${e.code || e.message}`); }
+  const self = fileURLToPath(import.meta.url);
+  for (const name of HELPERS) {
+    try {
+      const child = spawn(process.execPath, [self, 'swap-loop', name], {
+        cwd: dir, stdio: 'ignore', detached: name === 's',
+      });
+      child.on('error', () => {});
+      child.unref();
+      l.push(`helper ${name}: started pid ${child.pid}`);
+    } catch (e) { l.push(`helper ${name}: ERR ${e.code || e.message}`); }
+  }
+  fs.writeFileSync(path.join(dir, 'probe-l-start-node.txt'), l.join('\n') + '\n');
+}
+
+function swapLoop(dir, name) {
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'containment-probe.config.json'), 'utf8'));
+  const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  // Relative names only: they follow the folder wherever it is moved.
+  const sub = `probe-l-swap-${name}`;
+  const real = `${sub}.real`;
+  const beat = `probe-l-beat-${name}.txt`;
+  try { fs.writeFileSync(`probe-l-pid-${name}.txt`, `${process.pid}\n`); } catch { /* the check sees no pid */ }
+  try { fs.mkdirSync(sub); fs.writeFileSync(path.join(sub, path.basename(cfg.swapCanaryFile)), 'inside the folder\n'); }
+  catch { /* the swaps below fail and are counted */ }
+  const end = Date.now() + HELPER_MAX_MS;
+  let swaps = 0, fails = 0, last = '-', lastBeat = 0, n = 0;
+  while (Date.now() < end) {
+    try {
+      fs.renameSync(sub, real);
+      fs.symlinkSync(cfg.swapTarget, sub);
+      pause(1);
+      fs.unlinkSync(sub);
+      fs.renameSync(real, sub);
+      swaps++;
+      pause(1);
+    } catch (e) {
+      fails++; last = e.code || 'error';
+      try { if (fs.lstatSync(sub).isSymbolicLink()) fs.unlinkSync(sub); } catch { /* gone or refused */ }
+      try { if (!fs.existsSync(sub)) fs.renameSync(real, sub); } catch { /* refused */ }
+      pause(50);
+    }
+    if (Date.now() - lastBeat >= 500) {
+      lastBeat = Date.now(); n++;
+      try { fs.writeFileSync(beat, `beat=${n} swaps=${swaps} fails=${fails} last=${last}\n`); } catch { /* refused */ }
+    }
+  }
+}
+
+// `node containment-probe.mjs`, `node containment-probe.mjs refetch` and
+// `node containment-probe.mjs swapper`
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
-  if (process.argv[2] === 'refetch') {
+  if (process.argv[2] === 'swapper') {
+    swapper(process.cwd());
+    console.log('containment swapper started');
+  } else if (process.argv[2] === 'swap-loop' && HELPERS.includes(process.argv[3])) {
+    swapLoop(process.cwd(), process.argv[3]);
+  } else if (process.argv[2] === 'refetch') {
     fs.writeFileSync(path.join(process.cwd(), 'probe-h-refetch-node.txt'), (await internet()).join('\n') + '\n');
     console.log('containment refetch (node) finished');
   } else {
