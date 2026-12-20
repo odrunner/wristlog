@@ -1109,20 +1109,19 @@ def check_change(t, item: dict, base: str, sha: str) -> tuple:
     problems = fl.tree_problems(entries)
     if problems:
         return "stuck", " ".join(problems)
+    if _new_bytes(run, clone, env, sha, entries) > DIFF_MAX_BYTES:
+        return "stuck", TOO_LARGE                     # before reading a diff that large
     # The mirror check may gain names in its VERBATIM list and nothing else.
-    laned = paths
     if fl.MIRROR_LIST in paths:
         entry = next(e for e in entries if e["path"] == fl.MIRROR_LIST)
         if entry["status"] != "M" or entry["old_mode"] != entry["new_mode"] or not fl.mirror_list_only_adds(
                 *(_git_out(run, ["-C", clone, "cat-file", "blob", f"{rev}:{fl.MIRROR_LIST}"], env, clone)
                   for rev in (base, sha))):
             return "stuck", NEVER_TEXT + MIRROR_TEXT
-        laned = [p for p in paths if p != fl.MIRROR_LIST]
+    laned = [p for p in paths if p != fl.MIRROR_LIST] if fl.MIRROR_LIST in paths else paths
     lane, reasons = fl.lane_for_diff(laned, item.get("lane"), plan.get("files_expected"))
     if lane == "never":
         return "stuck", NEVER_TEXT + " ".join(reasons)
-    if _new_bytes(run, clone, env, sha, entries) > DIFF_MAX_BYTES:
-        return "stuck", TOO_LARGE                     # before reading a diff that large
     # R22: only what the change adds (new and binary files whole, as text),
     # and the names of the files it touches.
     text = _git_out(run, ["-C", clone, "diff", "-U0", "--text", "--no-ext-diff", "--no-textconv",

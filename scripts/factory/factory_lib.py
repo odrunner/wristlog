@@ -400,32 +400,29 @@ def _mirror_parts(text):
     """(the text before the VERBATIM list, its names, the text after), or None
     when there is not exactly one list or it holds anything but quoted names,
     commas and blank space (a comment could hide a name)."""
-    if not isinstance(text, str) or text.count(_MIRROR_OPEN) != 1:
+    if not isinstance(text, str) or text.count(_MIRROR_OPEN) != 1 or "\ufffd" in text:
         return None
     head, rest = text.split(_MIRROR_OPEN)
     end = rest.find("\n];")
     if end < 0:
         return None
     block = rest[:end]
-    if _MIRROR_NAME.sub("", block).replace(",", "").strip():
+    # Plain spaces, tabs and line ends only, and one comma after each name.
+    if not re.fullmatch(r"[ \t\n]*(?:N[ \t]*,[ \t\n]*)*(?:N[ \t\n]*)?", _MIRROR_NAME.sub("N", block)):
         return None
     return head, [n[1:-1] for n in _MIRROR_NAME.findall(block)], rest[end:]
 
 
 def mirror_list_only_adds(old, new) -> bool:
     """True when `new` (the mirror check after a change) differs from `old`
-    only by names added to its VERBATIM list: every old name is still there as
-    often as before, at least one is new, and every character outside the list
+    only by names added to its VERBATIM list: every old name is still there,
+    at least one is new, none is there twice, and every character outside the list
     is the same (so nothing moves to ADAPTED, which is not compared)."""
     a, b = _mirror_parts(old), _mirror_parts(new)
     if not a or not b or a[0] != b[0] or a[2] != b[2] or len(b[1]) <= len(a[1]):
         return False
-    left = list(b[1])
-    for name in a[1]:
-        if name not in left:
-            return False
-        left.remove(name)
-    return True
+    # No name twice (the check itself fails on one), and no old name gone.
+    return len(set(b[1])) == len(b[1]) and set(a[1]) <= set(b[1])
 
 
 def _matches(path: str, rule: str) -> bool:

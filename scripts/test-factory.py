@@ -490,6 +490,13 @@ class LaneForDiff(unittest.TestCase):
         first = "const VERBATIM = [\n"
         for why, new in (("the same", real), ("a name gone", real.replace("'isoWeek',", "'x',", 1)),
                          ("a name swapped for a second copy of another", real.replace("'isoWeek',", "'escHtml',", 1)),
+                         ("one gone, two added", grown.replace("'isoWeek',", "", 1)),
+                         ("a name twice", grown.replace("'brandNewHelper',", "'brandNewHelper', 'isoWeek',")),
+                         ("an empty slot", grown.replace("'brandNewHelper',", "'brandNewHelper',,")),
+                         ("a missing comma", grown.replace("'brandNewHelper',", "'brandNewHelper'")),
+                         ("an odd space", grown.replace("'brandNewHelper',", "'brandNewHelper',\x1c")),
+                         ("windows line ends", grown.replace("\n", "\r\n")),
+                         ("an unreadable character", grown + "// \ufffd\n"),
                          ("a comment in the list", grown.replace("'brandNewHelper',", "'brandNewHelper', // 'y'")),
                          ("code in the list", grown.replace("'brandNewHelper',", "...[].concat('q'),")),
                          ("a block comment", grown.replace("'brandNewHelper',", "/* 'isoWeek', */ 'q',")),
