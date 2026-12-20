@@ -440,7 +440,12 @@ class LaneForDiff(unittest.TestCase):
              ".well-known/apple-app-site-association", ".gitmodules", ".gitattributes", ".npmrc",
              "vitest.config.js", "playwright.config.js", "playwright.int.config.js", "build.json",
              "scripts/design-system/compare.sh", "scripts/ds-count.mjs", "scripts/ds-buttons.mjs",
-             "scripts/ds-shapes.mjs", "scripts/ds-stamp.mjs", "tests/no-committed-secrets.test.js")
+             "scripts/ds-shapes.mjs", "scripts/ds-stamp.mjs", "tests/no-committed-secrets.test.js",
+             # R16: files that replace or are the test gates
+             "vitest.config.ts", "vitest.config.mts", "vitest.workspace.js", "vite.config.ts", "vite.config.mjs",
+             "playwright.config.ts", "playwright.int.config.mjs", "tests/design-system-ratchet.test.js",
+             "tests/design-system-buttons.test.js", "tests/design-system-shapes.test.js",
+             "tests/mirror-drift.test.js")
     APPROVAL = ("sql/2026-12-20-x.sql", "supabase/functions/send-push/index.ts",
                 "android/app/build.gradle.kts", "ios/Wrotate/Wrotate/App.swift",
                 "infra/click-tracking/app.ts", "scripts/gen-sitemap.mjs", "privacy.html", "terms.html",
@@ -456,6 +461,10 @@ class LaneForDiff(unittest.TestCase):
     def test_a_budget_json_edit_is_never_even_for_an_auto_plan(self):
         lane, reasons = fl.lane_for_diff(["tests/design-system-budget.json"], "auto", ["index.html"])
         self.assertEqual(lane, "never"); self.assertIn("tests/design-system-budget.json", reasons[0])
+    def test_an_ordinary_test_with_an_auto_plan_stays_auto(self):
+        self.assertEqual(fl.lane_for_diff(["tests/factory-tab.test.js"], "auto"), ("auto", []))
+        self.assertEqual(fl.lane_for_diff(["index.html", "tests/factory-tab.test.js"], "auto", ["index.html"]),
+                         ("auto", []))
     def test_index_html_and_a_test_with_an_auto_plan_stay_auto(self):
         self.assertEqual(fl.lane_for_diff(["index.html", "tests/x.test.js"], "auto"), ("auto", []))
         self.assertEqual(fl.lane_for_diff(["index.html", "tests/x.test.js"], "auto", ["index.html"]), ("auto", []))
@@ -475,7 +484,9 @@ class LaneForDiff(unittest.TestCase):
                            ("scripts/factoryx.py", "approval"), ("scripts/factory", "approval"),
                            (".claudex/a.txt", "auto"), ("w/CLAUDE.md", "auto"),
                            ("tests/sub/design-system-budget.json", "auto"), ("sqlx/a.sql", "auto"),
-                           ("docs/privacy.html", "auto"), ("tests/design-system-ratchet.test.js", "auto"),
+                           ("docs/privacy.html", "auto"), ("tests/factory-tab.test.js", "auto"),
+                           ("e2e/vitest.config.ts", "auto"), ("tests/vite.config.js", "auto"),
+                           ("docs/tests/mirror-drift.test.js", "auto"),
                            ("tests/design-system-x/budget.json", "auto"), ("e2e/playwright.config.js", "auto")):
             with self.subTest(path=path):
                 self.assertEqual(fl.lane_for_diff([path], "auto")[0], lane)
@@ -492,8 +503,10 @@ class LaneForDiff(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(fl.lane_for_diff([path], "auto")[0], "never")
     def test_an_unusual_file_name_is_never(self):
+        # Any letter outside ASCII too: the Mac folds U+017F to "s", so ſcripts/ lands on scripts/.
         for path in ("", "/etc/hosts", "a/../b", "..", "a\\b", "a\x01b", "a\nb", "tab\there", "x\x7f",
-                     "./index.html", "a//b", "w/", ".", None, 5):
+                     "./index.html", "a//b", "w/", ".", None, 5, "\u017fcripts/factory/x.py", ".mcp.j\u017fon",
+                     "\u017fcripts/git-hooks/pre-commit", "w/cafe\u0301.js", "w/caf\u00e9.js", "\u212aey.js"):
             with self.subTest(path=path):
                 lane, reasons = fl.lane_for_diff([path], "auto")
                 self.assertEqual(lane, "never")
@@ -608,6 +621,9 @@ class TreeProblems(unittest.TestCase):
         problems = fl.tree_problems([entry("build.json", "100644", "000000", "A")])
         self.assertEqual(len(problems), 1); self.assertIn("build.json", problems[0])
         self.assertEqual(fl.tree_problems([entry("docs/build.json")]), [])
+        for name in ("Build.json", "BUILD.JSON"):
+            with self.subTest(name=name):
+                self.assertEqual(len(fl.tree_problems([entry(name)])), 1)
     def test_plain_sentences_and_a_cap(self):
         problems = fl.tree_problems([entry(f"l{i}", "120000") for i in range(30)])
         self.assertLessEqual(len(problems), 10)
@@ -634,6 +650,44 @@ FAKE_SECRETS = {
     "a Google API key": _fake("AI", "za", "Sy", "B" * 33),
     "a Slack token": _fake("xo", "xb-", "1234567890-", "abcdefghij"),
 }
+
+
+MB = 1 << 20
+
+
+def _mb(prefix, tail=""):
+    """About 1 MB: the prefix repeated, or the prefix once and the tail repeated."""
+    return prefix * (MB // len(prefix)) if not tail else prefix + tail * (MB // len(tail))
+
+
+# Each pattern family's worst case: a long run of its own start, or its start
+# followed by a long run of what may follow it.
+HOSTILE = {"eyJ": _mb("eyJ"), "eyJ dots": _mb("eyJa."), "eyJ one token": _mb("eyJ", "a"),
+           "sk-ant-": _mb("sk-ant-"), "sb_secret_": _mb("sb_secret_"), "sbp_": _mb("sbp_"),
+           "x-campaign-secret": _mb("x-campaign-secret"), "x-campaign-secret spaces": _mb("x-campaign-secret:", " "),
+           "AKIA": _mb("AKIA"), "-----BEGIN": _mb("-----BEGIN"), "-----BEGIN run": _mb("-----BEGIN ", "A"),
+           "-----BEGIN PRIVATE": _mb("-----BEGIN ", "PRIVATE "), "ghp_": _mb("ghp_"),
+           "github_pat_": _mb("github_pat_"), "phx_": _mb("phx_"), "AIza": _mb("AIza"), "xoxb-": _mb("xoxb-"),
+           "[skip": _mb("[skip"), "[skip spaces": _mb("[skip", " "), "[ spaces": _mb("[", " "),
+           "nested markers": "[skip " * (MB // 9) + "ci]" * (MB // 9), "skip-checks": _mb("skip-checks:"),
+           "skip-checks lines": _mb("[skip ci]skip-checks: x\n"), "@": _mb("@"), "#1": _mb("#1"),
+           "owner/repo": _mb("a/"), "one owner": _mb("a/", "b"), "gh-": _mb("gh-"), "github.com": _mb("github.com/")}
+
+
+class LinearTime(unittest.TestCase):
+    """The builder writes the diff: no pattern may take more than linear time on
+    it (the tick holds its lock while it checks)."""
+    def test_every_pattern_ends_fast_on_a_megabyte_of_its_worst_case(self):
+        for name, text in HOSTILE.items():
+            for fn in (lambda x: fl.secret_hits(x, ("my-own-secret-1",)), fl.strip_ci_markers,
+                       lambda x: fl.pr_text(good_plan(summary=x, steps=[x]), {}, ITEM_ID)):
+                with self.subTest(name=name, fn=fn):
+                    start = time.monotonic()
+                    fn(text)
+                    self.assertLess(time.monotonic() - start, 2.0)
+    def test_nested_markers_still_all_go(self):
+        out = fl.strip_ci_markers("[skip " * 50 + "ci]" * 50 + " end")
+        self.assertIsNone(re.search(r"(?i)\[\s*skip\s+ci\s*\]", out)); self.assertIn("end", out)
 
 
 class SecretHits(unittest.TestCase):
@@ -675,8 +729,9 @@ class SecretHits(unittest.TestCase):
                          ["a known secret", "an Anthropic key", "a GitHub token"])
 
 
-def tool_use(id, name, command=None):
+def tool_use(id, name, command=None, **extra):
     inp = {"command": command} if command is not None else {"file_path": "/x"}
+    inp.update(extra)
     return json.dumps({"type": "assistant", "message": {"content": [
         {"type": "tool_use", "id": id, "name": name, "input": inp}]}})
 
@@ -693,6 +748,15 @@ def stream(*lines):
 
 
 class BashCalls(unittest.TestCase):
+    def test_a_call_sent_to_the_background_is_not_ok(self):
+        # Its immediate result ("running in background") says nothing about the tests.
+        text = stream(tool_use("t1", "Bash", "npm test", run_in_background=True), tool_result("t1", False),
+                      tool_use("t2", "Bash", "npm run test:coverage", run_in_background=False), tool_result("t2"),
+                      tool_use("t3", "Bash", "npm test", run_in_background="yes"), tool_result("t3"))
+        found = fl.bash_calls(text)
+        self.assertEqual(found, [{"command": "npm test", "ok": False}, {"command": "npm run test:coverage", "ok": True},
+                                 {"command": "npm test", "ok": False}])
+        self.assertEqual(fl.tests_proven(found, [], ["a.js"]), ["The last run of npm test did not pass."])
     def test_every_call_in_order_with_its_outcome(self):
         text = stream('{"type":"system","subtype":"init"}', "not json",
                       tool_use("t1", "Bash", "npm test"), tool_result("t1", False),
@@ -744,12 +808,13 @@ class TestsProven(unittest.TestCase):
     def test_a_chained_last_call_does_not_hide_a_red_one(self):
         c = calls(("npm test", False), ("npm test || true", True), ("npm run test:coverage", True))
         self.assertEqual(len(fl.tests_proven(c, [], ["a.js"])), 1)
-    def test_function_tests_when_a_function_changed(self):
-        paths = ["supabase/functions/send-push/index.ts"]
-        problems = fl.tests_proven(calls(*GOOD_CALLS), [], paths)
-        self.assertEqual(len(problems), 1); self.assertIn("npm run test:functions", problems[0])
-        self.assertEqual(fl.tests_proven(calls(*GOOD_CALLS, ("npm run test:functions", True)), [], paths), [])
-        self.assertEqual(fl.tests_proven(calls(*GOOD_CALLS), [], ["supabase/config.toml", "sql/a.sql"]), [])
+    def test_function_tests_are_never_required(self):
+        # R18: they cannot run in the box (no network for their imports); GitHub's check runs them.
+        for paths in (["supabase/functions/send-push/index.ts"], ["a.js"], []):
+            with self.subTest(paths=paths):
+                self.assertEqual(fl.tests_proven(calls(*GOOD_CALLS), [], paths), [])
+        listed = [{"command": "npm run test:functions", "exit_code": 0}]     # listed: proven like any entry
+        self.assertEqual(len(fl.tests_proven(calls(*GOOD_CALLS), listed, ["a.js"])), 1)
     def test_every_listed_command_must_be_in_the_record(self):
         listed = [{"command": "npm test -- tests/a.test.js", "exit_code": 0}, {"command": "npm test", "exit_code": 0}]
         problems = fl.tests_proven(calls(*GOOD_CALLS), listed, ["a.js"])
@@ -766,11 +831,8 @@ class TestsProven(unittest.TestCase):
                                    [], ["a.js"])
         self.assertEqual(problems, ["The build never ran npm test on its own."])
         self.assertEqual(fl.tests_proven(calls(*GOOD_CALLS, ("npm test -- tests/a.test.js", False)), [], ["a.js"]), [])
-        for extra in ("npm run test:coverage -- --x", "npm run test:functions -- send-push"):
-            with self.subTest(extra=extra):
-                c = calls(("npm test", True), (extra, True))
-                paths = ["supabase/functions/send-push/index.ts"]
-                self.assertEqual(len(fl.tests_proven(c, [], paths)), 2)
+        c = calls(("npm test", True), ("npm run test:coverage -- --x", True))
+        self.assertEqual(fl.tests_proven(c, [], ["a.js"]), ["The build never ran npm run test:coverage on its own."])
     def test_a_listed_entry_keeps_the_looser_rule(self):
         listed = [{"command": "npm test -- tests/a.test.js", "exit_code": 0}]
         ran = calls(*GOOD_CALLS, ("npm test -- tests/a.test.js --reporter=dot", True))
@@ -976,6 +1038,20 @@ class PrText(unittest.TestCase):
             self.assertIsNone(re.search(r"(?<![\w`])#\d", text), text)
         self.assertIn("admin@bereket.work", body)
         self.assertIn("`@someone`", body); self.assertIn("`#12`", body)
+    def test_other_issue_references_are_quoted_too(self):
+        plan = good_plan(summary="Fixes odrunner/wrotate-feedback#3 and gh-4, see "
+                                 "https://github.com/odrunner/wristlog/issues/5 and github.com/a/b/pull/6.",
+                         steps=["Closes GH-7"])
+        title, body = fl.pr_text(plan, good_review(), ITEM_ID)
+        msg = fl.commit_message(plan, ITEM_ID)
+        for quoted in ("`odrunner/wrotate-feedback#3`", "`gh-4`", "`https://github.com/odrunner/wristlog/issues/5`",
+                       "`github.com/a/b/pull/6`", "`GH-7`"):
+            self.assertIn(quoted, body)
+        for text in (title, body, msg):
+            bare = re.sub(r"`[^`]*`", "", text)
+            # a cut link with no number left is no reference
+            self.assertIsNone(re.search(r"#\d|(?i:gh)-\d|github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d", bare), text)
+        self.assertTrue(title.startswith("Factory: Fixes `odrunner/wrotate-feedback#3`"))
     def test_empty_summary_falls_back(self):
         title, _ = fl.pr_text(good_plan(summary=""), good_review(), ITEM_ID)
         self.assertEqual(title, "Factory change")
@@ -1116,7 +1192,7 @@ BUILDER_BASE_ALLOWED = (
     "Bash(npm test:*) Bash(npm run test:coverage:*) Bash(npm run test:functions:*) "
     "Bash(node scripts/ds-count.mjs:*) Bash(node scripts/ds-buttons.mjs:*) Bash(node scripts/ds-shapes.mjs:*) "
     "Bash(node scripts/ds-stamp.mjs:*) "
-    "Bash(git add:*) Bash(git commit:*) Bash(git status:*) Bash(git diff:*)")
+    "Bash(git status:*) Bash(git diff:*)")
 BUILDER_BASE_DISALLOWED = (f"Edit(/{BWT}/.claude/**) Read(~/.claude/**) Edit(~/.claude/**) "
                            "Task Agent WebFetch WebSearch")
 
@@ -1143,6 +1219,10 @@ class BuilderArgv(unittest.TestCase):
                           "--tools", "Read,Edit,Write,Glob,Grep,Bash",
                           "--allowedTools", BUILDER_BASE_ALLOWED,
                           "--disallowedTools", BUILDER_BASE_DISALLOWED])
+    def test_no_git_add_or_commit(self):
+        # R17: the box refuses every write in the folder's .git; the runner takes the snapshot.
+        allowed = _rules(fl.builder_argv(BWT, "s"), "--allowedTools")
+        self.assertEqual([r for r in allowed if r.startswith("Bash(git")], ["Bash(git status:*)", "Bash(git diff:*)"])
     def test_exactly_the_six_tools(self):
         tools = _after(fl.builder_argv(BWT, "s"), "--tools").split(",")
         self.assertEqual(sorted(tools), ["Bash", "Edit", "Glob", "Grep", "Read", "Write"])

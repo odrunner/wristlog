@@ -42,15 +42,16 @@ def agent_argv(role: str, claude_bin: str, settings_path: str, model: str = AGEN
 BUILDER_TOOLS = "Read,Edit,Write,Glob,Grep,Bash"
 # The shell commands on the builder's allowlist: the test suites, the design-
 # system counters, ds-stamp (run after an edit of design-system.css or
-# model-page.js, or a unit test fails on a stale stamp) and the four git
-# commands it needs.
+# model-page.js, or a unit test fails on a stale stamp) and two git commands
+# that only read. No git add or commit: the box refuses every write in the
+# folder's .git, and the runner takes the snapshot itself (design R17).
 # No browser tests: they need a local server and the box has no local ports
 # (the pull-request job runs them).
 BUILDER_COMMANDS = (
     "Bash(npm test:*)", "Bash(npm run test:coverage:*)", "Bash(npm run test:functions:*)",
     "Bash(node scripts/ds-count.mjs:*)", "Bash(node scripts/ds-buttons.mjs:*)",
     "Bash(node scripts/ds-shapes.mjs:*)", "Bash(node scripts/ds-stamp.mjs:*)",
-    "Bash(git add:*)", "Bash(git commit:*)", "Bash(git status:*)", "Bash(git diff:*)")
+    "Bash(git status:*)", "Bash(git diff:*)")
 # Denied by name as a second lock behind --tools (a subagent would run where no
 # check looks; the web tools run outside the sandbox), and the owner's
 # ~/.claude (settings, transcripts, memory). `~` is the agent's HOME, which
@@ -346,13 +347,16 @@ MAX_REASONS = 10
 # root, letter case ignored (macOS folders ignore it). A folder ends in "/"; a
 # glob's "*" stays inside one file name.
 # They are the factory itself, the agents' settings, the test gates (CI, the
-# hooks, the design ratchets and the landing fence, the secret scan) and files
-# that change what git or npm do.
+# hooks, the design ratchets and the landing fence, the secret scan, the mirror
+# check) and the files that replace them (a vitest.config.ts is read before a
+# .js one), and files that change what git or npm do.
 NEVER_PATHS = (".claude/", ".mcp.json", "scripts/factory/", "scripts/git-hooks/", ".github/",
-               "claude.md", ".well-known/", ".npmrc", "vitest.config.js", "build.json",
+               "claude.md", ".well-known/", ".npmrc", "build.json",
                "scripts/design-system/", "scripts/ds-count.mjs", "scripts/ds-buttons.mjs",
-               "scripts/ds-shapes.mjs", "scripts/ds-stamp.mjs", "tests/no-committed-secrets.test.js")
-NEVER_GLOBS = ("tests/design-system-*budget*.json", "playwright*.config.js")
+               "scripts/ds-shapes.mjs", "scripts/ds-stamp.mjs", "tests/no-committed-secrets.test.js",
+               "tests/mirror-drift.test.js")
+NEVER_GLOBS = ("tests/design-system-*", "vitest.config.*", "vitest.workspace.*", "vite.config.*",
+               "playwright*.config.*")
 # Never in any folder: a .gitattributes there can hide a file's changes from
 # the diff the reviewer and the secret check read.
 NEVER_NAMES = (".gitattributes", ".gitmodules")
@@ -377,7 +381,10 @@ def _shown(path) -> str:
 def _unusual(path) -> bool:
     if not isinstance(path, str) or not path or path.startswith("/") or "\\" in path:
         return True
-    if _PATH_CONTROL.search(path):
+    # Any character outside ASCII: the Mac's file system folds letters such as
+    # U+017F (long s) to plain ones, so "\u017fcripts/factory/x" would land on
+    # scripts/factory/ after a pull. No file in the repository needs one.
+    if _PATH_CONTROL.search(path) or not path.isascii():
         return True
     # "." and empty segments too: git never writes them, and "./.github/x"
     # would slip past matching on segments.
@@ -460,17 +467,20 @@ def tree_problems(entries: list[dict]) -> list[str]:
             problems.append(f"The folder {path} is another repository inside this one.")
         elif mode not in PLAIN_MODES:
             problems.append(f"The file {path} is an unusual kind of file ({_shown(mode)}).")
-        if e.get("path") == "build.json":
+        if str(e.get("path")).lower() == "build.json":
             problems.append("It adds build.json to the repository, a file kept for the factory's own notes.")
     return problems[:MAX_REASONS]
 
 
 # What a secret looks like, by name. The names are what a caller may store or
 # show; the matched text never leaves secret_hits. Covers at least what
-# tests/no-committed-secrets.test.js scans for.
+# tests/no-committed-secrets.test.js scans for. The builder writes the text, so
+# every pattern must run in linear time on it (tests: LinearTime).
 SECRET_PATTERNS = (
     ("an Anthropic key", re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}")),
-    ("a long JWT", re.compile(r"eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*")),
+    # The left boundary keeps it linear: without it, a long run of "eyJ" is
+    # tried from every "eyJ" inside it (16.9 s for 240 KB).
+    ("a long JWT", re.compile(r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*")),
     ("a Supabase secret key", re.compile(r"sb_secret_[A-Za-z0-9_-]{16,}")),
     ("a Supabase access token", re.compile(r"sbp_[0-9a-f]{30,}")),
     ("a trigger secret", re.compile(r"x-campaign-secret['\"]?\s*[:,]\s*['\"][0-9a-f]{24,}", re.IGNORECASE)),
@@ -519,16 +529,21 @@ def bash_calls(stream_text: str) -> list[dict]:
             if not isinstance(block, dict):
                 continue
             if block.get("type") == "tool_use" and block.get("name") == "Bash":
-                inp = block.get("input")
-                command = inp.get("command") if isinstance(inp, dict) else None
-                uses.append((block.get("id"), command if isinstance(command, str) else ""))
+                inp = block.get("input") if isinstance(block.get("input"), dict) else {}
+                command = inp.get("command")
+                # A call sent to the background comes back at once ("running in
+                # background"): its result says nothing about how it ended.
+                uses.append((block.get("id"), command if isinstance(command, str) else "",
+                             bool(inp.get("run_in_background"))))
             elif block.get("type") == "tool_result":
                 errors[block.get("tool_use_id")] = block.get("is_error") is True
-    return [{"command": command, "ok": id in errors and not errors[id]} for id, command in uses]
+    return [{"command": command, "ok": not background and id in errors and not errors[id]}
+            for id, command, background in uses]
 
 
+# npm run test:functions is not required: it cannot run in the box (no network
+# for its imports); GitHub's check runs it (design R18).
 REQUIRED_TESTS = ("npm test", "npm run test:coverage")
-FUNCTION_TESTS = "npm run test:functions"
 # A call chained to another (or sent to the background) proves nothing about
 # its own exit: `npm test || true` always ends well.
 _CHAINED = re.compile(r"[;&|\n\r]")
@@ -549,13 +564,14 @@ def _proof(calls: list[dict], command: str, exact: bool):
 
 def tests_proven(calls: list[dict], tests_run: list, paths: list) -> list[str]:
     """What the stream record does not prove about the build's tests; [] when
-    proven. npm test and npm run test:coverage always, npm run test:functions
-    when a function changed: each by a call of exactly that command (with
-    arguments it could be a filter that runs nothing). Every command build.json
-    says it ran: by a call of it, arguments after it allowed."""
+    proven. npm test and npm run test:coverage, each by a call of exactly that
+    command (with arguments it could be a filter that runs nothing). Every
+    command build.json says it ran: by a call of it, arguments after it allowed.
+    `paths` is not used any more (it once required the function tests); it stays
+    so callers need not change.
+    It cannot see a rewritten node_modules (the builder can edit it, and it is
+    never in the diff): GitHub's checks on a fresh install are the binding gate."""
     needed = [(c, True) for c in REQUIRED_TESTS]
-    if any(isinstance(p, str) and p.startswith("supabase/functions/") for p in paths):
-        needed.append((FUNCTION_TESTS, True))
     for entry in tests_run or []:
         command = entry.get("command") if isinstance(entry, dict) else None
         if isinstance(command, str) and command.strip():
@@ -701,26 +717,42 @@ _CI_MARKER = re.compile(r"\[\s*(?:skip\s+ci|ci\s+skip|no\s+ci|skip\s+actions|act
 _SKIP_CHECKS_LINE = re.compile(r"^[ \t]*skip-checks[ \t]*:[^\n]*(?:\n|$)", re.IGNORECASE | re.MULTILINE)
 
 
+_MARKER_PASSES = 3
+
+
 def strip_ci_markers(text: str) -> str:
-    """Text without control characters and without any CI-skip marker."""
+    """Text without control characters and without any CI-skip marker. A few
+    passes (removing one marker can rebuild another); markers nested deeper
+    than that lose every "[" instead, so the time stays linear."""
     text = clean_text(text)
-    while True:
+    for _ in range(_MARKER_PASSES):
         out = _SKIP_CHECKS_LINE.sub("", _CI_MARKER.sub("", text))
         if out == text:
             return out
         text = out
+    # Every marker needs a "["; removing whole lines builds no new line.
+    return _SKIP_CHECKS_LINE.sub("", text.replace("[", ""))
 
 
-# The repository is public: an @name in a pull request notifies that person
-# and "fixes #12" closes an issue. Put in code quotes, they do neither.
-_MENTION = re.compile(r"(?<![\w`])@([A-Za-z0-9][A-Za-z0-9-]*(?:/[A-Za-z0-9_.-]+)?)")
-_ISSUE_REF = re.compile(r"(?<![\w`])#(\d+)")
+# The repository is public: an @name in a pull request notifies that person,
+# and "fixes #12", "fixes owner/repo#12", "GH-12" or an issue or pull request
+# link closes or links an issue when merged. Put in code quotes, none of them
+# does. One pass, so nothing is quoted twice.
+_GITHUB_REF = re.compile(
+    r"(?:https?://)?(?:www\.)?github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+(?:#[\w-]+)?"
+    r"|(?<![\w`/.-])[\w.-]+/[\w.-]+#\d+"
+    r"|(?<![\w`])gh-\d+"
+    r"|(?<![\w`])@[A-Za-z0-9][A-Za-z0-9-]*(?:/[A-Za-z0-9_.-]+)?"
+    r"|(?<![\w`])#\d+", re.IGNORECASE)
+
+
+def _quote_refs(text: str) -> str:
+    return _GITHUB_REF.sub(lambda m: f"`{m.group(0)}`", text)
 
 
 def _public(text) -> str:
     """Agent-written text as it may go into a commit or a pull request."""
-    text = strip_ci_markers(text if isinstance(text, str) else "")
-    return _ISSUE_REF.sub(r"`#\1`", _MENTION.sub(r"`@\1`", text))
+    return _quote_refs(strip_ci_markers(text if isinstance(text, str) else ""))
 
 
 def _one_line(text: str) -> str:
@@ -731,9 +763,11 @@ TITLE_CAP = 72
 
 
 def _first_line(plan: dict) -> str:
-    summary = _public(plan.get("summary"))
+    summary = plan.get("summary")
+    summary = strip_ci_markers(summary if isinstance(summary, str) else "")
     first = next((_one_line(line) for line in summary.splitlines() if _one_line(line)), "")
-    first = first[:TITLE_CAP].rstrip()
+    # Cut first, quote after: a cut inside a code quote would leave it open.
+    first = _quote_refs(first[:TITLE_CAP].rstrip())
     return f"Factory: {first}" if first else "Factory change"
 
 
