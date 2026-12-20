@@ -1002,7 +1002,7 @@ def _hold(t, item: dict, now, note, key: str, detail: str, ship=None, stage: str
 
 def _ship_stuck(t, item: dict, note: str, detail: str) -> str:
     saved = _ship_patch(t, item["id"], {"status": "stuck", "step_started_at": None, "last_error": note})
-    fb._drop_ref(item["id"], t)                 # ruling 7: an item at its end keeps no commit
+    _at_end(t, item["id"])                 # ruling 7: an item at its end keeps no commit
     if not saved:
         return f"ship {item['id']}: not set stuck, its status changed meanwhile"
     return f"ship {item['id']}: shipping -> stuck, {detail}: {note[:120]}"
@@ -1266,7 +1266,7 @@ def _merged(t, item: dict, ship: dict, now, oid: str, how: str, who: str = "ship
     record.pop("auto", None)                     # merged by hand: not a self-shipped change
     saved = _ship_patch(t, item_id, {"status": "live", "commit_sha": oid, "ship": record, "step_started_at": None,
                                      "last_error": None})
-    fb._drop_ref(item_id, t)                     # ruling 7: live is its end
+    _at_end(t, item_id)                     # ruling 7: live is its end
     return (f"{who} {item_id}: " + ("shipping -> live" if saved else "status changed meanwhile")
             + f", its pull request was merged on GitHub (merge commit {oid[:12]})")
 
@@ -1348,7 +1348,7 @@ def _ship_done(t, item: dict, ship: dict, how: str, check=None) -> str:
         record["check"] = check
     saved = _ship_patch(t, item["id"], {"status": "live", "ship": record, "step_started_at": None,
                                         "last_error": None})
-    fb._drop_ref(item["id"], t)                  # ruling 7: live confirmed is its end
+    _at_end(t, item["id"])                  # ruling 7: live confirmed is its end
     return f"ship {item['id']}: " + (f"shipping -> live, {how}" if saved else "status changed meanwhile")
 
 
@@ -1426,10 +1426,25 @@ def _ship_watching(item: dict, ship: dict, now, t) -> str:
     """D3 watching: the live check, told the cache version to expect. A pass
     -> live. A failure is run once more on the next tick, a second one ->
     undo. The new version not served yet is waited out for 15 minutes after
-    the publish, and only then counts as a failure."""
+    the publish, and only then counts as a failure. A check that could not
+    run is the Mac's failure, never the change's (ruling 4): an uncounted
+    hold that stores no failed check; after 30 minutes of it, one email."""
     item_id = item["id"]
     result = t.live_check(ship.get("stamped"))
     at = t._iso(now)
+    if result is None:
+        since = fl._readable_time(ship.get("unchecked_since"))
+        if since is None:
+            ship = dict(ship, unchecked_since=at)
+        elif now - since >= timedelta(minutes=WAIT_MAIL_MIN):
+            _mail(t, item, now, LIVE_UNCHECKED_MAIL,
+                  [LIVE_UNCHECKED, "It waits, and the check runs again every five minutes."], mark="unchecked")
+        return _hold(t, item, now, LIVE_DID_NOT_RUN, "unchecked", "the live check could not run", ship=ship,
+                     stage="watching")
+    if "unchecked_since" in ship or item.get("last_error") == LIVE_DID_NOT_RUN:
+        ship = {k: v for k, v in ship.items() if k != "unchecked_since"}
+        _ship_patch(t, item_id, {"ship": ship, "last_error": None})
+        item = dict(item, ship=ship, last_error=None)
     if isinstance(result, dict) and result.get("ok") is True:
         return _ship_done(t, item, ship, "the live check passed", check={"ok": True, "at": at, "failures": []})
     said = result.get("failures") if isinstance(result, dict) and isinstance(result.get("failures"), list) else []
@@ -1440,7 +1455,7 @@ def _ship_watching(item: dict, ship: dict, now, t) -> str:
         deployed = fl._readable_time(ship.get("deployed_at"))
         if deployed is not None and now - deployed <= timedelta(minutes=SERVE_WAIT_MIN):
             return _hold(t, item, now, None, "serve", "the new version is not served yet", stage="watching")
-    reason = failures[0] if failures else (CHECK_FAILED if isinstance(result, dict) else CHECK_DID_NOT_RUN)
+    reason = failures[0] if failures else CHECK_FAILED
     before = ship.get("check")
     if isinstance(before, dict) and before.get("ok") is False:
         return _start_undo(t, item, now, reason)
@@ -1458,16 +1473,29 @@ UNDO_NOT_YET = "GitHub could not be reached to undo this; trying again."
 UNDO_MACHINE = "The Mac could not make the undo yet; trying again."
 UNDO_KEPT_MOVING = "Main kept changing just before the undo; trying again."
 UNDONE = "Undone on {}."
-UNDONE_BUT = "Undone on {}: {}"
-AUTO_UNDONE = "Put live and undone by itself: {}."
+AUTO_UNDONE = "Put live and undone by itself on {}: {}."
+UNDO_UNPUBLISHED = "Put live; the undo was pushed but did not publish: it needs a look."
+UNDO_LOST = "The undo may have gone out but the Mac lost track of it; it needs a look."
 UNDO_NOT_REPUBLISHED = "The site was not published again after the undo."
 UNDO_CHECK_DID_NOT_RUN = "The live check could not run after the undo."
 # Why it could not be made (the end of UNDO_FAILED).
 UNDO_NO_COMMIT = "the factory does not know which change went live"
 UNDO_NO_PARENT = "the change has no commit before it"
-# The two emails (S3), one an item; a marker file in the factory folder says it went.
+UNDO_NOT_ON_PREV = "the change on main does not follow the commit on record"
+# The emails (S3). An end email goes once, when the end is written; one about
+# a wait goes once while the item waits (a marker file, removed at its end).
 UNDO_MAIL_AUTO = "WRotate factory: a change was undone by itself"
 UNDO_MAIL_FAILED = "WRotate factory: a change could not be undone"
+UNDO_MAIL_UNPUBLISHED = "WRotate factory: an undo did not publish"
+LIVE_UNCHECKED_MAIL = "WRotate factory: the live site cannot be checked"
+LIVE_UNCHECKED = "A change is live but the Mac cannot check the live site."
+# A wait (the live check that cannot run, an undo that cannot be pushed) is
+# emailed about once it has lasted this long.
+WAIT_MAIL_MIN = 30
+# The marks of those wait emails (files mail-<mark>-<id> in the factory folder).
+MAIL_MARKS = ("unchecked", "undo-held")
+# A send that failed is tried again once an hour for this many days.
+MAIL_RETRY_DAYS = 3
 # An undo whose push was claimed by a tick that stopped is looked for this
 # far down main when main has moved on since.
 UNDO_LOOK_BACK = 50
@@ -1523,8 +1551,9 @@ def _undo_step(item: dict, stage: str, now, t) -> str:
     if stage == "undo-start":
         return _undo_start(item, ship, undo, now, t)
     if not _sha(undo.get("sha")):
-        return _undo_failed(t, item, ship, undo, now, UNDO_FAILED.format(UNDO_NO_COMMIT),
-                            "its undo record names no commit on main")
+        # Past its push: it may be on main, so nothing claims the change is still live.
+        return _undo_failed(t, item, ship, undo, now, UNDO_LOST, "its undo record names no commit on main",
+                            still_live=False)
     if stage == "undo-deploying":
         return _undo_deploying(item, ship, undo, now, t)
     return _undo_watching(item, ship, undo, now, t)
@@ -1543,20 +1572,19 @@ def _undo_start(item: dict, ship: dict, undo: dict, now, t) -> str:
         landed = _undo_landed(t, clone, env, undo)
         if landed is None:
             # Never made again while it may be on main: the next tick looks again.
-            return _claimed(_hold(t, item, now, UNDO_NOT_YET, "undo", "could not tell whether an earlier push of the "
-                                                                       "undo reached main", stage="undo-start"))
+            return _undo_hold(t, item, ship, undo, now, UNDO_NOT_YET, "undo",
+                              "could not tell whether an earlier push of the undo reached main")
         if landed:
             return _undo_pushed(t, item, ship, undo, now, "an earlier push of the undo had reached main")
         undo = _unclaimed(undo)
     for _ in range(UNDO_TRIES_A_TICK):
-        held = dict(ship, undo=undo)
         try:
             made = make_undo_commit(t, item, sha, ship.get("prev"), now)
         except MainUnreadable as e:
-            return _hold(t, item, now, UNDO_NOT_YET, "undo", str(e), ship=held, stage="undo-start")
+            return _undo_hold(t, item, ship, undo, now, UNDO_NOT_YET, "undo", str(e), claimed=False)
         except RuntimeError as e:
-            return _hold(t, item, now, UNDO_MACHINE, "undo-machine", f"the undo could not be made: {e}", ship=held,
-                         stage="undo-start")
+            return _undo_hold(t, item, ship, undo, now, UNDO_MACHINE, "undo-machine",
+                              f"the undo could not be made: {e}", claimed=False)
         if made[0] == "conflict":
             return _undo_failed(t, item, ship, undo, now, UNDO_CONFLICT, "main changed on top of it")
         if made[0] == "stuck":
@@ -1578,17 +1606,35 @@ def _undo_start(item: dict, ship: dict, undo: dict, now, t) -> str:
             if tip == new:
                 return _undo_pushed(t, item, ship, claim, now, "pushed to main, although git reported a failure")
             if not tip:                     # it may have landed: the mark stays
-                return _claimed(_hold(t, item, now, UNDO_NOT_YET, "undo", f"the push of the undo failed and main "
-                                                                          f"could not be read: {e}", stage="undo-start"))
+                return _undo_hold(t, item, ship, claim, now, UNDO_NOT_YET, "undo",
+                                  f"the push of the undo failed and main could not be read: {e}")
             undo = _unclaimed(claim)
             if tip == main:                 # GitHub, or its login: main is as it was
                 note = NOT_SIGNED_IN if SIGNED_OUT_RE.search(str(e)) else UNDO_NOT_YET
-                return _claimed(_hold(t, item, now, note, "undo-push", f"the push of the undo failed: {e}",
-                                      ship=dict(ship, undo=undo), stage="undo-start"))
+                return _undo_hold(t, item, ship, undo, now, note, "undo-push", f"the push of the undo failed: {e}")
             continue                        # refused: main moved just then; made again on its new tip
         return _undo_pushed(t, item, ship, claim, now, "pushed to main")
-    return _claimed(_hold(t, item, now, UNDO_KEPT_MOVING, "undo-moved", "main moved just before each push of the undo",
-                          ship=dict(ship, undo=undo), stage="undo-start"))
+    return _undo_hold(t, item, ship, undo, now, UNDO_KEPT_MOVING, "undo-moved",
+                      "main moved just before each push of the undo")
+
+
+def _undo_hold(t, item: dict, ship: dict, undo: dict, now, note: str, key: str, detail: str,
+               claimed: bool = True) -> str:
+    """The undo cannot be pushed yet (GitHub, its login, the Mac): held at its
+    start, uncounted, the sentence in the tab. undo.held_since marks when the
+    wait began; once it has lasted WAIT_MAIL_MIN minutes the owner gets the
+    "could not be undone" email once (its own mark, so the end email still
+    goes), while the broken change stays on the site."""
+    since = fl._readable_time(undo.get("held_since"))
+    if since is None:
+        undo = dict(undo, held_since=t._iso(now))
+    elif now - since >= timedelta(minutes=WAIT_MAIL_MIN):
+        lines = [note, "The change is still on the live site; the Mac keeps trying every five minutes."]
+        if undo.get("auto") is True:
+            lines.insert(1, "It is being undone because " + _plain_reason(undo.get("reason")) + ".")
+        _mail(t, item, now, UNDO_MAIL_FAILED, lines, mark="undo-held")
+    held = _hold(t, item, now, note, key, detail, ship=dict(ship, undo=undo), stage="undo-start")
+    return _claimed(held) if claimed else held
 
 
 def _undo_landed(t, clone: str, env: dict, undo: dict):
@@ -1701,7 +1747,11 @@ def make_undo_commit(t, item: dict, sha: str, prev, now) -> tuple:
         raise RuntimeError("the item id is not a UUID")
     clone, env, run = fp.clone_dir(t), fp._git_env(t), t.run_process
     _have(t, clone, env, [sha] + ([prev] if _sha(prev) else []))
-    if not _sha(prev):
+    if _sha(prev):
+        # The record must match main's history: S sits right on the prev it names.
+        if _first_parent(t, clone, env, sha) != prev:
+            return "stuck", UNDO_NOT_ON_PREV
+    else:
         prev = _first_parent(t, clone, env, sha)
         if not prev:
             return "stuck", UNDO_NO_PARENT
@@ -1754,7 +1804,7 @@ def _rev_tree(t, clone: str, env: dict, rev: str) -> str:
 def _undo_pushed(t, item: dict, ship: dict, undo: dict, now, how: str) -> str:
     """R is on main: wait for its publish run. undo.at is when it got there."""
     item_id = item["id"]
-    record = {k: v for k, v in undo.items() if k != "pushing"}
+    record = {k: v for k, v in undo.items() if k not in ("pushing", "held_since")}
     record.update(stage="deploying", at=t._iso(now))
     saved = _ship_patch(t, item_id, {"ship": dict(ship, undo=record), "step_started_at": t._iso(now),
                                      "last_error": None})
@@ -1777,7 +1827,8 @@ def _undo_deploying(item: dict, ship: dict, undo: dict, now, t) -> str:
                                          else f"undo {how}, but its status changed meanwhile")
     if verdict in ("failed", "missing"):
         check = {"ok": False, "at": t._iso(now), "failures": [UNDO_NOT_REPUBLISHED]}
-        return _undo_end(t, item, ship, undo, now, "its publishing run did not succeed", check=check)
+        return _undo_end(t, item, ship, undo, now, "its publishing run did not succeed", check=check,
+                         published=False)
     return _hold(t, item, now, None, "undo-deploy", how, stage="undo-deploying")
 
 
@@ -1807,31 +1858,43 @@ def _undo_day(now) -> str:
     return f"{day:%b} {day.day}"
 
 
-def _undo_end(t, item: dict, ship: dict, undo: dict, now, how: str, check=None) -> str:
-    """D6 end states. The owner's Undo -> dropped, "Undone on <date>." (and,
-    when the check after it failed, that sentence after the date: ruling 8);
-    an automatic one -> stuck, "Put live and undone by itself: <what failed>.",
-    and one email. Either way the link goes, plan.undo is cleared and the
-    kept commits are dropped."""
+def _undo_end(t, item: dict, ship: dict, undo: dict, now, how: str, check=None, published: bool = True) -> str:
+    """D6 end states. The owner's Undo -> dropped, "Undone on <date>." (the
+    check after it is kept in ship.undo.check only); an automatic one ->
+    stuck, "Put live and undone by itself on <date>: <what failed>.", and
+    one email. An undo pushed whose own publish failed (`published` False)
+    says nothing is undone: stuck, UNDO_UNPUBLISHED, one email, whoever asked.
+    Either way the link goes, plan.undo is cleared and the kept commits are
+    dropped."""
     item_id = item["id"]
     automatic = undo.get("auto") is True
-    record = {k: v for k, v in undo.items() if k != "pushing"}
+    record = {k: v for k, v in undo.items() if k not in ("pushing", "held_since")}
     record["stage"] = "done"
     if check is not None:
         record["check"] = check
-    if automatic:
-        status, note = "stuck", AUTO_UNDONE.format(_plain_reason(undo.get("reason")))
+    day = _undo_day(now)
+    if not published:
+        status, note = "stuck", UNDO_UNPUBLISHED
+    elif automatic:
+        status, note = "stuck", AUTO_UNDONE.format(day, _plain_reason(undo.get("reason")))
     else:
-        failed = check is not None and check.get("ok") is False and check.get("failures")
-        day = _undo_day(now)
-        status, note = "dropped", (UNDONE_BUT.format(day, check["failures"][0]) if failed else UNDONE.format(day))
+        status, note = "dropped", UNDONE.format(day)
     note = fb._note(note, t)
     saved = _ship_patch(t, item_id, {"status": status, "plan": _plan_done(item), "ship": dict(ship, undo=record),
                                      "pr_url": None, "step_started_at": None, "last_error": note})
-    fb._drop_ref(item_id, t)
+    _at_end(t, item_id)
     if not saved:
         return f"ship {item_id}: undo done ({how}), but its status changed meanwhile"
-    if automatic:
+    reason = " ".join(str(undo.get("reason") or CHECK_FAILED).split()).rstrip(". ") + "."
+    reason = reason[0].upper() + reason[1:]
+    if not published:
+        lines = [UNDO_UNPUBLISHED,
+                 ("It was being undone because " + _plain_reason(undo.get("reason")) + ".") if automatic
+                 else "You asked for the undo in the Factory tab.",
+                 "The undo is on main, but the publishing run did not put it on the site.",
+                 "It is marked stuck in the Factory tab of Admin."]
+        _mail(t, item, now, UNDO_MAIL_UNPUBLISHED, lines)
+    elif automatic:
         if not _sha(undo.get("sha")):
             after = "Main already held none of it, so nothing was pushed."
         elif check is None:
@@ -1840,50 +1903,149 @@ def _undo_end(t, item: dict, ship: dict, undo: dict, now, how: str, check=None) 
             after = "The live site passed its check after the undo."
         else:
             after = "After the undo: " + _plain_reason((check.get("failures") or [CHECK_FAILED])[0]) + "."
-        _mail_undo(t, item, UNDO_MAIL_AUTO,
-                   ["A change the factory put live failed its check and was taken back off the site by itself.",
-                    "What failed: " + (" ".join(str(undo.get("reason") or CHECK_FAILED).split()).rstrip(". ")) + ".",
-                    after, "It is marked stuck in the Factory tab of Admin."])
-    return f"ship {item_id}: shipping -> {status}, undone ({how})"
+        cause = (UNDO_CAUSE_RUN if undo.get("reason") in (RUN_FAILED, RUN_MISSING) else UNDO_CAUSE_CHECK)
+        _mail(t, item, now, UNDO_MAIL_AUTO, [cause, "What failed: " + reason, after,
+                                             "It is marked stuck in the Factory tab of Admin."])
+    return f"ship {item_id}: shipping -> {status}, " + ("undone" if published else "the undo did not publish") + f" ({how})"
 
 
-def _undo_failed(t, item: dict, ship: dict, undo: dict, now, note: str, detail: str) -> str:
-    """The undo could not be made: stuck, saying why, and one email (S3). The
-    change stays on main; nothing was pushed."""
+# The first line of the automatic undo's email: what made it undo.
+UNDO_CAUSE_RUN = "A change the factory put on main did not publish, and it was taken back off main by itself."
+UNDO_CAUSE_CHECK = "A change the factory put live failed its live check, and it was taken back off the site by itself."
+
+
+def _undo_failed(t, item: dict, ship: dict, undo: dict, now, note: str, detail: str, still_live: bool = True) -> str:
+    """The undo could not be made: stuck, saying why, and one email (S3).
+    Nothing was pushed (`still_live`: the change is still on main), or, past
+    its push, the Mac lost track of it (then nothing claims either way)."""
     item_id = item["id"]
     record = dict(_unclaimed(undo), stage="failed", failed_at=t._iso(now))
+    record.pop("held_since", None)
     note = fb._note(note, t)
     saved = _ship_patch(t, item_id, {"status": "stuck", "plan": _plan_done(item), "ship": dict(ship, undo=record),
                                      "pr_url": None, "step_started_at": None, "last_error": note})
-    fb._drop_ref(item_id, t)
+    _at_end(t, item_id)
     if not saved:
         return f"ship {item_id}: undo not made, and its status changed meanwhile"
-    lines = [note, "The change is still on the live site; it needs a look."]
+    lines = [note, "The change is still on the live site; it needs a look." if still_live
+             else "Whether the undo reached the site is not known; it needs a look."]
     if undo.get("auto") is True:
         lines.insert(1, "It was being undone because " + _plain_reason(undo.get("reason")) + ".")
-    _mail_undo(t, item, UNDO_MAIL_FAILED, lines)
+    _mail(t, item, now, UNDO_MAIL_FAILED, lines)
     return f"ship {item_id}: shipping -> stuck, the undo could not be made ({fb._note(detail, t)[:200]})"
 
 
-def _mail_undo(t, item: dict, subject: str, lines: list) -> None:
-    """One email an item (S3), through send-agent-email.py as the sign-in
-    email goes. The marker is made before sending: a send that fails is not
-    tried again every 5 minutes. Plain lines; the idea's own words first."""
-    marker = os.path.join(t.factory_dir(), f"undo-mail-{item['id']}")
-    if os.path.lexists(marker):
-        return
-    try:
-        open(marker, "w").close()
-    except OSError:
-        return
+def _at_end(t, item_id: str) -> None:
+    """An item at its end (live confirmed, undone, dropped, stuck) keeps no
+    commit (ruling 7) and no mark of a wait's email (M12)."""
+    fb._drop_ref(item_id, t)
+    for mark in MAIL_MARKS:
+        try:
+            os.remove(os.path.join(t.factory_dir(), f"mail-{mark}-{item_id}"))
+        except OSError:
+            pass
+
+
+def _mail(t, item: dict, now, subject: str, lines: list, mark=None) -> None:
+    """An email to the owner (S3) through send-agent-email.py, as the sign-in
+    email goes: plain lines, the idea's own words first, each scrubbed. An
+    end email is sent once because its end is written once. With `mark` (a
+    wait: the live site that cannot be checked, an undo that cannot be
+    pushed) it goes once while the item waits: the file mail-<mark>-<id>,
+    removed at the item's end. A send that fails is logged (never the command
+    line) and kept in mail-pending-<id>-<mark or end>.json, tried again at
+    most once an hour (retry_mail) for MAIL_RETRY_DAYS days."""
+    item_id, folder = item["id"], t.factory_dir()
+    if mark:
+        marker = os.path.join(folder, f"mail-{mark}-{item_id}")
+        if os.path.lexists(marker):
+            return
+        try:
+            open(marker, "w").close()
+        except OSError:
+            return
     idea = " ".join(str(item.get("text") or "").split())[:200].rstrip(". ")
     lines = (["The idea: " + idea + "."] if idea else []) + list(lines)
     body = "".join(fb._note(line, t) + "\n" for line in lines)      # no secret in any line
+    if _send_mail(t, item_id, subject, body):
+        return
+    pending = os.path.join(folder, f"mail-pending-{item_id}-{mark or 'end'}.json")
     try:
-        t.run_process(["python3", t._p("mailer"), subject, "-"], {"HOME": t._home(), "PATH": fl.AGENT_PATH},
-                      t.factory_dir(), body, 60)
+        with open(pending, "w") as fh:
+            json.dump({"subject": subject, "body": body, "since": t._iso(now), "tried": t._iso(now)}, fh)
     except OSError as e:
-        t.log_line(f"undo email for {item['id']} not sent: {type(e).__name__}")
+        t.log_line(f"email for {item_id} not kept for a later try: {type(e).__name__}")
+
+
+def _send_mail(t, item_id: str, subject: str, body: str) -> bool:
+    """One send; True when the mailer said it went. A failure is logged by
+    its kind only: never the command line, never what the mailer printed."""
+    why = ""
+    try:
+        r = t.run_process(["python3", t._p("mailer"), subject, "-"], {"HOME": t._home(), "PATH": fl.AGENT_PATH},
+                          t.factory_dir(), body, 60)
+    except OSError as e:
+        why = type(e).__name__
+    else:
+        if r.get("timed_out"):
+            why = "the mailer took longer than 60 s"
+        elif r.get("rc") != 0:
+            why = f"the mailer ended with exit {r.get('rc')}"
+    if why:
+        t.log_line(f"email for {item_id} not sent: {why}")
+    return not why
+
+
+_PENDING_RE = re.compile(r"\Amail-pending-([0-9a-f-]{36})-[a-z-]+\.json\Z")
+
+
+def retry_mail(t, now) -> str:
+    """Each email whose send failed, tried again at most once an hour; given
+    up after MAIL_RETRY_DAYS days. Its line for the log ("" when nothing was
+    due)."""
+    said = []
+    try:
+        names = sorted(os.listdir(t.factory_dir()))
+    except OSError:
+        return ""
+    for name in names:
+        m = _PENDING_RE.match(name)
+        if not m:
+            continue
+        path = os.path.join(t.factory_dir(), name)
+        try:
+            with open(path) as fh:
+                data = json.load(fh)
+            since, tried = fl._readable_time(data.get("since")), fl._readable_time(data.get("tried"))
+            subject, body = data["subject"], data["body"]
+            if not (isinstance(subject, str) and isinstance(body, str)):
+                raise ValueError("not text")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            _remove(path)
+            continue
+        if since is None or now - since > timedelta(days=MAIL_RETRY_DAYS):
+            _remove(path)
+            said.append(f"email for {m.group(1)} given up after {MAIL_RETRY_DAYS} days")
+            continue
+        if tried is not None and now - tried < timedelta(hours=1):
+            continue
+        if _send_mail(t, m.group(1), subject, body):
+            _remove(path)
+            said.append(f"email for {m.group(1)} sent on a later try")
+            continue
+        try:
+            with open(path, "w") as fh:
+                json.dump(dict(data, tried=t._iso(now)), fh)
+        except OSError:
+            pass
+    return "; ".join(said)
+
+
+def _remove(path: str) -> None:
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 def recover_ship(item: dict, now, t):
@@ -1931,7 +2093,7 @@ def do_close(item: dict, now, t) -> str:
         # Its pull request was merged when it went live and the undo took it
         # back off main: there is nothing to close, and it is never live again.
         _patch(t, item_id, {"status": "eq.dropped", "pr_url": "not.is.null"}, {"pr_url": None})
-        fb._drop_ref(item_id, t)
+        _at_end(t, item_id)
         return f"close {item_id}: undone, its link cleared"
     done, said = False, "its link is not this repository's pull request"
     if isinstance(url, str) and PR_URL_RE.fullmatch(url):
@@ -1943,14 +2105,14 @@ def do_close(item: dict, now, t) -> str:
             if oid:                                    # M4: merged is live, not closed
                 saved = _patch(t, item_id, {"status": "eq.dropped", "pr_url": "not.is.null"},
                                {"status": "live", "commit_sha": oid, "last_error": MERGED_WHEN_DROPPED})
-                fb._drop_ref(item_id, t)
+                _at_end(t, item_id)
                 return (f"close {item_id}: dropped -> live, its pull request {url} was already merged "
                         f"(merge commit {oid[:12]})" if saved else f"close {item_id}: merged, but its status changed meanwhile")
             done = seen.get("state") == "CLOSED"
     # Closed: a stuck sentence that said to drop it to close it is done with.
     fields = {"pr_url": None, "last_error": None} if done else {"pr_url": None, "last_error": NOT_CLOSED}
     _patch(t, item_id, {"status": "eq.dropped", "pr_url": "not.is.null"}, fields)
-    fb._drop_ref(item_id, t)
+    _at_end(t, item_id)
     if done:
         return f"close {item_id}: pull request {url} closed"
     return f"close {item_id}: could not close {fl._shown(url)}: {said}"

@@ -535,6 +535,7 @@ CHECKS_DID_NOT_FINISH = "The checks on GitHub did not finish. Drop this item to 
 SHIP_STOPPED = "Putting this live stopped part-way; tap Ship again."
 # A ship past its push to main (or one that may be) is never put back: it goes on.
 SHIP_CARRYING_ON = "Going live stopped part-way; carrying on."
+UNDO_CARRYING_ON = "The undo stopped part-way; carrying on."
 
 
 def do_recover(item, now, state=None, auto_ships=None) -> str:
@@ -560,7 +561,8 @@ def do_recover(item, now, state=None, auto_ships=None) -> str:
         # At its start, no push claimed: back to ready for a tap, its ship record
         # gone. Waiting for its checks, past the push or in an undo: it stays
         # shipping and goes on with its stage (fl.recover_status).
-        note = SHIP_STOPPED if status == "ready" else SHIP_CARRYING_ON
+        note = SHIP_STOPPED if status == "ready" else (
+            UNDO_CARRYING_ON if fl.ship_stage(item).startswith("undo") else SHIP_CARRYING_ON)
         if status == "ready" and item.get("ship") is not None:
             fields["ship"] = None
     fields["last_error"] = note
@@ -823,6 +825,9 @@ def _tick_locked(now: datetime) -> str:
         return _db_down(e)
     auto_ships = auto_ships_this_week(state, now)
     poll_checks(items, now, state, auto_ships)
+    mailed = fr.retry_mail(sys.modules[__name__], now)   # emails whose send failed, once an hour
+    if mailed:
+        log_line(mailed)
     try:
         fb.clear_low_disk(sys.modules[__name__])
         token, can = read_token(), CAN

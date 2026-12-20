@@ -2898,6 +2898,11 @@ class LiveCheck(TickBase):
 
 
 @unittest.skipUnless(os.path.exists(ft.NODE) or shutil.which("node"), "node is not installed")
+def own(name):
+    """An uncaught error thrown by the site's own script."""
+    return {"name": name, "stack": f"{name}: x\n    at f (https://wrotate.com/:120:7)"}
+
+
 class LiveCheckScript(unittest.TestCase):
     """live-check.mjs itself, run by node in --self-test mode: no network, no
     browser, no playwright (it runs in a folder with no node_modules)."""
@@ -2943,15 +2948,46 @@ class LiveCheckScript(unittest.TestCase):
     def test_each_failure_is_a_plain_sentence_and_at_most_five(self):
         bad = {"root": 503, "sw": {"status": None}, "signIn": "ok",
                "pages": {"feed": False, "collection": False, "stats": False},
-               "errors": ["TypeError", "TypeError", "<img src=x>", "ReferenceError"]}
+               "errors": [own("TypeError"), own("TypeError"), own("<img src=x>"), own("ReferenceError")]}
         out = self.judge(bad)
         self.assertEqual(out, {"ok": False, "failures": [
             "The home page answered with status 503.", "The service worker file could not be reached.",
             "The feed did not show.", "The collection did not show.", "The stats page did not show."]})
-        out = self.judge(dict(self.PAGE, errors=["TypeError", "TypeError", "<img src=x>"]))
+        out = self.judge(dict(self.PAGE, errors=[own("TypeError"), own("TypeError"), own("<img src=x>")]))
         self.assertEqual(out["failures"], ["The page hit an uncaught TypeError.", "The page hit an uncaught error."])
         self.assertEqual(self.judge(dict(self.PAGE, signIn="failed", pages={}))["failures"],
                          ["The test account could not sign in."])
+    def test_only_an_error_from_the_sites_own_scripts_counts(self):
+        # Fix 1 I5: a third-party outage after a push must not undo a healthy ship.
+        theirs = {"name": "TypeError", "stack": "TypeError: x\n    at load (https://cdn.jsdelivr.net/npm/a.js:1:9)"}
+        rejection = {"name": "Error", "stack": "Error: Failed to fetch\n    at https://www.googletagmanager.com/gtag/js:2:1"}
+        quoting = {"name": "Error", "stack": "Error: https://wrotate.com/ said no\n    at https://cdn.example.com/x.js:1:1"}
+        extension = {"name": "Error", "stack": "Error: x\n    at chrome-extension://abc/content.js:1:1"}
+        for errors in ([theirs], [rejection], [quoting], [extension], [{"name": "TypeError"}], [{"name": "TypeError", "stack": ""}],
+                       [{"name": "TypeError", "stack": "TypeError: no frames here"}], ["TypeError"],
+                       [{"name": "TypeError", "stack": "TypeError: x\n    at https://wrotate.com.evil.example/a.js:1:1"}]):
+            with self.subTest(errors=errors):
+                self.assertEqual(self.judge(dict(self.PAGE, errors=errors)), {"ok": True, "failures": []})
+        for frame in ("    at f (https://wrotate.com/:120:7)", "    at https://wrotate.com/model-page.js?v=1:3:4",
+                      "    at async g (https://wrotate.com/p/:9:1)"):
+            with self.subTest(frame=frame):
+                mine = {"name": "ReferenceError", "stack": "ReferenceError: nav is not defined\n" + frame}
+                self.assertEqual(self.judge(dict(self.PAGE, errors=[theirs, mine]))["failures"],
+                                 ["The page hit an uncaught ReferenceError."])
+        # The first frame with an address decides: ours calling into theirs is theirs.
+        deep = {"name": "TypeError", "stack": "TypeError: x\n    at https://cdn.example.com/x.js:1:1\n    at https://wrotate.com/:5:1"}
+        self.assertTrue(self.judge(dict(self.PAGE, errors=[deep]))["ok"])
+    def test_a_run_past_its_deadline_says_so_with_what_it_saw(self):
+        # Fix 1 M8: one deadline for the whole run; what it saw until then is kept.
+        self.assertEqual(self.judge({"signIn": None, "pages": {}, "errors": [], "timedOut": True}),
+                         {"ok": False, "failures": ["The live check ran out of time."]})
+        seen = dict(self.PAGE, signIn="ok", pages={"feed": False}, timedOut=True)
+        self.assertEqual(self.judge(seen)["failures"], ["The feed did not show.", "The live check ran out of time."])
+        with open(LIVE_SCRIPT) as fh:
+            src = fh.read()
+        self.assertIn("export const DEADLINE_MS = 150000;", src)
+        self.assertLess(150000 / 1000, ft.LIVE_CHECK_TIMEOUT_S)                 # it prints before the runner's limit
+        self.assertIn("if (run.browser) await run.browser.close()", src)          # closed in finally on every path
     def test_scrub_takes_out_what_must_never_be_printed(self):
         js = ("import {scrub} from %s; let s = ''; for await (const c of process.stdin) s += c;"
               " process.stdout.write(JSON.stringify(scrub(s, [%s])));" % (json.dumps("file://" + LIVE_SCRIPT), json.dumps(PASS)))
@@ -7480,7 +7516,7 @@ class Ship(ShipBase):
                     it = self.it()
                 self.assertEqual(it["status"], status)
                 if status == "stuck":
-                    self.assertEqual(it["last_error"], "Put live and undone by itself: the feed did not render.")
+                    self.assertEqual(it["last_error"], "Put live and undone by itself on Dec 18: the feed did not render.")
     def test_the_new_version_not_served_yet_is_waited_out_for_15_minutes(self):
         old = {"ok": False, "failures": ["The live site still serves wristlog-v100."]}
         for minutes, recorded in ((5, False), (16, True)):
@@ -7491,15 +7527,48 @@ class Ship(ShipBase):
                 it = self.it()
                 self.assertEqual(it["status"], "shipping")
                 self.assertEqual("check" in it["ship"], recorded)
-    def test_a_check_that_could_not_run_after_the_push_counts_as_a_failure(self):
-        self.live = [None, None]
+    def test_a_check_that_could_not_run_after_the_push_holds_and_never_undoes(self):
+        # Fix 1 I1 (ruling 4): could-not-run is the Mac's failure, never a failed check.
+        self.live = [None] * 7
         self.go_ship(self.at("watching"))
-        self.assertEqual(self.it()["ship"]["check"], {"ok": False, "at": iso(NOW), "failures": []})
-        self.again(5)
-        self.assertEqual(self.it()["ship"]["undo"]["reason"], fr.CHECK_DID_NOT_RUN)
-        self.again(10, gh={"list": gh_json(RUN_OK)})
-        self.again(15)
-        self.assertEqual(self.it()["last_error"], "Put live and undone by itself: the live check could not run.")
+        it = self.it()
+        self.assertEqual((it["status"], fl.ship_stage(it), it["last_error"]), ("shipping", "watching", fr.LIVE_DID_NOT_RUN))
+        self.assertNotIn("check", it["ship"])
+        self.assertEqual(it["ship"]["unchecked_since"], iso(NOW))
+        self.assertEqual(it["attempts"], 0)
+        mails = []
+        for minutes in (5, 10, 29, 30, 35, 60):
+            self.again(minutes)
+            mails += self.procs.email_calls()
+            it = self.it()
+            self.assertEqual((it["status"], fl.ship_stage(it), it["last_error"]), ("shipping", "watching", fr.LIVE_DID_NOT_RUN))
+            self.assertNotIn("check", it["ship"])
+            self.assertEqual(self.main(), self.s)                              # never undone
+            self.assertEqual(len(mails), 0 if minutes < 30 else 1)             # one email after 30 minutes
+        (mail,) = mails
+        self.assertEqual(mail["argv"][2], fr.LIVE_UNCHECKED_MAIL)
+        self.assertEqual(fr.LIVE_UNCHECKED, "A change is live but the Mac cannot check the live site.")
+        # The check runs again and passes: live, the wait gone, its email mark gone.
+        self.again(65)
+        it = self.it()
+        self.assertEqual((it["status"], it["last_error"]), ("live", None))
+        self.assertNotIn("unchecked_since", it["ship"])
+        self.assertFalse(os.path.lexists(self.path(".local/share/wrotate-factory/mail-unchecked-" + UID)))
+    def test_only_two_real_failures_undo_a_check_that_could_not_run_between_does_not(self):
+        # Fix 1 I1: a real failure, then could-not-run, is still one failure.
+        for answers, undone in (([dict(BAD), None, None], False), ([dict(BAD), None, dict(BAD)], True),
+                                ([None, dict(BAD), None], False), ([None, dict(BAD), dict(BAD)], True)):
+            with self.subTest(answers=[a and "bad" for a in answers]):
+                self.reset_origin()
+                self.live = list(answers)
+                self.go_ship(self.at("watching"))
+                self.again(5)
+                self.again(10)
+                it = self.it()
+                self.assertEqual(fl.ship_stage(it).startswith("undo"), undone)
+                if not undone:
+                    self.assertEqual((it["status"], self.main()), ("shipping", self.s))
+                    self.assertEqual(it["ship"]["check"]["failures"], BAD["failures"])
 
     # kept from Phase 2
     def test_ship_and_close_go_on_while_no_agent_may_start(self):
@@ -7627,15 +7696,31 @@ class Undo(ShipBase):
         it["ship"] = None
         self.go_ship(it)
         self.assert_reverted(self.undo_record()["sha"], self.s, 102, "18.10.00")
-    def test_an_owner_undo_whose_publish_failed_says_so_after_the_date(self):
-        # Ruling 8: an undone item's last_error starts "Undone on <date>: ".
-        self.go_ship(self.live_item())
-        self.again(10, gh={"list": gh_json([{"status": "completed", "conclusion": "failure"}])})
-        it = self.it()
-        self.assertEqual((it["status"], it["last_error"]),
-                         ("dropped", "Undone on Dec 18: The site was not published again after the undo."))
-        self.assertEqual(it["ship"]["undo"]["check"]["ok"], False)
-        self.assertEqual(self.main(), self.undo_record()["sha"])               # recorded, never acted on again
+    def test_an_undo_whose_publish_failed_never_says_undone(self):
+        # Fix 1 M6: the undo is on main but not on the site: stuck, one email, whoever asked.
+        for who in ("owner", "automatic"):
+            with self.subTest(who=who):
+                self.reset_origin()
+                self.live = [dict(BAD)]
+                self.go_ship(self.live_item() if who == "owner" else self.failing())
+                seen = []
+                real = ft.run_process
+                def run(argv, env, cwd, input_text, timeout_s):
+                    if argv[0] == "python3":
+                        seen.append((argv[2], input_text))
+                    return real(argv, env, cwd, input_text, timeout_s)
+                with mock.patch.object(ft, "run_process", run):
+                    self.again(10, gh={"list": gh_json([{"status": "completed", "conclusion": "failure"}])})
+                it = self.it()
+                self.assertEqual((it["status"], it["last_error"], it["pr_url"]),
+                                 ("stuck", "Put live; the undo was pushed but did not publish: it needs a look.", None))
+                self.assertNotIn("ndone", it["last_error"])
+                self.assertEqual(it["ship"]["undo"]["check"]["failures"], [fr.UNDO_NOT_REPUBLISHED])
+                self.assertEqual(self.main(), self.undo_record()["sha"])       # recorded, never acted on again
+                ((subject, body),) = seen
+                self.assertEqual(subject, fr.UNDO_MAIL_UNPUBLISHED)
+                self.assertEqual(body.splitlines()[1], fr.UNDO_UNPUBLISHED)    # after the idea line
+                self.assertEqual((self.ref(), self.ship_ref()), (None, None))
     def test_an_undo_whose_own_check_fails_records_it_and_acts_no_more(self):
         for minutes, end in ((5, False), (20, True)):
             with self.subTest(minutes=minutes):
@@ -7648,9 +7733,10 @@ class Undo(ShipBase):
                 if not end:                                                    # not served yet: waited out
                     self.assertEqual((it["status"], self.undo_record()["stage"]), ("shipping", "watching"))
                     continue
-                self.assertEqual((it["status"], it["last_error"]),
-                                 ("dropped", "Undone on Dec 18: The live site still serves wristlog-v101, not "
-                                             "wristlog-v102 yet."))
+                # Fix 1 I2: the check after an owner's undo is kept in ship.undo.check only.
+                self.assertEqual((it["status"], it["last_error"]), ("dropped", "Undone on Dec 18."))
+                self.assertEqual(it["ship"]["undo"]["check"]["failures"],
+                                 ["The live site still serves wristlog-v101, not wristlog-v102 yet."])
                 self.assertEqual(len(self.procs.pushes(":refs/heads/main")), 0)
     def test_a_cancelled_run_of_the_undo_is_waited_for(self):
         # Ruling 5 holds for the undo's own run too.
@@ -7679,16 +7765,16 @@ class Undo(ShipBase):
         self.again(10)
         it = self.it()
         self.assertEqual((it["status"], it["pr_url"], it["last_error"]),
-                         ("stuck", None, "Put live and undone by itself: the feed did not render."))
+                         ("stuck", None, "Put live and undone by itself on Dec 18: the feed did not render."))
         self.assertNotIn("undo", it["plan"])
         (mail,) = self.procs.email_calls()
         self.assertEqual(mail["argv"][:2], ["python3", self.path(".local/share/wrotate-agents/send-agent-email.py")])
         self.assertEqual((mail["argv"][2], mail["argv"][3]), (fr.UNDO_MAIL_AUTO, "-"))
         self.assertEqual(mail["env"], {"HOME": self.home, "PATH": fl.AGENT_PATH})
         self.assertEqual((self.ref(), self.ship_ref()), (None, None))
-        # One email an item, whatever happens next.
-        fr._mail_undo(ft, self.it(), fr.UNDO_MAIL_AUTO, ["again"])
-        self.assertEqual(len(self.procs.email_calls()), 1)
+        # One email: the end is written once, so later ticks send nothing.
+        self.again(15)
+        self.assertEqual(self.procs.email_calls(), [])
     def test_the_email_says_what_failed_in_plain_lines(self):
         self.live = [dict(BAD)]
         self.go_ship(self.failing())
@@ -7728,9 +7814,6 @@ class Undo(ShipBase):
         for who in ("automatic", "owner"):
             with self.subTest(who=who):
                 self.reset_origin()
-                for name in os.listdir(self.path(".local/share/wrotate-factory")):
-                    if name.startswith("undo-mail-"):                          # one email an item: a new item here
-                        os.remove(self.path(".local/share/wrotate-factory/" + name))
                 it = self.failing() if who == "automatic" else self.live_item()
                 self.git("update-ref", "refs/factory/" + UID, self.s, cwd=self.clone)
                 self.git("update-ref", "refs/factory-ship/" + UID, self.s, cwd=self.clone)
@@ -7799,13 +7882,120 @@ class Undo(ShipBase):
                 self.assertEqual(self.main(), self.s)
                 self.again(5)                                                  # GitHub is back: it lands
                 self.assertEqual(self.main(), self.undo_record()["sha"])
+    def test_an_undo_that_cannot_be_pushed_for_30_minutes_emails_once_and_keeps_trying(self):
+        # Fix 1 I3: the broken change is still live; the owner hears of it once.
+        refused = {":refs/heads/main": FakeProc(rc=1, err="fatal: could not read Username")}
+        self.live = [dict(BAD)]
+        self.go_ship(self.failing(), fail_push=dict(refused))
+        self.assertEqual(self.undo_record()["held_since"], iso(NOW))
+        mails = []
+        for minutes in (5, 25, 30, 35, 60):
+            self.again(minutes, fail_push=dict(refused))
+            mails += self.procs.email_calls()
+            it = self.it()
+            self.assertEqual((it["status"], it["last_error"], fl.ship_stage(it)), ("shipping", fr.NOT_SIGNED_IN, "undo-start"))
+            self.assertEqual(it["attempts"], 0)
+            self.assertEqual(len(mails), 0 if minutes < 30 else 1)
+            self.assertEqual(self.main(), self.s)
+        (mail,) = mails
+        self.assertEqual(mail["argv"][2], fr.UNDO_MAIL_FAILED)
+        # Signed in again: it lands, then ends; its own end email still goes.
+        self.again(65)
+        self.assertEqual(self.main(), self.undo_record()["sha"])
+        self.assertNotIn("held_since", self.undo_record())
+        self.again(70, gh={"list": gh_json(RUN_OK)})
+        self.again(75)
+        (end,) = self.procs.email_calls()
+        self.assertEqual(end["argv"][2], fr.UNDO_MAIL_AUTO)
+        self.assertEqual(self.it()["status"], "stuck")
+        self.assertFalse(os.path.lexists(self.path(".local/share/wrotate-factory/mail-undo-held-" + UID)))  # M12
+    def test_an_email_that_fails_is_logged_and_tried_again_once_an_hour(self):
+        # Fix 1 I4: a failed send is logged (never its command line) and kept for a later try.
+        self.live = [dict(BAD)]
+        self.go_ship(self.failing())
+        self.again(5, gh={"list": gh_json(RUN_OK)})
+        db = self.db
+        for case in ("exit", "timeout"):
+            with self.subTest(case=case):
+                proc = FakeProc(rc=1, err="secret-ish " + PASS) if case == "exit" else FakeProc(hang=True)
+                self.use(db, ReviewRouter(proc, gh=self.answers(None), real_push=True))
+                if case == "exit":
+                    later = (NOW + timedelta(minutes=10)).astimezone(timezone.utc)
+                    with mock.patch.object(ft, "_now", lambda: later):
+                        ft.tick(later)
+                    self.assertEqual(self.it()["status"], "stuck")
+                else:                                                          # the hourly try, timing out
+                    fr.retry_mail(ft, NOW + timedelta(minutes=75))
+                log = self.log_text()
+                self.assertIn("email for %s not sent: " % UID + ("the mailer ended with exit 1" if case == "exit"
+                                                                    else "the mailer took longer than 60 s"), log)
+                self.assertNotIn(PASS, log)
+                self.assertNotIn("send-agent-email", log)
+        pending = [n for n in os.listdir(self.path(".local/share/wrotate-factory")) if n.startswith("mail-pending-")]
+        self.assertEqual(pending, ["mail-pending-%s-end.json" % UID])
+        # Not again within the hour; then once, and gone when it went.
+        self.use(db, ReviewRouter(gh=self.answers(None), real_push=True))
+        self.assertEqual(fr.retry_mail(ft, NOW + timedelta(minutes=100)), "")
+        self.assertEqual(self.procs.email_calls(), [])
+        self.assertEqual(fr.retry_mail(ft, NOW + timedelta(minutes=140)), "email for %s sent on a later try" % UID)
+        (mail,) = self.procs.email_calls()
+        self.assertEqual(mail["argv"][2], fr.UNDO_MAIL_AUTO)
+        self.assertEqual(fr.retry_mail(ft, NOW + timedelta(minutes=300)), "")
+        self.assertEqual(len(self.procs.email_calls()), 1)
+        # Given up after three days.
+        fr._mail(ft, self.it(), NOW, "subject", ["a line"])                    # sent: nothing kept
+        self.use(db, ReviewRouter(FakeProc(rc=1), FakeProc(rc=1), gh=self.answers(None), real_push=True))
+        fr._mail(ft, self.it(), NOW, "subject", ["a line"])
+        self.assertEqual(fr.retry_mail(ft, NOW + timedelta(days=3, minutes=1)),
+                         "email for %s given up after 3 days" % UID)
+        self.assertEqual([n for n in os.listdir(self.path(".local/share/wrotate-factory")) if n.startswith("mail-pending-")], [])
+    def test_the_tick_tries_a_failed_email_again(self):
+        self.use(FakeDB(items=[]), FakePopen())
+        with open(self.path(".local/share/wrotate-factory/mail-pending-%s-end.json" % UID), "w") as fh:
+            json.dump({"subject": "s", "body": "b\n", "since": iso(NOW - timedelta(hours=2)),
+                       "tried": iso(NOW - timedelta(hours=2))}, fh)
+        ft.tick()
+        (mail,) = self.procs.email_calls()
+        self.assertEqual(mail["argv"][2:], ["s", "-"])
+        self.assertIn("sent on a later try", self.log_text())
+    def test_an_undo_whose_record_does_not_match_main_is_stuck_and_pushes_nothing(self):
+        # Fix 1 M7: ship.prev must be the commit S sits on.
+        it = self.live_item(prev=self.change({"README.md": "elsewhere\n"}, ref=False))
+        self.go_ship(it)
+        it = self.it()
+        self.assertEqual((it["status"], it["last_error"]),
+                         ("stuck", "This could not be undone by itself: the change on main does not follow the commit on record."))
+        self.assertEqual((self.main(), self.procs.pushes(":refs/heads/main")), (self.s, []))
+    def test_an_undo_past_its_push_with_no_commit_on_record_does_not_claim_it_is_still_live(self):
+        # Fix 1 M11.
+        seen = []
+        real = ft.run_process
+        def run(argv, env, cwd, input_text, timeout_s):
+            if argv[0] == "python3":
+                seen.append(input_text)
+            return real(argv, env, cwd, input_text, timeout_s)
+        for stage in ("deploying", "watching"):
+            with self.subTest(stage=stage):
+                seen.clear()
+                self.reset_origin()
+                it = self.live_item()
+                it["ship"] = dict(it["ship"], undo={"stage": stage, "sha": "not a sha", "auto": True, "reason": "x"})
+                with mock.patch.object(ft, "run_process", run):
+                    self.go_ship(it)
+                it = self.it()
+                self.assertEqual((it["status"], it["last_error"]),
+                                 ("stuck", "The undo may have gone out but the Mac lost track of it; it needs a look."))
+                (body,) = seen
+                self.assertNotIn("still on the live site", body)
+                self.assertNotIn("still live", body)
     def test_a_stale_undo_carries_on_and_never_goes_back_to_ready(self):
         it = dict(self.live_item(), step_started_at=iso(NOW - timedelta(minutes=45)))
         it["ship"] = dict(it["ship"], undo={"pushing": True, "sha": "d" * 40, "prev": self.s})
         self.go_ship(it)
         it = self.it()
         self.assertEqual((it["status"], it["last_error"], it["ship"]["undo"]["pushing"]),
-                         ("shipping", ft.SHIP_CARRYING_ON, True))
+                         ("shipping", "The undo stopped part-way; carrying on.", True))
+        self.assertEqual(ft.UNDO_CARRYING_ON, "The undo stopped part-way; carrying on.")
         self.never_ready()
 
     # Pause (S2): every undo goes on

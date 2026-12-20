@@ -14,8 +14,13 @@
 // only a lower one is "not served yet", and that sentence begins with "The
 // live site still serves" so the runner keeps waiting); then, signed in as the
 // test account in headless Chromium, the feed, the collection and the stats
-// page each show their main element, with no uncaught page error. It reads
-// only: it posts, saves and deletes nothing, and never opens the admin portal.
+// page each show their main element, with no uncaught page error from the
+// site's own scripts (an error from another site's script, or one that cannot
+// be placed, is not the change's: it is ignored). It reads only: it posts,
+// saves and deletes nothing, and never opens the admin portal. The whole run
+// has one deadline (150 s, launch and sign-in included): past it, the failures
+// so far are printed with "The live check ran out of time.", and the browser
+// is closed on every path.
 //
 // stdout gets exactly one JSON line, {"ok": bool, "failures": [at most five
 // plain sentences]}, and nothing else; the exit code is 0 either way. Any
@@ -40,6 +45,8 @@ export const MAX_FAILURES = 5;
 const MAX_LENGTH = 300;
 const WAIT_MS = 20000;
 const FETCH_MS = 20000;
+export const DEADLINE_MS = 150000;
+export const OUT_OF_TIME = 'The live check ran out of time.';
 
 // The main element of each page, and what is said when it does not show.
 export const PAGES = [
@@ -84,16 +91,34 @@ function answered(status, what) {
   return `${what} answered with status ${Number(status) || 'unknown'}.`;
 }
 
+// Is this uncaught error the site's own? The first script address in its
+// stack frames (the "    at ..." lines; the message line is not read, it may
+// quote any address) is on the site itself (SITE). No frames, or none with an
+// address: it cannot be placed, so it is not counted (another site's script,
+// a browser extension).
+const URL_IN_FRAME = /\b(?:https?|chrome-extension|blob|data):[^\s)]*/;
+export function ours(error) {
+  const stack = error && typeof error === 'object' && typeof error.stack === 'string' ? error.stack : '';
+  for (const line of stack.split('\n')) {
+    if (!/^\s+at\s/.test(line)) continue;
+    const m = line.match(URL_IN_FRAME);
+    if (m) return m[0].startsWith(`${SITE}/`);
+  }
+  return false;
+}
+
 // The verdict on one observation of the site (pure; the self-test feeds it
 // canned ones). `observed`: {root, sw: {status, text}, signIn: "ok" | "failed"
-// | null, pages: {feed, collection, stats: true | false}, errors: [names]}.
+// | "unreached" | null, pages: {feed, collection, stats: true | false},
+// errors: [{name, stack}], timedOut}. A run cut off by its deadline says so,
+// with what it saw until then (a step it never reached says nothing).
 export function judge(observed, expected, secrets = []) {
   const o = observed && typeof observed === 'object' ? observed : {};
   const sw = o.sw && typeof o.sw === 'object' ? o.sw : {};
   const said = [];
   const add = (sentence) => { if (sentence) said.push(sentence); };
-  add(answered(o.root, 'The home page'));
-  add(answered(sw.status, 'The service worker file'));
+  if (!o.timedOut || o.root !== undefined) add(answered(o.root, 'The home page'));
+  if (!o.timedOut || o.sw !== undefined) add(answered(sw.status, 'The service worker file'));
   if (expected && sw.status === 200) {
     const want = expectedVersion(expected);
     const live = swVersion(sw.text);
@@ -109,12 +134,14 @@ export function judge(observed, expected, secrets = []) {
   }
   const names = new Set();
   for (const e of Array.isArray(o.errors) ? o.errors : []) {
-    const name = typeof e === 'string' && /^[A-Za-z]{1,40}$/.test(e) ? e : 'error';
+    if (!ours(e)) continue;
+    const name = typeof e.name === 'string' && /^[A-Za-z]{1,40}$/.test(e.name) ? e.name : 'error';
     if (!names.has(name)) {
       names.add(name);
       add(`The page hit an uncaught ${name}.`);
     }
   }
+  if (o.timedOut) add(OUT_OF_TIME);
   const failures = said.map((f) => scrub(f, secrets)).filter(Boolean).slice(0, MAX_FAILURES);
   return { ok: failures.length === 0, failures };
 }
@@ -138,28 +165,38 @@ async function shows(page, selector) {
   }
 }
 
-// Look at the live site. Throws only when the browser itself cannot be started
-// (the Mac, not the site): the caller then prints nothing.
-async function observe(email, password, expected) {
+// Look at the live site, filling `observed` as it goes (so a run cut off by
+// the deadline still has what it saw) and `run.browser` once one is open.
+// Throws only when the browser itself cannot be started (the Mac, not the
+// site): the caller then prints nothing.
+async function observe(email, password, expected, observed, run) {
   // A query nobody else sends, so no cache between here and GitHub answers.
   const stamp = Date.now();
-  const root = await fetchStatus(`${SITE}/?live-check=${stamp}`, false);
-  const sw = await fetchStatus(`${SITE}/sw.js?live-check=${stamp}`, true);
-  const observed = { root: root.status, sw, signIn: null, pages: {}, errors: [] };
+  observed.root = (await fetchStatus(`${SITE}/?live-check=${stamp}`, false)).status;
+  observed.sw = await fetchStatus(`${SITE}/sw.js?live-check=${stamp}`, true);
   // Nothing more is worth looking at while the site itself fails, or while
   // the version the ship should serve is not out yet (the browser would see
   // the old one).
-  if (judge(observed, expected).failures.length) return observed;
+  if (judge(observed, expected).failures.length || run.over) return observed;
 
   // playwright comes from the tools folder this runs in, not from beside the script.
   const require = createRequire(join(process.cwd(), 'live-check.cjs'));
   const { chromium } = require('playwright');
   const browser = await chromium.launch({ headless: true });
+  run.browser = browser;
+  if (run.over) {
+    await browser.close().catch(() => {});
+    return observed;
+  }
   try {
     // A fresh profile, and no service worker: what the network serves now.
     const context = await browser.newContext({ serviceWorkers: 'block' });
     const page = await context.newPage();
-    page.on('pageerror', (e) => observed.errors.push(e && typeof e.name === 'string' ? e.name : 'error'));
+    // Kept only to judge where it came from: the name may be printed, the stack never.
+    page.on('pageerror', (e) => observed.errors.push({
+      name: e && typeof e.name === 'string' ? e.name : 'error',
+      stack: e && typeof e.stack === 'string' ? e.stack : '',
+    }));
     try {
       await page.goto(`${SITE}/`, { waitUntil: 'domcontentloaded', timeout: WAIT_MS });
       await page.waitForFunction(() => typeof db !== 'undefined' && !!db.auth, null, { timeout: WAIT_MS });
@@ -230,7 +267,27 @@ async function main() {
     observed = text ? JSON.parse(text) : CANNED;
   } else {
     if (!email || !password) throw new Error('no test account in the environment');
-    observed = await observe(email, password, expected);
+    observed = { signIn: null, pages: {}, errors: [] };
+    const run = { browser: null, over: false };
+    let timer;
+    const deadline = new Promise((resolve) => { timer = setTimeout(() => resolve('late'), DEADLINE_MS); });
+    try {
+      const looking = observe(email, password, expected, observed, run);
+      looking.catch(() => {});                  // once past the deadline, its end is nobody's
+      const outcome = await Promise.race([looking, deadline]);
+      if (outcome === 'late') {
+        run.over = true;
+        observed.timedOut = true;
+      }
+    } finally {
+      clearTimeout(timer);
+      if (run.browser) await run.browser.close().catch(() => {});
+    }
+    if (run.over) {
+      // What is still pending (a fetch, a page wait) must not hold the process.
+      write(`${JSON.stringify(judge(observed, expected, secrets))}\n`, () => process.exit(0));
+      return;
+    }
   }
   write(`${JSON.stringify(judge(observed, expected, secrets))}\n`);
 }
