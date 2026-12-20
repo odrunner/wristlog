@@ -5,7 +5,7 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { factoryStatusLine, factoryGroups, factoryWorking, factoryClock, factoryStatusLabel, factoryPrUrl, factoryItemNote, factoryPlanSteps, FACTORY_STATUS_LABELS, _adminTimeAgo,
-  factoryShipLine, factoryShippedBy, factoryAutoShip, factoryCanDropShipping } from '../wrotate_test.js';
+  factoryShipLine, factoryShippedBy, factoryAutoShip, factoryCanDropShipping, factoryIsOld } from '../wrotate_test.js';
 
 const NOW = Date.parse('2026-12-19T12:00:00Z');
 const ago = mins => new Date(NOW - mins * 60000).toISOString();
@@ -654,5 +654,47 @@ describe('factoryCanDropShipping (final wave T1, the rule of factory_decide)', (
     for (const stage of ['deploying', 'watching', 'live', '', 7, true, { a: 1 }]) {
       expect(factoryCanDropShipping(shipping({ stage }))).toBe(false);
     }
+  });
+});
+
+describe('factoryIsOld (final wave T2: fold by itself)', () => {
+  const DAY = 86400000;
+  const at = ms => new Date(NOW - ms).toISOString();
+
+  it('a live or dropped item older than 7 days folds; exactly 7 days or newer does not', () => {
+    for (const status of ['live', 'dropped']) {
+      expect(factoryIsOld({ status, updated_at: at(7 * DAY + 1000) }, NOW)).toBe(true);
+      expect(factoryIsOld({ status, updated_at: at(30 * DAY) }, NOW)).toBe(true);
+      expect(factoryIsOld({ status, updated_at: at(7 * DAY) }, NOW)).toBe(false);
+      expect(factoryIsOld({ status, updated_at: at(7 * DAY - 1000) }, NOW)).toBe(false);
+      expect(factoryIsOld({ status, updated_at: at(-DAY) }, NOW)).toBe(false);
+    }
+  });
+
+  it('any other status always shows, whatever its age', () => {
+    for (const status of ['stuck', 'shipping', 'ready', 'planned', 'idea', 'queued', 'building', 'reviewing', 'nonsense', undefined]) {
+      expect(factoryIsOld({ status, updated_at: at(60 * DAY) }, NOW)).toBe(false);
+    }
+    expect(factoryIsOld(null, NOW)).toBe(false);
+    expect(factoryIsOld(undefined, NOW)).toBe(false);
+  });
+
+  it('an item with no readable last-changed time always shows', () => {
+    for (const updated_at of [undefined, null, '', 'not a time', 1700000000000, { a: 1 }]) {
+      expect(factoryIsOld({ status: 'live', updated_at }, NOW)).toBe(false);
+    }
+  });
+});
+
+describe('Factory tab wiring: fold by itself (final wave T2)', () => {
+  const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'index.html'), 'utf8');
+  const body = name => { const i = html.indexOf('function ' + name); return html.slice(i, html.indexOf('\n}\n', i)); };
+
+  it('the choice lives in a page variable only, and the line is a library button', () => {
+    expect(body('factoryToggleOld')).toContain('_factoryShowOld = !_factoryShowOld;');
+    expect(html).not.toMatch(/localStorage[^\n]*_factoryShowOld|_factoryShowOld[^\n]*localStorage/);
+    const r = body('renderAdminFactory');
+    expect(r).toContain('<button type="button" class="btn-plain" data-factory-fold onclick="factoryToggleOld()">');
+    expect(r).toContain("_factoryShowOld ? 'Hide older' : 'Show older (' + old.length + ')'");
   });
 });

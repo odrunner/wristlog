@@ -2459,6 +2459,13 @@ export function factoryAutoShip(data) {
   return { on, state: on ? 'On' : 'Off', button: on ? 'Turn off' : 'Turn on', week };
 }
 
+// A finished item to fold away: live or dropped, last changed more than 7 days before
+// `nowMs`. Any other status, and an item with no readable last-changed time, always shows.
+export function factoryIsOld(it, nowMs) {
+  if (!it || (it.status !== 'live' && it.status !== 'dropped')) return false;
+  return typeof it.updated_at === 'string' && nowMs - Date.parse(it.updated_at) > 7 * 86400000;
+}
+
 // A plan's steps as its pull request will number them ("1. ..."), so the owner approves
 // exactly what is published: text steps only, each on one line, blank ones left out.
 export function factoryPlanSteps(plan) {

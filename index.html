@@ -9305,7 +9305,7 @@ async function cloudSync() {
 // ══════════════════════════════════════════
 //  APP VERSION  ← bump this on every release
 // ══════════════════════════════════════════
-const APP_VERSION = '20.10.23';
+const APP_VERSION = '20.10.25';
 
 // ══════════════════════════════════════════
 //  SOCIAL — profile · follow · feed · likes · comments
@@ -26758,8 +26758,9 @@ const FACTORY_LANES = { auto: 'Ships by itself', approval: 'Needs your approval 
 // _factoryData: the last list that came back (null until one has); _factoryReq numbers the
 // fetches so only the newest may paint; _factoryFails counts failed fetches in a row;
 // _factoryPausing is true while a Pause/Resume call runs; _factoryAutoBusy while the
-// "Ship safe changes by itself" switch's call runs.
-let _factoryData = null, _factoryTimer = null, _factoryChangeId = null, _factoryReq = 0, _factoryFails = 0, _factoryPausing = false, _factoryAutoBusy = false;
+// "Ship safe changes by itself" switch's call runs; _factoryShowOld is true once the owner
+// asked to see the finished items folded away (factoryIsOld), for as long as the page is open.
+let _factoryData = null, _factoryTimer = null, _factoryChangeId = null, _factoryReq = 0, _factoryFails = 0, _factoryPausing = false, _factoryAutoBusy = false, _factoryShowOld = false;
 
 // `fromPoll`: the 30-second refresh, which leaves the list alone while a note is being typed.
 async function loadAdminFactory(fromPoll) {
@@ -26824,9 +26825,13 @@ function renderAdminFactory(fromPoll) {
   if (_factoryChangeId && !g.waiting.some(it => it.id === _factoryChangeId && it.status === 'planned')) _factoryChangeId = null;
   // Carry an open note's text and focus across the re-render.
   const note = noteEl && _factoryChangeId ? { value: noteEl.value, focused: document.activeElement === noteEl, start: noteEl.selectionStart, end: noteEl.selectionEnd } : null;
+  // Live and dropped items older than 7 days fold under one line at the end of the list.
+  const old = g.done.filter(it => factoryIsOld(it, now));
+  const done = _factoryShowOld ? g.done : g.done.filter(it => !factoryIsOld(it, now));
+  const fold = old.length ? `<button type="button" class="btn-plain" data-factory-fold onclick="factoryToggleOld()">${_factoryShowOld ? 'Hide older' : 'Show older (' + old.length + ')'}</button>` : '';
   listEl.innerHTML = _factorySection('factory-waiting', 'Waiting for you', g.waiting, 'Nothing waiting for you.')
     + _factorySection('factory-progress', 'In progress', g.progress, 'Nothing in progress.')
-    + _factorySection('factory-done', 'Done', g.done, 'Nothing done yet.');
+    + _factorySection('factory-done', 'Done', done, old.length ? '' : 'Nothing done yet.', fold);
   const fresh = note && document.getElementById('factory-note-' + _factoryChangeId);
   if (fresh) {
     fresh.value = note.value;
@@ -26834,10 +26839,12 @@ function renderAdminFactory(fromPoll) {
   }
 }
 
-function _factorySection(id, title, items, empty) {
+// `empty`: what an empty list says ('' for nothing); `end`: markup after the items.
+function _factorySection(id, title, items, empty, end = '') {
   return `<div class="admin-card" id="${id}">
     <div class="eyebrow stack-2">${title}</div>
-    ${items.length ? items.map(_factoryItemHtml).join('') : `<div class="text-meta">${empty}</div>`}
+    ${items.length ? items.map(_factoryItemHtml).join('') : empty ? `<div class="text-meta">${empty}</div>` : ''}
+    ${end}
   </div>`;
 }
 
@@ -26939,6 +26946,11 @@ function factoryOpenChange(id) {
 }
 function factoryCloseChange() {
   _factoryChangeId = null;
+  renderAdminFactory();
+}
+// "Show older" / "Hide older" at the end of the list.
+function factoryToggleOld() {
+  _factoryShowOld = !_factoryShowOld;
   renderAdminFactory();
 }
 async function factorySendChange(id) {
@@ -27155,6 +27167,14 @@ function factoryAutoShip(data) {
   const week = on && num(today.auto_week) && num(today.auto_week_max)
     ? today.auto_week + ' of ' + today.auto_week_max + ' shipped by itself this week' : '';
   return { on, state: on ? 'On' : 'Off', button: on ? 'Turn off' : 'Turn on', week };
+}
+
+// VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).
+// A finished item to fold away: live or dropped, last changed more than 7 days before
+// `nowMs`. Any other status, and an item with no readable last-changed time, always shows.
+function factoryIsOld(it, nowMs) {
+  if (!it || (it.status !== 'live' && it.status !== 'dropped')) return false;
+  return typeof it.updated_at === 'string' && nowMs - Date.parse(it.updated_at) > 7 * 86400000;
 }
 
 // VERBATIM mirror of wrotate_test.js — keep byte-identical (see mirror-drift.test.js).

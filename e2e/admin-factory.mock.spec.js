@@ -689,4 +689,49 @@ test.describe('Admin Factory tab (mocked)', () => {
     await expect.poll(() => calls.factory_decide.length).toBe(1);
     expect(calls.factory_decide[0]).toEqual({ p_id: HELD.id, p_decision: 'drop' });
   });
+
+  test('final wave T2: old finished items fold under one line, a tap shows them, and the choice survives the poll', async ({ page }) => {
+    const daysAgo = d => minsAgo(d * 24 * 60);
+    const OLD_LIVE = { id: 'b1111111-1111-4111-8111-111111111111', created_at: daysAgo(20), updated_at: daysAgo(10), text: 'Old live one', status: 'live' };
+    const OLD_DROPPED = { id: 'b2222222-2222-4222-8222-222222222222', created_at: daysAgo(21), updated_at: daysAgo(8), text: 'Old dropped one', status: 'dropped' };
+    const OLD_STUCK = { id: 'b3333333-3333-4333-8333-333333333333', created_at: daysAgo(22), updated_at: daysAgo(30), text: 'Old stuck one', status: 'stuck', last_error: 'Gave up.' };
+    const NEW_LIVE = { id: 'b4444444-4444-4444-8444-444444444444', created_at: daysAgo(3), updated_at: daysAgo(2), text: 'New live one', status: 'live' };
+    const NO_TIME = { id: 'b5555555-5555-4555-8555-555555555555', created_at: daysAgo(40), text: 'Live with no time', status: 'live' };
+    const { calls } = await openFactory(page, { clock: true, list: listBody({ items: [OLD_LIVE, OLD_DROPPED, OLD_STUCK, NEW_LIVE, NO_TIME] }) });
+    const row = it => page.locator(`[data-factory-id="${it.id}"]`);
+    const fold = page.locator('#factory-done [data-factory-fold]');
+    await expect(row(OLD_LIVE)).toHaveCount(0);
+    await expect(row(OLD_DROPPED)).toHaveCount(0);
+    for (const it of [OLD_STUCK, NEW_LIVE, NO_TIME]) await expect(row(it)).toBeVisible();
+    await expect(fold).toHaveText('Show older (2)');
+    await expect(fold).toHaveClass('btn-plain');
+    // The line sits at the end of the list.
+    expect(await page.locator('#admin-factory-list').evaluate(el => el.lastElementChild.lastElementChild.hasAttribute('data-factory-fold'))).toBe(true);
+    await fold.click();
+    await expect(row(OLD_LIVE)).toBeVisible();
+    await expect(row(OLD_DROPPED)).toBeVisible();
+    await expect(fold).toHaveText('Hide older');
+    // A poll keeps the choice.
+    const before = calls.factory_list;
+    await page.clock.runFor(31000);
+    await expect.poll(() => calls.factory_list).toBeGreaterThan(before);
+    await expect(row(OLD_LIVE)).toBeVisible();
+    await expect(fold).toHaveText('Hide older');
+    await fold.click();
+    await expect(row(OLD_LIVE)).toHaveCount(0);
+    await expect(fold).toHaveText('Show older (2)');
+  });
+
+  test('final wave T2: with nothing old there is no line, and only old items does not say "Nothing done yet."', async ({ page }) => {
+    const daysAgo = d => minsAgo(d * 24 * 60);
+    const OLD = { id: 'b6666666-6666-4666-8666-666666666666', created_at: daysAgo(20), updated_at: daysAgo(9), text: 'Old one', status: 'dropped' };
+    await openFactory(page, { list: listBody({ items: [PLANNED, OLD] }) });
+    await expect(page.locator('#factory-done')).not.toContainText('Nothing done yet.');
+    await expect(page.locator('#factory-done [data-factory-fold]')).toHaveText('Show older (1)');
+  });
+
+  test('final wave T2: no fold line when nothing is old', async ({ page }) => {
+    await openFactory(page);
+    await expect(page.locator('[data-factory-fold]')).toHaveCount(0);
+  });
 });
