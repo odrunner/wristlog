@@ -909,11 +909,20 @@ def _low_disk(t, item_id: str):
         t._set_state({"note": LOW_DISK})
         try:
             os.makedirs(t.factory_dir(), exist_ok=True)
-            open(marker, "w").close()
+            write_private(marker)
         except OSError:
             pass                                      # a full disk: the note is set again next time
     return t.once_an_hour("build-disk", f"build {item_id}: not started, {LOW_DISK} "
                                         f"({free / 1024 ** 3:.1f} GB free, {MIN_FREE_BYTES >> 30} GB needed)")
+
+
+def write_private(path: str, text: str = "") -> None:
+    """A file of the runner's (a marker, a count, a waiting email), readable
+    and writable by its owner only (0600, final wave R7). OSError as open."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        os.fchmod(fh.fileno(), 0o600)        # one made before keeps its old mode otherwise
+        fh.write(text)
 
 
 def _machine_count(t, item_id: str, kind: str = "build") -> int:
@@ -935,8 +944,7 @@ def _machine_count(t, item_id: str, kind: str = "build") -> int:
     key = item_id if kind == "build" else f"{kind}:{item_id}"
     counts[key] = counts.get(key, 0) + 1
     try:
-        with open(path + ".tmp", "w") as fh:
-            json.dump({"day": day, "counts": counts}, fh)
+        write_private(path + ".tmp", json.dumps({"day": day, "counts": counts}))
         os.replace(path + ".tmp", path)
     except OSError:
         return None

@@ -9,7 +9,8 @@
 // and, when the runner knows the version a ship should serve, LIVE_SW
 // (`wristlog-v<N>`).
 //
-// It checks https://wrotate.com and nothing else: `/` and `/sw.js` answer 200;
+// It checks https://wrotate.com and nothing else: `/` and `/sw.js` answer 200
+// (no answer at all, a network or DNS failure, is the Mac's: it could not run);
 // sw.js serves LIVE_SW or a later version (a later ship may already be out;
 // only a lower one is "not served yet", and that sentence begins with "The
 // live site still serves" so the runner keeps waiting); then, signed in as the
@@ -18,9 +19,10 @@
 // site's own scripts (an error from another site's script, or one that cannot
 // be placed, is not the change's: it is ignored). It reads only: it posts,
 // saves and deletes nothing, and never opens the admin portal. The whole run
-// has one deadline (150 s, launch and sign-in included): past it, the failures
-// so far are printed with "The live check ran out of time.", and the browser
-// is closed on every path.
+// has one deadline (150 s, launch and sign-in included): past it, once the app
+// page was reached, the failures so far are printed with "The live check ran
+// out of time." (before that it could not run), and the browser is closed on
+// every path.
 //
 // stdout gets exactly one JSON line, {"ok": bool, "failures": [at most five
 // plain sentences]}, and nothing else; the exit code is 0 either way. Any
@@ -95,22 +97,45 @@ function answered(status, what) {
 // stack frames (the "    at ..." lines; the message line is not read, it may
 // quote any address) is on the site itself (SITE). No frames, or none with an
 // address: it cannot be placed, so it is not counted (another site's script,
-// a browser extension).
+// a browser extension). One the console reported as "Uncaught ..." (a
+// script that does not even parse has no stack) has the address of the
+// script it came from instead (`url`).
 const URL_IN_FRAME = /\b(?:https?|chrome-extension|blob|data):[^\s)]*/;
 export function ours(error) {
-  const stack = error && typeof error === 'object' && typeof error.stack === 'string' ? error.stack : '';
+  if (!error || typeof error !== 'object') return false;
+  const stack = typeof error.stack === 'string' ? error.stack : '';
   for (const line of stack.split('\n')) {
     if (!/^\s+at\s/.test(line)) continue;
     const m = line.match(URL_IN_FRAME);
     if (m) return m[0].startsWith(`${SITE}/`);
   }
-  return false;
+  return typeof error.url === 'string' && error.url.startsWith(`${SITE}/`);
+}
+
+// "Uncaught SyntaxError: ..." (or "Uncaught (in promise) TypeError: ...") from
+// the console: the error's name, or "error".
+export function consoleErrorName(text) {
+  const m = typeof text === 'string' ? text.match(/^Uncaught (?:\(in promise\) )?([A-Za-z]{1,40})\b/) : null;
+  return m ? m[1] : 'error';
+}
+
+// Why this observation says nothing about the change, so the check could not
+// run (no line, a non-zero exit), or null. No HTTP answer at all for / or
+// /sw.js (the network, DNS, a time-out: the Mac, not the site), or the
+// deadline passed before the app page was reached.
+export function cannotRun(observed) {
+  const o = observed && typeof observed === 'object' ? observed : {};
+  if (o.root === null || (o.sw && typeof o.sw === 'object' && o.sw.status === null)) {
+    return 'the site gave no answer at all';
+  }
+  if (o.timedOut && !o.reached) return 'it ran out of time before the app page was reached';
+  return null;
 }
 
 // The verdict on one observation of the site (pure; the self-test feeds it
-// canned ones). `observed`: {root, sw: {status, text}, signIn: "ok" | "failed"
-// | "unreached" | null, pages: {feed, collection, stats: true | false},
-// errors: [{name, stack}], timedOut}. A run cut off by its deadline says so,
+// canned ones). `observed`: {root, sw: {status, text}, reached, signIn: "ok" |
+// "failed" | "unreached" | null, pages: {feed, collection, stats: true |
+// false}, errors: [{name, stack} | {name, url}], timedOut}. A run cut off by its deadline says so,
 // with what it saw until then (a step it never reached says nothing).
 export function judge(observed, expected, secrets = []) {
   const o = observed && typeof observed === 'object' ? observed : {};
@@ -174,10 +199,10 @@ async function observe(email, password, expected, observed, run) {
   const stamp = Date.now();
   observed.root = (await fetchStatus(`${SITE}/?live-check=${stamp}`, false)).status;
   observed.sw = await fetchStatus(`${SITE}/sw.js?live-check=${stamp}`, true);
-  // Nothing more is worth looking at while the site itself fails, or while
-  // the version the ship should serve is not out yet (the browser would see
-  // the old one).
-  if (judge(observed, expected).failures.length || run.over) return observed;
+  // Nothing more is worth looking at while the site itself fails or gave no
+  // answer, or while the version the ship should serve is not out yet (the
+  // browser would see the old one).
+  if (cannotRun(observed) || judge(observed, expected).failures.length || run.over) return observed;
 
   // playwright comes from the tools folder this runs in, not from beside the script.
   const require = createRequire(join(process.cwd(), 'live-check.cjs'));
@@ -197,9 +222,19 @@ async function observe(email, password, expected, observed, run) {
       name: e && typeof e.name === 'string' ? e.name : 'error',
       stack: e && typeof e.stack === 'string' ? e.stack : '',
     }));
+    page.on('console', (msg) => {
+      try {
+        if (msg.type() !== 'error' || !/^Uncaught\b/.test(msg.text())) return;
+        const where = msg.location();
+        observed.errors.push({ name: consoleErrorName(msg.text()), url: where && typeof where.url === 'string' ? where.url : '' });
+      } catch {
+        // A message that cannot be read cannot be placed: not counted.
+      }
+    });
     try {
       await page.goto(`${SITE}/`, { waitUntil: 'domcontentloaded', timeout: WAIT_MS });
       await page.waitForFunction(() => typeof db !== 'undefined' && !!db.auth, null, { timeout: WAIT_MS });
+      observed.reached = true;                  // from here a run out of time is the site's
     } catch {
       observed.signIn = 'unreached';
       return observed;
@@ -277,7 +312,9 @@ async function main() {
       const outcome = await Promise.race([looking, deadline]);
       if (outcome === 'late') {
         run.over = true;
-        observed.timedOut = true;
+        // What it saw until now, before the browser closes: a page wait that
+        // fails because of the close must not add a sentence.
+        observed = { ...JSON.parse(JSON.stringify(observed)), timedOut: true };
       }
     } finally {
       clearTimeout(timer);
@@ -285,10 +322,17 @@ async function main() {
     }
     if (run.over) {
       // What is still pending (a fetch, a page wait) must not hold the process.
+      const why = cannotRun(observed);
+      if (why) {
+        process.stderr.write(`live check could not run: ${why}\n`, () => process.exit(2));
+        return;
+      }
       write(`${JSON.stringify(judge(observed, expected, secrets))}\n`, () => process.exit(0));
       return;
     }
   }
+  const why = cannotRun(observed);
+  if (why) throw new Error(why);
   write(`${JSON.stringify(judge(observed, expected, secrets))}\n`);
 }
 

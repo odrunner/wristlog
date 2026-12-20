@@ -316,7 +316,7 @@ def _mail_auth(now: datetime) -> None:
     marker = os.path.join(factory_dir(), f"auth-mail-{day}")
     if os.path.exists(marker):
         return
-    open(marker, "w").close()          # before sending: a failing send is not retried every 5 minutes
+    fb.write_private(marker)           # before sending: a failing send is not retried every 5 minutes
     body = ("The AI factory could not start an agent: headless claude has no working sign-in token.\n"
             "Run `claude setup-token` and save it as CLAUDE_CODE_OAUTH_TOKEN=... in "
             "~/.config/wrotate/claude-agent.env\nThe factory stays idle until then.\n")
@@ -642,7 +642,7 @@ def _hourly(marker: str, every_s: int = 3600) -> bool:
     except OSError:
         pass
     try:
-        open(marker, "w").close()
+        fb.write_private(marker)
     except OSError:
         pass
     return True
@@ -810,10 +810,36 @@ def _do(step: dict, items: list, now: datetime, state=None, auto_ships=None, cac
     return f"idle: {step['do']} is not built yet"
 
 
+# What the tick reads when the factory's state row is missing or not readable:
+# paused, so nothing new starts; a ship that may be on main and every undo go
+# on (fl._goes_on_while_paused), as do recover and close (final wave R10).
+STATE_UNREAD = {"paused": True}
+
+
+def _read_state() -> dict:
+    """The factory_state row, or STATE_UNREAD (logged once an hour) when it is
+    missing, not an object, or cannot be read. The items are still read: a
+    database that is down is said by the items' read."""
+    try:
+        rows = rest("GET", "factory_state", {"id": "eq.1"})
+    except Exception as e:
+        rows, why = None, f"{type(e).__name__}: {_scrub(str(e))[:200]}"
+    else:
+        why = "no row came back" if not rows else "it is not a row"
+    row = rows[0] if isinstance(rows, list) and rows else None
+    if isinstance(row, dict) and row:
+        return row
+    line = once_an_hour("state-unread", f"state: the factory's state could not be read ({why}); "
+                                        f"nothing new starts this tick")
+    if line:
+        log_line(line)
+    return dict(STATE_UNREAD)
+
+
 def _tick_locked(now: datetime) -> str:
     try:
         _heartbeat(now)
-        state = (rest("GET", "factory_state", {"id": "eq.1"}) or [{}])[0]
+        state = _read_state()
         items = rest("GET", "factory_items", {"status": "not.in.(live,dropped,stuck)",
                                               "order": "created_at"}) or []
         # Dropped items whose pull request is still open, for the close step.
@@ -864,8 +890,7 @@ def _tick_locked(now: datetime) -> str:
                     # A push to main was claimed: the tick's snapshot of the
                     # items no longer shows it, so no other ship goes on.
                     can = (can & fl.NO_AGENT) - {"ship"}
-                elif fl.ship_stage(found) != "start" or (isinstance(found.get("ship"), dict)
-                                                         and found["ship"].get("pushing")):
+                elif fl.ship_stage(found) != "start" or fl.may_be_on_main(found):
                     # Only a hold at the start hands the tick to an agent: a ship
                     # waiting for its checks, its publish or the live check, or
                     # one whose claimed push may be on main, is watched again

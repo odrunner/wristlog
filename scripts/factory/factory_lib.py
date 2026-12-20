@@ -257,9 +257,17 @@ def ship_stage(item: dict) -> str:
     return stage if stage in SHIP_STAGES else "start"
 
 
+def may_be_on_main(item: dict) -> bool:
+    """The one test of "this change may be on main" (final wave R3): past its
+    push (or in an undo), or a push to main claimed (ship.pushing is True)."""
+    ship = item.get("ship") if isinstance(item.get("ship"), dict) else {}
+    return ship_stage(item) in PAST_THE_PUSH or ship.get("pushing") is True
+
+
 def _goes_on_while_paused(item: dict) -> bool:
-    """Pause (S2) stops a new ship; a ship past its push and every undo go on."""
-    return ship_stage(item) in PAST_THE_PUSH
+    """Pause (S2) stops a new ship; a ship that may be on main (past its push,
+    a push claimed) and every undo go on."""
+    return may_be_on_main(item)
 
 
 def ship_checks_expired(item: dict, now: datetime) -> bool:
@@ -356,7 +364,7 @@ def recover_status(item: dict) -> tuple[str, int]:
     attempts = item.get("attempts") or 0
     if status == "shipping":
         ship = item.get("ship") if isinstance(item.get("ship"), dict) else {}
-        back = ship_stage(item) == "start" and not ship.get("pushing")
+        back = ship_stage(item) == "start" and ship.get("pushing") is not True
         return ("ready" if back else "shipping"), attempts
     # A pull request whose checks never finished is not built again by itself.
     if attempts >= 1 or (status == "reviewing" and item.get("pr_url")):
@@ -401,8 +409,10 @@ def may_self_ship(item: dict, state: dict, auto_ships: list, now: datetime) -> t
     not paused, the item's lane is auto, neither its plan nor its review says
     members would see it, and fewer than AUTO_SHIPS_A_WEEK self-shipped
     changes reached main in the last 7 days. `auto_ships` are the `ship`
-    objects of items shipped without a tap; one with no readable `at` does not
-    count. (True, "") when it may; (False, the owner's sentence) when only the
+    objects of items shipped without a tap, live ones included; the tick
+    (auto_ships_this_week) gives one still on its way to main `at` = now, so it
+    counts as this week's; any other with no readable `at` does not count. The
+    same limit is the Factory tab's (factory_list's auto_week_max). (True, "") when it may; (False, the owner's sentence) when only the
     weekly limit says no; else (False, "")."""
     plan, review = item.get("plan"), item.get("review")
     if not (state.get("auto_ship") is True and not state.get("paused") and item.get("lane") == "auto"
