@@ -1215,6 +1215,148 @@ def google_cost_section(yday):
         return ""
 
 
+# ── AI factory ──────────────────────────────────────────────────────────────
+# What the factory did yesterday and what waits for the owner, read from
+# factory_items / factory_runs (sql/2026-12-19-factory.sql, ship record in
+# sql/2026-12-20-factory-phase3.sql) with the service-role key. `ship` is
+# written by the runner: auto (true = shipped with no tap), at (when it reached
+# main), undo (once an undo started; undo.at when the undo reached main).
+# "Yesterday" is the Pacific calendar day before the run, like the bills above.
+FACTORY_READ_FAIL = "Factory: could not be read today."
+
+
+def factory_lines(items, build_starts, now):
+    """The Factory section as plain text lines: a heading, then one line each.
+
+    items: factory_items rows ({status, ship}); build_starts: started_at of
+    builder runs; now: an aware datetime (the run time). items or build_starts
+    None means the read failed: the single FACTORY_READ_FAIL line. Nothing
+    shipped, undone, waiting, stuck or built: [] (the section is left out).
+    A time that cannot be read is skipped, never raised on.
+    """
+    import re as _re
+    from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+    from zoneinfo import ZoneInfo
+    if items is None or build_starts is None:
+        return [FACTORY_READ_FAIL]
+    pacific = ZoneInfo("America/Los_Angeles")
+    yday = now.astimezone(pacific).date() - _td(days=1)
+
+    def yesterday(iso):
+        if not isinstance(iso, str):
+            return False
+        s = iso.strip()
+        if s.endswith("Z"):
+            s = s[:-1] + "+00:00"
+        # Postgres drops trailing zeros; Python 3.9 parses only 3 or 6 digits.
+        s = _re.sub(r"\.(\d{1,6})", lambda m: "." + m.group(1).ljust(6, "0"), s)
+        try:
+            t = _dt.fromisoformat(s)
+        except ValueError:
+            return False
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=_tz.utc)
+        return t.astimezone(pacific).date() == yday
+
+    def n(count, one, many):
+        return f"{count} {one if count == 1 else many}"
+
+    by_itself = by_tap = undone = plans = ready = stuck = 0
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        status = it.get("status")
+        plans += status == "planned"
+        ready += status == "ready"
+        stuck += status == "stuck"
+        ship = it.get("ship")
+        if not isinstance(ship, dict):
+            continue
+        if yesterday(ship.get("at")):
+            if ship.get("auto") in (True, "true"):
+                by_itself += 1
+            else:
+                by_tap += 1
+        undo = ship.get("undo")
+        if isinstance(undo, dict) and yesterday(undo.get("at")):
+            undone += 1
+    builds = sum(1 for s in build_starts if yesterday(s))
+
+    shipped = by_itself + by_tap
+    if not (shipped or undone or plans or ready or stuck or builds):
+        return []
+    lines = ["Factory"]
+    if shipped:
+        how = [p for c, p in ((by_itself, f"{by_itself} by itself"),
+                              (by_tap, f"{by_tap} by your tap")) if c]
+        lines.append(f"  Shipped yesterday: {shipped} ({', '.join(how)})")
+    if undone:
+        lines.append(f"  Undone yesterday: {undone}")
+    if plans or ready or stuck:
+        waiting = [p for c, p in ((plans, n(plans, "plan to approve", "plans to approve")),
+                                  (ready, n(ready, "change ready to ship",
+                                            "changes ready to ship"))) if c]
+        lines.append(f"  Waiting for you: {', '.join(waiting) or 'nothing'}")
+        lines.append(f"  Stuck: {stuck}")
+    if builds:
+        lines.append(f"  Builds yesterday: {builds}")
+    return lines
+
+
+def factory_rows():
+    """(items, build_starts) over REST with the service key; raises on any
+    failure (a missing column before the Phase 3 SQL is a 400 here)."""
+    url, key = supabase_creds()
+    if not url or not key:
+        raise RuntimeError("no Supabase service key")
+    now = datetime.now(timezone.utc)
+    week = (now - timedelta(days=8)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    days = (now - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def get(path):
+        r = subprocess.run(
+            ["curl", "-s", "-g", "--fail", "--max-time", "15", f"{url}/rest/v1/{path}",
+             "-H", f"apikey: {key}", "-H", f"Authorization: Bearer {key}"],
+            capture_output=True, text=True, timeout=20)
+        if r.returncode != 0:
+            raise RuntimeError(f"{path.split('?')[0]}: curl exit {r.returncode}")
+        data = json.loads(r.stdout)
+        if not isinstance(data, list):
+            raise RuntimeError(f"{path.split('?')[0]}: not a list")
+        return data
+
+    # Waiting and stuck items whatever their age (they wait until the owner acts);
+    # ship records only from the last 8 days.
+    items = get("factory_items?select=status,ship&limit=1000"
+                "&or=(status.in.(planned,ready,stuck),"
+                f"and(ship.not.is.null,updated_at.gte.{week}))")
+    runs = get(f"factory_runs?select=started_at&role=eq.builder"
+               f"&started_at=gte.{days}&limit=1000")
+    return items, [r.get("started_at") for r in runs if isinstance(r, dict)]
+
+
+def factory_section():
+    """Read + format, fail-soft: a failed read is one line, never a crash."""
+    try:
+        items, builds = factory_rows()
+    except Exception as e:
+        print(f"[factory] not readable: {type(e).__name__}: {e}")
+        items = builds = None
+    try:
+        lines = factory_lines(items, builds, datetime.now(timezone.utc))
+    except Exception as e:
+        print(f"[factory] failed: {type(e).__name__}: {e}")
+        lines = [FACTORY_READ_FAIL]
+    for line in lines:
+        print(line)
+    if not lines:
+        return ""
+    if lines == [FACTORY_READ_FAIL]:
+        return f"<p style='color:#888;font-size:12px;'>{FACTORY_READ_FAIL}</p>"
+    return (f'<h3 style="margin-top:24px">{lines[0]}</h3>'
+            f'<p style="font-size:13px;">{"<br>".join(l.strip() for l in lines[1:])}</p>')
+
+
 def send_email(subject, html):
     auth = curl_json(
         f"{BASE_URL}/auth/v1/token?grant_type=password",
@@ -1369,6 +1511,7 @@ def main():
     html += email_health()
     html += cron_health()
     html += jobs_health()
+    html += factory_section()
     html += apple_secret_html(datetime.now().date())
     send_email(f"WRotate API cost — {yday}: ${y_total:.2f}", html)
 
