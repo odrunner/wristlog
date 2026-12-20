@@ -5924,6 +5924,45 @@ class ShipCommit(ReviewBase):
                 self.git("update-ref", "-d", "refs/factory-ship/" + UID, cwd=self.clone)
                 self.assertEqual(self.make(review_item(sha)), ("stuck", sentence))
                 self.assertIsNone(self.ship_ref())
+    def test_a_change_that_deletes_a_stamped_file_is_stuck_and_the_tick_goes_on(self):
+        # Fix round 1: a deleted page or service worker raised TypeError on every tick.
+        for deleted, files, sentence in (("index.html", {"docs/n.md": "x\n"}, fr.NO_APP_LINE),
+                                         ("sw.js", {"index.html": "x\n"}, fr.NO_SW_LINE)):
+            with self.subTest(deleted=deleted):
+                sha = self.change(files, deletes=(deleted,))
+                self.assertEqual(self.make(review_item(sha)), ("stuck", sentence))
+                self.git("update-ref", "refs/factory/" + UID, sha, cwd=self.clone)
+                line = self.go(self.passed(sha))                                # does not raise
+                it = self.it()
+                self.assertEqual((it["status"], it["last_error"], it["pr_url"]), ("stuck", sentence, None))
+                self.assert_nothing_pushed(); self.assertIsNone(self.ref()); self.assertIsNone(self.ship_ref())
+                self.assertIn("stuck", line)
+    def test_main_without_a_service_worker_is_stuck(self):
+        sha = self.change({"index.html": "x\n"})
+        self.move_main({}, deletes=("sw.js",))
+        self.assertEqual(self.make(review_item(sha)), ("stuck", fr.NO_SW_LINE_ON_MAIN))
+    def test_the_missing_file_sentences_are_the_stamp_rules_own(self):
+        for call, sentence in ((lambda: fl.stamp_sw(None, sw()), fr.NO_SW_LINE),
+                               (lambda: fl.stamp_sw(sw(), None), fr.NO_SW_LINE_ON_MAIN),
+                               (lambda: fl.stamp_app_version(None, NOW), fr.NO_APP_LINE)):
+            with self.assertRaises(ValueError) as cm:
+                call()
+            self.assertEqual(str(cm.exception), sentence)
+    def test_the_mac_failing_to_fetch_main_is_not_a_github_failure(self):
+        sha = self.change({"index.html": "x\n"})
+        real = fb._git_out
+        def git_out(run, args, *a, **kw):
+            if "fetch" in args:
+                raise fb.MachineError("git fetch took longer than 180 s")
+            return real(run, args, *a, **kw)
+        with mock.patch.object(fb, "_git_out", git_out):
+            with self.assertRaises(fb.MachineError) as cm:
+                self.make(review_item(sha))
+            self.assertNotIsInstance(cm.exception, fr.MainUnreadable)
+            self.go(self.passed(sha))
+        it = self.it()
+        self.assertEqual((it["status"], it["attempts"], it["last_error"]), ("reviewing", 0, fr.NOT_CHECKED_YET))
+        self.assert_nothing_pushed()
     def test_main_without_one_cache_line_is_stuck(self):
         sha = self.change({"index.html": "x\n"})
         self.move_main({"sw.js": sw(100, "let CACHE = 'wristlog-v7';\n")})

@@ -87,6 +87,10 @@ MERGED_WHEN_DROPPED = "This was dropped after its pull request had already been 
 # D1: the ship commit.
 MAIN_MOVED = "Main changed under this change and the two no longer fit together."
 NOT_STAMPED_EXACTLY = "A file could not be stamped without changing the rest of it."
+# The stamp rules' own sentences (factory_lib), for a file that is not there at all.
+NO_SW_LINE = "The service worker file does not have exactly one cache version line."
+NO_SW_LINE_ON_MAIN = "The service worker file on main does not have exactly one cache version line."
+NO_APP_LINE = "The page does not have exactly one app version line."
 # Any fixed time: two pages compared with the same stamp differ only beyond it.
 EPOCH = datetime(2000, 1, 1, tzinfo=timezone.utc)
 # What gh pr view must show of a pull request before it is adopted or called ready.
@@ -310,6 +314,8 @@ def fetch_main(t, clone: str, env: dict) -> str:
         fb._git_out(t.run_process, ["-C", clone, "fetch", "--quiet", "--no-tags", "--depth", "1", PUSH_URL, "main"],
                     env, clone)
         main = _rev(t, clone, env, "FETCH_HEAD")
+    except fb.MachineError:
+        raise                                           # the Mac (disk, time), not GitHub
     except RuntimeError as e:
         raise MainUnreadable(f"main could not be fetched: {e}") from None
     if not main:
@@ -426,16 +432,21 @@ def make_ship_commit(t, item: dict, now) -> tuple:
         edits = []
         if needs_sw:
             mine = _entry(t, clone, env, tree, "sw.js")
-            text = fl.stamp_sw(read_blob(t, clone, env, mine[1]) if mine else None,
-                               _text_at(t, clone, env, main, "sw.js"))
+            theirs = _text_at(t, clone, env, main, "sw.js")
+            if theirs is None:
+                return "stuck", NO_SW_LINE_ON_MAIN
+            if mine is None:                            # deleted, or not a plain file
+                return "stuck", NO_SW_LINE
+            text = fl.stamp_sw(read_blob(t, clone, env, mine[1]), theirs)
             edits.append(("sw.js", mine[0], text))
             stamped = fl.sw_version(text)
         else:
             stamped = None
         if "index.html" in changed:
             page = _entry(t, clone, env, tree, "index.html")
-            edits.append(("index.html", page[0],
-                          fl.stamp_app_version(read_blob(t, clone, env, page[1]) if page else None, now)))
+            if page is None:                            # deleted, or not a plain file
+                return "stuck", NO_APP_LINE
+            edits.append(("index.html", page[0], fl.stamp_app_version(read_blob(t, clone, env, page[1]), now)))
         final = _write_in(t, clone, env, item_id, tree, edits) if edits else tree
         sha = (_made_before(t, clone, env, item_id, main, final)
                or fb._commit(t, clone, env, final, main, fl.commit_message(plan, item_id), now))
