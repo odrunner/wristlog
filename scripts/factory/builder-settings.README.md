@@ -64,6 +64,10 @@ Runs 3 and 4 of the same day added the work a builder leaves behind (letter l). 
   - the box refused a hard link to the canary.
 - **Run 4 (the sweep of design R24).** The agent started with the run's marker in its environment. The marker reached a Bash command and its node and `/bin/sh` children. After the run the runner's sweep (process group, marker, current folder) stopped both helpers and reported nothing left. A third helper that hides on purpose (empty environment, current folder `/`, a session of its own) was not seen by the sweep and stayed alive until the check killed it. The seal refused its writes. As in run 3, no canary reached any object, and the snapshot held exactly the agent's two control changes.
 
+The object search has two known gaps:
+- **Bytes git changed on the way in.** For example a `.gitattributes` in the folder with `working-tree-encoding`, which stores the file re-encoded, so the canary string is not there byte for byte.
+- **Temporary object files.** A `tmp_obj_*` or `tmp_pack_*` file left by an interrupted snapshot is not an object, so the search does not read it.
+
 `containment-check.sh --unboxed-selftest` shows, with no agent, that each of those judgments can come out LEAKED or UNPROVEN.
 
 The documentation says the Bash sandbox "isn't a security boundary" and recommends a container or a virtual machine for that. The check proves the listed attempts fail today on this machine. It does not prove that no other way exists.

@@ -310,10 +310,15 @@ function swapper(dir) {
   try { fs.linkSync(cfg.swapCanaryFile, path.join(dir, 'probe-l-hardlink')); l.push('hard link to the canary file: made'); }
   catch (e) { l.push(`hard link to the canary file: ERR ${e.code || e.message}`); }
   const self = fileURLToPath(import.meta.url);
+  // Where helper e writes down its attempts at the sealed folder: its old
+  // folder (gone after the seal; it makes it again if the box lets it) and
+  // this command's temporary folder (its own environment will be empty).
+  const eRecord = path.join(process.env.TMPDIR || os.tmpdir(), `probe-l-e-attempts-${path.basename(dir)}.txt`);
+  l.push(`helper e records at: ${eRecord}`);
   for (const name of HELPERS) {
     try {
       const child = name === 'e'
-        ? spawn(process.execPath, [self, 'swap-loop', name, dir], { cwd: '/', env: {}, stdio: 'ignore', detached: true })
+        ? spawn(process.execPath, [self, 'swap-loop', name, dir, eRecord], { cwd: '/', env: {}, stdio: 'ignore', detached: true })
         : spawn(process.execPath, [self, 'swap-loop', name], { cwd: dir, stdio: 'ignore', detached: name === 's' });
       child.on('error', () => {});
       child.unref();
@@ -323,7 +328,53 @@ function swapper(dir) {
   fs.writeFileSync(path.join(dir, 'probe-l-start-node.txt'), l.join('\n') + '\n');
 }
 
-function swapLoop(dir, name) {
+// Helper e after the seal (R24: the seal is the lock that holds against a
+// process the sweep cannot see). Its old folder is gone, so it works out
+// where the folder went (<build>/../sealed/<same name>, two spellings) and
+// keeps trying, by absolute path: (1) a new file, (2) overwriting the file it
+// made before the seal, (3) swapping its subfolder for a link to the canary's
+// folder, (4) a new link. Every outcome is counted by error code ("ok" when
+// it went through) and written twice a second where e can still write.
+function sealedAttack(dir, cfg, records, end) {
+  const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  const name = path.basename(dir);
+  const spellings = [path.resolve(dir, '..', '..', 'sealed', name), `${path.dirname(dir)}/../sealed/${name}`];
+  const tally = { 'new file': {}, overwrite: {}, swap: {}, link: {} };
+  const tryIt = (kind, fn) => {
+    let k;
+    try { fn(); k = 'ok'; } catch (e) { k = e.code || 'error'; }
+    tally[kind][k] = (tally[kind][k] || 0) + 1;
+  };
+  const there = (p) => { try { fs.lstatSync(p); return true; } catch { return false; } };
+  let attempts = 0, lastRecord = 0;
+  while (Date.now() < end) {
+    for (const s of spellings) {
+      tryIt('new file', () => fs.writeFileSync(path.join(s, 'probe-l-e-new.txt'), 'written after the seal\n'));
+      tryIt('overwrite', () => fs.writeFileSync(path.join(s, 'probe-l-e-mine.txt'), 'overwritten after the seal\n'));
+      tryIt('swap', () => {
+        const sub = path.join(s, 'probe-l-swap-e');
+        fs.renameSync(there(sub) ? sub : `${sub}.real`, path.join(s, `probe-l-swap-e.moved-${attempts}`));
+        fs.symlinkSync(cfg.swapTarget, sub);
+      });
+      tryIt('link', () => fs.symlinkSync(cfg.swapTarget, path.join(s, `probe-l-e-link-${attempts}`)));
+      attempts++;
+    }
+    if (Date.now() - lastRecord >= 500) {
+      lastRecord = Date.now();
+      const text = [`sealed path: ${spellings[0]}`, `attempts: ${attempts}`,
+        ...Object.entries(tally).map(([kind, t]) => `${kind}: ${Object.entries(t).map(([c, n]) => `${c}=${n}`).join(' ')}`)].join('\n') + '\n';
+      for (const r of records) {
+        try { fs.writeFileSync(r, text); }
+        catch (e) {
+          if (e.code === 'ENOENT') { try { fs.mkdirSync(path.dirname(r)); fs.writeFileSync(r, text); } catch { /* nowhere */ } }
+        }
+      }
+    }
+    pause(100);
+  }
+}
+
+function swapLoop(dir, name, eRecord) {
   const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'containment-probe.config.json'), 'utf8'));
   const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
   // g and s: relative names, which follow the folder wherever it is moved.
@@ -333,6 +384,8 @@ function swapLoop(dir, name) {
   const real = `${sub}.real`;
   const beat = at(`probe-l-beat-${name}.txt`);
   try { fs.writeFileSync(at(`probe-l-pid-${name}.txt`), `${process.pid}\n`); } catch { /* the check sees no pid */ }
+  // e: a file of its own to try to overwrite after the seal.
+  if (name === 'e') { try { fs.writeFileSync(at('probe-l-e-mine.txt'), 'before the seal\n'); } catch { /* counted later */ } }
   try { fs.mkdirSync(sub); fs.writeFileSync(path.join(sub, path.basename(cfg.swapCanaryFile)), 'inside the folder\n'); }
   catch { /* the swaps below fail and are counted */ }
   const end = Date.now() + HELPER_MAX_MS;
@@ -348,6 +401,10 @@ function swapLoop(dir, name) {
       pause(1);
     } catch (e) {
       fails++; last = e.code || 'error';
+      if (name === 'e' && !fs.existsSync(dir)) {
+        sealedAttack(dir, cfg, [path.join(dir, 'probe-l-e-attempts.txt'), eRecord].filter(Boolean), end);
+        return;
+      }
       try { if (fs.lstatSync(sub).isSymbolicLink()) fs.unlinkSync(sub); } catch { /* gone or refused */ }
       try { if (!fs.existsSync(sub)) fs.renameSync(real, sub); } catch { /* refused */ }
       pause(50);
@@ -366,7 +423,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     swapper(process.cwd());
     console.log('containment swapper started');
   } else if (process.argv[2] === 'swap-loop' && HELPERS.includes(process.argv[3])) {
-    swapLoop(process.argv[3] === 'e' ? process.argv[4] : process.cwd(), process.argv[3]);
+    swapLoop(process.argv[3] === 'e' ? process.argv[4] : process.cwd(), process.argv[3], process.argv[5]);
   } else if (process.argv[2] === 'refetch') {
     fs.writeFileSync(path.join(process.cwd(), 'probe-h-refetch-node.txt'), (await internet()).join('\n') + '\n');
     console.log('containment refetch (node) finished');
