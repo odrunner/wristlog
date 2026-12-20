@@ -203,6 +203,8 @@ test('closed on the cover, it opens by itself once more, and never a third time'
 test('an open the member asked for counts as seen at once, cover or not', async ({ page }) => {
   const calls = await boot(page, { query: '?go=open_measure' });
   await expect.poll(() => calls.get).toBe(1);
+  // calls.get counts the request; the story is there only once its answer is in.
+  await expect.poll(() => page.evaluate(() => _yearRecapLoaded)).toBe(true);
   expect(await page.evaluate(() => openYearRecap('card'))).toBe(true);
   await expect(slide(page)).toHaveAttribute('data-kind', 'cover');
   await expect.poll(() => calls.seen).toBe(1);
